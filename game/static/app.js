@@ -592,7 +592,10 @@
     if (!a || a.kind !== 'move' || !Array.isArray(a.path) || a.path.length < 2) return [];
     const actor = activeUnit();
     if (!actor || state?.champion_interrupt) return [];
-    const protectedFt = Number(state?.resources?.champion_movement) || 0;
+    const protectedFt = Math.max(
+      Number(state?.resources?.champion_movement) || 0,
+      Number(state?.resources?.tactical_shift_movement) || 0,
+    );
     const costFt = moveCostFeet(a);
     if (protectedFt > 0 && costFt > 0 && costFt <= protectedFt) return [];
     if (isDisengagedThisTurn()) return [];
@@ -1407,7 +1410,7 @@
     parts.push(`<h3>Conditions and effects</h3>${conds.length ? `<ul class="sheet-tags">${conds.map(c => `<li>${escape(c)}</li>`).join('')}</ul><p class="sheet-note">The game does not send how long each one has left.</p>` : '<p class="sheet-note">None.</p>'}`);
     if (acting) {
       const orb = (lbl, ready) => `<li class="${ready ? 'ready' : 'spent'}"><b>${lbl}</b><span>${ready ? 'available' : 'spent'}</span></li>`;
-      parts.push(`<h3>This turn</h3><ul class="sheet-pools">${orb('Action', res.action)}${orb('Bonus action', res.bonus_action)}${orb('Reaction', res.reaction)}<li><b>Movement</b><span>${escape(res.movement ?? 0)} ft left</span></li>${Number(res.champion_movement) > 0 ? `<li><b>Free move</b><span>${escape(res.champion_movement)} ft without opportunity attacks</span></li>` : ''}</ul>`);
+      parts.push(`<h3>This turn</h3><ul class="sheet-pools">${orb('Action', res.action)}${orb('Bonus action', res.bonus_action)}${orb('Reaction', res.reaction)}<li><b>Movement</b><span>${escape(res.movement ?? 0)} ft left</span></li>${Number(res.extra_attacks_remaining) > 0 ? `<li><b>Extra Attack</b><span>${escape(res.extra_attacks_remaining)} attack remaining</span></li>` : ''}${Number(res.champion_movement) > 0 ? `<li><b>Free move</b><span>${escape(res.champion_movement)} ft without opportunity attacks</span></li>` : ''}${Number(res.tactical_shift_movement) >= 5 ? `<li><b>Tactical Shift</b><span>${escape(res.tactical_shift_movement)} ft without opportunity attacks</span></li>` : ''}</ul>`);
     }
     const seen = poolsSeen.get(unit.id);
     const pools = acting ? (res.pools || []) : seen?.pools || [];
@@ -1478,11 +1481,15 @@
     const orb = (cls, lbl, ready, name) => `<span class="res-orb ${cls} ${ready ? 'ready' : 'spent'}" title="${escape(name)}: ${ready ? 'available' : 'spent'}"><i></i>${lbl}</span>`;
     const pools = Array.isArray(res.pools)
       ? res.pools.map(p => `<span class="slot-gems">${escape(p.label)}: ${escape(p.value)}${p.max != null ? '/' + escape(p.max) : ''}</span>`).join('') : '';
+    const extraAtk = Number(res.extra_attacks_remaining) > 0
+      ? `<span class="slot-gems extra-attack-left" title="Extra Attack: ${escape(res.extra_attacks_remaining)} weapon or unarmed attack remaining this Attack action">Extra Attack: ${escape(res.extra_attacks_remaining)} left</span>` : '';
     const freeMove = Number(res.champion_movement) > 0
       ? `<span class="slot-gems champion-free-move" title="Remarkable Athlete: next ${escape(res.champion_movement)} ft provoke no opportunity attacks">Free move: ${escape(res.champion_movement)} ft (no OA)</span>` : '';
+    const tacticalShift = Number(res.tactical_shift_movement) >= 5
+      ? `<span class="slot-gems tactical-shift-move" title="Tactical Shift: move up to ${escape(res.tactical_shift_movement)} ft without opportunity attacks">Tactical Shift: ${escape(res.tactical_shift_movement)} ft (no OA)</span>` : '';
     $('resources').innerHTML = ['finished', 'setup'].includes(state.phase) || !unit ? ''
       : orb('act', 'ACT', res.action, 'Action') + orb('bon', 'BON', res.bonus_action, 'Bonus action') + orb('rct', 'RCT', res.reaction, 'Reaction')
-        + `<span class="res-orb move-left" title="Movement left">${escape(res.movement ?? '0')} ft</span>` + freeMove + pools;
+        + `<span class="res-orb move-left" title="Movement left">${escape(res.movement ?? '0')} ft</span>` + extraAtk + freeMove + tacticalShift + pools;
 
     const inspected = targets().find(u => u.id === inspectedId) || unit;
     $('zoom-inspected-btn').disabled = !inspected || sceneUnavailable;
@@ -2636,9 +2643,11 @@
       const tok = `saved:${h.id}`;
       const on = chosen.includes(tok);
       const lvNum = Number(h.recipe?.level) || 1;
-      const clsName = niceName(h.recipe?.class_id || 'fighter');
+      const clsId = h.recipe?.class_id || 'fighter';
+      const clsName = niceName(clsId);
       const model = h.recipe?.model_key || 'guy';
-      const canLvUp = lvNum < 3;
+      const maxLv = clsId === 'fighter' ? 5 : 3;
+      const canLvUp = lvNum < maxLv;
       return `<div class="party-custom-group ${on ? 'is-active' : ''}" data-saved-hero="${escape(h.id)}">
         <button type="button" class="party-chip ${on ? 'is-active' : ''}" data-party-hero="${escape(tok)}" aria-pressed="${on}">${portrait({ team: 'heroes', base_id: model, name: h.recipe?.name || 'Hero' })}<span>${escape(h.recipe?.name || 'Custom Hero')}</span><small>Lv ${escape(lvNum)} · ${escape(clsName)}</small></button>
         <div class="party-chip-tools">
@@ -2850,7 +2859,7 @@
     bg_asi_mode: 'origin', bg_asi: 'origin', versatile_feat: 'origin',
     high_elf_cantrip: 'origin', mi_cleric_cantrips: 'origin', mi_cleric_spell: 'origin',
     mi_wizard_cantrips: 'origin', mi_wizard_spell: 'origin',
-    ability_method: 'abilities', base_abilities: 'abilities',
+    ability_method: 'abilities', base_abilities: 'abilities', l4_asi_mode: 'abilities', l4_asi: 'abilities',
     class_skills: 'class', species_skill: 'class', skilled_skills: 'class',
     primal_knowledge_skill: 'class', expertise: 'class', lore_skills: 'class',
     scholar_skill: 'class', fighting_style: 'class', divine_order: 'class',
@@ -2925,6 +2934,8 @@
       background: classId === 'wizard' ? 'sage' : (isCaster ? 'acolyte' : 'soldier'),
       bg_asi_mode: '2_1',
       bg_asi: {},
+      l4_asi_mode: null,
+      l4_asi: null,
       ability_method: 'standard_array',
       base_abilities: { ...(cls?.recommended_array || { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 }) },
       class_skills: [],
@@ -2986,9 +2997,23 @@
     return { owned, starting, spent, remaining: starting - spent };
   }
 
-  function finalAbilitiesOf(r) {
+  function maxLevelForClass(classId) {
+    const cls = builderOptions?.classes?.[classId];
+    return Number(cls?.max_level) || (classId === 'fighter' ? 5 : 3);
+  }
+  function masteryCountFor(clsObj, level) {
+    return Number(clsObj?.weapon_mastery_counts?.[String(level)] ?? clsObj?.weapon_mastery_count ?? 0);
+  }
+  function preL4AbilitiesOf(r) {
     const out = {};
     for (const a of ABIL_IDS) out[a] = (Number(r.base_abilities?.[a]) || 10) + (Number(r.bg_asi?.[a]) || 0);
+    return out;
+  }
+  function finalAbilitiesOf(r) {
+    const out = preL4AbilitiesOf(r);
+    if (r.class_id === 'fighter' && Number(r.level) >= 4) {
+      for (const a of ABIL_IDS) out[a] += (Number(r.l4_asi?.[a]) || 0);
+    }
     return out;
   }
 
@@ -2998,7 +3023,9 @@
     const cls = builderOptions.classes[r.class_id] || builderOptions.classes.fighter;
     r.class_id = cls.id;
     const isCaster = CASTER_SET.has(r.class_id);
-    r.level = [1, 2, 3].includes(Number(r.level)) ? Number(r.level) : 1;
+    const maxLv = maxLevelForClass(r.class_id);
+    const lvNum = Number(r.level);
+    r.level = (Number.isInteger(lvNum) && lvNum >= 1 && lvNum <= maxLv) ? lvNum : Math.min(maxLv, Math.max(1, Number.isInteger(lvNum) ? lvNum : 1));
 
     // Enforce Step 1 caster-only restrictions on species / background / versatile feat
     let sp = builderOptions.species[r.species] || builderOptions.species.human;
@@ -3024,6 +3051,29 @@
       r.bg_asi = { [k2]: 2, [k1]: 1 };
     }
 
+    // Level 4 Ability Score Improvement (Fighter Level 4-5 only; cap 20)
+    if (r.class_id === 'fighter' && r.level >= 4) {
+      const preL4 = preL4AbilitiesOf(r);
+      const mode = r.l4_asi_mode === '1_1' ? '1_1' : '2';
+      r.l4_asi_mode = mode;
+      const cur = r.l4_asi && typeof r.l4_asi === 'object' ? r.l4_asi : {};
+      if (mode === '2') {
+        const eligible = ABIL_IDS.filter(a => preL4[a] + 2 <= 20);
+        const curPick = Object.keys(cur).find(a => cur[a] === 2 && eligible.includes(a));
+        const pick = curPick || (eligible.includes('str') ? 'str' : eligible[0]);
+        r.l4_asi = pick ? { [pick]: 2 } : {};
+      } else {
+        const eligible = ABIL_IDS.filter(a => preL4[a] + 1 <= 20);
+        const curPicks = Object.keys(cur).filter(a => cur[a] === 1 && eligible.includes(a));
+        const p1 = curPicks[0] || (eligible.includes('str') ? 'str' : eligible[0]);
+        const p2 = curPicks.find(a => a !== p1) || (eligible.includes('con') && 'con' !== p1 ? 'con' : eligible.find(a => a !== p1));
+        r.l4_asi = (p1 && p2) ? { [p1]: 1, [p2]: 1 } : {};
+      }
+    } else {
+      r.l4_asi_mode = null;
+      r.l4_asi = null;
+    }
+
     // Versatile feat (Human)
     const feats = [bg.feat];
     if (r.species === 'human') {
@@ -3047,7 +3097,7 @@
     }
     r.metamagic = (r.class_id === 'sorcerer' && r.level >= 2) ? ['empowered_spell', 'heightened_spell'] : [];
     if (r.class_id === 'fighter' || r.class_id === 'barbarian') {
-      const needM = cls.weapon_mastery_count;
+      const needM = masteryCountFor(cls, r.level);
       const validM = builderOptions.mastery_weapons;
       const keptM = (r.weapon_masteries || []).filter(w => validM.includes(w));
       const prefM = r.class_id === 'barbarian' ? ['greataxe', 'halberd', 'greatsword'] : ['greatsword', 'longsword', 'halberd', 'greataxe', 'spear', 'mace'];
@@ -3364,13 +3414,15 @@
       fromLevel = Number(recipe.level) || 1;
       prevPreview = existing.summary || null;
       if (mode === 'levelup') {
-        const nextLv = Math.min(3, fromLevel + 1);
+        const maxLv = maxLevelForClass(recipe.class_id);
+        const nextLv = Math.min(maxLv, fromLevel + 1);
         if (recipe.class_id === 'wizard' && fromLevel === 2 && nextLv === 3 && Array.isArray(existing.recipe.wizard_spellbook) && existing.recipe.wizard_spellbook.length === 8) {
           recipe.prior_spellbook = [...existing.recipe.wizard_spellbook];
         }
         recipe.level = nextLv;
         recipe = reconcileRecipe(recipe, { resetEquip: false });
-        startTab = CASTER_SET.has(recipe.class_id) ? 'spells' : 'class';
+        startTab = (recipe.class_id === 'fighter' && nextLv === 4) ? 'abilities'
+          : (CASTER_SET.has(recipe.class_id) ? 'spells' : 'class');
       } else {
         recipe = reconcileRecipe(recipe, { resetEquip: false });
       }
@@ -3404,7 +3456,7 @@
     const isEdit = builderState.mode === 'edit';
     $('builder-eyebrow').textContent = isLvUp
       ? `LEVEL UP · LEVEL ${builderState.fromLevel} → LEVEL ${r.level} (SRD 5.2.1)`
-      : 'PRACTICE CHARACTER BUILDER · SRD 5.2.1 (LEVELS 1–3)';
+      : 'PRACTICE CHARACTER BUILDER · SRD 5.2.1 (FIGHTER 1–5 · OTHER CLASSES 1–3)';
     $('builder-title').textContent = isLvUp
       ? `Level Up ${r.name || 'Hero'} → Level ${r.level}`
       : isEdit ? `Edit ${r.name || 'Hero'}` : 'Create a Practice Hero';
@@ -3473,14 +3525,16 @@
     const feats = [bg.feat, ...(r.species === 'human' && r.versatile_feat ? [r.versatile_feat] : [])];
 
     if (builderState.tab === 'identity') {
+      const maxLv = maxLevelForClass(r.class_id);
+      const levelList = Array.from({ length: maxLv }, (_, idx) => idx + 1);
       pane.innerHTML = `<div class="builder-section">
         <div class="builder-field">
           <div class="builder-field-head"><label class="builder-label" for="builder-name">Hero Name</label><span class="builder-hint">1–32 printable characters</span></div>
           <input type="text" id="builder-name" class="builder-input" maxlength="32" value="${escape(r.name)}" placeholder="e.g. Lyra Songweaver">
         </div>
         <div class="builder-field">
-          <div class="builder-field-head"><span class="builder-label">Level</span><span class="builder-hint">${isLvUp ? 'Advancing one level' : 'Start at Level 1, 2, or 3 (Step 1)'}</span></div>
-          <div class="builder-pill-row">${[1, 2, 3].map(lv => `<button type="button" class="builder-pill ${r.level === lv ? 'is-selected' : ''}" data-set-level="${lv}" ${isLvUp && lv !== r.level ? 'disabled' : ''}>Level ${lv}</button>`).join('')}</div>
+          <div class="builder-field-head"><span class="builder-label">Level</span><span class="builder-hint">${isLvUp ? 'Advancing one level' : (maxLv > 3 ? `Fighter supports Levels 1–${maxLv}` : 'Levels 1–3 (Fighter unlocks Levels 4–5)')}</span></div>
+          <div class="builder-pill-row">${levelList.map(lv => `<button type="button" class="builder-pill ${r.level === lv ? 'is-selected' : ''}" data-set-level="${lv}" ${isLvUp && lv !== r.level ? 'disabled' : ''}>Level ${lv}</button>`).join('')}</div>
         </div>
         <div class="builder-field">
           <div class="builder-field-head"><span class="builder-label">Class (SRD 5.2.1)</span><span class="builder-hint">${isLvUp ? 'Class is fixed during level-up' : 'Subclass unlocks automatically at Level 3'}</span></div>
@@ -3588,10 +3642,33 @@
     }
 
     if (builderState.tab === 'abilities') {
+      const preL4 = preL4AbilitiesOf(r);
       const fin = finalAbilitiesOf(r);
       const isPb = r.ability_method === 'point_buy';
       const spent = isPb ? ABIL_IDS.reduce((s, a) => s + (PB_COSTS[r.base_abilities[a]] ?? 0), 0) : 0;
       const rem = 27 - spent;
+      let l4AsiHtml = '';
+      if (r.class_id === 'fighter' && r.level >= 4) {
+        const l4Mode = r.l4_asi_mode === '1_1' ? '1_1' : '2';
+        const l4Obj = r.l4_asi || {};
+        const pick2 = Object.keys(l4Obj).find(k => l4Obj[k] === 2) || ABIL_IDS.find(a => preL4[a] + 2 <= 20) || 'str';
+        const picks1 = Object.keys(l4Obj).filter(k => l4Obj[k] === 1);
+        const pick1a = picks1[0] || ABIL_IDS.find(a => preL4[a] + 1 <= 20) || 'str';
+        const pick1b = picks1[1] || ABIL_IDS.find(a => a !== pick1a && preL4[a] + 1 <= 20) || 'con';
+        l4AsiHtml = `<div class="builder-field">
+          <div class="builder-field-head"><span class="builder-label">Level 4 Ability Score Improvement (Fighter)</span><span class="builder-hint">SRD 5.2.1: +2 to one ability or +1 to two (cap 20; CON raises HP retroactively)</span></div>
+          <div class="builder-pill-row">
+            <button type="button" class="builder-pill ${l4Mode === '2' ? 'is-selected' : ''}" data-set-l4-asi-mode="2">+2 to One</button>
+            <button type="button" class="builder-pill ${l4Mode === '1_1' ? 'is-selected' : ''}" data-set-l4-asi-mode="1_1">+1 / +1 to Two</button>
+          </div>
+          ${l4Mode === '2'
+            ? `<div class="builder-pill-row"><label class="builder-hint">+2 to: <select class="builder-select" data-l4-asi-pick="2">${ABIL_IDS.map(a => `<option value="${a}" ${pick2 === a ? 'selected' : ''} ${preL4[a] + 2 > 20 ? 'disabled' : ''}>${a.toUpperCase()} (${preL4[a]} → ${Math.min(20, preL4[a] + 2)})</option>`).join('')}</select></label></div>`
+            : `<div class="builder-pill-row">
+                <label class="builder-hint">First +1: <select class="builder-select" data-l4-asi-pick="1a">${ABIL_IDS.map(a => `<option value="${a}" ${pick1a === a ? 'selected' : ''} ${preL4[a] + 1 > 20 ? 'disabled' : ''}>${a.toUpperCase()} (${preL4[a]} → ${Math.min(20, preL4[a] + 1)})</option>`).join('')}</select></label>
+                <label class="builder-hint">Second +1: <select class="builder-select" data-l4-asi-pick="1b">${ABIL_IDS.filter(a => a !== pick1a).map(a => `<option value="${a}" ${pick1b === a ? 'selected' : ''} ${preL4[a] + 1 > 20 ? 'disabled' : ''}>${a.toUpperCase()} (${preL4[a]} → ${Math.min(20, preL4[a] + 1)})</option>`).join('')}</select></label>
+              </div>`}
+        </div>`;
+      }
       pane.innerHTML = `<div class="builder-section">
         <div class="builder-field">
           <div class="builder-field-head"><span class="builder-label">Ability Score Method</span><span class="builder-hint">SRD 5.2.1: Standard Array or 27-Point Buy</span></div>
@@ -3601,9 +3678,11 @@
           </div>
         </div>
         ${isPb ? `<div class="builder-point-bar ${rem < 0 ? 'is-over' : ''}"><span>Points spent: <b>${spent} / 27</b></span><span>${rem >= 0 ? `${rem} remaining` : `${-rem} over budget!`}</span></div>` : ''}
+        ${l4AsiHtml}
         <div class="builder-ability-grid">${ABIL_IDS.map(a => {
           const base = Number(r.base_abilities[a]) || 10;
           const bonus = Number(r.bg_asi?.[a]) || 0;
+          const l4Bonus = (r.class_id === 'fighter' && r.level >= 4) ? (Number(r.l4_asi?.[a]) || 0) : 0;
           const total = fin[a];
           const mod = abilMod(total);
           const ctrl = isPb
@@ -3619,7 +3698,7 @@
               <span class="builder-ability-final">${total} (${fmtMod(mod)})</span>
             </div>
             ${ctrl}
-            <span class="builder-hint">${bonus ? `Background +${bonus}` : 'No background bonus'}${cls.saves.includes(a) ? ' · Save prof.' : ''}</span>
+            <span class="builder-hint">${bonus ? `Background +${bonus}` : 'No background bonus'}${l4Bonus ? ` · Lv 4 ASI +${l4Bonus}` : ''}${cls.saves.includes(a) ? ' · Save prof.' : ''}</span>
           </div>`;
         }).join('')}</div>
       </div>`;
@@ -3645,7 +3724,7 @@
         </div>`);
       }
       if (r.class_id === 'fighter' || r.class_id === 'barbarian') {
-        const needM = cls.weapon_mastery_count;
+        const needM = masteryCountFor(cls, r.level);
         const shopById = new Map(builderOptions.shop.map(i => [i.id, i]));
         blocks.push(`<div class="builder-field">
           <div class="builder-field-head"><span class="builder-label">Weapon Masteries (${(r.weapon_masteries || []).length}/${needM})</span><span class="builder-hint">Implemented Practice masteries: Graze, Sap, Cleave</span></div>
@@ -4140,6 +4219,27 @@
           r.bg_asi = { [cur2]: 2, [val]: 1 };
         }
       }, { reconcile: true });
+    } else if (sel.dataset.l4AsiPick) {
+      const slot = sel.dataset.l4AsiPick;
+      const val = sel.value;
+      updateBuilderRecipe(r => {
+        if (slot === '2') {
+          r.l4_asi_mode = '2';
+          r.l4_asi = { [val]: 2 };
+        } else {
+          r.l4_asi_mode = '1_1';
+          const pre = preL4AbilitiesOf(r);
+          const keys = Object.keys(r.l4_asi || {}).filter(k => r.l4_asi[k] === 1);
+          const curA = keys[0] || 'str';
+          const curB = keys[1] || 'con';
+          if (slot === '1a') {
+            const nextB = curB === val ? ABIL_IDS.find(a => a !== val && pre[a] + 1 <= 20) : curB;
+            r.l4_asi = nextB ? { [val]: 1, [nextB]: 1 } : { [val]: 1 };
+          } else {
+            r.l4_asi = { [curA]: 1, [val]: 1 };
+          }
+        }
+      }, { reconcile: true });
     } else if (sel.dataset.saPick) {
       const ab = sel.dataset.saPick;
       const val = Number(sel.value);
@@ -4176,6 +4276,8 @@
       updateBuilderRecipe(r => { r.background = b.dataset.setBackground; r.bg_asi = {}; }, { reconcile: true, resetEquip: true });
     } else if (b.dataset.setAsiMode) {
       updateBuilderRecipe(r => { r.bg_asi_mode = b.dataset.setAsiMode; }, { reconcile: true });
+    } else if (b.dataset.setL4AsiMode) {
+      updateBuilderRecipe(r => { r.l4_asi_mode = b.dataset.setL4AsiMode; r.l4_asi = {}; }, { reconcile: true });
     } else if (b.dataset.setVersatile) {
       updateBuilderRecipe(r => { r.versatile_feat = b.dataset.setVersatile; }, { reconcile: true });
     } else if (b.dataset.setHeCantrip) {

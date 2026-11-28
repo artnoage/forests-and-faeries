@@ -18,7 +18,7 @@ use crate::tape::{Ev, Placement, StateDigest, UnitDigest};
 use crate::trace::{RollMode, Trace};
 
 pub const MAX_ROUNDS: i32 = 50;
-pub const CURRENT_RULE_VERSION: i32 = 22;
+pub const CURRENT_RULE_VERSION: i32 = 23;
 
 /// Zero-allocation iterator over a creature's `s x s` grid cells in Natural20
 /// `Map.entity_squares_at_pos` order (`ox` outer `0..s`, `oy` inner `0..s`).
@@ -266,6 +266,10 @@ pub struct Unit {
     pub champion_movement: i32,
     /// Optional controller choice for a critical hit during another creature's turn.
     pub champion_reaction_path: Vec<Pos>,
+    /// Rule 23 Extra Attack: remaining weapon/unarmed attacks in the active Attack action.
+    pub extra_attacks_remaining: i32,
+    /// Rule 23 Tactical Shift: unspent OA-free feet granted by activating Second Wind.
+    pub tactical_shift_movement: i32,
     /// `cleave_used`: the turn's Cleave is spent.
     pub cleave_used: bool,
     /// Insertion order of `entity.effects` keys (`UndeadWebArena._marks`, presentation only).
@@ -311,7 +315,15 @@ impl Unit {
         if self.unconscious() || self.is_grappled() {
             0
         } else {
-            self.movement.max(self.champion_movement)
+            self.movement.max(self.champion_movement).max(self.tactical_shift_movement)
+        }
+    }
+    /// Ordinary movement budget (excludes Champion free move and Tactical Shift; used for Stand).
+    pub fn ordinary_movement(&self) -> i32 {
+        if self.unconscious() || self.is_grappled() {
+            0
+        } else {
+            self.movement
         }
     }
     #[inline]
@@ -866,6 +878,8 @@ impl Fight {
                 cleave: None,
                 champion_movement: 0,
                 champion_reaction_path: Vec::new(),
+                extra_attacks_remaining: 0,
+                tactical_shift_movement: 0,
                 cleave_used: false,
                 effect_key_order: Vec::new(),
             });
@@ -1469,11 +1483,14 @@ impl Fight {
     }
 
     /// Minimum engine rule version required by a creature template.
+    /// Level 4-5 Fighter templates and Extra Attack / Tactical Shift require rule 23+.
     /// Multi-square footprints (token_size > 1) and the SRD 5.2.1 Ogre/Owlbear
     /// pack require rule version 20+.
     #[inline]
     pub fn min_rule_version_for_template(t: &Template) -> i32 {
-        if t.token_size > 1 || matches!(&*t.base_id, "ogre" | "owlbear") {
+        if t.extra_attacks > 1 || t.tactical_shift || (t.pc && t.fighter_level >= 4) {
+            23
+        } else if t.token_size > 1 || matches!(&*t.base_id, "ogre" | "owlbear") {
             20
         } else {
             1
@@ -2363,6 +2380,8 @@ impl Fight {
         unit.two_weapon = false;
         unit.cleave = None;
         unit.cleave_used = false;
+        unit.extra_attacks_remaining = 0;
+        unit.tactical_shift_movement = 0;
         self.expire_mastery(u);
         // the barbarian's hook is its first start-of-turn hook
         self.barbarian_start_of_turn(u);
@@ -2421,6 +2440,8 @@ impl Fight {
         self.scorching_rays = None;
         let current = self.current();
         self.units[current].champion_movement = 0;
+        self.units[current].extra_attacks_remaining = 0;
+        self.units[current].tactical_shift_movement = 0;
         if self.rule_version >= 8 && !self.units[current].dead() && self.units[current].t.size != "tiny" {
             let size_rank = |size: &str| ["tiny", "small", "medium", "large", "huge", "gargantuan"].iter().position(|&s| s == size);
             let actor = &self.units[current];
@@ -2552,6 +2573,9 @@ impl Fight {
     pub fn execute_action(&mut self, src: usize, act: &Act) {
         if !matches!(act, Act::Move(_)) {
             self.units[src].champion_movement = 0;
+            if !matches!(act, Act::SecondWind) {
+                self.units[src].tactical_shift_movement = 0;
+            }
         }
         // `Battle.commit` -> `lapse_cleave_window`: any action of the wielder
         // other than the Cleave closes its window
@@ -2607,6 +2631,16 @@ impl Fight {
                 let healed = (self.units[src].hp - hp_before).max(0);
                 let u = &mut self.units[src];
                 u.bonus = (u.bonus - 1).max(0);
+                if self.rule_version >= 23
+                    && self.units[src].t.tactical_shift
+                    && !self.units[src].incapacitated()
+                    && !self.units[src].is_grappled()
+                {
+                    let sp = self.speed_of(src);
+                    if sp >= 10 {
+                        self.units[src].tactical_shift_movement = sp / 2;
+                    }
+                }
                 if self.web_events.is_some() {
                     let roll_fmt = crate::web_events::fmt_dice_roll(die.sides, &rolls, die.modifier, false, amount);
                     self.emit_web(crate::web_events::WebEv::SecondWind { u: src, pos, roll_fmt, healed });
@@ -2737,6 +2771,16 @@ impl Fight {
             && self.compute_actual_moves(src, path, budget).0.len() == path.len()
     }
 
+    pub(crate) fn tactical_shift_move_fits(&self, src: usize, path: &[Pos]) -> bool {
+        if self.rule_version < 23 || self.units[src].incapacitated() || self.units[src].is_grappled() {
+            return false;
+        }
+        let budget = self.units[src].tactical_shift_movement / 5;
+        budget > 0 && path.first() == Some(&self.units[src].pos)
+            && path.windows(2).all(|step| distance(step[0], step[1]) == 1)
+            && self.compute_actual_moves(src, path, budget).0.len() == path.len()
+    }
+
     pub(crate) fn offer_champion_movement(&mut self, src: usize) {
         if !self.champion_moves_enabled || !self.units[src].t.remarkable_athlete || self.units[src].incapacitated() {
             return;
@@ -2788,7 +2832,15 @@ impl Fight {
     /// `MoveAction.resolve` before `MoveAction.apply` executes `move_to`.
     #[cold]
     #[inline(never)]
-    fn commit_move_r21_grappling(&mut self, src: usize, seg: Vec<Pos>, cost: i32, dest: Pos, champion_move: bool) {
+    fn commit_move_r21_grappling(
+        &mut self,
+        src: usize,
+        seg: Vec<Pos>,
+        cost: i32,
+        dest: Pos,
+        champion_move: bool,
+        ts_move: bool,
+    ) {
         let grappler_stay = self.unit_cells_at(src, dest);
         let mut drag_r21: Vec<(usize, Pos)> = Vec::with_capacity(self.units[src].grappling.len());
         for (i, &t) in self.units[src].grappling.iter().enumerate() {
@@ -2813,8 +2865,12 @@ impl Fight {
         }
         if champion_move {
             self.units[src].champion_movement -= cost * 5;
+        } else if ts_move {
+            self.units[src].champion_movement = 0;
+            self.units[src].tactical_shift_movement = (self.units[src].tactical_shift_movement - cost * 5).max(0);
         } else {
             self.units[src].champion_movement = 0;
+            self.units[src].tactical_shift_movement = 0;
             self.units[src].movement -= cost * 5;
         }
         let trail = &mut self.units[src].trail;
@@ -2853,8 +2909,9 @@ impl Fight {
         }
         let Some(&dest) = seg.last() else { return };
         let champion_move = self.champion_move_fits(src, &seg);
+        let ts_move = !champion_move && self.tactical_shift_move_fits(src, &seg);
         if self.rule_version >= 21 && self.units[src].is_grappling() {
-            self.commit_move_r21_grappling(src, seg, cost, dest, champion_move);
+            self.commit_move_r21_grappling(src, seg, cost, dest, champion_move, ts_move);
             return;
         }
         if self.rule_version >= 11 && self.units.iter().any(Unit::hidden) {
@@ -2864,8 +2921,12 @@ impl Fight {
         }
         if champion_move {
             self.units[src].champion_movement -= cost * 5;
+        } else if ts_move {
+            self.units[src].champion_movement = 0;
+            self.units[src].tactical_shift_movement = (self.units[src].tactical_shift_movement - cost * 5).max(0);
         } else {
             self.units[src].champion_movement = 0;
+            self.units[src].tactical_shift_movement = 0;
             self.units[src].movement -= cost * 5;
         }
         // the path starts on the mover's square
@@ -2897,8 +2958,11 @@ impl Fight {
     /// `MoveAction.resolve` + `apply`.
     fn do_move(&mut self, src: usize, path: &[Pos]) {
         let mut moves = self.prepare_move(src, path);
-        if !self.champion_move_fits(src, path) {
+        let champion_fits = self.champion_move_fits(src, path);
+        let ts_fits = !champion_fits && self.tactical_shift_move_fits(src, path);
+        if !champion_fits && !ts_fits {
             self.units[src].champion_movement = 0;
+            self.units[src].tactical_shift_movement = 0;
             moves = self.check_opportunity_attacks(src, moves);
         }
         self.commit_move_segment(src, moves);
@@ -3284,7 +3348,9 @@ impl Fight {
         if def.bonus_action {
             return unit.bonus > 0;
         }
-        if unit.action > 0 {
+        if unit.action > 0
+            || (self.rule_version >= 23 && unit.t.pc && unit.extra_attacks_remaining > 0)
+        {
             return true;
         }
         if self.npc_multiattack(u, def) {
@@ -4174,8 +4240,13 @@ impl Fight {
                 u.reaction = (u.reaction - 1).max(0);
             } else if def.bonus_action {
                 u.bonus = (u.bonus - 1).max(0);
+            } else if self.rule_version >= 23 && t.pc && u.extra_attacks_remaining > 0 {
+                u.extra_attacks_remaining -= 1;
             } else {
                 u.action = (u.action - 1).max(0);
+                if self.rule_version >= 23 && t.pc && t.extra_attacks > 1 {
+                    u.extra_attacks_remaining = i32::from(t.extra_attacks) - 1;
+                }
             }
             // `two_weapon`: an attack with a light weapon (hand slots 0.5)
             // sets it unless already set; any other attack clears it (NPC
@@ -4638,6 +4709,8 @@ impl Fight {
                         }
                         v
                     }),
+                    ear: (u.extra_attacks_remaining > 0).then_some(u.extra_attacks_remaining),
+                    tsm: (u.tactical_shift_movement > 0).then_some(u.tactical_shift_movement),
                 }
             })
             .collect();
@@ -6164,7 +6237,7 @@ mod srd_level_tests {
         // Web replay v21 omits token_size/cells/climb_speed (1x1) and rejects Large creatures; v22 includes them
         use crate::present::{LevelInput, WebArena, CURRENT_WEB_REPLAY_VERSION};
         use crate::tape::Placement;
-        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 24);
+        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 25);
         let level_skel = LevelInput {
             encounter_id: "test-skel".into(),
             preset_id: "test-skel".into(),

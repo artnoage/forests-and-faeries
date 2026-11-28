@@ -169,6 +169,12 @@ pub struct UnitDigest {
     /// open window's candidates (unit ids). Only while either is set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cv: Option<Vec<String>>,
+    /// Rule 23 Extra Attack: remaining weapon/unarmed attacks in the active Attack action (omitted when 0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ear: Option<i32>,
+    /// Rule 23 Tactical Shift: remaining OA-free movement in feet (omitted when 0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tsm: Option<i32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

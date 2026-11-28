@@ -703,6 +703,12 @@ def test_unhashable_and_wrong_type_fields_return_400_and_preserve_session(ff_app
     # branch of validate_and_derive is hit with unhashable lists/dicts & bad scalars.
     bases = [
         base_fighter(level=3),
+        base_fighter(
+            level=5,
+            l4_asi_mode='1_1',
+            l4_asi={'str': 1, 'con': 1},
+            weapon_masteries=['greatsword', 'longsword', 'greataxe', 'halberd'],
+        ),
         base_barbarian(level=3),
         base_cleric(level=3),
         base_wizard(level=3),
@@ -715,6 +721,8 @@ def test_unhashable_and_wrong_type_fields_return_400_and_preserve_session(ff_app
                 if key == 'equipped_shield' and bad is True:
                     continue
                 if key == 'version' and bad == 123:
+                    continue
+                if key == 'l4_asi' and bad == {} and not (base['class_id'] == 'fighter' and base['level'] >= 4):
                     continue
                 if key in ('purchases', 'class_skills', 'skilled_skills', 'lore_skills',
                            'expertise', 'metamagic', 'weapon_masteries', 'equipped_weapons',
@@ -1039,3 +1047,140 @@ def test_every_offered_origin_class_combination_is_completable_l1_to_l3():
                             assert res['summary']['level'] == 3
                             checked += 1
     assert checked >= 120, f'Expected >=120 valid origin/class combinations, checked {checked}'
+
+
+# ---------------------------------------------------------------------------
+# 8. Step 2: Fighter Levels 4–5 (ASI, retroactive CON HP, PB +3, Extra Attack, Tactical Shift)
+# ---------------------------------------------------------------------------
+
+def test_step2_fighter_levels_4_and_5_progression_and_caps(ff_app):
+    # 1. Exact SRD 5.2.1 CON 13 -> 14 Fighter progression: 25 HP (L3) -> 36 HP (L4) -> 44 HP (L5)
+    f3 = base_fighter(
+        level=3,
+        base_abilities={'str': 15, 'dex': 14, 'con': 13, 'int': 8, 'wis': 10, 'cha': 12},
+        bg_asi_mode='2_1',
+        bg_asi={'str': 2, 'dex': 1},  # CON stays 13 (+1)
+        versatile_feat='alert',
+        weapon_masteries=['greatsword', 'longsword', 'greataxe'],
+    )
+    r3 = builder.validate_and_derive(f3)
+    assert r3['summary']['max_hp'] == 25
+    assert r3['summary']['proficiency_bonus'] == 2
+    assert r3['summary']['next_level_preview']['next_level'] == 4
+
+    f4 = copy.deepcopy(f3)
+    f4['level'] = 4
+    f4['l4_asi_mode'] = '1_1'
+    f4['l4_asi'] = {'str': 1, 'con': 1}  # STR 17->18 (+4), CON 13->14 (+2)
+    f4['weapon_masteries'] = ['greatsword', 'longsword', 'greataxe', 'halberd']
+    r4 = builder.validate_and_derive(f4)
+    assert r4['summary']['max_hp'] == 36
+    assert r4['summary']['abilities']['str'] == 18
+    assert r4['summary']['abilities']['con'] == 14
+    assert r4['summary']['proficiency_bonus'] == 2
+    sw4 = next(f for f in r4['content_doc']['features'] if f['id'] == 'second_wind')
+    assert sw4['uses'] == 3 and sw4['die'] == '1d10+4'
+    assert any(f['id'] == 'ability_score_improvement' for f in r4['content_doc']['features'])
+    assert not any(f['id'] == 'extra_attack' for f in r4['content_doc']['features'])
+    assert r4['summary']['next_level_preview']['next_level'] == 5
+
+    f5 = copy.deepcopy(f4)
+    f5['level'] = 5
+    r5 = builder.validate_and_derive(f5)
+    assert r5['summary']['max_hp'] == 44
+    assert r5['summary']['proficiency_bonus'] == 3
+    assert r5['summary']['next_level_preview'] is None
+    sw5 = next(f for f in r5['content_doc']['features'] if f['id'] == 'second_wind')
+    assert sw5['uses'] == 3 and sw5['die'] == '1d10+5'
+    ea5 = next(f for f in r5['content_doc']['features'] if f['id'] == 'extra_attack')
+    assert ea5['attacks'] == 2
+    assert any(f['id'] == 'tactical_shift' for f in r5['content_doc']['features'])
+
+    # Equal ability modifiers L4 vs L5: PB +2 -> +3 adds +1 to proficient attacks, saves, skills,
+    # Alert initiative, and Passive Perception, while untrained saves keep their exact value.
+    gs4 = next(a for a in r4['content_doc']['attacks'] if a['name'] == 'greatsword')
+    gs5 = next(a for a in r5['content_doc']['attacks'] if a['name'] == 'greatsword')
+    assert gs5['to_hit'] == gs4['to_hit'] + 1
+    assert r5['summary']['saves']['str'] == r4['summary']['saves']['str'] + 1
+    assert r5['summary']['saves']['con'] == r4['summary']['saves']['con'] + 1
+    assert r5['summary']['saves']['wis'] == r4['summary']['saves']['wis']  # untrained
+    assert r5['summary']['saves']['dex'] == r4['summary']['saves']['dex']  # untrained
+    assert r5['summary']['skills']['athletics'] == r4['summary']['skills']['athletics'] + 1
+    assert r5['summary']['initiative'] == r4['summary']['initiative'] + 1  # Alert adds PB
+    assert r5['summary']['passive_perception'] == r4['summary']['passive_perception'] + 1  # Perception proficient
+
+    # 2. Mode +2 ASI works cleanly; invalid ASI modes/sums/mastery counts rejected.
+    f4_plus2 = copy.deepcopy(f4)
+    f4_plus2['l4_asi_mode'] = '2'
+    f4_plus2['l4_asi'] = {'str': 2}
+    r4_p2 = builder.validate_and_derive(f4_plus2)
+    assert r4_p2['summary']['abilities']['str'] == 19
+    assert r4_p2['summary']['max_hp'] == 32  # CON still 13 (+1): 11 + 7 + 7 + 7 = 32
+
+    # 3 masteries at L4 Fighter must fail (requires 4).
+    bad_wm = copy.deepcopy(f4)
+    bad_wm['weapon_masteries'] = ['greatsword', 'longsword', 'greataxe']
+    with pytest.raises(builder.BuilderError) as exc_wm:
+        builder.validate_and_derive(bad_wm)
+    assert any(e['field'] == 'weapon_masteries' for e in exc_wm.value.errors)
+
+    # L4 ASI rejected at Fighter L3.
+    bad_l3_asi = copy.deepcopy(f3)
+    bad_l3_asi['l4_asi_mode'] = '2'
+    bad_l3_asi['l4_asi'] = {'str': 2}
+    with pytest.raises(builder.BuilderError) as exc_l3:
+        builder.validate_and_derive(bad_l3_asi)
+    assert any(e['field'] in ('l4_asi', 'l4_asi_mode') for e in exc_l3.value.errors)
+
+    # 3. Non-Fighter classes stay capped at Level 3 (HTTP 400 on L4 and L5).
+    for non_fighter in (base_barbarian(level=3), base_cleric(level=3), base_wizard(level=3), base_sorcerer(level=3), base_bard(level=3)):
+        for lv in (4, 5):
+            rec = copy.deepcopy(non_fighter)
+            rec['level'] = lv
+            with pytest.raises(builder.BuilderError) as exc_cap:
+                builder.validate_and_derive(rec)
+            assert any(e['field'] == 'level' for e in exc_cap.value.errors)
+
+    # 4. Live Practice combat with Level 5 Fighter through Flask API + Story rejects custom L5 Fighter!
+    client = ff_app.test_client()
+    state = client.get('/api/state').get_json()
+    resp = post(client, '/api/new', state, {
+        'encounter': 'crypt',
+        'preset': 'bone_patrol',
+        'party': ['custom:0'],
+        'custom_heroes': [f5],
+    })
+    assert resp.status_code == 200, resp.get_json()
+    setup = resp.get_json()
+    u0 = next(u for u in setup['units'] if u['id'] == 'custom_1')
+    assert u0['max_hp'] == 44
+    sheet_names = [f['name'] for f in u0['sheet']['features']]
+    assert 'Extra Attack' in sheet_names and 'Tactical Shift' in sheet_names
+
+    placed = post(client, '/api/setup', setup, {
+        'revision': setup['revision'],
+        'placements': setup['setup']['suggested_placements'],
+        'monster_control': 'ai',
+    })
+    assert placed.status_code == 200, placed.get_json()
+    pdata = placed.get_json()
+    started = post(client, '/api/start', pdata, {'revision': pdata['revision']})
+    assert started.status_code == 200, started.get_json()
+    live = started.get_json()
+    assert live['phase'] != 'setup'
+    # Full-HP Second Wind is offered for Tactical Shift on the Fighter's turn!
+    if live['turn_id'] == 'custom_1':
+        sw = next((a for a in live['actions'] if a['kind'] == 'second_wind'), None)
+        assert sw is not None, 'Full-HP Second Wind must be offered for Level 5 Tactical Shift'
+        act_res = post(client, '/api/action', live, {'revision': live['revision'], 'action_id': sw['id']})
+        assert act_res.status_code == 200, act_res.get_json()
+        assert act_res.get_json()['resources'].get('tactical_shift_movement') == 15
+
+    # Story still rejects custom L5 Fighter with HTTP 400
+    bad_story = post(client, '/api/new', state, {
+        'encounter': 'tall_country',
+        'preset': 'story_1',
+        'party': ['custom:0'],
+        'custom_heroes': [f5],
+    })
+    assert bad_story.status_code == 400

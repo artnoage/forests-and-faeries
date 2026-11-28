@@ -716,3 +716,15 @@ test('Practice Character Builder UI hooks, storage key, and custom-hero portrait
   assert.equal(portraitSymbol({ team: 'heroes', base_id: 'vesper', class: 'fighter', name: 'Toren' }), 'bard');
   assert.equal(portraitSymbol({ team: 'heroes', base_id: 'ilyra', class: 'cleric', name: 'Sera' }), 'mage');
 });
+
+test('Step 2 Fighter Levels 4-5 UI: per-class cap, L4 ASI controls, Extra Attack & Tactical Shift HUD', () => {
+  const appSrc = read('static/app.js');
+  const css = read('static/style.css');
+  assert.ok(appSrc.includes('maxLevelForClass('), 'Per-class max level helper present');
+  assert.ok(appSrc.includes('data-set-l4-asi-mode') && appSrc.includes('data-l4-asi-pick'), 'Level 4 ASI controls rendered');
+  assert.ok(appSrc.includes('masteryCountFor('), 'Level-scaled Weapon Mastery count helper present');
+  assert.ok(appSrc.includes('tactical_shift_movement') && appSrc.includes('extra_attacks_remaining'), 'Tactical Shift and Extra Attack HUD wired');
+  assert.match(appSrc, /Math\.max\(\s*Number\(state\?\.resources\?\.champion_movement\)\s*\|\|\s*0,\s*Number\(state\?\.resources\?\.tactical_shift_movement\)\s*\|\|\s*0/, 'moveProvokers respects Tactical Shift OA protection');
+  assert.match(css, /\.slot-gems\.tactical-shift-move\b/, 'Tactical Shift badge styled');
+  assert.match(css, /\.slot-gems\.extra-attack-left\b/, 'Extra Attack badge styled');
+});

@@ -655,6 +655,10 @@ pub struct Template {
     pub second_wind_die: Dice,
     pub fighter_level: i32,
     pub action_surge_uses: i32,
+    /// Attacks granted per Attack action on the PC's turn (1 by default; 2 with Extra Attack).
+    pub extra_attacks: u8,
+    /// Level 5 Fighter Tactical Shift: activating Second Wind as a Bonus Action grants half Speed OA-free movement.
+    pub tactical_shift: bool,
     // Cleric
     /// Has `channel_divinity_count` (the digest's `cd`).
     pub channel_divinity: bool,
@@ -750,6 +754,8 @@ impl Template {
 pub enum Feature {
     SecondWind,
     ActionSurge,
+    ExtraAttack,
+    TacticalShift,
     ImprovedCritical,
     PotentCantrip,
     RemarkableAthlete,
@@ -779,6 +785,9 @@ impl Feature {
         Some(match id {
             "second_wind" => SecondWind,
             "action_surge" => ActionSurge,
+            "extra_attack" => ExtraAttack,
+            "tactical_shift" => TacticalShift,
+            "ability_score_improvement" => Inert,
             "improved_critical" => ImprovedCritical,
             "great_weapon_fighting" => GreatWeaponFighting,
             "savage_attacker" => SavageAttacker,
@@ -1444,6 +1453,8 @@ impl Template {
             second_wind_die: Dice::new(0, 0, 0),
             fighter_level: 0,
             action_surge_uses: 0,
+            extra_attacks: 1,
+            tactical_shift: false,
             channel_divinity: false,
             turn_undead: false,
             divine_spark: false,
@@ -1727,6 +1738,13 @@ impl Template {
                 Feature::ActionSurge => {
                     t.fighter = true;
                     t.action_surge_uses = param_i32(f, "uses")?;
+                }
+                Feature::ExtraAttack => {
+                    let n = f.params.get("attacks").and_then(|v| v.as_i64()).unwrap_or(2);
+                    t.extra_attacks = n.clamp(1, 8) as u8;
+                }
+                Feature::TacticalShift => {
+                    t.tactical_shift = true;
                 }
                 Feature::PotentCantrip => t.potent_cantrip = true,
                 Feature::RemarkableAthlete => t.remarkable_athlete = true,

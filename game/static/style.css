@@ -914,6 +914,8 @@ a:hover { color: var(--gold-bright); text-decoration: underline; }
 .res-orb.spent i { background: #555c63; box-shadow: none; }
 .slot-gems { display: inline-flex; align-items: center; gap: 3px; font-size: 9.5px; color: var(--violet); font-weight: 700; padding: 1px 6px; border-radius: 99px; background: rgba(182, 148, 246, 0.12); border: 1px solid rgba(182, 148, 246, 0.3); }
 .slot-gems.champion-free-move { color: #7ff0d6; background: rgba(94, 199, 178, 0.16); border-color: rgba(94, 199, 178, 0.5); }
+.slot-gems.tactical-shift-move { color: #9be8ff; background: rgba(92, 184, 240, 0.16); border-color: rgba(92, 184, 240, 0.5); }
+.slot-gems.extra-attack-left { color: #ffd484; background: rgba(242, 176, 76, 0.16); border-color: rgba(242, 176, 76, 0.52); }
 
 /* Center Direct-Cast Ability Card Hotbar */
 .hotbar-center { display: flex; flex-direction: column; gap: 5px; min-width: 0; }

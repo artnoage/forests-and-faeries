@@ -1,4 +1,4 @@
-"""SRD 5.2.1 Character Builder & Level-Up engine (Step 1: Levels 1–3).
+"""SRD 5.2.1 Character Builder & Level-Up engine (Step 2: Fighter Levels 1–5; other classes Levels 1–3).
 
 Pure-Python validator and deterministic schema-1 ``ContentDoc`` generator for
 Practice custom heroes. Zero ``natural20`` imports at runtime; every combat
@@ -35,6 +35,28 @@ STANDARD_ARRAY = (15, 14, 13, 12, 10, 8)
 POINT_BUY_COSTS = {8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9}
 POINT_BUY_BUDGET = 27
 PROFICIENCY_BONUS_L1_3 = 2
+MAX_LEVEL_BY_CLASS: dict[str, int] = {
+    'fighter': 5,
+    'barbarian': 3,
+    'cleric': 3,
+    'wizard': 3,
+    'sorcerer': 3,
+    'bard': 3,
+}
+
+
+def proficiency_bonus_for_level(level: int) -> int:
+    return 2 + (max(1, int(level)) - 1) // 4
+
+
+def weapon_mastery_count_for(class_id: str, level: int) -> int:
+    cls = CLASSES.get(class_id)
+    if not cls:
+        return 0
+    counts = cls.get('weapon_mastery_counts')
+    if counts:
+        return int(counts.get(level, counts[max(counts)]))
+    return int(cls.get('weapon_mastery_count', 0))
 
 SKILL_ABILITY = {
     'acrobatics': 'dex',
@@ -88,7 +110,9 @@ CLASSES: dict[str, dict[str, Any]] = {
         ),
         'subclass_id': 'champion',
         'subclass_name': 'Champion',
+        'max_level': 5,
         'weapon_mastery_count': 3,
+        'weapon_mastery_counts': {1: 3, 2: 3, 3: 3, 4: 4, 5: 4},
         'default_model': 'guy',
         'recommended_array': {'str': 15, 'dex': 14, 'con': 13, 'int': 8, 'wis': 10, 'cha': 12},
         'starting_equipment': {
@@ -126,6 +150,7 @@ CLASSES: dict[str, dict[str, Any]] = {
         'skills': ('animal_handling', 'athletics', 'intimidation', 'nature', 'perception', 'survival'),
         'subclass_id': 'path_of_the_berserker',
         'subclass_name': 'Path of the Berserker',
+        'max_level': 3,
         'weapon_mastery_count': 2,
         'default_model': 'chruna',
         'recommended_array': {'str': 15, 'dex': 13, 'con': 14, 'int': 10, 'wis': 12, 'cha': 8},
@@ -153,6 +178,7 @@ CLASSES: dict[str, dict[str, Any]] = {
         'skills': ('history', 'insight', 'medicine', 'persuasion', 'religion'),
         'subclass_id': 'life',
         'subclass_name': 'Life Domain',
+        'max_level': 3,
         'casting_ability': 'wis',
         'cantrip_counts': {1: 3, 2: 3, 3: 3},
         'prepared_counts': {1: 4, 2: 5, 3: 6},
@@ -187,6 +213,7 @@ CLASSES: dict[str, dict[str, Any]] = {
         'scholar_skills': ('arcana', 'history', 'investigation', 'medicine', 'nature', 'religion'),
         'subclass_id': 'evoker',
         'subclass_name': 'Evoker',
+        'max_level': 3,
         'casting_ability': 'int',
         'cantrip_counts': {1: 3, 2: 3, 3: 3},
         'prepared_counts': {1: 4, 2: 5, 3: 6},
@@ -220,6 +247,7 @@ CLASSES: dict[str, dict[str, Any]] = {
         'skills': ('arcana', 'deception', 'insight', 'intimidation', 'persuasion', 'religion'),
         'subclass_id': 'draconic',
         'subclass_name': 'Draconic Sorcery',
+        'max_level': 3,
         'casting_ability': 'cha',
         'cantrip_counts': {1: 4, 2: 4, 3: 4},
         'prepared_counts': {1: 2, 2: 4, 3: 6},
@@ -252,6 +280,7 @@ CLASSES: dict[str, dict[str, Any]] = {
         'skills': ALL_SKILLS,
         'subclass_id': 'college_of_lore',
         'subclass_name': 'College of Lore',
+        'max_level': 3,
         'casting_ability': 'cha',
         'cantrip_counts': {1: 2, 2: 2, 3: 2},
         'prepared_counts': {1: 4, 2: 5, 3: 6},
@@ -708,7 +737,7 @@ SPELLS: dict[str, dict[str, Any]] = {
 
 RECIPE_ALLOWED_KEYS = frozenset({
     'version', 'id', 'name', 'model_key', 'level', 'class_id', 'species', 'lineage', 'size',
-    'background', 'bg_asi_mode', 'bg_asi', 'ability_method', 'base_abilities',
+    'background', 'bg_asi_mode', 'bg_asi', 'l4_asi_mode', 'l4_asi', 'ability_method', 'base_abilities',
     'class_skills', 'species_skill', 'versatile_feat', 'skilled_skills',
     'primal_knowledge_skill', 'lore_skills', 'expertise', 'scholar_skill',
     'fighting_style', 'divine_order', 'metamagic', 'weapon_masteries',
@@ -937,8 +966,8 @@ def validate_and_derive(
         err('name', 'Name must be 1–32 printable characters (letters, digits, spaces, apostrophe, hyphen, period, comma).')
 
     level = recipe.get('level', 1)
-    if type(level) is not int or level not in (1, 2, 3):
-        err('level', 'Level must be an integer: 1, 2, or 3.')
+    if type(level) is not int or not (1 <= level <= 5):
+        err('level', 'Level must be an integer between 1 and 5.')
         level = 1
 
     class_id = recipe.get('class_id')
@@ -946,6 +975,10 @@ def validate_and_derive(
         err('class_id', f'Unsupported class {class_id!r}.')
         raise BuilderError(errors)
     cls = CLASSES[class_id]
+    max_level = MAX_LEVEL_BY_CLASS[class_id]
+    if level > max_level:
+        err('level', f"{cls['name']} is capped at Level {max_level} in Step 2 (Levels 4–5 are currently Fighter-only).")
+        level = max_level
     is_caster = class_id in CASTER_CLASSES
 
     raw_model = recipe.get('model_key')
@@ -1061,10 +1094,42 @@ def validate_and_derive(
                 if set(asi) != allowed_bg_ab or any(v != 1 for v in asi.values()):
                     err('bg_asi', 'Mode +1/+1/+1 requires +1 to all three background abilities.')
 
-    final_scores = {a: base_scores[a] + asi.get(a, 0) for a in ABILITIES}
+    # Level 4 Ability Score Improvement (Fighter Level 4-5 only; ASI only, cap 20)
+    l4_asi_mode = recipe.get('l4_asi_mode')
+    l4_asi_raw = recipe.get('l4_asi')
+    l4_asi: dict[str, int] = {}
+    if class_id == 'fighter' and level >= 4:
+        if l4_asi_mode is None:
+            l4_asi_mode = '2'
+        if not isinstance(l4_asi_mode, str) or l4_asi_mode not in ('2', '1_1'):
+            err('l4_asi_mode', 'Level 4 Ability Score Improvement mode must be "2" (+2 to one) or "1_1" (+1 to two).')
+        elif not isinstance(l4_asi_raw, dict):
+            err('l4_asi', 'Level 4 Ability Score Improvement must be an object mapping abilities to bonuses.')
+        else:
+            for k, v in l4_asi_raw.items():
+                if not isinstance(k, str) or k not in ABILITIES:
+                    err('l4_asi', f'Unsupported Level 4 ASI ability {k!r}.')
+                elif type(v) is not int or v <= 0:
+                    err('l4_asi', f'Level 4 ASI bonus for {k} must be a positive integer.')
+                else:
+                    l4_asi[k] = v
+            if not any(e['field'] == 'l4_asi' for e in errors):
+                if l4_asi_mode == '2':
+                    if list(l4_asi.values()) != [2]:
+                        err('l4_asi', 'Mode +2 requires +2 to exactly one ability score.')
+                else:
+                    if sorted(l4_asi.values()) != [1, 1]:
+                        err('l4_asi', 'Mode +1/+1 requires +1 to exactly two distinct ability scores.')
+    else:
+        if l4_asi_mode not in (None, ''):
+            err('l4_asi_mode', 'Level 4 Ability Score Improvement applies only to Level 4–5 Fighters.')
+        if l4_asi_raw not in (None, {}):
+            err('l4_asi', 'Level 4 Ability Score Improvement applies only to Level 4–5 Fighters.')
+
+    final_scores = {a: base_scores[a] + asi.get(a, 0) + l4_asi.get(a, 0) for a in ABILITIES}
     for a, v in final_scores.items():
         if v > 20:
-            err('bg_asi', f'{ABILITY_LABELS[a]} cannot exceed 20 after background bonuses.')
+            err('l4_asi' if l4_asi.get(a, 0) > 0 else 'bg_asi', f'{ABILITY_LABELS[a]} cannot exceed 20 (got {v}).')
     mods = {a: ability_mod(final_scores[a]) for a in ABILITIES}
 
     # --- Class-specific features (Fighting Style, Divine Order, Metamagic, Masteries) ---
@@ -1105,10 +1170,10 @@ def validate_and_derive(
 
     weapon_masteries: list[str] = []
     if class_id in ('fighter', 'barbarian'):
-        need_m = cls['weapon_mastery_count']
+        need_m = weapon_mastery_count_for(class_id, level)
         wm_raw = _clean_str_list(recipe.get('weapon_masteries'), 'weapon_masteries', errors, max_len=6)
         if len(wm_raw) != need_m or len(set(wm_raw)) != need_m or any(w not in MASTERY_WEAPONS for w in wm_raw):
-            err('weapon_masteries', f"{cls['name']} must choose {need_m} distinct mastery weapons from {', '.join(MASTERY_WEAPONS)}.")
+            err('weapon_masteries', f"{cls['name']} level {level} must choose {need_m} distinct mastery weapons from {', '.join(MASTERY_WEAPONS)}.")
         else:
             weapon_masteries = wm_raw
     elif recipe.get('weapon_masteries') not in (None, []):
@@ -1607,7 +1672,7 @@ def validate_and_derive(
     # -----------------------------------------------------------------------
     # Deterministic Derivation of Schema-1 ContentDoc + CustomHeroInput
     # -----------------------------------------------------------------------
-    pb = PROFICIENCY_BONUS_L1_3
+    pb = proficiency_bonus_for_level(level)
     max_hp = _compute_max_hp(class_id, level, mods['con'])
 
     # AC
@@ -1762,7 +1827,8 @@ def validate_and_derive(
     # Features
     features: list[dict[str, Any]] = []
     if class_id == 'fighter':
-        features.append({'id': 'second_wind', 'uses': 2, 'level': level, 'die': f'1d10+{level}'})
+        sw_uses = 3 if level >= 4 else 2
+        features.append({'id': 'second_wind', 'uses': sw_uses, 'level': level, 'die': f'1d10+{level}'})
         features.append({'id': 'weapon_mastery'})
         if level >= 2:
             features.append({'id': 'action_surge', 'uses': 1})
@@ -1770,6 +1836,11 @@ def validate_and_derive(
             features.append({'id': 'martial_archetype'})
             features.append({'id': 'improved_critical'})
             features.append({'id': 'remarkable_athlete'})
+        if level >= 4:
+            features.append({'id': 'ability_score_improvement'})
+        if level >= 5:
+            features.append({'id': 'extra_attack', 'attacks': 2})
+            features.append({'id': 'tactical_shift'})
     elif class_id == 'barbarian':
         heavy_worn = bool(eq_armor and ARMORS[eq_armor]['category'] == 'heavy')
         features.append({
@@ -1958,7 +2029,7 @@ def validate_and_derive(
             'The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.'
         ),
         'provenance': {
-            'natural20_commit': 'custom-builder-step1',
+            'natural20_commit': 'custom-builder-step2',
             'exporter': 'game/builder.py',
             'files': {},
         },
@@ -2036,14 +2107,24 @@ def validate_and_derive(
         'doc': content_doc,
     }
 
-    # Level-up preview (if level < 3)
+    # Level-up preview (if level < max_level)
     next_level_preview = None
-    if level < 3:
+    if level < max_level:
         nxt = level + 1
         next_hp = _compute_max_hp(class_id, nxt, mods['con'])
         gained: list[str] = [f'+{next_hp - max_hp} max HP ({max_hp} → {next_hp})']
         if class_id == 'fighter':
-            gained.append('Action Surge (1 use), Tactical Mind (sheet-only)' if nxt == 2 else 'Champion: Improved Critical (19–20), Remarkable Athlete')
+            if nxt == 2:
+                gained.append('Action Surge (1 use), Tactical Mind (sheet-only)')
+            elif nxt == 3:
+                gained.append('Champion: Improved Critical (19–20), Remarkable Athlete')
+            elif nxt == 4:
+                gained.append('Ability Score Improvement (+2 to one ability or +1/+1 to two, max 20; CON increase adds retroactive HP)')
+                gained.append('Second Wind rises to 3 uses; Weapon Mastery rises to 4 weapon kinds')
+            elif nxt == 5:
+                gained.append('Proficiency Bonus rises (+2 → +3)')
+                gained.append('Extra Attack: attack twice whenever you take the Attack action on your turn')
+                gained.append('Tactical Shift: move up to half your Speed without Opportunity Attacks on Second Wind')
         elif class_id == 'barbarian':
             gained.append('Danger Sense, Reckless Attack' if nxt == 2 else 'Path of the Berserker: Frenzy, Rage (3 uses), Primal Knowledge (+1 Barbarian skill)')
         elif class_id == 'cleric':
@@ -2069,6 +2150,7 @@ def validate_and_derive(
     summary = {
         'name': name,
         'level': level,
+        'max_level': max_level,
         'class_id': class_id,
         'class_name': cls['name'],
         'subclass_id': subclass_id,

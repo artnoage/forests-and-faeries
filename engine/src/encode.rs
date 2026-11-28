@@ -1867,7 +1867,14 @@ fn dpr_vs_ac14(f: &Fight, u: usize) -> f64 {
 }
 
 fn attacks_per_action(f: &Fight, u: usize) -> i32 {
-    f.units[u].t.multiattack.iter().map(|c| c.len() as i32).max().unwrap_or(1).max(1)
+    let t = &f.units[u].t;
+    t.multiattack
+        .iter()
+        .map(|c| c.len() as i32)
+        .max()
+        .unwrap_or(1)
+        .max(i32::from(t.extra_attacks))
+        .max(1)
 }
 
 /// `ember-gen-v4`: damaging attacks per Attack action (excludes non-damaging
@@ -1884,6 +1891,7 @@ fn attacks_per_action_v4(f: &Fight, u: usize) -> i32 {
         })
         .max()
         .unwrap_or(1)
+        .max(i32::from(t.extra_attacks))
         .max(1)
 }
 
@@ -1918,7 +1926,11 @@ fn dpr_vs_ac14_v4(f: &Fight, u: usize) -> f64 {
         }
     }
     if unit.t.multiattack.is_empty() {
-        return best_single;
+        return if unit.t.extra_attacks > 1 {
+            best_single * f64::from(unit.t.extra_attacks)
+        } else {
+            best_single
+        };
     }
     let mut best_combo = best_single;
     for combo in &unit.t.multiattack {

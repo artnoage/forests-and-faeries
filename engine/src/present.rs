@@ -32,7 +32,7 @@ use crate::tape::{DrawVal, Ev, Placement};
 use crate::trace::Trace;
 use crate::web_events::{DeathSave, SaveOutcome, WebEv};
 
-pub const CURRENT_WEB_REPLAY_VERSION: u8 = 24;
+pub const CURRENT_WEB_REPLAY_VERSION: u8 = 25;
 
 pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
     match replay_version {
@@ -44,7 +44,8 @@ pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
         21 => 19,
         22 => 20,
         23 => 21,
-        _ => 22,
+        24 => 22,
+        _ => 23,
     }
 }
 const MAX_LOG: usize = 180;
@@ -1137,10 +1138,13 @@ impl WebArena {
         let moves = f.prepare_move(mover, &path[..limit]);
         if contact.is_some() { self.push_log("The route is blocked.", "info", self.current_round()); }
         let f = self.fight.as_mut().unwrap();
-        let oas = if f.champion_move_fits(mover, path) {
+        let champion_fits = f.champion_move_fits(mover, path);
+        let ts_fits = !champion_fits && f.tactical_shift_move_fits(mover, path);
+        let oas = if champion_fits || ts_fits {
             Vec::new()
         } else {
             f.units[mover].champion_movement = 0;
+            f.units[mover].tactical_shift_movement = 0;
             f.opportunity_attacks(mover, &moves)
         };
 
@@ -1973,6 +1977,16 @@ impl WebArena {
                         continue;
                     }
                     self.push_log(&format!("{who} uses Second Wind: {roll_fmt} healing."), "info", round);
+                    if self.replay_version >= 25 {
+                        let tsm = self.fight.as_ref().unwrap().units[u].tactical_shift_movement;
+                        if tsm >= 5 {
+                            self.push_log(
+                                &format!("{who} can move up to {tsm} ft without opportunity attacks (Tactical Shift)."),
+                                "info",
+                                round,
+                            );
+                        }
+                    }
                     let uid = self.fight.as_ref().unwrap().units[u].id.clone();
                     let mut m = Map::new();
                     m.insert("type".into(), json!("heal"));
@@ -2962,7 +2976,11 @@ impl WebArena {
                         }
                     }
                 }
-                if unit.t.second_wind_uses > 0 && unit.bonus > 0 && unit.second_wind_count > 0 && unit.hp < f.max_hp_of(actor) {
+                if unit.t.second_wind_uses > 0
+                    && unit.bonus > 0
+                    && unit.second_wind_count > 0
+                    && (unit.hp < f.max_hp_of(actor) || (f.rule_version() >= 23 && unit.t.tactical_shift))
+                {
                     non_spell.push(Act::SecondWind);
                 }
                 if unit.t.action_surge_uses > 0 && !unit.action_surge_flag && unit.action_surge_count > 0 {
@@ -2975,7 +2993,12 @@ impl WebArena {
                     non_spell.push(Act::HideBonus);
                 }
                 let speed = f.speed_of(actor);
-                if f.units[actor].prone() && speed > 0 && f.units[actor].available_movement() >= speed / 2 {
+                let stand_mv = if f.rule_version() >= 23 {
+                    f.units[actor].ordinary_movement()
+                } else {
+                    f.units[actor].available_movement()
+                };
+                if f.units[actor].prone() && speed > 0 && stand_mv >= speed / 2 {
                     non_spell.push(Act::Stand);
                 }
                 if f.units[actor].t.pc {
@@ -3745,6 +3768,12 @@ impl WebArena {
         });
         if self.replay_version >= 13 && unit.champion_movement > 0 {
             resources["champion_movement"] = json!(unit.champion_movement);
+        }
+        if self.replay_version >= 25 && unit.extra_attacks_remaining > 0 {
+            resources["extra_attacks_remaining"] = json!(unit.extra_attacks_remaining);
+        }
+        if self.replay_version >= 25 && unit.tactical_shift_movement >= 5 {
+            resources["tactical_shift_movement"] = json!(unit.tactical_shift_movement);
         }
         resources
     }

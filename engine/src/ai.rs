@@ -490,7 +490,11 @@ impl Fight {
             acts.push(Act::Dash);
             if self.rule_version >= 6 { acts.push(Act::Disengage); }
         }
-        if unit.t.second_wind_uses > 0 && unit.bonus > 0 && unit.second_wind_count > 0 && unit.hp < self.max_hp_of(u) {
+        if unit.t.second_wind_uses > 0
+            && unit.bonus > 0
+            && unit.second_wind_count > 0
+            && (unit.hp < self.max_hp_of(u) || (self.rule_version >= 23 && unit.t.tactical_shift))
+        {
             acts.push(Act::SecondWind);
         }
         if unit.t.action_surge_uses > 0 && !unit.action_surge_flag && unit.action_surge_count > 0 {
@@ -508,9 +512,14 @@ impl Fight {
         if self.rule_version >= 6 && !self.units[u].t.pc {
             acts.extend(crate::batch::movement_paths(self, u, 0, true, None).into_iter().map(Act::Move));
         }
-        // `StandAction.can`: prone, speed > 0, movement for half the speed
+        // `StandAction.can`: prone, speed > 0, ordinary movement for half the speed (rule 23 excludes Tactical Shift)
         let speed = self.speed_of(u);
-        if self.units[u].prone() && speed > 0 && self.units[u].available_movement() >= speed / 2 {
+        let stand_mv = if self.rule_version >= 23 {
+            self.units[u].ordinary_movement()
+        } else {
+            self.units[u].available_movement()
+        };
+        if self.units[u].prone() && speed > 0 && stand_mv >= speed / 2 {
             acts.push(Act::Stand);
         }
         if self.units[u].t.pc {
@@ -1387,7 +1396,9 @@ impl Fight {
         let mut adjusted = Vec::with_capacity(generic.len());
         for (i, mut s) in generic {
             if matches!(cands[i], Act::ActionSurge) {
-                s = if self.enemy_within(u, 1) && self.units[u].action <= 0 { 1.0 } else { -1.0 };
+                let ready = self.units[u].action <= 0
+                    && (self.rule_version < 23 || self.units[u].extra_attacks_remaining <= 0);
+                s = if self.enemy_within(u, 1) && ready { 1.0 } else { -1.0 };
             }
             let dropped = self.pending_rays(u).is_none()
                 && (s == SKIP_NATIVE || (s < 0.0 && !matches!(cands[i], Act::Move(_) | Act::Attack { .. } | Act::BlindAttack { .. })));
@@ -1440,6 +1451,9 @@ impl Fight {
         let expected_heal = 5.5 + unit.t.fighter_level as f64;
         let mhp = self.max_hp_of(u);
         let missing = (mhp - unit.hp).max(0);
+        if self.rule_version >= 23 && missing <= 0 && !unit.unconscious() {
+            return -0.5;
+        }
         let base = if unit.cursed {
             -1.0
         } else if missing <= 0 && !unit.unconscious() {

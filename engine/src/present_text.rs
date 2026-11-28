@@ -166,6 +166,10 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
                 "otherworldly_presence" => "You know the Thaumaturgy cantrip.",
                 "darkvision" => "See in Dim Light within 60 ft as Bright Light, and in Darkness as Dim Light.",
                 "magic_initiate_cleric" => "You know Guidance and Spare the Dying, and have Bless prepared with one free cast per Long Rest.",
+                _ if replay_version < 25 => "",
+                "ability_score_improvement" => "Increase one ability score by 2, or two ability scores by 1 each (maximum 20).",
+                "extra_attack" => "Attack twice instead of once whenever you take the Attack action on your turn.",
+                "tactical_shift" => "Whenever you activate Second Wind with a Bonus Action, move up to half your Speed without provoking Opportunity Attacks.",
                 _ => "",
             };
             json!({"name": title_words(&f.id), "text": detail})
@@ -550,9 +554,8 @@ pub(crate) fn custom_hero_sheet(
         let fid = f.id.as_str();
         let text: String = match fid {
             "second_wind" => format!(
-                "Bonus action: regain {}+{} HP. {} {}.",
+                "Bonus action: regain {} HP. {} {}.",
                 t.second_wind_die.text(),
-                t.fighter_level,
                 t.second_wind_uses,
                 if t.second_wind_uses == 1 { "use" } else { "uses" }
             ),
@@ -561,6 +564,9 @@ pub(crate) fn custom_hero_sheet(
                 t.action_surge_uses,
                 if t.action_surge_uses == 1 { "use" } else { "uses" }
             ),
+            "ability_score_improvement" => "Increase one ability score by 2, or two ability scores by 1 each (maximum 20).".into(),
+            "extra_attack" => format!("Attack {} times whenever you take the Attack action on your turn.", t.extra_attacks.max(2)),
+            "tactical_shift" => "Whenever you activate Second Wind with a Bonus Action, move up to half your Speed without provoking Opportunity Attacks.".into(),
             "improved_critical" => "Champion: critical hits on a natural 19 or 20.".into(),
             "remarkable_athlete" => "Advantage on Initiative and Athletics; after a critical hit, move up to half your speed without provoking Opportunity Attacks.".into(),
             "great_weapon_fighting" => "Treat any 1 or 2 on a two-handed or versatile-in-two-hands melee weapon damage die as a 3.".into(),

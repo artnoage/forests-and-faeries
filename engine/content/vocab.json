@@ -275,7 +275,10 @@
    "bonus_proficiencies": 94,
    "cutting_words": 95,
    "fiendish_legacy": 96,
-   "otherworldly_presence": 97
+   "otherworldly_presence": 97,
+   "extra_attack": 98,
+   "tactical_shift": 99,
+   "ability_score_improvement": 100
   },
   "spells": {
    "sacred_flame": 0,

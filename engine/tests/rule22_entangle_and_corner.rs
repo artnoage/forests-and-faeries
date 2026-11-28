@@ -1,12 +1,12 @@
 //! Replays every committed rule-22 Natural20 reference tape in `fixtures/r22/`
-//! (pinned to `reference/NATURAL20_COMMIT`, fixing Entangle Difficult Terrain
+//! (pinned to `NATURAL20_COMMIT_RULE_22`, fixing Entangle Difficult Terrain
 //! duration through round r+10 before the caster's turn and sealed-diagonal
 //! final-step `line_of_sight(..., inclusive=False)` in Natural20 N20-127)
 //! and requires zero divergences.
 
 use std::path::Path;
 
-use ember_rs::batch::NATURAL20_COMMIT;
+use ember_rs::batch::NATURAL20_COMMIT_RULE_22;
 use ember_rs::content::ContentPool;
 use ember_rs::replay::{check_stats, install_quiet_hook, replay_file, Outcome};
 use ember_rs::tape::{Ev, Tape};
@@ -23,7 +23,7 @@ fn rule22_entangle_and_sealed_diagonal_fixtures_replay_without_divergence() {
     files.sort();
     assert!(files.len() >= 3, "expected >= 3 rule-22 fixtures, got {}", files.len());
     let pool = ContentPool::global();
-    let pinned = NATURAL20_COMMIT.trim();
+    let pinned = NATURAL20_COMMIT_RULE_22;
     let mut failures = Vec::new();
     let mut saw_r11_entangle_10ft = false;
     let mut saw_sealed_diag_reject = false;
