@@ -652,3 +652,154 @@ fn rule23_vs_rule22_shipped_fights_and_observations_unchanged() {
         assert_eq!(f22.winner, f23.winner);
     }
 }
+
+#[test]
+fn rule23_shipped_champion_crit_stand_preserved_and_tactical_shift_excluded() {
+    // Side-by-side regression:
+    // 1. Shipped L3 Champion Guy (prone, 0 ordinary movement) lands an actual critical hit
+    //    granting 15 ft Remarkable Athlete movement -> Rule 23 preserves Rule 22's Stand offer
+    //    in both external and Web menus.
+    // 2. Prone L5 Fighter (fighter_l5, 0 ordinary movement) activates Second Wind granting
+    //    15 ft Tactical Shift -> Stand is NOT offered in either external or Web menus.
+    let rows = ["HHHHHHH", "H.....H", "H.....H", "H.....H", "HHHHHHH"].map(str::to_string);
+    let make_guy = |rv: i32, seed: u64| {
+        let ids = ["guy".to_string(), "zombie-1".to_string()];
+        let placements = [
+            Placement { id: ids[0].clone(), x: 2, y: 2 },
+            Placement { id: ids[1].clone(), x: 3, y: 2 },
+        ];
+        let mut fight = Fight::on_map_pool(
+            PoolRef::from_static(ContentPool::global()),
+            Grid::shared(&rows).unwrap(),
+            &ids,
+            &placements,
+            10,
+            Trace::free(seed),
+        )
+        .unwrap();
+        fight.set_rule_version(rv);
+        let mut env = Env::new(fight, [Controller::External, Controller::External], false);
+        while env.fight.current() != 0 {
+            let end = env.decision().unwrap().end_turn_row().unwrap();
+            env.step(end).unwrap();
+        }
+        env.fight.units[0].movement = 0;
+        env.fight.units[0].add_status(St::Prone);
+        env.fight.units[1].hp = 200;
+        env.fight
+    };
+
+    let mut found_crit = false;
+    for seed in 1..2000u64 {
+        let mut r22 = make_guy(22, seed);
+        assert!(r22.units[0].t.remarkable_athlete);
+        r22.execute_action(0, &Act::Attack { atk: 0, target: 1, reaction: false });
+        if r22.units[0].champion_movement < 15 {
+            continue;
+        }
+        let mut r23 = make_guy(23, seed);
+        r23.execute_action(0, &Act::Attack { atk: 0, target: 1, reaction: false });
+        assert_eq!(r22.digest(), r23.digest());
+        assert_eq!(r23.units[0].movement, 0);
+        assert_eq!(r23.units[0].champion_movement, 15);
+        let r22_stand = r22.external_decision(0, false, 1).legal.iter().any(|a| matches!(a, Act::Stand));
+        let r23_stand = r23.external_decision(0, false, 1).legal.iter().any(|a| matches!(a, Act::Stand));
+        assert!(r22_stand, "Rule 22 shipped Champion after crit must offer Stand");
+        assert_eq!(r22_stand, r23_stand, "Rule 23 must preserve shipped Champion crit Stand");
+        assert!(r23.units[0].stand_movement() >= r23.speed_of(0) / 2);
+        found_crit = true;
+        break;
+    }
+    assert!(found_crit, "no critical hit found for shipped Champion Guy");
+
+    // Companion check: Prone fighter_l5 with 0 ordinary movement + 15 ft Tactical Shift -> NO Stand.
+    let ids = ["fighter_l5".to_string(), "zombie-1".to_string()];
+    let placements = [
+        Placement { id: ids[0].clone(), x: 2, y: 2 },
+        Placement { id: ids[1].clone(), x: 3, y: 2 },
+    ];
+    let mut f5 = Fight::on_map_pool(
+        PoolRef::from_static(ContentPool::global()),
+        Grid::shared(&rows).unwrap(),
+        &ids,
+        &placements,
+        10,
+        Trace::free(7),
+    )
+    .unwrap();
+    f5.set_rule_version(23);
+    let mut env5 = Env::new(f5, [Controller::External, Controller::External], false);
+    while env5.fight.current() != 0 {
+        let end = env5.decision().unwrap().end_turn_row().unwrap();
+        env5.step(end).unwrap();
+    }
+    env5.fight.units[0].movement = 0;
+    env5.fight.units[0].champion_movement = 0;
+    env5.fight.units[0].add_status(St::Prone);
+    env5.fight.execute_action(0, &Act::SecondWind);
+    assert_eq!(env5.fight.units[0].tactical_shift_movement, 15);
+    assert_eq!(env5.fight.units[0].stand_movement(), 0);
+    assert!(
+        !env5.fight.external_decision(0, false, 1).legal.iter().any(|a| matches!(a, Act::Stand)),
+        "Prone L5 Fighter with Tactical Shift and 0 ordinary movement must NOT be offered Stand"
+    );
+}
+
+#[test]
+fn rule23_fighter_l5_fixtures_replay_without_divergence() {
+    use std::path::Path;
+    use ember_rs::batch::NATURAL20_COMMIT;
+    use ember_rs::replay::{check_stats, install_quiet_hook, replay_file, Outcome};
+    use ember_rs::tape::{Ev, Tape};
+
+    install_quiet_hook();
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures").join("r23");
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .expect("fixtures/r23/ directory")
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
+        .collect();
+    files.sort();
+    assert!(files.len() >= 2, "expected >= 2 rule-23 Fighter L5 fixtures, got {}", files.len());
+    let pool = ContentPool::global();
+    let mut failures = Vec::new();
+    let mut saw_ear = false;
+    let mut saw_tsm = false;
+
+    for f in &files {
+        let name = f.file_name().unwrap().to_string_lossy().into_owned();
+        let tape = Tape::load(f).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(tape.header.version, 23, "{name}: expected rule version 23");
+        let pinned = NATURAL20_COMMIT.trim();
+        assert_eq!(tape.header.n20_commit, pinned, "{name}: expected pinned Rule 23 commit {pinned}");
+        assert!(tape.header.units.iter().any(|u| u == "fighter_l5"), "{name}: expected fighter_l5 unit");
+        check_stats(&tape.header, pool).unwrap_or_else(|e| panic!("{name}: {e}"));
+        for ev in &tape.events {
+            if let Ev::State(s) = ev {
+                for u in &s.units {
+                    if u.id == "fighter_l5" {
+                        if u.ear.unwrap_or(0) > 0 {
+                            saw_ear = true;
+                        }
+                        if u.tsm.unwrap_or(0) > 0 {
+                            saw_tsm = true;
+                        }
+                    }
+                }
+            }
+        }
+        match replay_file(f) {
+            Ok(Outcome::Match { .. }) => {}
+            Ok(Outcome::Diverged(d)) => failures.push(format!("{name}: {d}")),
+            Ok(Outcome::Incomplete { consumed, remaining }) => {
+                failures.push(format!("{name}: stopped after {consumed} events, {remaining} left"))
+            }
+            Ok(Outcome::Crashed(m)) => failures.push(format!("{name}: crashed: {m}")),
+            Ok(Outcome::Setup(m)) => failures.push(format!("{name}: setup: {m}")),
+            Err(e) => failures.push(format!("{name}: {e}")),
+        }
+    }
+    assert!(saw_ear, "expected fixtures/r23/ tapes to exercise pending Extra Attack (ear > 0) in state digests");
+    assert!(saw_tsm, "expected fixtures/r23/ tapes to exercise pending Tactical Shift (tsm > 0) in state digests");
+    assert!(failures.is_empty(), "{} of {} r23 tapes failed:\n{}", failures.len(), files.len(), failures.join("\n"));
+}

@@ -555,6 +555,7 @@ def test_batch_env_rule_version_isolation_and_rule17_curogana_compat(tmp_path: P
     }
     assert rule_pins[18] in srd_commits, f'rule 18/19 pin {rule_pins[18]} not found in engine/content/srd provenance'
     assert rule_pins[22] in srd_commits, f'rule 22 pin {rule_pins[22]} not found in engine/content/srd provenance'
+    assert rule_pins[23] in srd_commits, f'rule 23 pin {rule_pins[23]} not found in engine/content/srd provenance'
     if (repo_root / '.git').exists():
         import subprocess
         hist = subprocess.check_output(

@@ -512,10 +512,10 @@ impl Fight {
         if self.rule_version >= 6 && !self.units[u].t.pc {
             acts.extend(crate::batch::movement_paths(self, u, 0, true, None).into_iter().map(Act::Move));
         }
-        // `StandAction.can`: prone, speed > 0, ordinary movement for half the speed (rule 23 excludes Tactical Shift)
+        // `StandAction.can`: prone, speed > 0, movement/champion_movement for half the speed (rule 23 excludes Tactical Shift)
         let speed = self.speed_of(u);
         let stand_mv = if self.rule_version >= 23 {
-            self.units[u].ordinary_movement()
+            self.units[u].stand_movement()
         } else {
             self.units[u].available_movement()
         };

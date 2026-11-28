@@ -987,6 +987,7 @@ mod pin_tests {
         assert_eq!(NATURAL20_COMMIT_RULE_18_19, read_prov("curogana.json"));
         assert_eq!(NATURAL20_COMMIT_RULE_22, read_prov("ogre.json"));
         assert_eq!(NATURAL20_COMMIT_RULE_22, read_prov("owlbear.json"));
+        assert_eq!(ref_pin, read_prov("fighter_l5.json"));
 
         // If git metadata is available, every historical pin (17, 18/19, 20, 21, 22) must exist in
         // engine/reference/NATURAL20_COMMIT's commit history (preventing typos or invented hashes).

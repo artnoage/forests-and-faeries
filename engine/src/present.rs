@@ -2994,7 +2994,7 @@ impl WebArena {
                 }
                 let speed = f.speed_of(actor);
                 let stand_mv = if f.rule_version() >= 23 {
-                    f.units[actor].ordinary_movement()
+                    f.units[actor].stand_movement()
                 } else {
                     f.units[actor].available_movement()
                 };

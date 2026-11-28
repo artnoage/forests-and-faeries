@@ -318,12 +318,13 @@ impl Unit {
             self.movement.max(self.champion_movement).max(self.tactical_shift_movement)
         }
     }
-    /// Ordinary movement budget (excludes Champion free move and Tactical Shift; used for Stand).
-    pub fn ordinary_movement(&self) -> i32 {
+    /// Movement eligible for `Stand`: ordinary movement or Champion's pre-existing
+    /// Remarkable Athlete crit-move budget, excluding Tactical Shift's Second Wind budget.
+    pub fn stand_movement(&self) -> i32 {
         if self.unconscious() || self.is_grappled() {
             0
         } else {
-            self.movement
+            self.movement.max(self.champion_movement)
         }
     }
     #[inline]
@@ -2440,7 +2441,7 @@ impl Fight {
         self.scorching_rays = None;
         let current = self.current();
         self.units[current].champion_movement = 0;
-        self.units[current].extra_attacks_remaining = 0;
+        // `extra_attacks_remaining` resets in `reset_turn` (Natural20 `battle.py:846`), not `end_turn`.
         self.units[current].tactical_shift_movement = 0;
         if self.rule_version >= 8 && !self.units[current].dead() && self.units[current].t.size != "tiny" {
             let size_rank = |size: &str| ["tiny", "small", "medium", "large", "huge", "gargantuan"].iter().position(|&s| s == size);

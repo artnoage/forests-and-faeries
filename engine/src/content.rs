@@ -2930,12 +2930,12 @@ mod tests {
     #[test]
     fn global_pool_loads() {
         let pool = ContentPool::global();
-        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 21);
+        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 22);
         assert_eq!(pool.tid("guy_l3"), pool.tid("guy"));
         assert_eq!(pool.tid("ilyra_l2"), pool.tid("ilyra"));
         assert_eq!(pool.tid("vesper_l3"), pool.tid("vesper"));
         for id in [
-            "guy", "elion", "curogana", "mara", "ilyra", "vesper", "vesper_l1", "vesper_l2",
+            "guy", "elion", "curogana", "mara", "ilyra", "vesper", "vesper_l1", "vesper_l2", "fighter_l5",
             "skeleton", "zombie", "ghoul", "ghast", "specter", "shadow", "wight",
             "goblin_minion", "goblin_warrior", "goblin_boss", "mummy", "chruna",
             "violet_fungus", "giant_wasp", "satyr", "steam_mephit", "blink_dog", "sprite",

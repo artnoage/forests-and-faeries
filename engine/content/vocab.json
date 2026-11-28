@@ -130,7 +130,8 @@
    "will_o_wisp": 30,
    "vesper": 31,
    "ogre": 32,
-   "owlbear": 33
+   "owlbear": 33,
+   "fighter": 34
   },
   "classes": {
    "fighter": 0,
@@ -325,7 +326,8 @@
    "mara": 3,
    "ilyra": 4,
    "chruna": 5,
-   "vesper": 6
+   "vesper": 6,
+   "fighter": 7
   }
  }
 }
