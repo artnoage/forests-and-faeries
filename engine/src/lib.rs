@@ -28,6 +28,8 @@ pub mod path;
 pub mod present;
 pub mod present_text;
 pub mod replay;
+#[cfg(test)]
+mod rule25_tests;
 pub mod spells;
 pub mod sorcerer;
 pub mod spec;

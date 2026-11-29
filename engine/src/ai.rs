@@ -808,7 +808,7 @@ impl Fight {
 
     /// Shortest placeable one-square path to a visible enemy or its last known square.
     /// Start at the targets so a single traversal covers every candidate, including detours.
-    fn pursuit_distances(&self, u: usize, targets: &[Pos], occupied: &crate::map::Bits) -> Vec<u16> {
+    pub(crate) fn pursuit_distances(&self, u: usize, targets: &[Pos], occupied: &crate::map::Bits) -> Vec<u16> {
         let mut distances = vec![u16::MAX; self.grid.cells()];
         let mut queue = VecDeque::new();
         for &(x, y) in targets {
@@ -866,8 +866,18 @@ impl Fight {
             return;
         }
         let base_sz = self.units[u].t.token_size;
+        let r25 = self.rule_version >= 25;
+        if r25 && !self.incorporeal(u) {
+            self.pursuit_costs_squeezing(u, base_sz, distances, queue, occupied);
+            return;
+        }
         while let Some(i) = queue.pop_front() {
             let (x, y) = self.grid.pos_of(i);
+            // Rule 25, incorporeal only: the origin's full footprint must be in bounds
+            // (`Map.passable` ignores squeezing for incorporeal movement).
+            if r25 && !self.footprint_terrain_clear(u, (x, y)) {
+                continue;
+            }
             for nx in x - 1..=x + 1 {
                 for ny in y - 1..=y + 1 {
                     if !self.footprint_terrain_clear(u, (nx, ny))
@@ -883,6 +893,56 @@ impl Fight {
                     {
                         distances[j] = distances[i] + 1;
                         queue.push_back(j);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Rule 25 `generic_controller.py:pursuit_distances` for a multi-square
+    /// creature: a cheapest-cost search from the goals that may route through
+    /// squares the creature fits only by squeezing (`passable(..., allow_squeeze=True)`:
+    /// the anchor square in bounds, not a wall and not held by a creature it can't
+    /// pass). Entering a square costs 1, or 2 when it needs a squeeze (its full
+    /// footprint is not clear: `requires_squeeze`, the extra foot that
+    /// `compute_actual_moves` charges). Diagonal corners are unchanged. When no
+    /// square needs a squeeze every cost is 1, so the distances equal the plain BFS.
+    #[cold]
+    #[inline(never)]
+    fn pursuit_costs_squeezing(
+        &self,
+        u: usize,
+        base_sz: u8,
+        distances: &mut [u16],
+        queue: &mut VecDeque<usize>,
+        occupied: &crate::map::Bits,
+    ) {
+        use std::cmp::Reverse;
+        let grid = &self.grid;
+        let full_clear = |p: Pos| {
+            self.footprint_terrain_clear(u, p)
+                && !crate::engine::UnitCells::new(p, base_sz).any(|c| occupied.get(grid.index(c.0, c.1)))
+        };
+        let mut heap: std::collections::BinaryHeap<Reverse<(u16, usize)>> =
+            queue.drain(..).map(|i| Reverse((distances[i], i))).collect();
+        while let Some(Reverse((d, i))) = heap.pop() {
+            if d != distances[i] {
+                continue;
+            }
+            let (x, y) = grid.pos_of(i);
+            let next = d + if full_clear((x, y)) { 1 } else { 2 };
+            for nx in x - 1..=x + 1 {
+                for ny in y - 1..=y + 1 {
+                    if !grid.in_bounds(nx, ny)
+                        || grid.is_wall(nx, ny)
+                        || (self.rule_version >= 5 && !self.step_clears_corner(u, (x, y), (nx, ny)))
+                    {
+                        continue;
+                    }
+                    let j = grid.index(nx, ny);
+                    if next < distances[j] && !occupied.get(j) {
+                        distances[j] = next;
+                        heap.push(Reverse((next, j)));
                     }
                 }
             }

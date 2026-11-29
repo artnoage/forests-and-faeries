@@ -599,7 +599,9 @@ impl Fight {
                         let seen_or_ally = ent.is_some_and(|e| (self.opposing(u, e) && self.can_see(u, e)) || self.allies(u, e));
                         if !seen_or_ally {
                             // Unseen heard foe (e.g., invisible Sprite/Will-o'-Wisp): top priority!
-                            let already = ent.is_some_and(|e| self.has_effect(e, EffKey::FaerieFire));
+                            // Rule 25 (`faerie_fire_spell.py:best_origin`): the +10 holds even
+                            // when the foe is already outlined.
+                            let already = self.rule_version < 25 && ent.is_some_and(|e| self.has_effect(e, EffKey::FaerieFire));
                             if !already {
                                 score += 10;
                             }

@@ -119,7 +119,12 @@ impl Fight {
             true,
         );
         self.register_effect(tgt, EffKey::BardicInspiration, obj, Some(BARDIC_INSPIRATION_SECONDS));
-        self.add_casted(src, tgt, obj, Some(BARDIC_INSPIRATION_SECONDS));
+        // Rule 25: the die belongs to the recipient (Natural20 `target.add_casted_effect`,
+        // `bardic_inspiration_action.py`), so the bard's death (`make_dead` dismissing the
+        // bard's casted effects) no longer takes it away. SRD 5.2.1 p. 32 sets no such end.
+        if self.rule_version < 25 {
+            self.add_casted(src, tgt, obj, Some(BARDIC_INSPIRATION_SECONDS));
+        }
         let src_pos = self.units[src].pos;
         let tgt_pos = self.units[tgt].pos;
         let die_label = match die.sides {

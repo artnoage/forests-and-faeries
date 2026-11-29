@@ -1,6 +1,6 @@
 use ember_rs::batch::{
     natural20_commit_for_rule_version, DEFAULT_BATCH_RULE_VERSION, NATURAL20_COMMIT,
-    NATURAL20_COMMIT_RULE_23,
+    NATURAL20_COMMIT_RULE_23, NATURAL20_COMMIT_RULE_24,
 };
 use ember_rs::content::{ContentDoc, ContentPool, SpellId, Template};
 use ember_rs::effects::{EffKey, ObjKind};
@@ -255,10 +255,11 @@ fn make_custom_hero_input(id: &str, doc: Value) -> CustomHeroInput {
 #[test]
 fn rule24_versioning_pins_and_template_gating() {
     assert_eq!(DEFAULT_BATCH_RULE_VERSION, 17);
-    assert_eq!(CURRENT_RULE_VERSION, 24);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 26);
+    assert_eq!(CURRENT_RULE_VERSION, 25);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 27);
     assert_eq!(natural20_commit_for_rule_version(23), NATURAL20_COMMIT_RULE_23);
-    assert_eq!(natural20_commit_for_rule_version(24), NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(24), NATURAL20_COMMIT_RULE_24);
+    assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT.trim());
 
     let pool = ContentPool::global();
     // Shipped Barbarian controls stay Rule 1!
@@ -771,7 +772,7 @@ fn rule24_barbarian_l5_fixtures_replay_without_divergence() {
         let name = f.file_name().unwrap().to_string_lossy().into_owned();
         let tape = Tape::load(f).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(tape.header.version, 24, "{name}: expected rule version 24");
-        let pinned = NATURAL20_COMMIT.trim();
+        let pinned = NATURAL20_COMMIT_RULE_24;
         assert_eq!(tape.header.n20_commit, pinned, "{name}: expected pinned Rule 24 commit {pinned}");
         assert!(tape.header.units.iter().any(|u| u == "barbarian_l5"), "{name}: expected barbarian_l5 unit");
         check_stats(&tape.header, pool).unwrap_or_else(|e| panic!("{name}: {e}"));

@@ -504,6 +504,9 @@ impl Fight {
                     1.0
                 }
             }
+            // Rule 25: Natural20 `FaerieFireEffect` has no `ai_concentration_value`,
+            // so `spell_ai.concentration_value` charges the flat 4.0.
+            ObjKind::FaerieFire if self.rule_version >= 25 => 4.0,
             ObjKind::FaerieFire => {
                 let mut val = 0.0;
                 for i in 0..self.units.len() {
@@ -2897,18 +2900,27 @@ impl Fight {
                     self.emit_web(crate::web_events::WebEv::SeeInvisibilityCast { caster: u, pos });
                 }
                 Item::ViciousMockery { t } => {
-                    if !self.units[t].dead() {
+                    // Rule 25 (`vicious_mockery_spell.py:apply`): the effect and hooks are
+                    // registered on the target even when the damage killed it, and only
+                    // there (no `add_casted_effect` on the caster).
+                    let r25 = self.rule_version >= 25;
+                    if r25 || !self.units[t].dead() {
                         for old in self.active_effects(t, EffKey::ViciousMockery) {
                             self.dismiss_effect(t, old);
                         }
                         let obj = self.new_obj(ViciousMockery, ObjKind::ViciousMockery { target: t }, u, vec![t], true);
-                        self.add_casted(u, t, obj, Some(12));
+                        if !r25 {
+                            self.add_casted(u, t, obj, Some(12));
+                        }
                         self.register_effect(t, EffKey::ViciousMockery, obj, Some(12));
                         self.register_hook(t, HookEv::EndOfTurn, HookKind::ViciousMockeryEnd, obj, Some(12));
                     }
                 }
                 Item::StarryWisp { t } => {
-                    if !self.units[t].dead() {
+                    // Rule 25 (`StarryWispSpell.apply`): the outline is registered even
+                    // when the radiant damage killed the target; the caster's end-of-turn
+                    // hook still removes it.
+                    if self.rule_version >= 25 || !self.units[t].dead() {
                         for old in self.active_effects(t, EffKey::StarryWisp) {
                             self.dismiss_effect(t, old);
                         }
