@@ -32,7 +32,7 @@ use crate::tape::{DrawVal, Ev, Placement};
 use crate::trace::Trace;
 use crate::web_events::{DeathSave, SaveOutcome, WebEv};
 
-pub const CURRENT_WEB_REPLAY_VERSION: u8 = 25;
+pub const CURRENT_WEB_REPLAY_VERSION: u8 = 26;
 
 pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
     match replay_version {
@@ -45,7 +45,17 @@ pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
         22 => 20,
         23 => 21,
         24 => 22,
-        _ => 23,
+        25 => 23,
+        _ => 24,
+    }
+}
+
+fn min_web_replay_version_for_rule(min_rule: i32) -> u8 {
+    match min_rule {
+        24 => 26,
+        23 => 25,
+        20 => 22,
+        _ => 1,
     }
 }
 const MAX_LOG: usize = 180;
@@ -411,8 +421,9 @@ impl WebArena {
         for ru in &roster {
             let min = Fight::min_rule_version_for_template(&ru.t);
             if min_check_version < min {
+                let min_rv = min_web_replay_version_for_rule(min);
                 return Err(format!(
-                    "{} ({}) requires web replay_version >= 22 (rule_version >= {min}), got replay_version {replay_version} (rule_version {min_check_version})",
+                    "{} ({}) requires web replay_version >= {min_rv} (rule_version >= {min}), got replay_version {replay_version} (rule_version {min_check_version})",
                     ru.id, ru.t.id
                 ));
             }
@@ -3919,7 +3930,7 @@ impl WebArena {
         m.insert("marks".into(), if ru.content == "ghast" { json!(["stench"]) } else { json!([]) });
         m.insert("str_loss".into(), json!(0));
         let sheet = if let Some(ref cm) = ru.custom {
-            Some(present_text::custom_hero_sheet(cm, &ru.t, hp, ac))
+            Some(present_text::custom_hero_sheet_for_replay(cm, &ru.t, hp, ac, self.replay_version))
         } else {
             present_text::unit_sheet_for_replay(&ru.content, ru.t.pc, hp, ac, self.replay_version)
         };
@@ -4024,7 +4035,7 @@ impl WebArena {
         m.insert("marks".into(), json!(self.unit_marks(u)));
         m.insert("str_loss".into(), json!(unit.str_drain.unwrap_or(0)));
         let sheet_opt = if let Some(ref cm) = ru.custom {
-            Some(present_text::custom_hero_sheet(cm, &ru.t, hp, ac))
+            Some(present_text::custom_hero_sheet_for_replay(cm, &ru.t, hp, ac, self.replay_version))
         } else {
             present_text::unit_sheet_for_replay(&ru.content, ru.t.pc, hp, ac, self.replay_version)
         };

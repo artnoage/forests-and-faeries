@@ -731,6 +731,10 @@ pub struct Template {
     pub teleports: Vec<TeleportDef>,
     pub luring_song: Option<LuringSongDef>,
     pub vanish: Option<VanishDef>,
+    /// Rule 24 Barbarian level (1-byte trailing field to preserve existing Template offsets).
+    pub barbarian_level: u8,
+    /// Level 5 Fast Movement (+10 ft Speed unless wearing Heavy armor; already baked into `speed`).
+    pub fast_movement: bool,
 }
 
 impl Template {
@@ -773,6 +777,7 @@ pub enum Feature {
     RecklessAttack,
     DangerSense,
     Frenzy,
+    FastMovement,
     FeyAncestry,
     BardicInspiration,
     CuttingWords,
@@ -803,6 +808,7 @@ impl Feature {
             "reckless_attack" => RecklessAttack,
             "danger_sense" => DangerSense,
             "frenzy" => Frenzy,
+            "fast_movement" => FastMovement,
             "fey_ancestry" => FeyAncestry,
             "bardic_inspiration" => BardicInspiration,
             "cutting_words" => CuttingWords,
@@ -1478,12 +1484,14 @@ impl Template {
             incorporeal: false,
             shadow_stealth: None,
             barbarian: false,
+            barbarian_level: d.classes.get("barbarian").copied().unwrap_or(0).clamp(0, 255) as u8,
             rage_uses: 0,
             rage_damage: 0,
             heavy_armor: false,
             reckless_attack: false,
             danger_sense: false,
             frenzy: false,
+            fast_movement: false,
             bard: false,
             bardic_inspiration_uses: 0,
             bardic_inspiration_die: Dice::new(0, 0, 0),
@@ -1783,6 +1791,7 @@ impl Template {
                 Feature::RecklessAttack => t.reckless_attack = true,
                 Feature::DangerSense => t.danger_sense = true,
                 Feature::Frenzy => t.frenzy = true,
+                Feature::FastMovement => t.fast_movement = true,
                 Feature::FeyAncestry => t.fey_ancestry = true,
                 Feature::BardicInspiration => {
                     t.bard = true;
@@ -1794,7 +1803,7 @@ impl Template {
                 Feature::FontOfMagic | Feature::Inert => {}
             }
         }
-        if (t.reckless_attack || t.danger_sense || t.frenzy) && !t.barbarian {
+        if (t.reckless_attack || t.danger_sense || t.frenzy || t.fast_movement) && !t.barbarian {
             return Err("a Barbarian feature without Rage".into());
         }
         if let Some(sc) = &d.spellcasting {
@@ -2930,12 +2939,13 @@ mod tests {
     #[test]
     fn global_pool_loads() {
         let pool = ContentPool::global();
-        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 22);
+        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 23);
         assert_eq!(pool.tid("guy_l3"), pool.tid("guy"));
         assert_eq!(pool.tid("ilyra_l2"), pool.tid("ilyra"));
         assert_eq!(pool.tid("vesper_l3"), pool.tid("vesper"));
         for id in [
-            "guy", "elion", "curogana", "mara", "ilyra", "vesper", "vesper_l1", "vesper_l2", "fighter_l5",
+            "guy", "elion", "curogana", "mara", "ilyra", "vesper", "vesper_l1", "vesper_l2",
+            "fighter_l5", "barbarian_l5",
             "skeleton", "zombie", "ghoul", "ghast", "specter", "shadow", "wight",
             "goblin_minion", "goblin_warrior", "goblin_boss", "mummy", "chruna",
             "violet_fungus", "giant_wasp", "satyr", "steam_mephit", "blink_dog", "sprite",

@@ -131,7 +131,8 @@
    "vesper": 31,
    "ogre": 32,
    "owlbear": 33,
-   "fighter": 34
+   "fighter": 34,
+   "barbarian": 35
   },
   "classes": {
    "fighter": 0,
@@ -176,7 +177,8 @@
    "consume_life": 31,
    "greatclub": 32,
    "javelin": 33,
-   "rend": 34
+   "rend": 34,
+   "greataxe": 35
   },
   "mechanics": {
    "great_weapon_fighting": 0,
@@ -279,7 +281,8 @@
    "otherworldly_presence": 97,
    "extra_attack": 98,
    "tactical_shift": 99,
-   "ability_score_improvement": 100
+   "ability_score_improvement": 100,
+   "fast_movement": 101
   },
   "spells": {
    "sacred_flame": 0,
@@ -327,7 +330,8 @@
    "ilyra": 4,
    "chruna": 5,
    "vesper": 6,
-   "fighter": 7
+   "fighter": 7,
+   "barbarian": 8
   }
  }
 }

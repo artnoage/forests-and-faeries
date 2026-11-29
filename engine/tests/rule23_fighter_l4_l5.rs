@@ -178,8 +178,8 @@ fn build_fight_with_custom(doc_val: &Value, units: &[(&str, i32, i32)], seed: u6
 
 #[test]
 fn rule23_template_gate_and_replay_version_isolation() {
-    assert_eq!(CURRENT_RULE_VERSION, 23);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 25);
+    assert_eq!(CURRENT_RULE_VERSION, 24);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 26);
 
     let l4_val = make_fighter_doc_value("custom_f4", 4, true, "greatsword");
     let l5_val = make_fighter_doc_value("custom_f5", 5, true, "greatsword");
@@ -748,7 +748,7 @@ fn rule23_shipped_champion_crit_stand_preserved_and_tactical_shift_excluded() {
 #[test]
 fn rule23_fighter_l5_fixtures_replay_without_divergence() {
     use std::path::Path;
-    use ember_rs::batch::NATURAL20_COMMIT;
+    use ember_rs::batch::NATURAL20_COMMIT_RULE_23;
     use ember_rs::replay::{check_stats, install_quiet_hook, replay_file, Outcome};
     use ember_rs::tape::{Ev, Tape};
 
@@ -770,7 +770,7 @@ fn rule23_fighter_l5_fixtures_replay_without_divergence() {
         let name = f.file_name().unwrap().to_string_lossy().into_owned();
         let tape = Tape::load(f).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(tape.header.version, 23, "{name}: expected rule version 23");
-        let pinned = NATURAL20_COMMIT.trim();
+        let pinned = NATURAL20_COMMIT_RULE_23;
         assert_eq!(tape.header.n20_commit, pinned, "{name}: expected pinned Rule 23 commit {pinned}");
         assert!(tape.header.units.iter().any(|u| u == "fighter_l5"), "{name}: expected fighter_l5 unit");
         check_stats(&tape.header, pool).unwrap_or_else(|e| panic!("{name}: {e}"));

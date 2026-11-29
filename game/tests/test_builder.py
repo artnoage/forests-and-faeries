@@ -710,6 +710,12 @@ def test_unhashable_and_wrong_type_fields_return_400_and_preserve_session(ff_app
             weapon_masteries=['greatsword', 'longsword', 'greataxe', 'halberd'],
         ),
         base_barbarian(level=3),
+        base_barbarian(
+            level=5,
+            l4_asi_mode='1_1',
+            l4_asi={'str': 1, 'con': 1},
+            weapon_masteries=['greataxe', 'halberd', 'greatsword'],
+        ),
         base_cleric(level=3),
         base_wizard(level=3),
         base_bard(level=3),
@@ -722,7 +728,7 @@ def test_unhashable_and_wrong_type_fields_return_400_and_preserve_session(ff_app
                     continue
                 if key == 'version' and bad == 123:
                     continue
-                if key == 'l4_asi' and bad == {} and not (base['class_id'] == 'fighter' and base['level'] >= 4):
+                if key == 'l4_asi' and bad == {} and base['level'] < 4:
                     continue
                 if key in ('purchases', 'class_skills', 'skilled_skills', 'lore_skills',
                            'expertise', 'metamagic', 'weapon_masteries', 'equipped_weapons',
@@ -1132,10 +1138,10 @@ def test_step2_fighter_levels_4_and_5_progression_and_caps(ff_app):
         builder.validate_and_derive(bad_l3_asi)
     assert any(e['field'] in ('l4_asi', 'l4_asi_mode') for e in exc_l3.value.errors)
 
-    # 3. Non-Fighter classes stay capped at Level 3 (HTTP 400 on L4 and L5).
-    for non_fighter in (base_barbarian(level=3), base_cleric(level=3), base_wizard(level=3), base_sorcerer(level=3), base_bard(level=3)):
+    # 3. Classes still capped at Level 3 reject L4 and L5 (HTTP 400).
+    for capped_cls in (base_cleric(level=3), base_wizard(level=3), base_sorcerer(level=3), base_bard(level=3)):
         for lv in (4, 5):
-            rec = copy.deepcopy(non_fighter)
+            rec = copy.deepcopy(capped_cls)
             rec['level'] = lv
             with pytest.raises(builder.BuilderError) as exc_cap:
                 builder.validate_and_derive(rec)
@@ -1170,7 +1176,12 @@ def test_step2_fighter_levels_4_and_5_progression_and_caps(ff_app):
     assert live['phase'] != 'setup'
     # Full-HP Second Wind is offered for Tactical Shift on the Fighter's turn!
     if live['turn_id'] == 'custom_1':
-        sw = next((a for a in live['actions'] if a['kind'] == 'second_wind'), None)
+        defs = live.get('action_defs', [])
+        expanded = [
+            dict(defs[a['d']], **{k: v for k, v in a.items() if k != 'd'}) if 'd' in a else a
+            for a in live['actions']
+        ]
+        sw = next((a for a in expanded if a.get('kind') == 'second_wind'), None)
         assert sw is not None, 'Full-HP Second Wind must be offered for Level 5 Tactical Shift'
         act_res = post(client, '/api/action', live, {'revision': live['revision'], 'action_id': sw['id']})
         assert act_res.status_code == 200, act_res.get_json()
@@ -1182,5 +1193,180 @@ def test_step2_fighter_levels_4_and_5_progression_and_caps(ff_app):
         'preset': 'story_1',
         'party': ['custom:0'],
         'custom_heroes': [f5],
+    })
+    assert bad_story.status_code == 400
+
+
+def test_step3_barbarian_levels_4_and_5_progression_fast_movement_and_caps(ff_app):
+    # 1. Exact SRD 5.2.1 CON 13 -> 14 Barbarian progression: 29 HP (L3) -> 41 HP (L4) -> 50 HP (L5)
+    #    Unarmored Defense AC updates retroactively on CON/DEX ASI; 3 masteries at L4; Speed 40 at L5.
+    b3 = base_barbarian(
+        level=3,
+        base_abilities={'str': 15, 'dex': 14, 'con': 13, 'int': 8, 'wis': 12, 'cha': 10},
+        bg_asi_mode='2_1',
+        bg_asi={'str': 2, 'dex': 1},  # STR 17 (+3), DEX 15 (+2), CON 13 (+1)
+        versatile_feat='alert',
+        weapon_masteries=['greataxe', 'halberd'],
+        equipped_armor=None,
+        equipped_shield=False,
+    )
+    r3 = builder.validate_and_derive(b3)
+    assert r3['summary']['max_hp'] == 29
+    assert r3['summary']['ac'] == 13  # Unarmored Defense 10 + DEX(+2) + CON(+1)
+    assert r3['summary']['speed'] == 30 and r3['content_doc']['speed'] == 30
+    assert r3['summary']['proficiency_bonus'] == 2
+    assert r3['summary']['next_level_preview']['next_level'] == 4
+
+    b4 = copy.deepcopy(b3)
+    b4['level'] = 4
+    b4['l4_asi_mode'] = '1_1'
+    b4['l4_asi'] = {'str': 1, 'con': 1}  # STR 17->18 (+4), CON 13->14 (+2)
+    b4['weapon_masteries'] = ['greataxe', 'halberd', 'greatsword']
+    r4 = builder.validate_and_derive(b4)
+    assert r4['summary']['max_hp'] == 41  # 29 + 3 retro + 9
+    assert r4['summary']['ac'] == 14  # Unarmored Defense updated retroactively: 10 + DEX(+2) + CON(+2)
+    assert r4['summary']['speed'] == 30 and r4['content_doc']['speed'] == 30
+    assert r4['summary']['abilities']['str'] == 18 and r4['summary']['abilities']['con'] == 14
+    assert r4['summary']['proficiency_bonus'] == 2
+    rage4 = next(f for f in r4['content_doc']['features'] if f['id'] == 'rage')
+    assert rage4['uses'] == 3 and rage4['damage'] == 2
+    assert any(f['id'] == 'ability_score_improvement' for f in r4['content_doc']['features'])
+    assert any(f['id'] == 'danger_sense' for f in r4['content_doc']['features'])
+    assert any(f['id'] == 'primal_knowledge' for f in r4['content_doc']['features'])
+    assert not any(f['id'] == 'extra_attack' for f in r4['content_doc']['features'])
+    assert not any(f['id'] == 'fast_movement' for f in r4['content_doc']['features'])
+    assert r4['summary']['next_level_preview']['next_level'] == 5
+
+    # DEX ASI also updates Unarmored Defense AC retroactively!
+    b4_dex = copy.deepcopy(b4)
+    b4_dex['l4_asi_mode'] = '2'
+    b4_dex['l4_asi'] = {'dex': 2}  # DEX 15->17 (+3), CON stays 13 (+1)
+    r4_dex = builder.validate_and_derive(b4_dex)
+    assert r4_dex['summary']['ac'] == 14  # 10 + DEX(+3) + CON(+1)
+    assert r4_dex['summary']['max_hp'] == 37  # CON 13 (+1): 29 + 8
+
+    # Level 5 carries L4 ASI, adds +9 HP (50 HP), PB +2 -> +3, Extra Attack, and Fast Movement (40 ft).
+    b5 = copy.deepcopy(b4)
+    b5['level'] = 5
+    r5 = builder.validate_and_derive(b5)
+    assert r5['summary']['max_hp'] == 50
+    assert r5['summary']['ac'] == 14
+    assert r5['summary']['speed'] == 40 and r5['content_doc']['speed'] == 40
+    assert r5['summary']['abilities'] == r4['summary']['abilities']
+    assert r5['summary']['proficiency_bonus'] == 3
+    assert r5['summary']['next_level_preview'] is None
+    ea5 = next(f for f in r5['content_doc']['features'] if f['id'] == 'extra_attack')
+    assert ea5['attacks'] == 2
+    assert any(f['id'] == 'fast_movement' for f in r5['content_doc']['features'])
+    rage5 = next(f for f in r5['content_doc']['features'] if f['id'] == 'rage')
+    assert rage5['uses'] == 3 and rage5['damage'] == 2
+
+    # Advancing L4 -> L5 retains L4 ASI and rejects a fresh/second ASI (either extra field or >2 total).
+    b5_extra_field = copy.deepcopy(b5)
+    b5_extra_field['l5_asi'] = {'str': 2}
+    with pytest.raises(builder.BuilderError) as exc_l5f:
+        builder.validate_and_derive(b5_extra_field)
+    assert any(e['field'] == 'recipe' for e in exc_l5f.value.errors)
+    b5_double_asi = copy.deepcopy(b5)
+    b5_double_asi['l4_asi'] = {'str': 2, 'con': 2}
+    with pytest.raises(builder.BuilderError) as exc_l5d:
+        builder.validate_and_derive(b5_double_asi)
+    assert any(e['field'] == 'l4_asi' for e in exc_l5d.value.errors)
+
+    # PB +2 -> +3 delta at equal ability modifiers L4 vs L5.
+    ga4 = next(a for a in r4['content_doc']['attacks'] if a['name'] == 'greataxe')
+    ga5 = next(a for a in r5['content_doc']['attacks'] if a['name'] == 'greataxe')
+    assert ga5['to_hit'] == ga4['to_hit'] + 1
+    assert r5['summary']['saves']['str'] == r4['summary']['saves']['str'] + 1
+    assert r5['summary']['saves']['con'] == r4['summary']['saves']['con'] + 1
+    assert r5['summary']['saves']['wis'] == r4['summary']['saves']['wis']
+    assert r5['summary']['saves']['dex'] == r4['summary']['saves']['dex']
+    assert r5['summary']['skills']['athletics'] == r4['summary']['skills']['athletics'] + 1
+    assert r5['summary']['initiative'] == r4['summary']['initiative'] + 1
+    assert r5['summary']['passive_perception'] == r4['summary']['passive_perception'] + 1
+
+    # Fast Movement compatible with Shield, Light armor, and Medium armor (all 40 ft); Heavy armor rejected.
+    b5_shield = copy.deepcopy(b5)
+    b5_shield['purchases'] = [{'id': 'shield', 'qty': 1}]
+    b5_shield['equipped_weapons'] = ['handaxe']
+    b5_shield['equipped_shield'] = True
+    r5_sh = builder.validate_and_derive(b5_shield)
+    assert r5_sh['summary']['speed'] == 40 and r5_sh['content_doc']['speed'] == 40
+    assert r5_sh['summary']['ac'] == 16  # Unarmored 14 + Shield 2
+
+    for armor_id, cost_pkg in [('leather_armor', 'A'), ('scale_mail', 'B')]:
+        b5_arm = copy.deepcopy(b5)
+        if cost_pkg == 'B':
+            b5_arm['class_equip_choice'] = 'B'
+            b5_arm['bg_equip_choice'] = 'B'
+            b5_arm['purchases'] = [{'id': armor_id, 'qty': 1}, {'id': 'greataxe', 'qty': 1}]
+        else:
+            b5_arm['purchases'] = [{'id': armor_id, 'qty': 1}]
+        b5_arm['equipped_armor'] = armor_id
+        r5_arm = builder.validate_and_derive(b5_arm)
+        assert r5_arm['summary']['speed'] == 40 and r5_arm['content_doc']['speed'] == 40
+
+    # Untrained Heavy armor still rejected for Barbarian.
+    b5_heavy = copy.deepcopy(b5)
+    b5_heavy['class_equip_choice'] = 'B'
+    b5_heavy['bg_equip_choice'] = 'B'
+    b5_heavy['purchases'] = [{'id': 'chain_mail', 'qty': 1}, {'id': 'greataxe', 'qty': 1}]
+    b5_heavy['equipped_armor'] = 'chain_mail'
+    with pytest.raises(builder.BuilderError) as exc_heavy:
+        builder.validate_and_derive(b5_heavy)
+    assert any(e['field'] == 'equipped_armor' for e in exc_heavy.value.errors)
+
+    # 2 masteries at L4 Barbarian must fail (requires 3).
+    bad_wm = copy.deepcopy(b4)
+    bad_wm['weapon_masteries'] = ['greataxe', 'halberd']
+    with pytest.raises(builder.BuilderError) as exc_wm:
+        builder.validate_and_derive(bad_wm)
+    assert any(e['field'] == 'weapon_masteries' for e in exc_wm.value.errors)
+
+    # L4 ASI rejected at Barbarian L3.
+    bad_l3_asi = copy.deepcopy(b3)
+    bad_l3_asi['l4_asi_mode'] = '2'
+    bad_l3_asi['l4_asi'] = {'str': 2}
+    with pytest.raises(builder.BuilderError) as exc_l3:
+        builder.validate_and_derive(bad_l3_asi)
+    assert any(e['field'] in ('l4_asi', 'l4_asi_mode') for e in exc_l3.value.errors)
+
+    # 2. Live Practice combat via Flask API + Story rejects custom L5 Barbarian!
+    client = ff_app.test_client()
+    state = client.get('/api/state').get_json()
+    resp = post(client, '/api/new', state, {
+        'encounter': 'crypt',
+        'preset': 'bone_patrol',
+        'party': ['custom:0'],
+        'custom_heroes': [b5],
+    })
+    assert resp.status_code == 200, resp.get_json()
+    setup = resp.get_json()
+    u0 = next(u for u in setup['units'] if u['id'] == 'custom_1')
+    assert u0['max_hp'] == 50
+    assert 'Speed 40 ft' in u0['sheet']['stats']
+    feats = {f['name']: f['text'] for f in u0['sheet']['features']}
+    assert 'Extra Attack' in feats and 'Fast Movement' in feats
+    assert '+2 Strength attack damage' in feats['Rage']
+
+    placed = post(client, '/api/setup', setup, {
+        'revision': setup['revision'],
+        'placements': setup['setup']['suggested_placements'],
+        'monster_control': 'ai',
+    })
+    assert placed.status_code == 200, placed.get_json()
+    pdata = placed.get_json()
+    started = post(client, '/api/start', pdata, {'revision': pdata['revision']})
+    assert started.status_code == 200, started.get_json()
+    live = started.get_json()
+    assert live['phase'] != 'setup'
+    if live['turn_id'] == 'custom_1':
+        assert live['resources']['movement'] == 40
+
+    bad_story = post(client, '/api/new', state, {
+        'encounter': 'tall_country',
+        'preset': 'story_1',
+        'party': ['custom:0'],
+        'custom_heroes': [b5],
     })
     assert bad_story.status_code == 400

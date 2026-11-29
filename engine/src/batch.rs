@@ -68,6 +68,9 @@ pub const NATURAL20_COMMIT_RULE_21: &str = "cc11193aaab2d9f9d9ae06c97342f8f533bd
 /// The natural20 commit for rule-22 (Entangle duration, Step 1 Practice Character Builder) tapes.
 pub const NATURAL20_COMMIT_RULE_22: &str = "5c14de200422d2d9f183cf64825ca3907c678079";
 
+/// The natural20 commit for rule-23 (Step 2 Practice Character Builder: Fighter L4-L5, Extra Attack, Tactical Shift) tapes.
+pub const NATURAL20_COMMIT_RULE_23: &str = "8ed9d15bde3d4c4e118636feebd5478573b4ccb9";
+
 /// Return the Natural20 reference commit corresponding to `rule_version`.
 pub fn natural20_commit_for_rule_version(version: i32) -> &'static str {
     if version < 18 {
@@ -80,6 +83,8 @@ pub fn natural20_commit_for_rule_version(version: i32) -> &'static str {
         NATURAL20_COMMIT_RULE_21
     } else if version < 23 {
         NATURAL20_COMMIT_RULE_22
+    } else if version < 24 {
+        NATURAL20_COMMIT_RULE_23
     } else {
         NATURAL20_COMMIT.trim()
     }
@@ -964,6 +969,7 @@ mod pin_tests {
             (21, natural20_commit_for_rule_version(21)),
             (22, natural20_commit_for_rule_version(22)),
             (23, natural20_commit_for_rule_version(23)),
+            (24, natural20_commit_for_rule_version(24)),
         ];
         for (rv, sha) in pins {
             assert_eq!(sha.len(), 40, "rule {rv} pin must be 40 hex chars: {sha}");
@@ -975,9 +981,10 @@ mod pin_tests {
         assert_eq!(natural20_commit_for_rule_version(20), NATURAL20_COMMIT_RULE_20);
         assert_eq!(natural20_commit_for_rule_version(21), NATURAL20_COMMIT_RULE_21);
         assert_eq!(natural20_commit_for_rule_version(22), NATURAL20_COMMIT_RULE_22);
-        assert_eq!(natural20_commit_for_rule_version(23), ref_pin);
+        assert_eq!(natural20_commit_for_rule_version(23), NATURAL20_COMMIT_RULE_23);
+        assert_eq!(natural20_commit_for_rule_version(24), ref_pin);
 
-        // Rule 18/19 and rule 22 pins must match actual SRD provenance exported from Natural20.
+        // Historical rule pins must match actual SRD provenance exported from Natural20.
         let srd_dir = root.join("content").join("srd");
         let read_prov = |file: &str| -> String {
             let doc: Value = serde_json::from_str(&std::fs::read_to_string(srd_dir.join(file)).unwrap()).unwrap();
@@ -987,9 +994,10 @@ mod pin_tests {
         assert_eq!(NATURAL20_COMMIT_RULE_18_19, read_prov("curogana.json"));
         assert_eq!(NATURAL20_COMMIT_RULE_22, read_prov("ogre.json"));
         assert_eq!(NATURAL20_COMMIT_RULE_22, read_prov("owlbear.json"));
-        assert_eq!(ref_pin, read_prov("fighter_l5.json"));
+        assert_eq!(NATURAL20_COMMIT_RULE_23, read_prov("fighter_l5.json"));
+        assert_eq!(ref_pin, read_prov("barbarian_l5.json"));
 
-        // If git metadata is available, every historical pin (17, 18/19, 20, 21, 22) must exist in
+        // If git metadata is available, every historical pin (17, 18/19, 20, 21, 22, 23) must exist in
         // engine/reference/NATURAL20_COMMIT's commit history (preventing typos or invented hashes).
         let repo_root = root.parent().unwrap();
         if repo_root.join(".git").exists() {
@@ -1006,6 +1014,7 @@ mod pin_tests {
                 (20, NATURAL20_COMMIT_RULE_20),
                 (21, NATURAL20_COMMIT_RULE_21),
                 (22, NATURAL20_COMMIT_RULE_22),
+                (23, NATURAL20_COMMIT_RULE_23),
             ] {
                 assert!(hist.contains(sha), "rule {rv} pin {sha} missing from NATURAL20_COMMIT git history");
             }

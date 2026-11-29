@@ -1,4 +1,4 @@
-"""SRD 5.2.1 Character Builder & Level-Up engine (Step 2: Fighter Levels 1–5; other classes Levels 1–3).
+"""SRD 5.2.1 Character Builder & Level-Up engine (Step 3: Fighter & Barbarian Levels 1–5; casters Levels 1–3).
 
 Pure-Python validator and deterministic schema-1 ``ContentDoc`` generator for
 Practice custom heroes. Zero ``natural20`` imports at runtime; every combat
@@ -37,7 +37,7 @@ POINT_BUY_BUDGET = 27
 PROFICIENCY_BONUS_L1_3 = 2
 MAX_LEVEL_BY_CLASS: dict[str, int] = {
     'fighter': 5,
-    'barbarian': 3,
+    'barbarian': 5,
     'cleric': 3,
     'wizard': 3,
     'sorcerer': 3,
@@ -150,8 +150,9 @@ CLASSES: dict[str, dict[str, Any]] = {
         'skills': ('animal_handling', 'athletics', 'intimidation', 'nature', 'perception', 'survival'),
         'subclass_id': 'path_of_the_berserker',
         'subclass_name': 'Path of the Berserker',
-        'max_level': 3,
+        'max_level': 5,
         'weapon_mastery_count': 2,
+        'weapon_mastery_counts': {1: 2, 2: 2, 3: 2, 4: 3, 5: 3},
         'default_model': 'chruna',
         'recommended_array': {'str': 15, 'dex': 13, 'con': 14, 'int': 10, 'wis': 12, 'cha': 8},
         'starting_equipment': {
@@ -977,7 +978,7 @@ def validate_and_derive(
     cls = CLASSES[class_id]
     max_level = MAX_LEVEL_BY_CLASS[class_id]
     if level > max_level:
-        err('level', f"{cls['name']} is capped at Level {max_level} in Step 2 (Levels 4–5 are currently Fighter-only).")
+        err('level', f"{cls['name']} is capped at Level {max_level}.")
         level = max_level
     is_caster = class_id in CASTER_CLASSES
 
@@ -1094,11 +1095,11 @@ def validate_and_derive(
                 if set(asi) != allowed_bg_ab or any(v != 1 for v in asi.values()):
                     err('bg_asi', 'Mode +1/+1/+1 requires +1 to all three background abilities.')
 
-    # Level 4 Ability Score Improvement (Fighter Level 4-5 only; ASI only, cap 20)
+    # Level 4 Ability Score Improvement (class-generic for Level 4+ builds; ASI only, cap 20)
     l4_asi_mode = recipe.get('l4_asi_mode')
     l4_asi_raw = recipe.get('l4_asi')
     l4_asi: dict[str, int] = {}
-    if class_id == 'fighter' and level >= 4:
+    if level >= 4:
         if l4_asi_mode is None:
             l4_asi_mode = '2'
         if not isinstance(l4_asi_mode, str) or l4_asi_mode not in ('2', '1_1'):
@@ -1122,9 +1123,9 @@ def validate_and_derive(
                         err('l4_asi', 'Mode +1/+1 requires +1 to exactly two distinct ability scores.')
     else:
         if l4_asi_mode not in (None, ''):
-            err('l4_asi_mode', 'Level 4 Ability Score Improvement applies only to Level 4–5 Fighters.')
+            err('l4_asi_mode', 'Level 4 Ability Score Improvement applies only at Level 4 or higher.')
         if l4_asi_raw not in (None, {}):
-            err('l4_asi', 'Level 4 Ability Score Improvement applies only to Level 4–5 Fighters.')
+            err('l4_asi', 'Level 4 Ability Score Improvement applies only at Level 4 or higher.')
 
     final_scores = {a: base_scores[a] + asi.get(a, 0) + l4_asi.get(a, 0) for a in ABILITIES}
     for a, v in final_scores.items():
@@ -1824,6 +1825,9 @@ def validate_and_derive(
         'item': None,
     })
 
+    heavy_worn = bool(eq_armor and ARMORS[eq_armor]['category'] == 'heavy')
+    speed = sp['speed'] + (10 if class_id == 'barbarian' and level >= 5 and not heavy_worn else 0)
+
     # Features
     features: list[dict[str, Any]] = []
     if class_id == 'fighter':
@@ -1842,7 +1846,6 @@ def validate_and_derive(
             features.append({'id': 'extra_attack', 'attacks': 2})
             features.append({'id': 'tactical_shift'})
     elif class_id == 'barbarian':
-        heavy_worn = bool(eq_armor and ARMORS[eq_armor]['category'] == 'heavy')
         features.append({
             'id': 'rage', 'uses': 3 if level >= 3 else 2, 'damage': 2,
             'model': '2024', 'heavy_armor': heavy_worn,
@@ -1856,6 +1859,11 @@ def validate_and_derive(
             features.append({'id': 'primal_path'})
             features.append({'id': 'frenzy'})
             features.append({'id': 'primal_knowledge'})
+        if level >= 4:
+            features.append({'id': 'ability_score_improvement'})
+        if level >= 5:
+            features.append({'id': 'extra_attack', 'attacks': 2})
+            features.append({'id': 'fast_movement'})
     elif class_id == 'cleric':
         features.append({'id': 'spellcasting'})
         features.append({'id': 'divine_order'})
@@ -2029,7 +2037,7 @@ def validate_and_derive(
             'The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.'
         ),
         'provenance': {
-            'natural20_commit': 'custom-builder-step2',
+            'natural20_commit': 'custom-builder-step3',
             'exporter': 'game/builder.py',
             'files': {},
         },
@@ -2041,7 +2049,7 @@ def validate_and_derive(
         'classes': {class_id: level},
         'ac': ac,
         'max_hp': max_hp,
-        'speed': sp['speed'],
+        'speed': speed,
         'climb_speed': 0,
         'fly': False,
         'hover': False,
@@ -2126,7 +2134,17 @@ def validate_and_derive(
                 gained.append('Extra Attack: attack twice whenever you take the Attack action on your turn')
                 gained.append('Tactical Shift: move up to half your Speed without Opportunity Attacks on Second Wind')
         elif class_id == 'barbarian':
-            gained.append('Danger Sense, Reckless Attack' if nxt == 2 else 'Path of the Berserker: Frenzy, Rage (3 uses), Primal Knowledge (+1 Barbarian skill)')
+            if nxt == 2:
+                gained.append('Danger Sense, Reckless Attack')
+            elif nxt == 3:
+                gained.append('Path of the Berserker: Frenzy, Rage (3 uses), Primal Knowledge (+1 Barbarian skill)')
+            elif nxt == 4:
+                gained.append('Ability Score Improvement (+2 to one ability or +1/+1 to two, max 20; CON adds retroactive HP; DEX/CON updates Unarmored Defense AC)')
+                gained.append('Weapon Mastery rises to 3 weapon kinds')
+            elif nxt == 5:
+                gained.append('Proficiency Bonus rises (+2 → +3)')
+                gained.append('Extra Attack: attack twice whenever you take the Attack action on your turn')
+                gained.append('Fast Movement: +10 ft Speed while not wearing Heavy armor')
         elif class_id == 'cleric':
             gained.append('Channel Divinity (2 uses: Divine Spark, Turn Undead), +1 L1 slot (3), +1 prepared spell (5)' if nxt == 2
                           else 'Life Domain: Disciple of Life, Preserve Life, 4 Domain Spells, +1 L1 slot (4), +2 L2 slots, +1 prepared spell (6)')
@@ -2161,7 +2179,7 @@ def validate_and_derive(
         'model_key': model_key,
         'max_hp': max_hp,
         'ac': ac,
-        'speed': sp['speed'],
+        'speed': speed,
         'proficiency_bonus': pb,
         'initiative': init_bonus,
         'initiative_adv': init_adv,

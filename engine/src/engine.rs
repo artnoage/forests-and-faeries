@@ -18,7 +18,7 @@ use crate::tape::{Ev, Placement, StateDigest, UnitDigest};
 use crate::trace::{RollMode, Trace};
 
 pub const MAX_ROUNDS: i32 = 50;
-pub const CURRENT_RULE_VERSION: i32 = 23;
+pub const CURRENT_RULE_VERSION: i32 = 24;
 
 /// Zero-allocation iterator over a creature's `s x s` grid cells in Natural20
 /// `Map.entity_squares_at_pos` order (`ox` outer `0..s`, `oy` inner `0..s`).
@@ -1484,12 +1484,15 @@ impl Fight {
     }
 
     /// Minimum engine rule version required by a creature template.
+    /// Level 4-5 Barbarian templates and Fast Movement require rule 24+.
     /// Level 4-5 Fighter templates and Extra Attack / Tactical Shift require rule 23+.
     /// Multi-square footprints (token_size > 1) and the SRD 5.2.1 Ogre/Owlbear
     /// pack require rule version 20+.
     #[inline]
     pub fn min_rule_version_for_template(t: &Template) -> i32 {
-        if t.extra_attacks > 1 || t.tactical_shift || (t.pc && t.fighter_level >= 4) {
+        if t.fast_movement || (t.pc && t.barbarian_level >= 4) {
+            24
+        } else if t.extra_attacks > 1 || t.tactical_shift || (t.pc && t.fighter_level >= 4) {
             23
         } else if t.token_size > 1 || matches!(&*t.base_id, "ogre" | "owlbear") {
             20
@@ -6238,7 +6241,7 @@ mod srd_level_tests {
         // Web replay v21 omits token_size/cells/climb_speed (1x1) and rejects Large creatures; v22 includes them
         use crate::present::{LevelInput, WebArena, CURRENT_WEB_REPLAY_VERSION};
         use crate::tape::Placement;
-        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 25);
+        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 26);
         let level_skel = LevelInput {
             encounter_id: "test-skel".into(),
             preset_id: "test-skel".into(),

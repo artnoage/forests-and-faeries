@@ -728,3 +728,14 @@ test('Step 2 Fighter Levels 4-5 UI: per-class cap, L4 ASI controls, Extra Attack
   assert.match(css, /\.slot-gems\.tactical-shift-move\b/, 'Tactical Shift badge styled');
   assert.match(css, /\.slot-gems\.extra-attack-left\b/, 'Extra Attack badge styled');
 });
+
+test('Step 3 Barbarian Levels 4-5 UI: class-generic Level 4 ASI and maxLevelForClass without Fighter-only lock', () => {
+  const appSrc = read('static/app.js');
+  assert.ok(!appSrc.includes("r.class_id === 'fighter' && r.level >= 4"), 'Level 4 ASI must be class-generic, not Fighter-only');
+  assert.ok(!appSrc.includes("r.class_id === 'fighter' && Number(r.level) >= 4"), 'finalAbilitiesOf L4 ASI must be class-generic');
+  assert.ok(!appSrc.includes("recipe.class_id === 'fighter' && nextLv === 4"), 'Level-up auto-tab to Abilities must be class-generic');
+  assert.ok(!appSrc.includes("clsId === 'fighter' ? 5 : 3"), 'Party bar Level-Up button must use maxLevelForClass, not Fighter-only ternary');
+  assert.ok(!appSrc.includes('Fighter supports Levels'), 'Level hint must use dynamic class name, not hardcoded Fighter');
+  assert.ok(!appSrc.includes('Level 4 Ability Score Improvement (Fighter)'), 'Level 4 ASI heading must be class-generic');
+  assert.ok(appSrc.includes('Level 4 Ability Score Improvement'), 'Level 4 ASI heading present');
+});

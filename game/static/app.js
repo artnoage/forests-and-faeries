@@ -2646,7 +2646,7 @@
       const clsId = h.recipe?.class_id || 'fighter';
       const clsName = niceName(clsId);
       const model = h.recipe?.model_key || 'guy';
-      const maxLv = clsId === 'fighter' ? 5 : 3;
+      const maxLv = maxLevelForClass(clsId);
       const canLvUp = lvNum < maxLv;
       return `<div class="party-custom-group ${on ? 'is-active' : ''}" data-saved-hero="${escape(h.id)}">
         <button type="button" class="party-chip ${on ? 'is-active' : ''}" data-party-hero="${escape(tok)}" aria-pressed="${on}">${portrait({ team: 'heroes', base_id: model, name: h.recipe?.name || 'Hero' })}<span>${escape(h.recipe?.name || 'Custom Hero')}</span><small>Lv ${escape(lvNum)} · ${escape(clsName)}</small></button>
@@ -2999,7 +2999,8 @@
 
   function maxLevelForClass(classId) {
     const cls = builderOptions?.classes?.[classId];
-    return Number(cls?.max_level) || (classId === 'fighter' ? 5 : 3);
+    if (cls?.max_level != null) return Number(cls.max_level);
+    return (classId === 'fighter' || classId === 'barbarian') ? 5 : 3;
   }
   function masteryCountFor(clsObj, level) {
     return Number(clsObj?.weapon_mastery_counts?.[String(level)] ?? clsObj?.weapon_mastery_count ?? 0);
@@ -3011,7 +3012,7 @@
   }
   function finalAbilitiesOf(r) {
     const out = preL4AbilitiesOf(r);
-    if (r.class_id === 'fighter' && Number(r.level) >= 4) {
+    if (Number(r.level) >= 4) {
       for (const a of ABIL_IDS) out[a] += (Number(r.l4_asi?.[a]) || 0);
     }
     return out;
@@ -3051,21 +3052,22 @@
       r.bg_asi = { [k2]: 2, [k1]: 1 };
     }
 
-    // Level 4 Ability Score Improvement (Fighter Level 4-5 only; cap 20)
-    if (r.class_id === 'fighter' && r.level >= 4) {
+    // Level 4 Ability Score Improvement (class-generic for Level 4+ builds; cap 20)
+    if (r.level >= 4) {
       const preL4 = preL4AbilitiesOf(r);
       const mode = r.l4_asi_mode === '1_1' ? '1_1' : '2';
       r.l4_asi_mode = mode;
       const cur = r.l4_asi && typeof r.l4_asi === 'object' ? r.l4_asi : {};
+      const primaryAb = cls.casting_ability || 'str';
       if (mode === '2') {
         const eligible = ABIL_IDS.filter(a => preL4[a] + 2 <= 20);
         const curPick = Object.keys(cur).find(a => cur[a] === 2 && eligible.includes(a));
-        const pick = curPick || (eligible.includes('str') ? 'str' : eligible[0]);
+        const pick = curPick || (eligible.includes(primaryAb) ? primaryAb : eligible[0]);
         r.l4_asi = pick ? { [pick]: 2 } : {};
       } else {
         const eligible = ABIL_IDS.filter(a => preL4[a] + 1 <= 20);
         const curPicks = Object.keys(cur).filter(a => cur[a] === 1 && eligible.includes(a));
-        const p1 = curPicks[0] || (eligible.includes('str') ? 'str' : eligible[0]);
+        const p1 = curPicks[0] || (eligible.includes(primaryAb) ? primaryAb : eligible[0]);
         const p2 = curPicks.find(a => a !== p1) || (eligible.includes('con') && 'con' !== p1 ? 'con' : eligible.find(a => a !== p1));
         r.l4_asi = (p1 && p2) ? { [p1]: 1, [p2]: 1 } : {};
       }
@@ -3421,7 +3423,7 @@
         }
         recipe.level = nextLv;
         recipe = reconcileRecipe(recipe, { resetEquip: false });
-        startTab = (recipe.class_id === 'fighter' && nextLv === 4) ? 'abilities'
+        startTab = (nextLv === 4) ? 'abilities'
           : (CASTER_SET.has(recipe.class_id) ? 'spells' : 'class');
       } else {
         recipe = reconcileRecipe(recipe, { resetEquip: false });
@@ -3456,7 +3458,7 @@
     const isEdit = builderState.mode === 'edit';
     $('builder-eyebrow').textContent = isLvUp
       ? `LEVEL UP · LEVEL ${builderState.fromLevel} → LEVEL ${r.level} (SRD 5.2.1)`
-      : 'PRACTICE CHARACTER BUILDER · SRD 5.2.1 (FIGHTER 1–5 · OTHER CLASSES 1–3)';
+      : 'PRACTICE CHARACTER BUILDER · SRD 5.2.1 (FIGHTER & BARBARIAN 1–5 · CASTERS 1–3)';
     $('builder-title').textContent = isLvUp
       ? `Level Up ${r.name || 'Hero'} → Level ${r.level}`
       : isEdit ? `Edit ${r.name || 'Hero'}` : 'Create a Practice Hero';
@@ -3533,7 +3535,7 @@
           <input type="text" id="builder-name" class="builder-input" maxlength="32" value="${escape(r.name)}" placeholder="e.g. Lyra Songweaver">
         </div>
         <div class="builder-field">
-          <div class="builder-field-head"><span class="builder-label">Level</span><span class="builder-hint">${isLvUp ? 'Advancing one level' : (maxLv > 3 ? `Fighter supports Levels 1–${maxLv}` : 'Levels 1–3 (Fighter unlocks Levels 4–5)')}</span></div>
+          <div class="builder-field-head"><span class="builder-label">Level</span><span class="builder-hint">${isLvUp ? 'Advancing one level' : (maxLv > 3 ? `${escape(cls.name)} supports Levels 1–${maxLv}` : 'Levels 1–3 (Fighter & Barbarian unlock Levels 4–5)')}</span></div>
           <div class="builder-pill-row">${levelList.map(lv => `<button type="button" class="builder-pill ${r.level === lv ? 'is-selected' : ''}" data-set-level="${lv}" ${isLvUp && lv !== r.level ? 'disabled' : ''}>Level ${lv}</button>`).join('')}</div>
         </div>
         <div class="builder-field">
@@ -3648,7 +3650,7 @@
       const spent = isPb ? ABIL_IDS.reduce((s, a) => s + (PB_COSTS[r.base_abilities[a]] ?? 0), 0) : 0;
       const rem = 27 - spent;
       let l4AsiHtml = '';
-      if (r.class_id === 'fighter' && r.level >= 4) {
+      if (r.level >= 4) {
         const l4Mode = r.l4_asi_mode === '1_1' ? '1_1' : '2';
         const l4Obj = r.l4_asi || {};
         const pick2 = Object.keys(l4Obj).find(k => l4Obj[k] === 2) || ABIL_IDS.find(a => preL4[a] + 2 <= 20) || 'str';
@@ -3656,7 +3658,7 @@
         const pick1a = picks1[0] || ABIL_IDS.find(a => preL4[a] + 1 <= 20) || 'str';
         const pick1b = picks1[1] || ABIL_IDS.find(a => a !== pick1a && preL4[a] + 1 <= 20) || 'con';
         l4AsiHtml = `<div class="builder-field">
-          <div class="builder-field-head"><span class="builder-label">Level 4 Ability Score Improvement (Fighter)</span><span class="builder-hint">SRD 5.2.1: +2 to one ability or +1 to two (cap 20; CON raises HP retroactively)</span></div>
+          <div class="builder-field-head"><span class="builder-label">Level 4 Ability Score Improvement</span><span class="builder-hint">SRD 5.2.1: +2 to one ability or +1 to two (cap 20; CON raises HP retroactively; DEX/CON updates Unarmored Defense AC)</span></div>
           <div class="builder-pill-row">
             <button type="button" class="builder-pill ${l4Mode === '2' ? 'is-selected' : ''}" data-set-l4-asi-mode="2">+2 to One</button>
             <button type="button" class="builder-pill ${l4Mode === '1_1' ? 'is-selected' : ''}" data-set-l4-asi-mode="1_1">+1 / +1 to Two</button>
@@ -3682,7 +3684,7 @@
         <div class="builder-ability-grid">${ABIL_IDS.map(a => {
           const base = Number(r.base_abilities[a]) || 10;
           const bonus = Number(r.bg_asi?.[a]) || 0;
-          const l4Bonus = (r.class_id === 'fighter' && r.level >= 4) ? (Number(r.l4_asi?.[a]) || 0) : 0;
+          const l4Bonus = (r.level >= 4) ? (Number(r.l4_asi?.[a]) || 0) : 0;
           const total = fin[a];
           const mod = abilMod(total);
           const ctrl = isPb

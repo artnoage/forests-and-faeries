@@ -170,6 +170,8 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
                 "ability_score_improvement" => "Increase one ability score by 2, or two ability scores by 1 each (maximum 20).",
                 "extra_attack" => "Attack twice instead of once whenever you take the Attack action on your turn.",
                 "tactical_shift" => "Whenever you activate Second Wind with a Bonus Action, move up to half your Speed without provoking Opportunity Attacks.",
+                _ if replay_version < 26 => "",
+                "fast_movement" => "+10 ft Speed while not wearing Heavy armor.",
                 _ => "",
             };
             json!({"name": title_words(&f.id), "text": detail})
@@ -498,11 +500,22 @@ pub fn spell_short_summary(key: &str) -> &'static str {
 /// Build a completely data-driven inspect sheet for a Practice custom hero,
 /// derived from its actual `Template`, `ContentDoc`, and builder metadata
 /// (never reusing built-in hero hardcoded strings).
+#[allow(dead_code)]
 pub(crate) fn custom_hero_sheet(
     meta: &crate::present::CustomHeroMeta,
     t: &crate::content::Template,
     hp: i32,
     ac: i32,
+) -> Value {
+    custom_hero_sheet_for_replay(meta, t, hp, ac, crate::present::CURRENT_WEB_REPLAY_VERSION)
+}
+
+pub(crate) fn custom_hero_sheet_for_replay(
+    meta: &crate::present::CustomHeroMeta,
+    t: &crate::content::Template,
+    hp: i32,
+    ac: i32,
+    replay_version: u8,
 ) -> Value {
     let mut stats_parts: Vec<String> = Vec::new();
     if !meta.species_label.is_empty() {
@@ -616,15 +629,23 @@ pub(crate) fn custom_hero_sheet(
             "draconic_resilience" => format!("+{} max HP and unarmored AC 10 + DEX + CHA.", t.level),
             "potent_cantrip" => "Missed cantrip attacks and saved cantrips still deal half damage with no additional effect.".into(),
             "evocation_savant" => "Added two Evocation spells (levels 1–2) to the spellbook.".into(),
-            "rage" => format!(
-                "Bonus action, {} {}: B/P/S resistance, +{} STR melee damage, Advantage on STR checks/saves, no spells.",
-                t.rage_uses,
-                if t.rage_uses == 1 { "use" } else { "uses" },
-                t.rage_damage
-            ),
+            "rage" => {
+                let dmg_label = if replay_version >= 26 {
+                    "Strength attack damage"
+                } else {
+                    "STR melee damage"
+                };
+                format!(
+                    "Bonus action, {} {}: B/P/S resistance, +{} {dmg_label}, Advantage on STR checks/saves, no spells.",
+                    t.rage_uses,
+                    if t.rage_uses == 1 { "use" } else { "uses" },
+                    t.rage_damage
+                )
+            }
             "reckless_attack" => "Before first attack roll on turn: Advantage on STR attacks until next turn, and attacks against you have Advantage.".into(),
             "danger_sense" => "Advantage on Dexterity saving throws unless Incapacitated.".into(),
             "frenzy" => format!("Path of the Berserker: while raging and reckless, first STR hit of the turn deals +{}d6 extra damage.", t.rage_damage),
+            "fast_movement" => "+10 ft Speed while not wearing Heavy armor.".into(),
             "unarmored_defense_barbarian" => "Unarmored AC 10 + DEX + CON (shield permitted).".into(),
             "primal_knowledge" => "Extra Barbarian skill proficiency (using STR for five skills while raging is sheet-only in Practice).".into(),
             "bardic_inspiration" => format!(
