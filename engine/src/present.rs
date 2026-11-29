@@ -209,6 +209,9 @@ pub struct WebArena {
     action_counter: i64,
     log: VecDeque<Value>,
     log_counter: i64,
+    /// Web v27+: `(actor, round, log id before the turn)` for an AI turn that began
+    /// with the actor concealed from heroes (see `anonymize_rehidden_turn`).
+    hidden_turn_log: Option<(usize, i32, i64)>,
     cache_revision: Option<i64>,
     candidates: HashMap<String, HumanCandidate>,
     action_views: Vec<Value>,
@@ -462,6 +465,7 @@ impl WebArena {
             action_counter: 0,
             log: VecDeque::new(),
             log_counter: 0,
+            hidden_turn_log: None,
             cache_revision: None,
             candidates: HashMap::new(),
             action_views: Vec::new(),
@@ -531,6 +535,38 @@ impl WebArena {
             "text": text,
             "tone": tone,
         }));
+    }
+
+    /// Web v27+ (Leak C across a whole turn): a creature that began its turn hidden may
+    /// show itself mid-turn (an attack ends Hidden, a move brings it into view) and hide
+    /// again before the turn ends. The lines written while it was in view named it, so
+    /// once it is concealed again at the end of that turn they read "something unseen",
+    /// as for every other hidden creature: the log never tells a player who is hiding.
+    fn anonymize_rehidden_turn(&mut self, actor: usize) {
+        let Some((who, _, from_id)) = self.hidden_turn_log.take() else { return };
+        if who != actor || self.finished || !self.concealed_from_heroes(actor) {
+            return;
+        }
+        let f = self.fight.as_ref().unwrap();
+        let needles = [self.unit_display_name(actor).to_string(), f.units[actor].id.clone()];
+        let visible: Vec<String> = (0..f.units.len())
+            .filter(|&u| !self.concealed_from_heroes(u))
+            .flat_map(|u| [self.unit_display_name(u).to_string(), f.units[u].id.clone()])
+            .collect();
+        let visible: Vec<&str> = visible.iter().map(String::as_str).collect();
+        for entry in self.log.iter_mut() {
+            if entry["id"].as_i64().is_some_and(|id| id > from_id) {
+                if let Some(text) = entry["text"].as_str() {
+                    let mut out = text.to_string();
+                    for needle in &needles {
+                        out = replace_unit_token(&out, needle, &visible);
+                    }
+                    if out != text {
+                        entry["text"] = json!(out);
+                    }
+                }
+            }
+        }
     }
 
     fn push_log(&mut self, text: &str, tone: &str, round: i32) {
@@ -913,6 +949,12 @@ impl WebArena {
         if self.human_controlled_fight(actor) && !autoplay {
             return Err("Use autoplay=true to automate a human-controlled figure.".to_string());
         }
+        if self.replay_version >= 27 {
+            let round = self.current_round();
+            if self.hidden_turn_log.map_or(true, |(a, r, _)| a != actor || r != round) {
+                self.hidden_turn_log = self.concealed_from_heroes(actor).then_some((actor, round, self.log_counter));
+            }
+        }
         let mut hit_cap = true;
         let mut actions_taken = 0;
         while actions_taken < ACTION_CAP || self.fight.as_ref().unwrap().pending_rays(actor).is_some() {
@@ -942,6 +984,7 @@ impl WebArena {
             let r = self.current_round();
             self.push_log("Controller action limit reached; ending this turn.", "info", r);
         }
+        self.anonymize_rehidden_turn(actor);
         if !self.finished {
             self.end_turn_flow();
         }
@@ -4318,6 +4361,41 @@ fn text_mentions_unit_token(text: &str, needle: &str, visible_needles: &[&str]) 
     false
 }
 
+/// Replaces every standalone mention of `needle` that is not part of a longer
+/// visible name or id (the matches `text_mentions_unit_token` reports) with "something unseen", capitalised at the start
+/// of a sentence.
+fn replace_unit_token(text: &str, needle: &str, visible_needles: &[&str]) -> String {
+    if needle.is_empty() {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    let mut from = 0;
+    while let Some(rel) = text[from..].find(needle) {
+        let start = from + rel;
+        let end = start + needle.len();
+        if has_token_boundaries(text, start, end)
+            && !visible_needles.iter().any(|&vis| {
+                vis.len() > needle.len() && vis.contains(needle) && text.match_indices(vis).any(|(vstart, _)| {
+                    let vend = vstart + vis.len();
+                    vstart <= start && end <= vend && has_token_boundaries(text, vstart, vend)
+                })
+            })
+        {
+            out.push_str(&text[copied..start]);
+            let head = text[..start].trim_end();
+            let sentence_start = head.is_empty() || head.ends_with(['.', '!', '?']);
+            out.push_str(if sentence_start { "Something unseen" } else { "something unseen" });
+            copied = end;
+            from = end;
+        } else {
+            from = start + 1;
+        }
+    }
+    out.push_str(&text[copied..]);
+    out
+}
+
 fn scrub_hidden_from_wire(obj: &mut Map<String, Value>, hidden_ids: &HashSet<String>) {
     let is_hidden = |v: Option<&Value>| v.and_then(Value::as_str).is_some_and(|s| hidden_ids.contains(s));
     let scrub_draws = |draws: &mut Vec<Value>| {
@@ -5388,5 +5466,63 @@ mod tests {
         let rec_effs = w_shatter["timeline"].as_array().unwrap()[0]["effects"].as_array().unwrap();
         assert!(rec_effs.iter().all(|e| e["target"] != json!({"x": 5, "y": 2})),
             "hidden creature's square (5,2) leaked in Shatter effects: {rec_effs:?}");
+    }
+
+    #[test]
+    fn replace_unit_token_respects_boundaries_and_visible_names() {
+        let vis = ["Goblin Warrior 1", "goblin_warrior-1", "Elion"];
+        assert_eq!(replace_unit_token("Goblin Warrior 6: shortbow hits Elion.", "Goblin Warrior 6", &vis),
+            "Something unseen: shortbow hits Elion.");
+        assert_eq!(replace_unit_token("Elion takes 4 damage. Goblin Warrior 6 uses Hide.", "Goblin Warrior 6", &vis),
+            "Elion takes 4 damage. Something unseen uses Hide.");
+        assert_eq!(replace_unit_token("Guy: longsword hits Goblin Warrior 6 (Goblin Warrior 60 watches).", "Goblin Warrior 6", &vis),
+            "Guy: longsword hits something unseen (Goblin Warrior 60 watches).");
+        assert_eq!(replace_unit_token("Goblin Warrior 1 cheers.", "Goblin Warrior", &vis), "Goblin Warrior 1 cheers.");
+    }
+
+    /// tall_farm / tc1_the_broken_fence: a goblin that starts its turn hidden, shows itself
+    /// (an attack ends Hidden, a move brings it into view) and hides again before the turn
+    /// ends must not be named in that turn's log from web v27 (seeds 10, 45, 54, 107 named
+    /// it before); v26 keeps the old wording so recorded games replay byte-for-byte.
+    #[test]
+    fn web_v27_rehidden_turn_is_anonymous_and_v26_unchanged() {
+        let level: LevelInput = serde_json::from_str(include_str!(
+            "../fixtures/r25/web_tall_farm_tc1_the_broken_fence_level.json")).unwrap();
+        // (turns that began and ended hidden after showing itself, turns that named it)
+        let play = |version: u8, seed: u64| -> (usize, usize) {
+            let mut g = WebArena::with_trace(level.clone(), Trace::web_free(seed), 0, "csrf".into(), "enc".into(), version).unwrap();
+            g.start().unwrap();
+            let (mut rehidden, mut named) = (0, 0);
+            for _ in 0..80 {
+                if g.finished { break; }
+                let actor = g.fight.as_ref().unwrap().current();
+                let hidden_before = g.fight.as_ref().unwrap().units[actor].team != 0 && g.concealed_from_heroes(actor);
+                let last_id = g.log_counter;
+                g.advance(true).unwrap();
+                if hidden_before && !g.finished && g.concealed_from_heroes(actor) {
+                    let name = g.unit_display_name(actor).to_string();
+                    let id = g.fight.as_ref().unwrap().units[actor].id.clone();
+                    let lines: Vec<&str> = g.log.iter()
+                        .filter(|e| e["id"].as_i64().unwrap() > last_id)
+                        .map(|e| e["text"].as_str().unwrap()).collect();
+                    if lines.iter().any(|l| l.contains("slips out of sight")) {
+                        rehidden += 1;
+                    }
+                    if lines.iter().any(|l| text_mentions_unit_token(l, &name, &[]) || l.contains(id.as_str())) {
+                        named += 1;
+                    }
+                }
+            }
+            (rehidden, named)
+        };
+        for seed in [45, 54, 107] {
+            let (_, named) = play(26, seed);
+            assert!(named > 0, "v26 seed {seed}: old wording must stay (recorded games replay byte-for-byte)");
+        }
+        for seed in [10, 45, 54, 107] {
+            let (rehidden, named) = play(27, seed);
+            assert!(seed != 10 || rehidden > 0, "v27 seed 10 must exercise a goblin that hides again on its turn");
+            assert_eq!(named, 0, "v27 seed {seed}: a goblin that ended its turn hidden was named in the log");
+        }
     }
 }
