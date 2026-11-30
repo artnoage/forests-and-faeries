@@ -3834,15 +3834,7 @@ fn spell_row(cx: &Ctx, a: usize, c: &Cast, row: &mut [f32], tg: &mut Targets, es
                 row[ai!("area_square")] = 1.0;
             }
             if let Some(p) = c.point {
-                let mut squares = Vec::with_capacity(16);
-                for dx in 0..4 {
-                    for dy in 0..4 {
-                        let q = (p.0 + dx, p.1 + dy);
-                        if f.grid.in_bounds(q.0, q.1) {
-                            squares.push(q);
-                        }
-                    }
-                }
+                let squares = f.entangle_squares(p);
                 let creatures = f.creatures_in_squares(&squares, Some(a));
                 let mut first_enemy = heightened;
                 for t in creatures {

@@ -726,7 +726,16 @@ impl Fight {
             self.units[t].pools_init = true;
         }
         self.reaction_scan(caster, t, !nat1 && (nat20 || total >= ac));
-        (hit, nat20, items, t, atk_fmt)
+        // Rule 26 (`spell_attack_util.spell_attack_is_critical`): a hit on a
+        // Paralyzed or Unconscious creature within 5 ft of the caster is a
+        // Critical Hit for melee and ranged spell attacks alike (SRD 5.2.1
+        // pp. 186, 191).
+        let crit = nat20
+            || (self.rule_version >= 26
+                && hit
+                && (self.units[t].has(St::Paralyzed) || self.units[t].unconscious())
+                && self.dist(caster, t) * 5 <= 5);
+        (hit, crit, items, t, atk_fmt)
     }
 
     // ------------------------------------------------------------------
@@ -1405,8 +1414,9 @@ impl Fight {
                 let mode = Fight::mode_of(adv, dis);
                 // `AttackSpell.compute_hit_probability` calls `DieRolls.prob(ac)`,
                 // which subtracts Bless's expected `1d4` (2.5) and applies `ceil`:
-                // `ceil(ac - 2.5) == ac - 2`.
-                let eff_ac = if self.rule_version >= 18 && self.has_effect(u, EffKey::Bless) {
+                // `ceil(ac - 2.5) == ac - 2`. Rule 26: the estimate is
+                // analytic, d20 + modifier at the net advantage (no Bless d4).
+                let eff_ac = if (18..26).contains(&self.rule_version) && self.has_effect(u, EffKey::Bless) {
                     ac - 2
                 } else {
                     ac
@@ -1425,17 +1435,13 @@ impl Fight {
                 7.0 * p_fail
             }
             Entangle => {
-                let Some((ox, oy)) = c.point else { return POINTLESS };
+                let Some(origin) = c.point else { return POINTLESS };
                 let dc = self.spell_dc_for(u, c.spell);
                 let mut seen: Vec<usize> = Vec::new();
                 let mut score = 0.0;
                 let mut foes = 0;
-                for dx in 0..4 {
-                    for dy in 0..4 {
-                        let p = (ox + dx, oy + dy);
-                        if !self.grid.in_bounds(p.0, p.1) {
-                            continue;
-                        }
+                {
+                    for p in self.entangle_squares(origin) {
                         for idx in 0..self.units.len() {
                             if idx == u || self.units[idx].dead() || self.units[idx].pos != p || seen.contains(&idx) {
                                 continue;
@@ -2361,16 +2367,7 @@ impl Fight {
                 }
             }
             Entangle => {
-                let (ox, oy) = c.point.unwrap();
-                let mut squares = Vec::with_capacity(16);
-                for dx in 0..4 {
-                    for dy in 0..4 {
-                        let p = (ox + dx, oy + dy);
-                        if self.grid.in_bounds(p.0, p.1) {
-                            squares.push(p);
-                        }
-                    }
-                }
+                let squares = self.entangle_squares(c.point.unwrap());
                 let dc = self.spell_dc_for(u, c.spell);
                 let mut seen: Vec<usize> = Vec::new();
                 let mut failed: Vec<usize> = Vec::new();
@@ -2734,6 +2731,9 @@ impl Fight {
                     self.add_casted(u, t, obj, Some(600));
                     self.concentration_on(u, obj);
                     self.register_effect(t, EffKey::AttackedAdvantageModifier, obj, Some(600));
+                    if self.rule_version >= 26 {
+                        self.register_effect(t, EffKey::ConditionImmunity, obj, Some(600));
+                    }
                 }
                 Item::Sanctuary(t) => {
                     let olds: Vec<u32> = self.units[t]

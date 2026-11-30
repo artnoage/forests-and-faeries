@@ -101,8 +101,19 @@ fn check_decision(env: &Env, d: &Decision) {
                 assert!(!dropped[end]);
             }
             for (k, v) in raw.iter().enumerate().take(d.end_turn_row().unwrap_or(raw.len())) {
-                if matches!(&d.legal[k], Act::Move(path) if path.len() > 2 && (f.units[d.actor].t.pc || f.rule_version() < 6)) {
-                    assert_eq!(*v, f64::NEG_INFINITY, "external-only paths have no native score");
+                if let Act::Move(path) = &d.legal[k] {
+                    if path.len() > 2 && (f.units[d.actor].t.pc || f.rule_version() < 6) {
+                        // Rule 26: a native pass-through run (a straight line across
+                        // creatures) is a scored native row; any other longer path
+                        // is external-only.
+                        let straight = path.windows(2).all(|w| (w[1].0 - w[0].0, w[1].1 - w[0].1) == (path[1].0 - path[0].0, path[1].1 - path[0].1));
+                        if f.rule_version() >= 26 && straight && v.is_finite() {
+                            continue;
+                        }
+                        assert_eq!(*v, f64::NEG_INFINITY, "external-only paths have no native score");
+                    } else {
+                        assert!(v.is_finite(), "row {k} {} score {v}", descs[k]);
+                    }
                 } else {
                     assert!(v.is_finite(), "row {k} {} score {v}", descs[k]);
                 }

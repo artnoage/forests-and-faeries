@@ -198,10 +198,28 @@ impl Fight {
                 self.units[obs].unseen.remove(i);
                 continue;
             }
+            // Rule 26: a guess at a square the observer can watch is dropped
+            // (`battle.can_see(observer, creature, entity_2_pos=pos)`).
+            if self.rule_version >= 26 && self.can_see_at(obs, c, pos) {
+                self.units[obs].unseen.remove(i);
+                continue;
+            }
             out.push((c, pos));
             i += 1;
         }
         (out, n)
+    }
+
+    /// `can_see(a, b, entity_2_pos=pos)`: would `a` see `b` standing at `pos`?
+    pub(crate) fn can_see_at(&mut self, a: usize, b: usize, pos: Pos) -> bool {
+        let real = self.units[b].pos;
+        if pos == real {
+            return self.can_see(a, b);
+        }
+        self.units[b].pos = pos;
+        let seen = self.can_see(a, b);
+        self.units[b].pos = real;
+        seen
     }
 
     /// `note_noise(battle, creature)`: an attack or a spell reveals the
@@ -250,7 +268,9 @@ impl Fight {
                 if delta.abs() > half {
                     continue;
                 }
-                if require_los && !self.clear_effect(origin, (x, y)) {
+                // Rule 26: every area leaves out squares under Total Cover
+                // (SRD 5.2.1 p. 177); `require_los` only matters before.
+                if (require_los || self.rule_version >= 26) && !self.clear_effect(origin, (x, y)) {
                     continue;
                 }
                 out.push((x, y));
@@ -269,7 +289,7 @@ impl Fight {
                 if !self.grid.in_bounds(x, y) {
                     continue;
                 }
-                if require_los && (x, y) != c && !self.clear_effect(c, (x, y)) {
+                if (require_los || self.rule_version >= 26) && (x, y) != c && !self.clear_effect(c, (x, y)) {
                     continue;
                 }
                 out.push((x, y));
@@ -370,17 +390,17 @@ impl Fight {
     // ------------------------------------------------------------------
 
     /// `_awareness` + `_score_squares`.
-    fn score_squares(&self, u: usize, squares: &[Pos], sensed: &[Pos]) -> f64 {
+    fn score_squares(&self, u: usize, squares: &[Pos], sensed: &[(Pos, f64)]) -> f64 {
         let mut score = 0.0;
         for &sq in squares {
             let ent = self.token_at(sq).filter(|&e| !self.units[e].dead());
-            if sensed.contains(&sq) {
+            if let Some(&(_, weight)) = sensed.iter().find(|e| e.0 == sq) {
                 // a creature seen standing there (an ally, a seen foe)
                 // overrides the possibly stale memory (N20-020)
                 let seen_or_ally =
                     ent.is_some_and(|e| (self.opposing(u, e) && self.can_see(u, e)) || self.allies(u, e));
                 if !seen_or_ally {
-                    score += 1.0;
+                    score += weight;
                     continue;
                 }
             }
@@ -396,10 +416,25 @@ impl Fight {
         score
     }
 
-    /// Squares of unseen foes the caster senses (`_awareness`).
-    fn sensed_foe_squares(&mut self, u: usize) -> Vec<Pos> {
-        let entries = self.sensed(u);
-        entries.into_iter().filter(|&(c, _)| !self.allies(u, c)).map(|e| e.1).collect()
+    /// Squares of unseen foes the caster senses (`_awareness`), with their
+    /// weight: 1.0 each before rule 26; rule 26 weighs a heard square 1.0 and
+    /// a remembered one 0.35 (`unseen_targets.CONFIDENCE`), the last entry for
+    /// a square winning (a dict keyed by square).
+    fn sensed_foe_squares(&mut self, u: usize) -> Vec<(Pos, f64)> {
+        let (entries, heard) = self.sensed_split(u);
+        let weighted = self.rule_version >= 26;
+        let mut out: Vec<(Pos, f64)> = Vec::new();
+        for (i, &(c, pos)) in entries.iter().enumerate() {
+            if self.allies(u, c) {
+                continue;
+            }
+            let w = if weighted && i >= heard { 0.35 } else { 1.0 };
+            match out.iter_mut().find(|e| e.0 == pos) {
+                Some(e) => e.1 = w,
+                None => out.push((pos, w)),
+            }
+        }
+        out
     }
 
     /// `select_cone` with `optimize_conal_targets`.
@@ -555,6 +590,25 @@ impl Fight {
         best
     }
 
+    /// `EntangleSpell._target_squares`: the 20-ft square (4x4 squares
+    /// anchored at `origin`) on the map; rule >= 26 leaves out the squares
+    /// under Total Cover from the point of origin (`Map.area_squares_from`,
+    /// SRD 5.2.1 p. 177), the origin square always kept.
+    pub(crate) fn entangle_squares(&self, origin: Pos) -> Vec<Pos> {
+        let mut squares = Vec::with_capacity(16);
+        for dx in 0..4 {
+            for dy in 0..4 {
+                let p = (origin.0 + dx, origin.1 + dy);
+                if self.grid.in_bounds(p.0, p.1)
+                    && (self.rule_version < 26 || p == origin || self.clear_effect(origin, p))
+                {
+                    squares.push(p);
+                }
+            }
+        }
+        squares
+    }
+
     /// `Faerie Fire` 20-ft Cube (4x4 squares anchored at `origin`): non-wall
     /// squares inside the cube with clear line of effect from `origin`.
     pub(crate) fn faerie_fire_squares(&self, origin: Pos) -> Vec<Pos> {
@@ -595,7 +649,7 @@ impl Fight {
                 let mut allies_hit: i32 = 0;
                 for &sq in &squares {
                     let ent = self.token_at(sq).filter(|&e| !self.units[e].dead());
-                    if sensed.contains(&sq) {
+                    if sensed.iter().any(|e| e.0 == sq) {
                         let seen_or_ally = ent.is_some_and(|e| (self.opposing(u, e) && self.can_see(u, e)) || self.allies(u, e));
                         if !seen_or_ally {
                             // Unseen heard foe (e.g., invisible Sprite/Will-o'-Wisp): top priority!

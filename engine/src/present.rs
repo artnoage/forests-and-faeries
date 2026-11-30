@@ -32,7 +32,7 @@ use crate::tape::{DrawVal, Ev, Placement};
 use crate::trace::Trace;
 use crate::web_events::{DeathSave, SaveOutcome, WebEv};
 
-pub const CURRENT_WEB_REPLAY_VERSION: u8 = 27;
+pub const CURRENT_WEB_REPLAY_VERSION: u8 = 28;
 
 pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
     match replay_version {
@@ -47,7 +47,8 @@ pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
         24 => 22,
         25 => 23,
         26 => 24,
-        _ => 25,
+        27 => 25,
+        _ => 26,
     }
 }
 

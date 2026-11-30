@@ -79,6 +79,10 @@ pub struct Grid {
     /// Sorted `(x, y)` coordinates of all `'T'` squares (matches natural20 `_tree_positions`).
     trees: Vec<Pos>,
     pub(crate) symmetric_sight: bool,
+    /// Rule >= 26: sight rays follow `Map.squares_in_path` from the
+    /// canonical (lower) endpoint (Natural20 issue #6 item 55) instead of the
+    /// corner-exact walk; only with `symmetric_sight`.
+    pub(crate) canonical_sight: bool,
     /// 8-connected floor components under the A* neighbour rule (-1: wall).
     comp: Vec<i32>,
     /// Line of sight from each source cell, computed on first use.
@@ -185,6 +189,7 @@ impl Grid {
             tree,
             trees,
             symmetric_sight: true,
+            canonical_sight: false,
             comp: Vec::new(),
             los: (0..n).map(|_| OnceLock::new()).collect(),
             wall_cover: (0..n).map(|_| OnceLock::new()).collect(),
@@ -257,14 +262,21 @@ impl Grid {
     }
 
     pub(crate) fn shared_for_rules<S: AsRef<str>>(rows: &[S], symmetric: bool) -> Result<Arc<Grid>, String> {
-        static CACHE: OnceLock<Mutex<HashMap<(Vec<String>, bool), Arc<Grid>>>> = OnceLock::new();
-        let key = (rows.iter().map(|r| r.as_ref().to_string()).collect::<Vec<_>>(), symmetric);
+        Self::shared_for_sight(rows, symmetric, false)
+    }
+
+    /// [`Grid::shared_for_rules`] with the rule-26 canonical sight rays.
+    pub(crate) fn shared_for_sight<S: AsRef<str>>(rows: &[S], symmetric: bool, canonical: bool) -> Result<Arc<Grid>, String> {
+        static CACHE: OnceLock<Mutex<HashMap<(Vec<String>, bool, bool), Arc<Grid>>>> = OnceLock::new();
+        let canonical = canonical && symmetric;
+        let key = (rows.iter().map(|r| r.as_ref().to_string()).collect::<Vec<_>>(), symmetric, canonical);
         let cache = CACHE.get_or_init(Default::default);
         if let Some(g) = cache.lock().unwrap().get(&key) {
             return Ok(g.clone());
         }
         let mut grid = Grid::from_rows(&key.0)?;
         grid.symmetric_sight = symmetric;
+        grid.canonical_sight = canonical;
         let g = Arc::new(grid);
         let mut c = cache.lock().unwrap();
         if c.len() >= 256 {
@@ -469,6 +481,9 @@ impl Grid {
     // Cross vertical and horizontal cell boundaries in order along the ray.
     // At an exact grid vertex the ray enters the diagonal cell directly.
     fn clear_ray(&self, a: Pos, b: Pos, inclusive: bool) -> bool {
+        if self.canonical_sight {
+            return self.canonical_ray(a, b, inclusive);
+        }
         let (dx, dy) = (b.0 - a.0, b.1 - a.1);
         let (mut x, mut y) = a;
         let (mut ix, mut iy) = (0, 0);
@@ -480,6 +495,25 @@ impl Grid {
             if cross >= 0 { y += dy.signum(); iy += 1; }
         }
         !inclusive || !self.is_wall(x, y)
+    }
+
+    /// Rule >= 26 `Map.line_of_sight(...) is not None` on walls: the squares
+    /// of [`squares_in_path_canonical`], failing on a wall square (or the
+    /// previous one) and on a diagonal step between two walls (5e-2024
+    /// `_closed_sight_corner`), the end square checked only when `inclusive`.
+    fn canonical_ray(&self, a: Pos, b: Pos, inclusive: bool) -> bool {
+        let closed = |p: Pos, q: Pos| p.0 != q.0 && p.1 != q.1 && self.is_wall(p.0, q.1) && self.is_wall(q.0, p.1);
+        let mut prev = a;
+        for s in squares_in_path_canonical(a, b, inclusive) {
+            if closed(prev, s) || self.is_wall(s.0, s.1) || self.is_wall(prev.0, prev.1) {
+                return false;
+            }
+            prev = s;
+        }
+        if !inclusive && prev != b && closed(prev, b) {
+            return false;
+        }
+        true
     }
 
     pub(crate) fn wall_cover_mask(&self, origin: Pos, target: Pos) -> u8 {
@@ -825,6 +859,32 @@ pub fn squares_in_path(a: Pos, b: Pos, inclusive: bool) -> Vec<Pos> {
         arrs.pop();
     }
     // remove_duplicates (Bresenham never repeats a cell, kept for fidelity)
+    let mut out: Vec<Pos> = Vec::with_capacity(arrs.len());
+    for p in arrs {
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// Rule >= 26 `Map.squares_in_path` (Natural20 issue #6 item 55): Bresenham
+/// rasterises from the lower endpoint (`(x, y)` order) so A->B and B->A cross
+/// the same squares, then the caller's start->end order is restored. The start
+/// square is always included; the end square only when `inclusive`.
+pub fn squares_in_path_canonical(a: Pos, b: Pos, inclusive: bool) -> Vec<Pos> {
+    if b >= a {
+        return squares_in_path(a, b, inclusive);
+    }
+    // a == b is handled above (b >= a).
+    let mut arrs = bresenham(b, a);
+    if arrs.last() != Some(&a) {
+        arrs.push(a);
+    }
+    if !inclusive && arrs.first() == Some(&b) {
+        arrs.remove(0);
+    }
+    arrs.reverse();
     let mut out: Vec<Pos> = Vec::with_capacity(arrs.len());
     for p in arrs {
         if !out.contains(&p) {

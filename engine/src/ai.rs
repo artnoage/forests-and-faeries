@@ -404,6 +404,9 @@ impl Fight {
                     }
                 }
                 if !self.passable(u, (nx, ny)) || !self.placeable(u, (nx, ny)) {
+                    if self.rule_version >= 26 {
+                        self.pass_through_candidate(u, (dx, dy), None, out);
+                    }
                     continue;
                 }
                 let path = [(cx, cy), (nx, ny)];
@@ -412,6 +415,66 @@ impl Fight {
                     out.push(Act::Move(moves));
                 }
             }
+        }
+    }
+
+    /// Rule >= 26: `movement.pass_through_creature_run` (Natural20 issue #6
+    /// items 47/50). A step blocked only by creatures one may move through
+    /// (an ally, an Incapacitated creature, a downed one; SRD 5.2.1 p. 14)
+    /// offers the straight path across the whole run of occupied squares to
+    /// the first square beyond it where the mover can end, when its movement
+    /// covers the whole path. `size`: the footprint side for a multi-square
+    /// creature (`squeeze=False`), `None` for a 1x1 creature.
+    #[cold]
+    #[inline(never)]
+    fn pass_through_candidate(&self, u: usize, d: (i32, i32), size: Option<u8>, out: &mut Vec<Act>) {
+        let unit = &self.units[u];
+        let start = unit.pos;
+        let max_steps = (unit.available_movement() / 5).max(2);
+        let open = |p: Pos| match size {
+            Some(sz) => self.passable_with_size(u, p, 0, sz),
+            None => self.passable(u, p),
+        };
+        let free = |p: Pos| match size {
+            Some(sz) => self.placeable_with_size(u, p, 0, sz),
+            None => self.placeable(u, p),
+        };
+        let (mut x, mut y) = start;
+        let mut steps = 0;
+        let mut end = None;
+        while steps < max_steps {
+            let n = (x + d.0, y + d.1);
+            if !self.grid.in_bounds(n.0, n.1) {
+                return;
+            }
+            // Corner rule for a diagonal step: terrain on both flanks open
+            // (occupying creatures do not count, hostile blockers do).
+            if d.0 != 0 && d.1 != 0 && !(open((x + d.0, y)) && open((x, y + d.1))) {
+                return;
+            }
+            if !open(n) {
+                return;
+            }
+            if free(n) {
+                if steps >= 1 {
+                    end = Some(n);
+                }
+                break;
+            }
+            x = n.0;
+            y = n.1;
+            steps += 1;
+        }
+        let Some(end) = end else { return };
+        let mut path = vec![start];
+        let mut p = start;
+        while p != end {
+            p = (p.0 + d.0, p.1 + d.1);
+            path.push(p);
+        }
+        let (moves, _) = self.compute_actual_moves(u, &path, unit.available_movement().div_euclid(5));
+        if moves.len() > 1 && moves.len() == path.len() {
+            out.push(Act::Move(moves));
         }
     }
 
@@ -438,6 +501,9 @@ impl Fight {
                 if !self.passable_with_size(u, (nx, ny), 0, base)
                     || !self.placeable_with_size(u, (nx, ny), 0, base)
                 {
+                    if self.rule_version >= 26 {
+                        self.pass_through_candidate(u, (dx, dy), Some(base), out);
+                    }
                     continue;
                 }
                 let path = [(cx, cy), (nx, ny)];
@@ -510,7 +576,17 @@ impl Fight {
         }
         self.move_candidates(u, &mut acts);
         if self.rule_version >= 6 && !self.units[u].t.pc {
-            acts.extend(crate::batch::movement_paths(self, u, 0, true, None).into_iter().map(Act::Move));
+            if self.rule_version >= 26 {
+                // `_compute_available_moves`: a crossing path the move
+                // autobuilder already offers (a pass-through run) once.
+                for path in crate::batch::movement_paths(self, u, 0, true, None) {
+                    if !acts.iter().any(|a| matches!(a, Act::Move(m) if *m == path)) {
+                        acts.push(Act::Move(path));
+                    }
+                }
+            } else {
+                acts.extend(crate::batch::movement_paths(self, u, 0, true, None).into_iter().map(Act::Move));
+            }
         }
         // `StandAction.can`: prone, speed > 0, movement/champion_movement for half the speed (rule 23 excludes Tactical Shift)
         let speed = self.speed_of(u);

@@ -291,7 +291,17 @@ impl Fight {
         }
         let mut legal: Vec<Act> = first.iter().map(|&i| cands[i].clone()).collect();
         if self.creature_space_rules && (self.rule_version < 6 || self.units[u].t.pc) {
-            legal.extend(crate::batch::movement_paths(self, u, 0, true, None).into_iter().map(Act::Move));
+            if self.rule_version >= 26 {
+                // `GeneralArena`: a crossing path the native list already offers
+                // (a rule-26 pass-through run) stays one row.
+                for path in crate::batch::movement_paths(self, u, 0, true, None) {
+                    if !legal.iter().any(|a| matches!(a, Act::Move(m) if *m == path)) {
+                        legal.push(Act::Move(path));
+                    }
+                }
+            } else {
+                legal.extend(crate::batch::movement_paths(self, u, 0, true, None).into_iter().map(Act::Move));
+            }
         }
         let aiming = self.pending_rays(u).is_some();
         let end = legal.len();

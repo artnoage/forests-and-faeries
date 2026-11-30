@@ -55,6 +55,10 @@ pub enum EffKey {
     StarryWisp,
     /// Bardic Inspiration die (SRD 5.2.1): 1 hour, spent after failing a D20 Test.
     BardicInspiration,
+    /// Rule >= 26: Protection from Evil and Good's source-aware condition
+    /// immunity (Charmed/Frightened from the protected types), registered
+    /// beside its attack ward (SRD 5.2.1 p. 157).
+    ConditionImmunity,
 }
 
 impl EffKey {
@@ -80,6 +84,7 @@ impl EffKey {
             EffKey::ViciousMockery => "vicious_mockery",
             EffKey::StarryWisp => "starry_wisp",
             EffKey::BardicInspiration => "bardic_inspiration",
+            EffKey::ConditionImmunity => "condition_immunity",
         }
     }
 }

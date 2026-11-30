@@ -74,6 +74,9 @@ pub const NATURAL20_COMMIT_RULE_23: &str = "8ed9d15bde3d4c4e118636feebd5478573b4
 /// The natural20 commit for rule-24 (Step 3 Practice Character Builder: Barbarian L4-L5, Fast Movement) tapes.
 pub const NATURAL20_COMMIT_RULE_24: &str = "0a21c2b91b01b0af7ca583df45c14a619bd6c6ca";
 
+/// The natural20 commit for rule-25 (Natural20 alignment: Bardic Inspiration, squeeze pursuit, escape-grapple check) tapes.
+pub const NATURAL20_COMMIT_RULE_25: &str = "c965f9a74bc7c2c2542be5005ef916d1814f520c";
+
 /// Return the Natural20 reference commit corresponding to `rule_version`.
 pub fn natural20_commit_for_rule_version(version: i32) -> &'static str {
     if version < 18 {
@@ -90,6 +93,8 @@ pub fn natural20_commit_for_rule_version(version: i32) -> &'static str {
         NATURAL20_COMMIT_RULE_23
     } else if version < 25 {
         NATURAL20_COMMIT_RULE_24
+    } else if version < 26 {
+        NATURAL20_COMMIT_RULE_25
     } else {
         NATURAL20_COMMIT.trim()
     }
@@ -976,6 +981,7 @@ mod pin_tests {
             (23, natural20_commit_for_rule_version(23)),
             (24, natural20_commit_for_rule_version(24)),
             (25, natural20_commit_for_rule_version(25)),
+            (26, natural20_commit_for_rule_version(26)),
         ];
         for (rv, sha) in pins {
             assert_eq!(sha.len(), 40, "rule {rv} pin must be 40 hex chars: {sha}");
@@ -989,8 +995,10 @@ mod pin_tests {
         assert_eq!(natural20_commit_for_rule_version(22), NATURAL20_COMMIT_RULE_22);
         assert_eq!(natural20_commit_for_rule_version(23), NATURAL20_COMMIT_RULE_23);
         assert_eq!(natural20_commit_for_rule_version(24), NATURAL20_COMMIT_RULE_24);
-        assert_eq!(natural20_commit_for_rule_version(25), ref_pin);
-        assert_ne!(NATURAL20_COMMIT_RULE_24, ref_pin, "rule 25 re-pins Natural20 (escape-grapple estimate)");
+        assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);
+        assert_eq!(natural20_commit_for_rule_version(26), ref_pin);
+        assert_ne!(NATURAL20_COMMIT_RULE_24, NATURAL20_COMMIT_RULE_25, "rule 25 re-pins Natural20 (escape-grapple estimate)");
+        assert_ne!(NATURAL20_COMMIT_RULE_25, ref_pin, "rule 26 re-pins Natural20 (upstream catch-up)");
 
         // Historical rule pins must match actual SRD provenance exported from Natural20.
         let srd_dir = root.join("content").join("srd");
@@ -1005,7 +1013,7 @@ mod pin_tests {
         assert_eq!(NATURAL20_COMMIT_RULE_23, read_prov("fighter_l5.json"));
         assert_eq!(NATURAL20_COMMIT_RULE_24, read_prov("barbarian_l5.json"));
 
-        // If git metadata is available, every historical pin (17, 18/19, 20, 21, 22, 23, 24) must exist in
+        // If git metadata is available, every historical pin (17, 18/19, 20, 21, 22, 23, 24, 25) must exist in
         // engine/reference/NATURAL20_COMMIT's commit history (preventing typos or invented hashes).
         let repo_root = root.parent().unwrap();
         if repo_root.join(".git").exists() {
@@ -1024,6 +1032,7 @@ mod pin_tests {
                 (22, NATURAL20_COMMIT_RULE_22),
                 (23, NATURAL20_COMMIT_RULE_23),
                 (24, NATURAL20_COMMIT_RULE_24),
+                (25, NATURAL20_COMMIT_RULE_25),
             ] {
                 assert!(hist.contains(sha), "rule {rv} pin {sha} missing from NATURAL20_COMMIT git history");
             }

@@ -18,7 +18,7 @@ use crate::tape::{Ev, Placement, StateDigest, UnitDigest};
 use crate::trace::{RollMode, Trace};
 
 pub const MAX_ROUNDS: i32 = 50;
-pub const CURRENT_RULE_VERSION: i32 = 25;
+pub const CURRENT_RULE_VERSION: i32 = 26;
 
 /// Zero-allocation iterator over a creature's `s x s` grid cells in Natural20
 /// `Map.entity_squares_at_pos` order (`ox` outer `0..s`, `oy` inner `0..s`).
@@ -577,6 +577,12 @@ pub struct HitState {
     /// The attack has `kill_at_zero` (`item['kill_at_zero']` on its damage
     /// and rider items).
     pub kill_at_zero: bool,
+    /// Rule >= 26: a weapon attack's `_hit_state` (`AttackAction`): its
+    /// Concentration damage is pooled and saved once when the attack's
+    /// `Battle.commit` ends (issue #6 item 57). Spell damage has none.
+    pub pool_concentration: bool,
+    /// The pool's id in `Fight::pending_concentration` (0: none yet).
+    pub concentration_pool: u32,
 }
 
 /// Counts of rule paths taken during a fight (coverage only; no game state).
@@ -723,6 +729,10 @@ pub struct Fight {
     /// Move-scoring search cache (no game state; see `ai.rs`).
     pub move_cache: crate::ai::MoveCache,
     pub notes: Notes,
+    /// Rule >= 26 pooled Concentration damage per weapon hit, flushed at the
+    /// end of the attack's commit: (pool id, the concentrating creature, damage).
+    pub(crate) pending_concentration: Vec<(u32, usize, i32)>,
+    pub(crate) next_concentration_pool: u32,
     /// Optional presentation event sink (`Some` only in `present::WebArena`).
     pub web_events: Option<Vec<crate::web_events::WebEv>>,
     /// Web replay v19+ human square-attack flag (set transiently around a
@@ -923,6 +933,8 @@ impl Fight {
             scorching_rays: None,
             move_cache: Default::default(),
             notes: Notes::default(),
+            pending_concentration: Vec::new(),
+            next_concentration_pool: 0,
             web_events: None,
             web_human_blind_attack: false,
         })
@@ -1550,8 +1562,8 @@ impl Fight {
         }
         self.champion_moves_enabled = version >= 2;
         self.creature_space_rules = version >= 3;
-        if self.grid.symmetric_sight != (version >= 7) {
-            self.grid = Grid::shared_for_rules(&self.grid.rows, version >= 7).expect("validated map");
+        if self.grid.symmetric_sight != (version >= 7) || self.grid.canonical_sight != (version >= 26) {
+            self.grid = Grid::shared_for_sight(&self.grid.rows, version >= 7, version >= 26).expect("validated map");
         }
         self.rule_version = version;
     }
@@ -1566,8 +1578,11 @@ impl Fight {
         let grade = self.grid.corner_cover_grade(origin, pos, |p| {
             self.token_at(p).is_some_and(|u| hidden & (1 << u) == 0)
         });
+        // Rule 26: `directional_cover` tests `partial_wall_sight` only; the
+        // canonical sight ray is no longer implied by it.
+        let excluded = if self.rule_version >= 26 { !self.partial_wall_sight(origin, pos) } else { !self.clear_sight(origin, pos) };
         match grade {
-            4 if !self.clear_sight(origin, pos) => 0, // Total cover excludes direct targeting.
+            4 if excluded => 0, // Total cover excludes direct targeting.
             3..=4 => 5,
             2 => 2,
             _ => 0,
@@ -1683,6 +1698,15 @@ impl Fight {
         if self.grid.los(a, b) { return true; }
         self.rule_version >= 9 && !self.grid.is_wall(a.0, a.1) && !self.grid.is_wall(b.0, b.1)
             && self.grid.wall_cover_mask(a, b) != 15
+    }
+
+    /// `Map.partial_wall_sight(a, b)` (reciprocal): a gap seen from either
+    /// end, by the quadrant rays or the corner method.
+    pub(crate) fn partial_wall_sight(&self, a: Pos, b: Pos) -> bool {
+        !self.grid.is_wall(a.0, a.1) && !self.grid.is_wall(b.0, b.1)
+            && (self.grid.wall_cover_mask(a, b) != 15
+                || self.grid.wall_cover_mask(b, a) != 15
+                || self.grid.corner_wall_grade(a, b) < 4)
     }
 
     /// Either creature can look through the same gap. An area has a fixed point of origin.
@@ -2037,6 +2061,15 @@ impl Fight {
         self.save_throw_with_cover(u, ab, disadvantage, 0)
     }
 
+    /// `Entity._roll_save_throw` auto-fail: Paralyzed creatures fail Strength
+    /// and Dexterity saves; rule 26 adds Unconscious (SRD 5.2.1 p. 191; the
+    /// engine models no Petrified or Stunned creature).
+    #[inline]
+    pub(crate) fn auto_fails_save(&self, u: usize, ab: Ability) -> bool {
+        matches!(ab, Ability::Str | Ability::Dex)
+            && (self.units[u].has(St::Paralyzed) || (self.rule_version >= 26 && self.units[u].has(St::Unconscious)))
+    }
+
     pub(crate) fn save_throw_with_cover(&mut self, u: usize, ab: Ability, disadvantage: bool, cover: i32) -> (i32, String) {
         self.save_throw_ex(u, ab, disadvantage, cover, false, false, false)
     }
@@ -2051,7 +2084,7 @@ impl Fight {
         is_charmed: bool,
         extra_adv: bool,
     ) -> (i32, String) {
-        if matches!(ab, Ability::Str | Ability::Dex) && self.units[u].has(St::Paralyzed) {
+        if self.auto_fails_save(u, ab) {
             // `DieRoll.roll("1")` -> `DieRoll([1], 0, 0)` -> `describe() == "0"`, `result() == 1`
             return (1, "0 = 1".to_string());
         }
@@ -2109,7 +2142,7 @@ impl Fight {
         is_charmed: bool,
         extra_adv: bool,
     ) -> (i32, String) {
-        let auto_fail = matches!(ab, Ability::Str | Ability::Dex) && self.units[u].has(St::Paralyzed);
+        let auto_fail = self.auto_fails_save(u, ab);
         let (mut total, mut fmt) = self.save_throw_ex(u, ab, disadvantage, cover, is_magical, is_charmed, extra_adv);
         if self.rule_version >= 18 && !auto_fail && total < dc {
             if let Some((bi_roll, new_total)) = self.try_bardic_inspiration(u, total, dc, "saving throw") {
@@ -2242,8 +2275,16 @@ impl Fight {
     /// `Battle.skip_dead_turns`.
     fn skip_dead_turns(&mut self) {
         for _ in 0..self.order.len() {
-            if !self.units[self.current()].dead() {
+            let current = self.current();
+            if !self.units[current].dead() {
                 return;
+            }
+            if self.rule_version >= 26 {
+                // The dead creature's turn never starts: its Sap markers,
+                // Dodge and Disengage end here (`Battle.skip_dead_turns`).
+                self.expire_mastery(current);
+                self.units[current].dodge = false;
+                self.units[current].disengage = false;
             }
             self.advance_turn_index();
         }
@@ -2297,7 +2338,7 @@ impl Fight {
             self.trace.emit(Ev::Turn { who: self.units[u].id.clone(), round: self.round });
         }
         self.turns += 1;
-        if self.rule_version >= 8 { self.units[u].dodge = false; }
+        if (8..26).contains(&self.rule_version) { self.units[u].dodge = false; }
         if self.units[u].unconscious() && !self.units[u].has(St::Stable) {
             self.death_saving_throw(u);
         }
@@ -2314,13 +2355,24 @@ impl Fight {
                 }
             }
         }
+        if self.rule_version >= 26 {
+            // Rule 26 (`Battle._start_turn`): the Sap markers it applied end
+            // for every creature, and Dodge/Disengage end at the start of
+            // its turn even when it cannot act (after the death save, so a
+            // creature that dies on it keeps them until its turn is skipped).
+            self.expire_mastery(u);
+            self.units[u].dodge = false;
+            self.units[u].disengage = false;
+        }
         // an unconscious creature gets no reset_turn, so its start-of-turn
         // hooks fire here (Shield, Ray of Frost, Guiding Bolt end on time)
         if self.units[u].unconscious() {
             self.barbarian_start_of_turn(u);
             self.resolve_trigger(u, HookEv::StartOfTurn);
             // and the weapon-mastery markers it applied end (N20-032)
-            self.expire_mastery(u);
+            if self.rule_version < 26 {
+                self.expire_mastery(u);
+            }
         }
         self.stench_start_of_turn(u);
         self.vile_appearance_start_of_turn(u);
@@ -2347,6 +2399,8 @@ impl Fight {
                     && self.units[o].t.stench_dc.is_some()
                     && !self.units[o].dead()
                     && self.square_distance(self.units[o].pos, pos) * 5 <= 5
+                    // Rule 26: an Emanation stops at Total Cover (SRD 5.2.1 p. 177).
+                    && (self.rule_version < 26 || self.emanation_reaches(o, u))
             })
             .collect();
         if sources.is_empty() || self.units[u].t.immune_poisoned {
@@ -2697,7 +2751,9 @@ impl Fight {
             Act::BardicInspiration { target } => self.do_bardic_inspiration(src, *target),
             other => self.do_feature(src, other),
         }
-        // the end of `Battle.commit`: conditions whose source dropped or lapsed end
+        // the end of `Battle.commit`: pooled Concentration saves (rule 26),
+        // then conditions whose source dropped or lapsed end
+        self.flush_pending_concentration();
         self.expire_timed_conditions();
     }
 
@@ -3095,6 +3151,7 @@ impl Fight {
         self.do_attack(reactor, atk, target, true);
         self.note_noise(reactor);
         // the opportunity attack's own `Battle.commit`
+        self.flush_pending_concentration();
         self.expire_timed_conditions();
     }
 
@@ -3635,10 +3692,11 @@ impl Fight {
             }
             self.describe_attack_cover(&mut atk_roll_fmt, tgt, ac, shield_cast.is_some());
             let mut c = critical_roll;
-            // `weapon.get('type') == 'melee_attack'`: a thrown dagger too
+            // `weapon.get('type') == 'melee_attack'`: a thrown dagger too;
+            // rule 26: any attack within 5 ft (SRD 5.2.1 pp. 186, 191)
             if !c
                 && (self.units[tgt].has(St::Paralyzed) || self.units[tgt].unconscious())
-                && def.melee_type
+                && (def.melee_type || self.rule_version >= 26)
                 && self.dist(src, tgt) * 5 <= 5
             {
                 c = true;
@@ -3828,7 +3886,7 @@ impl Fight {
                 amount = new_amount;
             }
         }
-        let mut hs = HitState { kill_at_zero: def.kill_at_zero, ..HitState::default() };
+        let mut hs = HitState { kill_at_zero: def.kill_at_zero, pool_concentration: self.rule_version >= 26, ..HitState::default() };
         // a `no_damage` action has no damage event (`damage_event` skipped)
         let combined = self.rule_version >= 7 && !def.no_damage && !riders.is_empty();
         let mut rider_applied = Vec::new();
@@ -4338,6 +4396,9 @@ impl Fight {
     fn apply_adjusted_damage(&mut self, u: usize, mut total: i32, dt: Dmg, critical: bool,
                              hit_state: Option<&mut HitState>, attacker: Option<usize>) -> Option<i32> {
         let t = self.units[u].t.clone();
+        // Rule 26: damage absorbed by temporary hit points is still damage
+        // taken for Concentration (SRD 5.2.1 p. 179, Temporary Hit Points).
+        let taken = total;
         // temporary hit points
         let temp_before = self.units[u].temp_hp;
         if total > 0 && temp_before > 0 {
@@ -4419,6 +4480,23 @@ impl Fight {
             if let Some(c) = self.units[u].concentration {
                 self.dismiss_effect(u, c);
             }
+        } else if self.rule_version >= 26 {
+            if self.units[u].concentration.is_some() && taken > 0 {
+                match hs.as_deref_mut().filter(|h| h.pool_concentration) {
+                    Some(h) => {
+                        if h.concentration_pool == 0 {
+                            self.next_concentration_pool += 1;
+                            h.concentration_pool = self.next_concentration_pool;
+                        }
+                        let id = h.concentration_pool;
+                        match self.pending_concentration.iter_mut().find(|e| e.0 == id) {
+                            Some(e) => e.2 += taken,
+                            None => self.pending_concentration.push((id, u, taken)),
+                        }
+                    }
+                    None => self.concentration_check(u, taken),
+                }
+            }
         } else if let Some(c) = self.units[u].concentration.filter(|_| total > 0 || self.rule_version < 7) {
             // concentration check: DC max(10, half the damage taken)
             let dc = 10.max(total.div_euclid(2));
@@ -4445,6 +4523,36 @@ impl Fight {
         }
         // item['_applied_damage']
         Some(total)
+    }
+
+    /// `Entity._concentration_damage_check(damage)` (rule 26): one
+    /// Constitution save, DC max(10, half the damage taken).
+    fn concentration_check(&mut self, u: usize, damage: i32) {
+        let Some(c) = self.units[u].concentration else { return };
+        if damage <= 0 {
+            return;
+        }
+        let dc = 10.max(damage.div_euclid(2));
+        let (save, roll) = self.save_with_dc(u, Ability::Con, dc, false, 0, false, false, false);
+        let spell = self.objs[c as usize].spell;
+        self.emit_web(crate::web_events::WebEv::ConcentrationSave { target: u, spell, roll, dc, passed: save >= dc });
+        if save < dc {
+            self.dismiss_effect(u, c);
+        }
+    }
+
+    /// The end of `Battle.commit` (rule 26): each weapon hit's pooled
+    /// Concentration damage gets one save, for a creature still above 0 HP
+    /// and still concentrating.
+    pub(crate) fn flush_pending_concentration(&mut self) {
+        if self.pending_concentration.is_empty() {
+            return;
+        }
+        for (_, u, damage) in std::mem::take(&mut self.pending_concentration) {
+            if damage > 0 && self.units[u].hp > 0 && !self.units[u].dead() && self.units[u].concentration.is_some() {
+                self.concentration_check(u, damage);
+            }
+        }
     }
 
     /// `monster_traits.try_undead_fortitude`.
@@ -4519,11 +4627,19 @@ impl Fight {
         unit.do_prone();
         unit.remove_status(St::Stable);
         unit.remove_status(St::Unconscious);
-        // "dismiss all effects": every effect the creature cast (a snapshot;
-        // `remove_effect` rebinds the list, so none is skipped)
-        let casted: Vec<u32> = self.units[u].casted.iter().map(|c| c.1).collect();
-        for obj in casted {
-            self.dismiss_effect(u, obj);
+        if self.rule_version >= 26 {
+            // Rule 26 (`Entity.make_dead`): dying only breaks Concentration
+            // (SRD 5.2.1 p. 179); the creature's other effects persist.
+            if let Some(obj) = self.units[u].concentration {
+                self.dismiss_effect(u, obj);
+            }
+        } else {
+            // "dismiss all effects": every effect the creature cast (a snapshot;
+            // `remove_effect` rebinds the list, so none is skipped)
+            let casted: Vec<u32> = self.units[u].casted.iter().map(|c| c.1).collect();
+            for obj in casted {
+                self.dismiss_effect(u, obj);
+            }
         }
         // `SourceTurnExpiry.died`: the fear this creature caused ends now
         self.end_source_fear_of(u);
@@ -4953,6 +5069,12 @@ impl Fight {
         source_spell: Option<&'static str>,
     ) -> bool {
         if self.units[tgt].dead() || self.units[tgt].t.immune_charmed {
+            return false;
+        }
+        // Rule 26: Protection from Evil and Good's `condition_immunity`
+        // (`immune_to_condition('charmed', source=charmer)`): no Charmed
+        // from a protected creature type (SRD 5.2.1 p. 157).
+        if self.rule_version >= 26 && self.pfeg_wards(tgt, charmer) {
             return false;
         }
         let gt = self.gt();
@@ -5507,6 +5629,12 @@ impl Fight {
     }
 
     /// Eligible targets for Harpy `LuringSong`.
+    /// `Map.emanation_reaches(source, target)` (rule 26): some square of
+    /// `target` passes `clear_area_path` from some square of `source`.
+    pub(crate) fn emanation_reaches(&self, src: usize, target: usize) -> bool {
+        self.unit_cells(src).any(|o| self.unit_cells(target).any(|s| self.clear_effect(o, s)))
+    }
+
     pub fn luring_song_targets(&self, src: usize) -> Vec<usize> {
         let Some(cfg) = self.units[src].t.luring_song else { return Vec::new() };
         let gt = self.gt();
@@ -5516,6 +5644,11 @@ impl Fight {
                     return false;
                 }
                 if self.dist(src, o) * 5 > cfg.range {
+                    return false;
+                }
+                // Rule 26: a 300-foot Emanation; Total Cover from the harpy
+                // keeps a creature out of it (SRD 5.2.1 p. 177).
+                if self.rule_version >= 26 && !self.emanation_reaches(src, o) {
                     return false;
                 }
                 let t = &self.units[o].t;
@@ -6241,7 +6374,7 @@ mod srd_level_tests {
         // Web replay v21 omits token_size/cells/climb_speed (1x1) and rejects Large creatures; v22 includes them
         use crate::present::{LevelInput, WebArena, CURRENT_WEB_REPLAY_VERSION};
         use crate::tape::Placement;
-        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 27);
+        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 28);
         let level_skel = LevelInput {
             encounter_id: "test-skel".into(),
             preset_id: "test-skel".into(),

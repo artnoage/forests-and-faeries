@@ -1,5 +1,5 @@
 //! Rule 25: replays every committed Natural20-origin rule-25 tape in
-//! `fixtures/r25/` (pinned to `NATURAL20_COMMIT`) with zero divergences, and
+//! `fixtures/r25/` (pinned to `NATURAL20_COMMIT_RULE_25`) with zero divergences, and
 //! checks that the fixtures exercise the rule-25 changes:
 //! - a Bardic Inspiration die kept, and rolled, after Vesper's death (NEW-2);
 //! - a Large creature's chase that routes through squeeze-only squares (NEW-3).
@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use ember_rs::batch::{natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_24};
+use ember_rs::batch::{natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_24, NATURAL20_COMMIT_RULE_25};
 use ember_rs::content::ContentPool;
 use ember_rs::engine::CURRENT_RULE_VERSION;
 use ember_rs::present::CURRENT_WEB_REPLAY_VERSION;
@@ -16,11 +16,12 @@ use ember_rs::tape::{Ev, Tape};
 
 #[test]
 fn rule25_versioning_and_pins() {
-    assert_eq!(CURRENT_RULE_VERSION, 25);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 27);
+    assert_eq!(CURRENT_RULE_VERSION, 26);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 28);
     assert_eq!(natural20_commit_for_rule_version(24), NATURAL20_COMMIT_RULE_24);
-    assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT.trim());
-    assert_ne!(NATURAL20_COMMIT_RULE_24, NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);
+    assert_ne!(NATURAL20_COMMIT_RULE_24, NATURAL20_COMMIT_RULE_25);
+    assert_ne!(NATURAL20_COMMIT_RULE_25, NATURAL20_COMMIT.trim());
 }
 
 fn fixtures() -> Vec<std::path::PathBuf> {
@@ -40,7 +41,7 @@ fn rule25_fixtures_replay_without_divergence_and_exercise_the_fixes() {
     let files = fixtures();
     assert!(files.len() >= 3, "expected >= 3 rule-25 fixtures, got {}", files.len());
     let pool = ContentPool::global();
-    let pinned = NATURAL20_COMMIT.trim();
+    let pinned = NATURAL20_COMMIT_RULE_25;
     let mut failures = Vec::new();
     let mut saw_bi_after_bard_death = false;
     let mut saw_bi_rolled_after_bard_death = false;

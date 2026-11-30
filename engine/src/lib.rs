@@ -30,6 +30,8 @@ pub mod present_text;
 pub mod replay;
 #[cfg(test)]
 mod rule25_tests;
+#[cfg(test)]
+mod rule26_tests;
 pub mod spells;
 pub mod sorcerer;
 pub mod spec;
