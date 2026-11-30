@@ -443,8 +443,10 @@ impl Env {
     /// Wrap a fight that has not started; `begin` starts it. (Replay builds
     /// the env first so a divergence during the start is still reported.)
     /// Panics on a listed external unit out of range.
-    pub fn unstarted(fight: Fight, ctrl: impl Into<Control>, scores: bool) -> Env {
+    pub fn unstarted(mut fight: Fight, ctrl: impl Into<Control>, scores: bool) -> Env {
         assert!(fight.order.is_empty(), "Env needs a fight that has not started");
+        // The grid's sight rays follow the fight's rule (rule 26: canonical).
+        fight.sync_sight_grid();
         let ctrl = ctrl.into();
         let teams: Vec<u8> = fight.units.iter().map(|u| u.team).collect();
         let ext = ctrl.resolve(&teams).unwrap_or_else(|e| panic!("{e}"));

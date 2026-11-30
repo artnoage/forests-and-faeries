@@ -243,3 +243,33 @@ fn rule26_areas_stop_at_total_cover() {
         assert!(f.emanation_reaches(0, 2));
     }
 }
+
+/// A fight built without `set_rule_version` (`Fight::on_map` stamps
+/// `CURRENT_RULE_VERSION`, `Env::from_units`, `ember bench`) plays rule 26
+/// with the canonical sight ray: the shared non-canonical grid it was given
+/// is swapped when the fight starts or an env wraps it. A fight set to rule
+/// 25 keeps the rule-25 ray.
+#[test]
+fn rule26_default_fight_uses_the_canonical_sight() {
+    use crate::engine::CURRENT_RULE_VERSION;
+    use crate::env::{Controller, Env};
+    let rows = ["..........", "..........", "....HH....", "....HH....", "..........", ".........."];
+    let units = vec!["guy".to_string(), "skeleton-1".to_string()];
+    let places = vec![Placement { id: "guy".into(), x: 0, y: 0 }, Placement { id: "skeleton-1".into(), x: 9, y: 5 }];
+    let shared = Grid::shared(&rows).unwrap();
+    assert!(shared.symmetric_sight && !shared.canonical_sight);
+    assert_eq!(CURRENT_RULE_VERSION, 26);
+
+    let mut f = Fight::on_map(ContentPool::global(), shared.clone(), &units, &places, 30, Trace::free(1)).unwrap();
+    assert_eq!(f.rule_version(), 26);
+    f.start();
+    assert!(f.grid.canonical_sight, "a started default fight sees with the rule-26 ray");
+
+    let env = Env::from_units(ContentPool::global(), shared.clone(), &units, &places, 30, 1, [Controller::Native; 2], false).unwrap();
+    assert!(env.fight.grid.canonical_sight, "Env::from_units plays rule 26 with the canonical ray");
+
+    let mut f25 = Fight::on_map(ContentPool::global(), shared.clone(), &units, &places, 30, Trace::free(1)).unwrap();
+    f25.set_rule_version(25);
+    f25.start();
+    assert!(!f25.grid.canonical_sight && std::sync::Arc::ptr_eq(&f25.grid, &shared), "rule 25 keeps the shared grid");
+}

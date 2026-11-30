@@ -26,16 +26,30 @@ fn cast(spell: SpellId, at_level: i32) -> Cast {
 #[test]
 fn sight_and_spell_areas_respect_the_same_wall_in_both_directions() {
     let rows = [".....", "..H..", "....."];
-    let fight = encounter(&rows, &[("curogana", (1, 1)), ("zombie-1", (3, 2))], 4);
-    for a in 0..fight.grid.cells() {
-        for b in 0..fight.grid.cells() {
-            let (a, b) = (fight.grid.pos_of(a), fight.grid.pos_of(b));
-            assert_eq!(fight.grid.los(a, b), fight.grid.los(b, a));
+    let roster = [("curogana", (1, 1)), ("zombie-1", (3, 2))];
+    // Rule 25: the corner-exact ray; the default fight (rule 26): the canonical one.
+    let units: Vec<_> = roster.iter().map(|(name, _)| name.to_string()).collect();
+    let placements: Vec<_> = roster.iter().map(|&(name, (x, y))| Placement { id: name.into(), x, y }).collect();
+    let mut f25 = Fight::on_map(ContentPool::global(), Grid::shared(&rows).unwrap(), &units, &placements, 30, Trace::recording(4)).unwrap();
+    f25.set_rule_version(25);
+    f25.start();
+    let f26 = encounter(&rows, &roster, 4);
+    assert_eq!(f26.rule_version(), 26);
+    for fight in [&f25, &f26] {
+        for a in 0..fight.grid.cells() {
+            for b in 0..fight.grid.cells() {
+                let (a, b) = (fight.grid.pos_of(a), fight.grid.pos_of(b));
+                assert_eq!(fight.grid.los(a, b), fight.grid.los(b, a));
+            }
         }
+        let area = fight.cube_squares((1, 1), (2, 1), 3);
+        assert!(!area.contains(&(2, 1)) && area.contains(&(2, 0)));
+        // (3, 2): every cover ray hits the wall, so the square is in the
+        // area exactly when the sight path from the origin is clear.
+        assert_eq!(area.contains(&(3, 2)), fight.grid.los((1, 1), (3, 2)));
     }
-    let area = fight.cube_squares((1, 1), (2, 1), 3);
-    assert!(!area.contains(&(3, 2)) && !area.contains(&(2, 1)));
-    assert!(area.contains(&(2, 0)));
+    let area25 = f25.cube_squares((1, 1), (2, 1), 3);
+    assert!(!area25.contains(&(3, 2)), "rule 25: the wall hides (3, 2)");
 }
 
 #[test]

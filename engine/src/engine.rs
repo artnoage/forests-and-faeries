@@ -1562,10 +1562,22 @@ impl Fight {
         }
         self.champion_moves_enabled = version >= 2;
         self.creature_space_rules = version >= 3;
+        self.rule_version = version;
+        self.sync_sight_grid();
+    }
+
+    /// The map's sight rays follow the rule version: symmetric from rule 7,
+    /// the canonical Bresenham ray from rule 26. `on_map` keeps the grid it
+    /// is given (a shared, warm line-of-sight cache) and stamps
+    /// `CURRENT_RULE_VERSION`; this swaps the grid only when the two
+    /// disagree, so a fight built without `set_rule_version` still plays its
+    /// rule's sight (`Env::from_units`, `ember bench`). A no-op whenever
+    /// `set_rule_version` already ran.
+    pub(crate) fn sync_sight_grid(&mut self) {
+        let version = self.rule_version;
         if self.grid.symmetric_sight != (version >= 7) || self.grid.canonical_sight != (version >= 26) {
             self.grid = Grid::shared_for_sight(&self.grid.rows, version >= 7, version >= 26).expect("validated map");
         }
-        self.rule_version = version;
     }
 
     /// SRD cover is directional. Cover sources never add their bonuses together.
@@ -2167,6 +2179,7 @@ impl Fight {
 
     /// `Battle.start()` initiative roll + combat order setup (shared with `WebArena::start`).
     pub(crate) fn roll_initiative(&mut self) {
+        self.sync_sight_grid();
         self.started = true;
         self.turn_idx = 0;
         for u in 0..self.units.len() {
