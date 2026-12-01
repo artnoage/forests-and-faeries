@@ -4097,6 +4097,34 @@ impl WebArena {
                     "max": null,
                 }));
             }
+            if unit.t.adrenaline_rush_uses > 0 {
+                pools.push(json!({
+                    "label": "Adrenaline Rush",
+                    "value": unit.adrenaline_rush_left,
+                    "max": unit.t.adrenaline_rush_uses,
+                }));
+            }
+            if unit.t.relentless_endurance {
+                pools.push(json!({
+                    "label": "Relentless Endurance",
+                    "value": if unit.relentless_endurance_used { "spent" } else { "ready" },
+                    "max": null,
+                }));
+            }
+            if unit.t.healers_kit_uses > 0 {
+                pools.push(json!({
+                    "label": "Healer's Kit",
+                    "value": unit.healers_kit_uses,
+                    "max": unit.t.healers_kit_uses,
+                }));
+            }
+            if unit.steady_aim_adv {
+                pools.push(json!({
+                    "label": "Steady Aim",
+                    "value": "active",
+                    "max": null,
+                }));
+            }
             if unit.temp_hp > 0 {
                 pools.push(json!({
                     "label": "Temp HP",

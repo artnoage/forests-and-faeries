@@ -32,6 +32,8 @@
     barkskin: 'Barkskin', hold_person: 'Hold Person', protection_from_poison: 'Prot. from Poison', call_lightning: 'Call Lightning',
     misty_step: 'Misty Step', shocking_grasp: 'Shocking Grasp', fog_cloud: 'Fog Cloud', entangle: 'Entangle',
     wild_shape: 'Wild Shape', lands_aid: "Land's Aid", wild_resurgence: 'Wild Resurgence', giant_badger: 'Giant Badger', black_bear: 'Black Bear',
+    spare_the_dying: 'Spare the Dying', blur: 'Blur', fear: 'Fear', fly: 'Fly',
+    druidcraft: 'Druidcraft', web: 'Web', sleet_storm: 'Sleet Storm', stinking_cloud: 'Stinking Cloud',
     invisibility: 'Invisibility', detect_magic: 'Detect Magic', disguise_self: 'Disguise Self',
     animal_friendship: 'Animal Friendship', alter_self: 'Alter Self',
     guidance: 'Guidance', resistance: 'Resistance', thaumaturgy: 'Thaumaturgy', mending: 'Mending',

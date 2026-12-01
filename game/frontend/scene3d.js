@@ -1656,6 +1656,24 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       mesh(g, geometry('mark-halo', () => new THREE.TorusGeometry(0.2, 0.02, 6, 28)), glow('#fff0a8', 0.9), 0, 1.22 * (unit.model?.scale || 1) + 0.28, 0).rotation.x = -Math.PI / 2;
       return g;
     },
+    beacon_of_hope: (root, unit) => {
+      const g = new THREE.Group(); g.name = 'mark-beacon_of_hope'; root.add(g);
+      mesh(g, geometry('mark-ring', () => new THREE.TorusGeometry(0.46, 0.028, 6, 36)), glow('#ffe88a', 0.92), 0, 0.13, 0).rotation.x = -Math.PI / 2;
+      mesh(g, geometry('mark-halo', () => new THREE.TorusGeometry(0.22, 0.024, 6, 28)), glow('#fff6bf', 0.95), 0, 1.28 * (unit.model?.scale || 1) + 0.30, 0).rotation.x = -Math.PI / 2;
+      return g;
+    },
+    hypnotic_pattern: (root, unit) => {
+      const g = new THREE.Group(); g.name = 'mark-hypnotic_pattern'; root.add(g);
+      mesh(g, geometry('mark-ring', () => new THREE.TorusGeometry(0.46, 0.028, 6, 36)), glow('#d57bff', 0.9), 0, 0.13, 0).rotation.x = -Math.PI / 2;
+      mesh(g, geometry('mark-star', () => new THREE.OctahedronGeometry(1)), glow('#ff8ef5', 0.95), 0, 1.20 * (unit.model?.scale || 1) + 0.28, 0, 0.08, 0.11, 0.08);
+      return g;
+    },
+    protection_from_energy: (root, unit) => {
+      const g = new THREE.Group(); g.name = 'mark-protection_from_energy'; root.add(g);
+      mesh(g, geometry('mark-ring', () => new THREE.TorusGeometry(0.46, 0.028, 6, 36)), glow('#5ce1ff', 0.9), 0, 0.12, 0).rotation.x = -Math.PI / 2;
+      mesh(g, sphere, glow('#5ce1ff', 0.16), 0, 0.60 * (unit.model?.scale || 1), 0, 0.50, 0.68, 0.50);
+      return g;
+    },
     wild_shape: root => {
       const g = new THREE.Group(); g.name = 'mark-wild_shape'; root.add(g);
       mesh(g, geometry('mark-ring', () => new THREE.TorusGeometry(0.46, 0.028, 6, 36)), glow('#38d97c', 0.9), 0, 0.11, 0).rotation.x = -Math.PI / 2;
