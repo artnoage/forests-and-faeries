@@ -133,8 +133,12 @@ impl Fight {
             | Act::EscapeGrapple { target }
             | Act::BreakFree { target }
             | Act::DropGrapple { target }
-            | Act::BardicInspiration { target } => {
+            | Act::BardicInspiration { target }
+            | Act::ShakeAwake { target } => {
                 k.ids = vec![self.units[*target].id.clone()];
+            }
+            Act::FontOfInspiration { level } => {
+                k.at_level = level.to_string();
             }
             Act::NpcAreaAbility { idx, target } => {
                 k.weapon = self.units[src].t.area_abilities[*idx].name;
@@ -602,6 +606,8 @@ impl Fight {
             self.feature_candidates(u, &mut acts);
             self.barbarian_candidates(u, &mut acts);
             acts.extend(self.bardic_inspiration_candidates(u));
+        } else {
+            self.shake_awake_candidates(u, &mut acts);
         }
         // v16 general combat remedies (FirstAid [PC only], EscapeGrapple, BreakFree)
         if self.rule_version >= 16 {

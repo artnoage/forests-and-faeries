@@ -68,9 +68,9 @@ fn vesper_l1_l2_l3_srd_5_2_1_sheets_and_traits() {
     let c1 = l1.caster.as_ref().unwrap();
     let c2 = l2.caster.as_ref().unwrap();
     let c3 = l3.caster.as_ref().unwrap();
-    assert_eq!(c1.slots, [0, 2, 0]);
-    assert_eq!(c2.slots, [0, 3, 0]);
-    assert_eq!(c3.slots, [0, 4, 2]);
+    assert_eq!(c1.slots, [0, 2, 0, 0]);
+    assert_eq!(c2.slots, [0, 3, 0, 0]);
+    assert_eq!(c3.slots, [0, 4, 2, 0]);
     assert!(c1.spells.contains(&SpellId::FaerieFire));
     assert!(c1.spells.contains(&SpellId::ViciousMockery));
     assert!(c1.spells.contains(&SpellId::StarryWisp));
@@ -166,7 +166,7 @@ fn see_invisibility_replaces_burning_hands_only_at_v18_and_shows_per_active_hero
         custom_heroes: Vec::new(),
     };
     let mut game = WebArena::new(level, 5, 0, "csrf".into(), "enc".into()).unwrap();
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 28);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 29);
     game.start().unwrap();
 
     // Advance to Curogana's turn via public API? We can use Fight directly via WebArena state by forcing turns cleanly:
@@ -912,10 +912,10 @@ fn batch_defaults_to_rule_17_and_maps_n20_commit_per_rule_version() {
     use ember_rs::batch::{
         NATURAL20_COMMIT_RULE_18_19, NATURAL20_COMMIT_RULE_20, NATURAL20_COMMIT_RULE_21,
         NATURAL20_COMMIT_RULE_22, NATURAL20_COMMIT_RULE_23, NATURAL20_COMMIT_RULE_24,
-        NATURAL20_COMMIT_RULE_25,
+        NATURAL20_COMMIT_RULE_25, NATURAL20_COMMIT_RULE_26,
     };
     assert_eq!(DEFAULT_BATCH_RULE_VERSION, 17);
-    assert_eq!(CURRENT_RULE_VERSION, 26);
+    assert_eq!(CURRENT_RULE_VERSION, 27);
     assert_eq!(natural20_commit_for_rule_version(17), NATURAL20_COMMIT_RULE_17);
     assert_eq!(natural20_commit_for_rule_version(18), NATURAL20_COMMIT_RULE_18_19);
     assert_eq!(natural20_commit_for_rule_version(19), NATURAL20_COMMIT_RULE_18_19);
@@ -925,7 +925,8 @@ fn batch_defaults_to_rule_17_and_maps_n20_commit_per_rule_version() {
     assert_eq!(natural20_commit_for_rule_version(23), NATURAL20_COMMIT_RULE_23);
     assert_eq!(natural20_commit_for_rule_version(24), NATURAL20_COMMIT_RULE_24);
     assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);
-    assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT_RULE_26);
+    assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT.trim());
     assert_ne!(NATURAL20_COMMIT_RULE_17, NATURAL20_COMMIT_RULE_18_19);
     assert_ne!(NATURAL20_COMMIT_RULE_18_19, NATURAL20_COMMIT_RULE_20);
     assert_ne!(NATURAL20_COMMIT_RULE_20, NATURAL20_COMMIT_RULE_21);

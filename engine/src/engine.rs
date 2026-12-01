@@ -18,7 +18,7 @@ use crate::tape::{Ev, Placement, StateDigest, UnitDigest};
 use crate::trace::{RollMode, Trace};
 
 pub const MAX_ROUNDS: i32 = 50;
-pub const CURRENT_RULE_VERSION: i32 = 26;
+pub const CURRENT_RULE_VERSION: i32 = 27;
 
 /// Zero-allocation iterator over a creature's `s x s` grid cells in Natural20
 /// `Map.entity_squares_at_pos` order (`ox` outer `0..s`, `oy` inner `0..s`).
@@ -75,6 +75,7 @@ pub enum St {
     Invisible,
     Deafened,
     Squeezed,
+    Blinded,
 }
 
 impl St {
@@ -95,6 +96,7 @@ impl St {
             St::Invisible => "invisible",
             St::Deafened => "deafened",
             St::Squeezed => "squeezed",
+            St::Blinded => "blinded",
         }
     }
 }
@@ -173,10 +175,12 @@ pub struct Unit {
     pub ma_combos: Vec<Vec<&'static str>>,
     pub ma_started: bool,
     // spellcasting heroes
-    pub slots: [i32; 3],
+    pub slots: [i32; 4],
     pub cd: i32,
     pub free_casts: Vec<SpellId>,
     pub holy_water: i32,
+    pub diamond: i32,
+    pub dead_at: i32,
     pub sorcery_points: i32,
     pub innate_sorcery: i32,
     /// Battle turn on which this creature last expended a slot to cast a spell.
@@ -470,6 +474,10 @@ pub enum Act {
     NpcVanish,
     /// Bard: `BardicInspiration` (Bonus Action, 60 ft ally who can see or hear you).
     BardicInspiration { target: usize },
+    /// Rule 27 Bard L5: `FontOfInspiration` (no action, spell slot -> +1 Bardic Inspiration use).
+    FontOfInspiration { level: usize },
+    /// Rule 27 Hypnotic Pattern: `ShakeAwake` (Action, 5 ft adjacent ally).
+    ShakeAwake { target: usize },
     /// End the turn: the last row of every external decision (`env.rs`);
     /// never executed as an action.
     EndTurn,
@@ -550,6 +558,8 @@ impl Act {
             Act::LuringSong => "luring_song",
             Act::NpcVanish => "npc_vanish",
             Act::BardicInspiration { .. } => "bardic_inspiration",
+            Act::FontOfInspiration { .. } => "font_of_inspiration",
+            Act::ShakeAwake { .. } => "shake_awake",
             Act::EndTurn => "end_turn",
         }
     }
@@ -740,6 +750,8 @@ pub struct Fight {
     /// built-in AI, autoplay parity, and old recordings (<= 18) identical to
     /// Natural20.
     pub(crate) web_human_blind_attack: bool,
+    /// Rule 27: while Sear Undead deals Radiant damage, preserve Turn Undead from this cleric.
+    pub(crate) preserve_turn_source: Option<usize>,
 }
 
 pub fn team_name(team: u8) -> &'static str {
@@ -802,10 +814,11 @@ impl Fight {
             let second_wind_uses = t.second_wind_uses;
             let action_surge_uses = t.action_surge_uses;
             let bardic_inspiration_uses = t.bardic_inspiration_uses;
-            let slots = t.caster.as_ref().map_or([0; 3], |c| c.slots);
+            let slots = t.caster.as_ref().map_or([0; 4], |c| c.slots);
             let cd = t.caster.as_ref().map_or(0, |c| c.channel_divinity);
             let free_casts = t.caster.as_ref().map_or(Vec::new(), |c| c.free_casts.clone());
             let holy_water = t.caster.as_ref().map_or(0, |c| c.holy_water);
+            let diamond = t.caster.as_ref().map_or(0, |c| c.diamond);
             let sorcery_points = t.caster.as_ref().map_or(0, |c| c.sorcery_points);
             let innate_sorcery = t.caster.as_ref().map_or(0, |c| c.innate_sorcery);
             let pools_init = !t.pc && t.caster.as_ref().is_some_and(|c| !c.free_casts.is_empty() || !c.inert_pools.is_empty());
@@ -849,6 +862,8 @@ impl Fight {
                 cd,
                 free_casts,
                 holy_water,
+                diamond,
+                dead_at: -1000,
                 sorcery_points,
                 innate_sorcery,
                 last_slot_turn: None,
@@ -937,6 +952,7 @@ impl Fight {
             next_concentration_pool: 0,
             web_events: None,
             web_human_blind_attack: false,
+            preserve_turn_source: None,
         })
     }
 
@@ -1502,7 +1518,25 @@ impl Fight {
     /// pack require rule version 20+.
     #[inline]
     pub fn min_rule_version_for_template(t: &Template) -> i32 {
-        if t.fast_movement || (t.pc && t.barbarian_level >= 4) {
+        let needs_r27 = t.sear_undead
+            || t.font_of_inspiration
+            || t.caster.as_ref().is_some_and(|c| {
+                c.slots[3] > 0
+                    || (t.pc && t.level >= 4)
+                    || c.spells.iter().any(|s| matches!(
+                        s,
+                        SpellId::Fireball
+                            | SpellId::LightningBolt
+                            | SpellId::MassHealingWord
+                            | SpellId::Revivify
+                            | SpellId::HypnoticPattern
+                            | SpellId::BeaconOfHope
+                            | SpellId::ProtectionFromEnergy
+                    ))
+            });
+        if needs_r27 {
+            27
+        } else if t.fast_movement || (t.pc && t.barbarian_level >= 4) {
             24
         } else if t.extra_attacks > 1 || t.tactical_shift || (t.pc && t.fighter_level >= 4) {
             23
@@ -2110,6 +2144,7 @@ impl Fight {
                     || self.rule_version >= 6 && self.benefits_from_dodge(u)))
             || (is_magical && self.units[u].t.magic_resistance)
             || (is_charmed && self.units[u].t.fey_ancestry)
+            || (ab == Ability::Wis && self.has_effect(u, EffKey::BeaconOfHope))
             || extra_adv;
         // Heightened Spell: the first opponent of the caster to save rolls
         // with Disadvantage (`metamagic.heightened_disadvantage`).
@@ -2762,6 +2797,8 @@ impl Fight {
             }
             Act::NpcVanish => self.do_npc_vanish(src),
             Act::BardicInspiration { target } => self.do_bardic_inspiration(src, *target),
+            Act::FontOfInspiration { level } => self.do_font_of_inspiration(src, *level),
+            Act::ShakeAwake { target } => self.do_shake_awake(src, *target),
             other => self.do_feature(src, other),
         }
         // the end of `Battle.commit`: pooled Concentration saves (rule 26),
@@ -4530,6 +4567,9 @@ impl Fight {
                 }
             }
             self.on_damaged_turn_fear(u);
+            if self.has_effect(u, EffKey::HypnoticPattern) {
+                self.release_hypnotic_pattern(u);
+            }
             if self.units[u].lured_by.is_some() {
                 self.on_damaged_lured(u, attacker);
             }
@@ -4620,8 +4660,10 @@ impl Fight {
         for g in grapplers {
             self.release_grapple(g, u);
         }
+        let gt = self.gt();
         let unit = &mut self.units[u];
         unit.add_status(St::Dead);
+        unit.dead_at = gt;
         if self.rule_version >= 8 {
             if !self.any_large {
                 let cell = self.grid.index(pos.0, pos.1);
@@ -4716,12 +4758,13 @@ impl Fight {
 
     /// `Entity.death_saving_throw`.
     fn death_saving_throw(&mut self, u: usize) {
-        let (face, draw) = self.roll_d20_raw(u, "death_saving_throw", RollMode::Normal);
+        let mode = if self.has_effect(u, EffKey::BeaconOfHope) { RollMode::Advantage } else { RollMode::Normal };
+        let (face, draw) = self.roll_d20_raw(u, "death_saving_throw", mode);
         let bless = (self.rule_version >= 13 && self.has_effect(u, EffKey::Bless))
             .then(|| self.roll_dice(u, "bless", 1, 4)[0]);
         let passed = face != 1 && face + bless.unwrap_or(0) >= 10;
         if self.web_events.is_some() {
-            let mut description = crate::web_events::fmt_d20_roll(draw, RollMode::Normal, 0, bless);
+            let mut description = crate::web_events::fmt_d20_roll(draw, mode, 0, bless);
             if self.rule_version >= 13 && face == 1 {
                 description.push_str(" (2 failures)");
             }
@@ -4806,7 +4849,13 @@ impl Fight {
                     res: [u.action, u.bonus, u.reaction, u.movement],
                     ds: [u.death_saves, u.death_fails],
                     strength: u.t.abil[0],
-                    sl: caster.filter(|_| u.t.pc).map(|_| [u.slots[1], u.slots[2]]),
+                    sl: caster.filter(|_| u.t.pc).map(|_| {
+                        if self.rule_version >= 27 {
+                            vec![u.slots[1], u.slots[2], u.slots[3]]
+                        } else {
+                            vec![u.slots[1], u.slots[2]]
+                        }
+                    }),
                     conc: u.concentration.map(|c| self.objs[c as usize].conc_name().to_string()),
                     cd: caster.filter(|_| u.t.channel_divinity).map(|_| u.cd),
                     pools: caster.filter(|_| u.pools_init).and_then(|c| {
@@ -4895,7 +4944,7 @@ impl Fight {
             Act::DivineSpark { target, heal, .. } => {
                 format!("divine_spark:mode={}:>{}", if *heal { "heal" } else { "harm" }, self.units[*target].id)
             }
-            Act::CreateSpellSlot { level } | Act::ConvertSpellSlot { level } => format!("{}:L{level}", act.kind()),
+            Act::CreateSpellSlot { level } | Act::ConvertSpellSlot { level } | Act::FontOfInspiration { level } => format!("{}:L{level}", act.kind()),
             Act::SpiritualWeaponMove { to } => format!("spiritual_weapon_move:@{},{}", to.0, to.1),
             Act::SpiritualWeaponAttack { target } => format!("spiritual_weapon_attack:>{}", self.units[*target].id),
             Act::RedirectAttack { ally, .. } => format!("redirect_attack:>{}:reaction", self.units[*ally].id),
@@ -4918,6 +4967,7 @@ impl Fight {
             Act::LuringSong => "luring_song".to_string(),
             Act::NpcVanish => "npc_vanish".to_string(),
             Act::BardicInspiration { target } => format!("bardic_inspiration:>{}", self.units[*target].id),
+            Act::ShakeAwake { target } => format!("shake_awake:>{}", self.units[*target].id),
             other => other.kind().to_string(),
         }
     }
@@ -4927,6 +4977,74 @@ impl Fight {
     // Luring Song, Death Burst, First Aid, Escape Grapple, Break Free,
     // NPC Area Ability, NPC Teleport, NPC Vanish.
     // ------------------------------------------------------------------
+
+    /// Rule 27: Revivify restores a creature dead <= 60s to 1 HP without forcing Prone.
+    pub(crate) fn revive_unit(&mut self, t: usize) {
+        if !self.units[t].dead() {
+            return;
+        }
+        let pos = self.units[t].pos;
+        let unit = &mut self.units[t];
+        unit.remove_status(St::Dead);
+        unit.remove_status(St::Unconscious);
+        unit.remove_status(St::Stable);
+        unit.hp = 1;
+        unit.death_saves = 0;
+        unit.death_fails = 0;
+        if !self.any_large {
+            let cell = self.grid.index(pos.0, pos.1);
+            if self.occ[cell].is_none() {
+                self.occ[cell] = Some(t as u8);
+            }
+        }
+    }
+
+    /// Rule 27: Clear Incapacitated and Charmed added by Hypnotic Pattern `obj` on `t`.
+    pub(crate) fn clear_hypnotic_status_on(&mut self, t: usize, obj: u32) {
+        let src = self.objs[obj as usize].source;
+        self.end_charm(t, src);
+        if !self.has_effect(t, EffKey::HypnoticPattern) && self.units[t].turned_by.is_empty() {
+            self.units[t].remove_status(St::Incapacitated);
+        }
+    }
+
+    /// Rule 27: Release every active Hypnotic Pattern effect on `t` (damage or Shake Awake).
+    /// SRD 5.2.1 p. 148: ending the spell for a creature does NOT end the caster's Concentration.
+    pub(crate) fn release_hypnotic_pattern(&mut self, t: usize) {
+        let objs = self.active_effects(t, EffKey::HypnoticPattern);
+        for obj in objs {
+            self.remove_effect(t, obj);
+            self.clear_hypnotic_status_on(t, obj);
+            self.objs[obj as usize].targets.retain(|&x| x != t);
+        }
+    }
+
+    /// Rule 27: Execute `Act::ShakeAwake { target }` (Action, 5 ft adjacent ally).
+    pub(crate) fn do_shake_awake(&mut self, src: usize, target: usize) {
+        if self.has_effect(target, EffKey::HypnoticPattern) {
+            self.release_hypnotic_pattern(target);
+        }
+        self.units[src].action = (self.units[src].action - 1).max(0);
+    }
+
+    /// Rule 27: Candidate builder for `Act::ShakeAwake` (Action, 5 ft adjacent ally).
+    pub fn shake_awake_candidates(&self, u: usize, out: &mut Vec<Act>) {
+        if self.rule_version < 27 {
+            return;
+        }
+        let unit = &self.units[u];
+        if unit.action <= 0 || !unit.conscious() || unit.incapacitated() {
+            return;
+        }
+        for t in 0..self.units.len() {
+            if t == u || self.units[t].dead() {
+                continue;
+            }
+            if self.has_effect(t, EffKey::HypnoticPattern) && self.feet(u, t) <= 5 {
+                out.push(Act::ShakeAwake { target: t });
+            }
+        }
+    }
 
     /// `VileAppearanceEffect.start_of_turn`: WIS save DC 11 vs living Sea Hag
     /// within 30 ft in sight for Beasts/Humanoids (24h immunity on pass, 6s Fear on fail).
@@ -6387,7 +6505,7 @@ mod srd_level_tests {
         // Web replay v21 omits token_size/cells/climb_speed (1x1) and rejects Large creatures; v22 includes them
         use crate::present::{LevelInput, WebArena, CURRENT_WEB_REPLAY_VERSION};
         use crate::tape::Placement;
-        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 28);
+        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 29);
         let level_skel = LevelInput {
             encounter_id: "test-skel".into(),
             preset_id: "test-skel".into(),

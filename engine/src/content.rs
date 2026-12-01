@@ -514,10 +514,18 @@ pub enum SpellId {
     ViciousMockery,
     StarryWisp,
     PoisonSpray,
+    // Rule 27 (Batch 4A): 7 core Level-3 combat spells (SRD 5.2.1)
+    Fireball,
+    LightningBolt,
+    MassHealingWord,
+    Revivify,
+    HypnoticPattern,
+    BeaconOfHope,
+    ProtectionFromEnergy,
 }
 
 impl SpellId {
-    pub const ALL: [SpellId; 36] = {
+    pub const ALL: [SpellId; 43] = {
         use SpellId::*;
         [
             SacredFlame, GuidingBolt, SpiritualWeapon, Bless, ShieldOfFaith, CureWounds, HealingWord, Aid, Command,
@@ -525,6 +533,7 @@ impl SpellId {
             RayOfFrost, AcidSplash, ChromaticOrb, MagicMissile, BurningHands, Thunderwave, Shatter, ScorchingRay,
             DragonsBreath, Blur, Shield, MageArmor, Invisibility, RayOfSickness, CharmMonster, Entangle,
             FaerieFire, SeeInvisibility, ViciousMockery, StarryWisp, PoisonSpray,
+            Fireball, LightningBolt, MassHealingWord, Revivify, HypnoticPattern, BeaconOfHope, ProtectionFromEnergy,
         ]
     };
 
@@ -553,8 +562,8 @@ pub struct CasterSpec {
     pub dc: i32,
     /// Level in the spellcasting class (Preserve Life's pool is 5 x this).
     pub level: i32,
-    /// Slots by level (index 1, 2).
-    pub slots: [i32; 3],
+    /// Slots by level (index 1, 2, 3).
+    pub slots: [i32; 4],
     /// `spell_list` order, filtered to the action spells
     /// (`scenarios/general/mechanics.py` `ACTION_SPELLS`).
     pub spells: Vec<SpellId>,
@@ -567,6 +576,7 @@ pub struct CasterSpec {
     pub free_casts: Vec<SpellId>,
     pub free_cast_pools: Vec<&'static str>,
     pub holy_water: i32,
+    pub diamond: i32,
     pub sorcery_points: i32,
     pub innate_sorcery: i32,
     /// Known Metamagic options.
@@ -629,6 +639,7 @@ pub struct Template {
     pub immune_grappled: bool,
     pub immune_restrained: bool,
     pub immune_unconscious: bool,
+    pub immune_incapacitated: bool,
     pub undead: bool,
     pub elf: bool,
     pub humanoid: bool,
@@ -735,6 +746,10 @@ pub struct Template {
     pub barbarian_level: u8,
     /// Level 5 Fast Movement (+10 ft Speed unless wearing Heavy armor; already baked into `speed`).
     pub fast_movement: bool,
+    /// Rule 27 Cleric L5 Sear Undead (1-byte trailing field).
+    pub sear_undead: bool,
+    /// Rule 27 Bard L5 Font of Inspiration (1-byte trailing field).
+    pub font_of_inspiration: bool,
 }
 
 impl Template {
@@ -781,6 +796,8 @@ pub enum Feature {
     FeyAncestry,
     BardicInspiration,
     CuttingWords,
+    SearUndead,
+    FontOfInspiration,
     Inert,
 }
 
@@ -812,6 +829,8 @@ impl Feature {
             "fey_ancestry" => FeyAncestry,
             "bardic_inspiration" => BardicInspiration,
             "cutting_words" => CuttingWords,
+            "sear_undead" => SearUndead,
+            "font_of_inspiration" => FontOfInspiration,
             "remarkable_athlete" => RemarkableAthlete,
             "potent_cantrip" => PotentCantrip,
             "wizard_subclass" | "evocation_savant" | "martial_archetype" | "weapon_mastery" | "divine_order" | "divine_domain"
@@ -820,7 +839,8 @@ impl Feature {
             | "elven_lineage" | "keen_senses" | "trance" | "defense" | "ritual_adept"
             | "arcane_recovery" | "scholar" | "unarmored_defense_barbarian" | "primal_path" | "primal_knowledge"
             | "expertise" | "jack_of_all_trades" | "bard_subclass" | "bonus_proficiencies"
-            | "fiendish_legacy" | "otherworldly_presence" => Inert,
+            | "fiendish_legacy" | "otherworldly_presence"
+            | "memorize_spell" | "sorcerous_restoration" | "bardic_inspiration_improvement" => Inert,
             _ => return None,
         })
     }
@@ -1439,6 +1459,7 @@ impl Template {
             immune_grappled: cond.contains("grappled"),
             immune_restrained: cond.contains("restrained"),
             immune_unconscious: cond.contains("unconscious"),
+            immune_incapacitated: cond.contains("incapacitated"),
             undead: d.tags.undead,
             pfeg_protected: d.tags.undead
                 || d.races.iter().any(|r| matches!(r.as_str(), "aberration" | "celestial" | "elemental" | "fey" | "fiend" | "undead")),
@@ -1492,6 +1513,8 @@ impl Template {
             danger_sense: false,
             frenzy: false,
             fast_movement: false,
+            sear_undead: false,
+            font_of_inspiration: false,
             bard: false,
             bardic_inspiration_uses: 0,
             bardic_inspiration_die: Dice::new(0, 0, 0),
@@ -1800,6 +1823,8 @@ impl Template {
                     t.bardic_inspiration_die = Dice::parse(die)?;
                 }
                 Feature::CuttingWords => t.cutting_words = true,
+                Feature::SearUndead => t.sear_undead = true,
+                Feature::FontOfInspiration => t.font_of_inspiration = true,
                 Feature::FontOfMagic | Feature::Inert => {}
             }
         }
@@ -2061,11 +2086,11 @@ fn caster(sc: &SpellcastingDoc, t: &Template, metamagic: Vec<Mm>) -> Result<Cast
     if sc.attack != t.prof_bonus + ability_mod(t.abil[ab.idx()]) || sc.dc != 8 + sc.attack {
         return Err(format!("attack {:+} / DC {} do not follow {} and PB", sc.attack, sc.dc, sc.ability));
     }
-    if sc.slots.len() > 3 || sc.slots.iter().skip(3).any(|&n| n > 0) {
-        return Err(format!("slots {:?}: only spell levels 1 and 2 are implemented", sc.slots));
+    if sc.slots.len() > 4 || sc.slots.iter().skip(4).any(|&n| n > 0) {
+        return Err(format!("slots {:?}: only spell levels 1, 2, and 3 are implemented", sc.slots));
     }
-    let mut slots = [0; 3];
-    for lvl in 1..sc.slots.len().min(3) {
+    let mut slots = [0; 4];
+    for lvl in 1..sc.slots.len().min(4) {
         slots[lvl] = sc.slots[lvl];
     }
     let spells = sc.spells.iter().map(|s| spell(s)).collect::<Result<Vec<_>, _>>()?;
@@ -2112,7 +2137,7 @@ fn caster(sc: &SpellcastingDoc, t: &Template, metamagic: Vec<Mm>) -> Result<Cast
                 return Err(format!("hero resource {k:?} is not allowed"));
             }
             inert_pools.push((intern(k), v));
-        } else if !matches!(k.as_str(), "channel_divinity" | "holy_water" | "sorcery_points" | "innate_sorcery") {
+        } else if !matches!(k.as_str(), "channel_divinity" | "holy_water" | "diamond" | "sorcery_points" | "innate_sorcery") {
             return Err(format!("resource {k:?} is not implemented"));
         }
     }
@@ -2140,6 +2165,7 @@ fn caster(sc: &SpellcastingDoc, t: &Template, metamagic: Vec<Mm>) -> Result<Cast
         free_casts,
         free_cast_pools,
         holy_water: res("holy_water"),
+        diamond: res("diamond"),
         sorcery_points: res("sorcery_points"),
         innate_sorcery: res("innate_sorcery"),
         metamagic,
@@ -2939,13 +2965,13 @@ mod tests {
     #[test]
     fn global_pool_loads() {
         let pool = ContentPool::global();
-        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 23);
+        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 27);
         assert_eq!(pool.tid("guy_l3"), pool.tid("guy"));
         assert_eq!(pool.tid("ilyra_l2"), pool.tid("ilyra"));
         assert_eq!(pool.tid("vesper_l3"), pool.tid("vesper"));
         for id in [
             "guy", "elion", "curogana", "mara", "ilyra", "vesper", "vesper_l1", "vesper_l2",
-            "fighter_l5", "barbarian_l5",
+            "fighter_l5", "barbarian_l5", "cleric_l5", "wizard_l5", "sorcerer_l5", "bard_l5",
             "skeleton", "zombie", "ghoul", "ghast", "specter", "shadow", "wight",
             "goblin_minion", "goblin_warrior", "goblin_boss", "mummy", "chruna",
             "violet_fungus", "giant_wasp", "satyr", "steam_mephit", "blink_dog", "sprite",

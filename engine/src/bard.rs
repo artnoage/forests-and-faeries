@@ -98,6 +98,35 @@ impl Fight {
         out
     }
 
+    /// Legal `Act::FontOfInspiration` candidates (Rule 27 Bard L5: spend a spell slot, no action, +1 BI).
+    pub fn font_of_inspiration_candidates(&self, u: usize, out: &mut Vec<Act>) {
+        if self.rule_version < 27 {
+            return;
+        }
+        let unit = &self.units[u];
+        if !unit.t.font_of_inspiration || unit.dead() {
+            return;
+        }
+        if unit.bardic_inspiration_count >= unit.t.bardic_inspiration_uses {
+            return;
+        }
+        for level in 1..unit.slots.len() {
+            if unit.slots[level] > 0 {
+                out.push(Act::FontOfInspiration { level });
+            }
+        }
+    }
+
+    /// Execute `Act::FontOfInspiration { level }`.
+    pub fn do_font_of_inspiration(&mut self, src: usize, level: usize) {
+        let max_uses = self.units[src].t.bardic_inspiration_uses;
+        let unit = &mut self.units[src];
+        if level >= 1 && level < unit.slots.len() && unit.slots[level] > 0 && unit.bardic_inspiration_count < max_uses {
+            unit.slots[level] -= 1;
+            unit.bardic_inspiration_count = (unit.bardic_inspiration_count + 1).min(max_uses);
+        }
+    }
+
     /// Execute `Act::BardicInspiration { target }`.
     pub(crate) fn do_bardic_inspiration(&mut self, src: usize, tgt: usize) {
         let die = self.units[src].t.bardic_inspiration_die;

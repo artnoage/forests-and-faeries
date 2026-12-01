@@ -34,7 +34,7 @@ fn sight_and_spell_areas_respect_the_same_wall_in_both_directions() {
     f25.set_rule_version(25);
     f25.start();
     let f26 = encounter(&rows, &roster, 4);
-    assert_eq!(f26.rule_version(), 26);
+    assert_eq!(f26.rule_version(), ember_rs::engine::CURRENT_RULE_VERSION);
     for fight in [&f25, &f26] {
         for a in 0..fight.grid.cells() {
             for b in 0..fight.grid.cells() {

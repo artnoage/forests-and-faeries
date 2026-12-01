@@ -32,7 +32,7 @@ use crate::tape::{DrawVal, Ev, Placement};
 use crate::trace::Trace;
 use crate::web_events::{DeathSave, SaveOutcome, WebEv};
 
-pub const CURRENT_WEB_REPLAY_VERSION: u8 = 28;
+pub const CURRENT_WEB_REPLAY_VERSION: u8 = 29;
 
 pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
     match replay_version {
@@ -48,12 +48,14 @@ pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
         25 => 23,
         26 => 24,
         27 => 25,
-        _ => 26,
+        28 => 26,
+        _ => 27,
     }
 }
 
 fn min_web_replay_version_for_rule(min_rule: i32) -> u8 {
     match min_rule {
+        27 => 29,
         24 => 26,
         23 => 25,
         20 => 22,
@@ -1128,6 +1130,11 @@ impl WebArena {
             Act::PreserveLife(_) if !was_hidden => self.push_log(&format!("{who} uses Preserve Life."), "spell", round),
             Act::CreateSpellSlot { level } if !was_hidden => self.push_log(&format!("{who} uses Font of Magic to create a level {level} spell slot."), "spell", round),
             Act::ConvertSpellSlot { level } if !was_hidden => self.push_log(&format!("{who} converts a level {level} spell slot into sorcery points."), "spell", round),
+            Act::FontOfInspiration { level } if !was_hidden => self.push_log(&format!("{who} uses Font of Inspiration (level {level} slot) to regain Bardic Inspiration."), "spell", round),
+            Act::ShakeAwake { target } if !was_hidden => {
+                let ally = self.unit_display_name(*target).to_string();
+                self.push_log(&format!("{who} shakes {ally} awake."), "info", round);
+            }
             Act::InnateSorcery if !was_hidden => self.push_log(&format!("{who} uses Innate Sorcery."), "spell", round),
             Act::ActionSurge if !was_hidden => self.push_log(&format!("{who} uses Action Surge."), "spell", round),
             Act::DragonsBreathExhale if !was_hidden => self.push_log(&format!("{who} uses Dragon's Breath: exhale."), "spell", round),
@@ -1481,9 +1488,10 @@ impl WebArena {
                 "sacred_flame" => "sacred_flame",
                 "guiding_bolt" => "guiding_bolt",
                 "divine_spark" => "divine_spark",
-                "burning_hands" => "burning_hands",
+                "burning_hands" | "fireball" => "burning_hands",
                 "thunderwave" => "thunderwave",
-                "shatter" => "shatter",
+                "shatter" | "lightning_bolt" => "shatter",
+                "hypnotic_pattern" => "faerie_fire",
                 "acid_splash" => "acid_splash",
                 "dragons_breath_exhale" => "dragons_breath",
                 "chromatic_orb" => "chromatic_orb",
@@ -2601,6 +2609,8 @@ impl WebArena {
                 SpellId::ProtectionFromEvilAndGood => Some(("protection_from_evil_and_good", "WARDED")),
                 SpellId::Blur => Some(("blur", "BLUR")),
                 SpellId::LesserRestoration => Some(("lesser_restoration", "CLEANSED")),
+                SpellId::BeaconOfHope => Some(("beacon_of_hope", "HOPE")),
+                SpellId::ProtectionFromEnergy => Some(("protection_from_energy", "WARDED")),
                 _ => None,
             };
             if let Some((variant, text)) = buff_txt {
@@ -3061,6 +3071,10 @@ impl WebArena {
                     f.feature_candidates(actor, &mut non_spell);
                     f.barbarian_candidates(actor, &mut non_spell);
                     non_spell.extend(f.bardic_inspiration_candidates(actor));
+                    if f.rule_version() >= 27 {
+                        f.font_of_inspiration_candidates(actor, &mut non_spell);
+                        f.shake_awake_candidates(actor, &mut non_spell);
+                    }
                 }
                 non_spell.retain(|a| !matches!(a, Act::DragonsBreathExhale));
             }
@@ -3174,7 +3188,7 @@ impl WebArena {
                             "None".into(),
                         )
                     }
-                    Act::CreateSpellSlot { level } | Act::ConvertSpellSlot { level } => (
+                    Act::CreateSpellSlot { level } | Act::ConvertSpellSlot { level } | Act::FontOfInspiration { level } => (
                         Vec::new(), Vec::new(), None, "", None, None, level.to_string(),
                         "None".into(), "None".into(), "None".into(), "None".into(),
                     ),
@@ -3234,7 +3248,10 @@ impl WebArena {
                         "None".into(),
                         "None".into(),
                     ),
-                    Act::FirstAid { target } | Act::EscapeGrapple { target } | Act::BardicInspiration { target } => (
+                    Act::FirstAid { target }
+                    | Act::EscapeGrapple { target }
+                    | Act::BardicInspiration { target }
+                    | Act::ShakeAwake { target } => (
                         vec![*target],
                         vec![f.units[*target].id.clone()],
                         None,
@@ -3374,6 +3391,11 @@ impl WebArena {
         match &cand.act {
             Act::CreateSpellSlot { level } => label = format!("Font of Magic: create level {level} spell slot ({} sorcery points)", Fight::slot_creation_cost(*level)),
             Act::ConvertSpellSlot { level } => label = format!("Font of Magic: convert level {level} spell slot to sorcery points"),
+            Act::FontOfInspiration { level } => label = format!("Font of Inspiration: spend level {level} slot (+1 Bardic Inspiration)"),
+            Act::ShakeAwake { target } => {
+                let ally = self.unit_display_name(*target);
+                label = format!("Shake Awake ({ally})");
+            }
             _ => {}
         }
 
@@ -3384,7 +3406,7 @@ impl WebArena {
                     label.push_str(&format!(" at unseen square {x},{y} ({sense})"));
                 }
             }
-            if let Some(c) = spell_opt.filter(|c| matches!(c.spell, SpellId::ChromaticOrb | SpellId::SorcerousBurst) || self.replay_version >= 8 && c.spell == SpellId::DragonsBreath) {
+            if let Some(c) = spell_opt.filter(|c| matches!(c.spell, SpellId::ChromaticOrb | SpellId::SorcerousBurst) || self.replay_version >= 8 && c.spell == SpellId::DragonsBreath || self.replay_version >= 29 && c.spell == SpellId::ProtectionFromEnergy) {
                 if let Some(dt) = c.dt { label.push_str(&format!(" ({})", dt.name())); }
             }
         }
@@ -3449,7 +3471,7 @@ impl WebArena {
             }
             "create_spell_slot" | "disengage_bonus" | "hide_bonus" | "rage" | "extend_rage" => "bonus action".to_string(),
             "bardic_inspiration" => "bonus action · Bardic Inspiration".to_string(),
-            "convert_spell_slot" | "reckless_attack" | "cleave" => "free".to_string(),
+            "convert_spell_slot" | "font_of_inspiration" | "reckless_attack" | "cleave" => "free".to_string(),
             _ => {
                 let bonus = matches!(kind, "second_wind" | "spiritual_weapon_attack" | "spiritual_weapon_move" | "innate_sorcery")
                     || (self.replay_version < 3 && kind == "dragons_breath_exhale")
@@ -3556,7 +3578,7 @@ impl WebArena {
         if !aid_no_hp.is_empty() {
             view.insert("aid_no_hp_targets".into(), json!(aid_no_hp.iter().map(|&t| &f.units[t].id).collect::<Vec<_>>()));
         }
-        if let Act::CreateSpellSlot { level } | Act::ConvertSpellSlot { level } = &cand.act {
+        if let Act::CreateSpellSlot { level } | Act::ConvertSpellSlot { level } | Act::FontOfInspiration { level } = &cand.act {
             view.insert("at_level".into(), json!(level));
         }
         if let Some(c) = spell_opt {
@@ -3706,6 +3728,9 @@ impl WebArena {
                             EffKey::BardicInspiration => Some("bardic_inspiration"),
                             EffKey::ViciousMockery => Some("vicious_mockery"),
                             EffKey::StarryWisp => Some("starry_wisp"),
+                            EffKey::BeaconOfHope => Some("beacon_of_hope"),
+                            EffKey::ProtectionFromEnergy => Some("protection_from_energy"),
+                            EffKey::HypnoticPattern => Some("hypnotic_pattern"),
                             _ => None,
                         };
                         if let Some(n) = name {
@@ -3773,7 +3798,7 @@ impl WebArena {
                     pools.push(json!({"label": format!("{src_label} ({text})"), "value": i32::from(unit.free_casts.contains(&spell)), "max": 1}));
                 }
             }
-            for lvl in 1..=2 {
+            for lvl in 1..c.slots.len() {
                 if c.slots[lvl] > 0 {
                     pools.push(json!({
                         "label": format!("Level {lvl} slots"),
@@ -3781,6 +3806,13 @@ impl WebArena {
                         "max": c.slots[lvl],
                     }));
                 }
+            }
+            if c.diamond > 0 {
+                pools.push(json!({
+                    "label": "Diamond (300 GP)",
+                    "value": unit.diamond,
+                    "max": c.diamond,
+                }));
             }
         }
         if unit.t.fighter {
@@ -3809,8 +3841,13 @@ impl WebArena {
             }
         }
         if unit.t.bard {
+            let bi_label = if self.replay_version >= 29 {
+                format!("Bardic Inspiration ({})", unit.t.bardic_inspiration_die.text())
+            } else {
+                "Bardic Inspiration (1d6)".to_string()
+            };
             pools.push(json!({
-                "label": "Bardic Inspiration (1d6)",
+                "label": bi_label,
                 "value": unit.bardic_inspiration_count,
                 "max": unit.t.bardic_inspiration_uses,
             }));

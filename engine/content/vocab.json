@@ -132,7 +132,11 @@
    "ogre": 32,
    "owlbear": 33,
    "fighter": 34,
-   "barbarian": 35
+   "barbarian": 35,
+   "cleric": 36,
+   "wizard": 37,
+   "sorcerer": 38,
+   "bard": 39
   },
   "classes": {
    "fighter": 0,
@@ -178,7 +182,8 @@
    "greatclub": 32,
    "javelin": 33,
    "rend": 34,
-   "greataxe": 35
+   "greataxe": 35,
+   "mace": 36
   },
   "mechanics": {
    "great_weapon_fighting": 0,
@@ -282,7 +287,12 @@
    "extra_attack": 98,
    "tactical_shift": 99,
    "ability_score_improvement": 100,
-   "fast_movement": 101
+   "fast_movement": 101,
+   "sear_undead": 102,
+   "memorize_spell": 103,
+   "sorcerous_restoration": 104,
+   "bardic_inspiration_improvement": 105,
+   "font_of_inspiration": 106
   },
   "spells": {
    "sacred_flame": 0,
@@ -320,7 +330,14 @@
    "see_invisibility": 32,
    "vicious_mockery": 33,
    "starry_wisp": 34,
-   "poison_spray": 35
+   "poison_spray": 35,
+   "beacon_of_hope": 36,
+   "protection_from_energy": 37,
+   "mass_healing_word": 38,
+   "revivify": 39,
+   "fireball": 40,
+   "lightning_bolt": 41,
+   "hypnotic_pattern": 42
   },
   "characters": {
    "guy": 0,
@@ -331,7 +348,11 @@
    "chruna": 5,
    "vesper": 6,
    "fighter": 7,
-   "barbarian": 8
+   "barbarian": 8,
+   "cleric": 9,
+   "wizard": 10,
+   "sorcerer": 11,
+   "bard": 12
   }
  }
 }

@@ -1138,14 +1138,13 @@ def test_step2_fighter_levels_4_and_5_progression_and_caps(ff_app):
         builder.validate_and_derive(bad_l3_asi)
     assert any(e['field'] in ('l4_asi', 'l4_asi_mode') for e in exc_l3.value.errors)
 
-    # 3. Classes still capped at Level 3 reject L4 and L5 (HTTP 400).
-    for capped_cls in (base_cleric(level=3), base_wizard(level=3), base_sorcerer(level=3), base_bard(level=3)):
-        for lv in (4, 5):
-            rec = copy.deepcopy(capped_cls)
-            rec['level'] = lv
-            with pytest.raises(builder.BuilderError) as exc_cap:
-                builder.validate_and_derive(rec)
-            assert any(e['field'] == 'level' for e in exc_cap.value.errors)
+    # 3. All 6 classes cap at Level 5 and reject Level 6 (HTTP 400).
+    for cls_rec in (base_fighter(level=3), base_barbarian(level=3), base_cleric(level=3), base_wizard(level=3), base_sorcerer(level=3), base_bard(level=3)):
+        rec = copy.deepcopy(cls_rec)
+        rec['level'] = 6
+        with pytest.raises(builder.BuilderError) as exc_cap:
+            builder.validate_and_derive(rec)
+        assert any(e['field'] == 'level' for e in exc_cap.value.errors)
 
     # 4. Live Practice combat with Level 5 Fighter through Flask API + Story rejects custom L5 Fighter!
     client = ff_app.test_client()
@@ -1368,5 +1367,175 @@ def test_step3_barbarian_levels_4_and_5_progression_fast_movement_and_caps(ff_ap
         'preset': 'story_1',
         'party': ['custom:0'],
         'custom_heroes': [b5],
+    })
+    assert bad_story.status_code == 400
+
+
+def test_step4a_casters_levels_4_and_5_and_l3_spells(ff_app):
+    # 0. Builder options expose Level 5 for all 6 classes, +625 GP Level-5 bonus, and 300 GP Diamond.
+    opts = builder.builder_options()
+    for cid in ('fighter', 'barbarian', 'cleric', 'wizard', 'sorcerer', 'bard'):
+        assert opts['classes'][cid]['max_level'] == 5
+    assert opts['higher_level_bonus_cp']['5'] == 62500
+    assert opts['higher_level_bonus_cp']['4'] == 0
+    assert any(i['id'] == 'diamond_300gp' and i['cost_cp'] == 30000 for i in opts['shop'])
+
+    # 1. Cleric (Life Domain) L3 -> L4 -> L5: Sear Undead, Mass Healing Word + Revivify always prepared,
+    #    Preserve Life 20/25 HP, +625 GP at L5 buys diamond_300gp, Revivify diamond resource wired.
+    c3 = base_cleric(level=3)
+    rc3 = builder.validate_and_derive(c3)
+    assert rc3['summary']['next_level_preview']['next_level'] == 4
+
+    c4 = copy.deepcopy(c3)
+    c4['level'] = 4
+    c4['l4_asi_mode'] = '2'
+    c4['l4_asi'] = {'wis': 2}
+    c4['class_cantrips'] = c3['class_cantrips'] + ['mending']
+    c4['class_prepared'] = c3['class_prepared'] + ['protection_from_evil_and_good']
+    rc4 = builder.validate_and_derive(c4)
+    assert rc4['summary']['proficiency_bonus'] == 2
+    assert rc4['summary']['spellcasting']['slots'][1:] == [4, 3]
+    assert rc4['summary']['remaining_cp'] == rc3['summary']['remaining_cp']  # L4 gets +0 GP
+    assert rc4['summary']['next_level_preview']['next_level'] == 5
+
+    c5 = copy.deepcopy(c4)
+    c5['level'] = 5
+    c5['class_prepared'] = c4['class_prepared'] + ['beacon_of_hope', 'protection_from_energy']
+    c5['purchases'] = [{'id': 'diamond_300gp', 'qty': 1}]
+    rc5 = builder.validate_and_derive(c5)
+    assert rc5['summary']['proficiency_bonus'] == 3
+    assert rc5['summary']['spellcasting']['slots'][1:] == [4, 3, 2]
+    assert rc5['summary']['remaining_cp'] == rc4['summary']['remaining_cp'] + 62500 - 30000
+    assert rc5['content_doc']['spellcasting']['resources']['diamond'] == 1
+    assert 'mass_healing_word' in rc5['content_doc']['spellcasting']['spells']
+    assert 'revivify' in rc5['content_doc']['spellcasting']['spells']
+    assert 'beacon_of_hope' in rc5['content_doc']['spellcasting']['spells']
+    assert 'protection_from_energy' in rc5['content_doc']['spellcasting']['spells']
+    assert any(f['id'] == 'sear_undead' for f in rc5['content_doc']['features'])
+    pl5 = next(f for f in rc5['content_doc']['features'] if f['id'] == 'preserve_life')
+    assert pl5['level'] == 5
+
+    # 2. Wizard (Evoker) L4 -> L5: 14 -> 17 spellbook (3 Evocation Savant), Fireball + Lightning Bolt + Hypnotic Pattern, Memorize Spell (inert).
+    w3 = base_wizard(level=3)
+    w4 = copy.deepcopy(w3)
+    w4['level'] = 4
+    w4['l4_asi_mode'] = '2'
+    w4['l4_asi'] = {'int': 2}
+    w4_extra_c0 = [s for s in builder._spells_for_class('wizard', 0) if s not in w3['class_cantrips'] and s not in (w3.get('mi_wizard_cantrips') or []) and s != w3.get('high_elf_cantrip')][:1]
+    w4['class_cantrips'] = w3['class_cantrips'] + w4_extra_c0
+    w4_extra_sb = [s for s in builder._spells_for_class('wizard', 2) + builder._spells_for_class('wizard', 1) if s not in w3['wizard_spellbook']][:2]
+    w4['wizard_spellbook'] = w3['wizard_spellbook'] + w4_extra_sb  # 12 -> 14
+    w4_extra_prep = [s for s in w4['wizard_spellbook'] if s not in w3['class_prepared'] and s != w3.get('mi_wizard_spell')][:1]
+    w4['class_prepared'] = w3['class_prepared'] + w4_extra_prep  # 6 -> 7
+    rw4 = builder.validate_and_derive(w4)
+    assert rw4['summary']['spellcasting']['slots'][1:] == [4, 3]
+
+    w5 = copy.deepcopy(w4)
+    w5['level'] = 5
+    w5['wizard_spellbook'] = w4['wizard_spellbook'] + ['fireball', 'lightning_bolt', 'hypnotic_pattern']  # 17
+    w5['evocation_savant'] = w4['evocation_savant'] + ['fireball']  # 3 Savant (max 1 L3)
+    w5['class_prepared'] = w4['class_prepared'][:6] + ['fireball', 'lightning_bolt', 'hypnotic_pattern']  # 9
+    rw5 = builder.validate_and_derive(w5)
+    assert rw5['summary']['spellcasting']['slots'][1:] == [4, 3, 2]
+    assert 'fireball' in rw5['content_doc']['spellcasting']['spells']
+    assert 'lightning_bolt' in rw5['content_doc']['spellcasting']['spells']
+    assert 'hypnotic_pattern' in rw5['content_doc']['spellcasting']['spells']
+    assert any(f['id'] == 'memorize_spell' for f in rw5['content_doc']['features'])
+
+    # Reject > 1 Level-3 spell in Evocation Savant at Level 5.
+    bad_ev = copy.deepcopy(w5)
+    bad_ev['evocation_savant'] = [w4['evocation_savant'][0], 'fireball', 'lightning_bolt']
+    with pytest.raises(builder.BuilderError) as exc_ev:
+        builder.validate_and_derive(bad_ev)
+    assert any(e['field'] == 'evocation_savant' for e in exc_ev.value.errors)
+
+    # 3. Sorcerer (Draconic Sorcery) L4 -> L5: Draconic Resilience HP (+4/+5), 5 SP, Fear & Fly inert, Fireball active.
+    s3 = base_sorcerer(level=3)
+    rs3 = builder.validate_and_derive(s3)
+    s4 = copy.deepcopy(s3)
+    s4['level'] = 4
+    s4['l4_asi_mode'] = '2'
+    s4['l4_asi'] = {'cha': 2}
+    s4_extra_c0 = [s for s in builder._spells_for_class('sorcerer', 0) if s not in s3['class_cantrips'] and s not in (s3.get('mi_wizard_cantrips') or []) and s != s3.get('high_elf_cantrip')][:1]
+    s4['class_cantrips'] = s3['class_cantrips'] + s4_extra_c0
+    s4_extra_prep = [s for s in builder._spells_for_class('sorcerer', 2) + builder._spells_for_class('sorcerer', 1) if s not in s3['class_prepared'] and s not in builder.CLASSES['sorcerer']['always_prepared_l3'] and s != s3.get('mi_wizard_spell')][:1]
+    s4['class_prepared'] = s3['class_prepared'] + s4_extra_prep  # 7
+    rs4 = builder.validate_and_derive(s4)
+    # Con mod stays same: +4 hit die + con_mod + 1 Draconic HP!
+    con_mod_s = (rs3['summary']['abilities']['con'] - 10) // 2
+    assert rs4['summary']['max_hp'] == rs3['summary']['max_hp'] + 4 + con_mod_s + 1
+    assert rs4['summary']['ac'] == rs3['summary']['ac'] + 1  # CHA +2 -> +1 AC via Draconic Resilience!
+
+    s5 = copy.deepcopy(s4)
+    s5['level'] = 5
+    s5['class_prepared'] = s4['class_prepared'] + ['fireball', 'lightning_bolt']  # 9
+    rs5 = builder.validate_and_derive(s5)
+    assert rs5['summary']['max_hp'] == rs4['summary']['max_hp'] + 4 + con_mod_s + 1
+    assert rs5['content_doc']['spellcasting']['resources']['sorcery_points'] == 5
+    assert rs5['summary']['spellcasting']['slots'][1:] == [4, 3, 2]
+    assert 'fireball' in rs5['content_doc']['spellcasting']['spells']
+    assert 'fear' not in rs5['content_doc']['spellcasting']['spells']
+    assert 'fly' not in rs5['content_doc']['spellcasting']['spells']
+    inert_ids = {sp['id'] for sp in rs5['summary']['spellcasting']['inert_spells']}
+    assert {'fear', 'fly'}.issubset(inert_ids)
+    assert any(f['id'] == 'sorcerous_restoration' for f in rs5['content_doc']['features'])
+
+    # 4. Bard (College of Lore) L4 -> L5: 1d8 Bardic Inspiration, Font of Inspiration, Hypnotic Pattern + Mass Healing Word.
+    bd3 = base_bard(level=3)
+    bd4 = copy.deepcopy(bd3)
+    bd4['level'] = 4
+    bd4['l4_asi_mode'] = '2'
+    bd4['l4_asi'] = {'cha': 2}
+    bd4_extra_c0 = [s for s in builder._spells_for_class('bard', 0) if s not in bd3['class_cantrips'] and s not in (bd3.get('mi_wizard_cantrips') or []) and s != bd3.get('high_elf_cantrip')][:1]
+    bd4['class_cantrips'] = bd3['class_cantrips'] + bd4_extra_c0  # 3
+    bd4_extra_prep = [s for s in builder._spells_for_class('bard', 2) + builder._spells_for_class('bard', 1) if s not in bd3['class_prepared'] and s != bd3.get('mi_wizard_spell')][:1]
+    bd4['class_prepared'] = bd3['class_prepared'] + bd4_extra_prep  # 7
+    rbd4 = builder.validate_and_derive(bd4)
+    bi4 = next(f for f in rbd4['content_doc']['features'] if f['id'] == 'bardic_inspiration')
+    assert bi4['die'] == '1d6'
+
+    bd5 = copy.deepcopy(bd4)
+    bd5['level'] = 5
+    bd5['class_prepared'] = bd4['class_prepared'] + ['hypnotic_pattern', 'mass_healing_word']  # 9
+    rbd5 = builder.validate_and_derive(bd5)
+    bi5 = next(f for f in rbd5['content_doc']['features'] if f['id'] == 'bardic_inspiration')
+    assert bi5['die'] == '1d8'
+    assert any(f['id'] == 'font_of_inspiration' for f in rbd5['content_doc']['features'])
+    assert 'hypnotic_pattern' in rbd5['content_doc']['spellcasting']['spells']
+    assert 'mass_healing_word' in rbd5['content_doc']['spellcasting']['spells']
+
+    # 5. Live Practice combat via Flask API with all 4 L5 casters simultaneously!
+    client = ff_app.test_client()
+    state = client.get('/api/state').get_json()
+    resp = post(client, '/api/new', state, {
+        'encounter': 'crypt',
+        'preset': 'bone_patrol',
+        'party': ['custom:0', 'custom:1', 'custom:2', 'custom:3'],
+        'custom_heroes': [c5, w5, s5, bd5],
+    })
+    assert resp.status_code == 200, resp.get_json()
+    setup = resp.get_json()
+    placed = post(client, '/api/setup', setup, {
+        'revision': setup['revision'],
+        'placements': setup['setup']['suggested_placements'],
+        'monster_control': 'ai',
+    })
+    assert placed.status_code == 200, placed.get_json()
+    pdata = placed.get_json()
+    started = post(client, '/api/start', pdata, {'revision': pdata['revision']})
+    assert started.status_code == 200, started.get_json()
+    live = started.get_json()
+    assert live['phase'] != 'setup'
+    # Check custom L5 units have expected L3 spells/features on inspect sheets.
+    by_id = {u['id']: u for u in live['units']}
+    assert any(f['name'] == 'Sear Undead' for f in by_id['custom_1']['sheet']['features'])
+    assert any(s['name'] == 'Fireball' for s in by_id['custom_2']['sheet']['spells'])
+    assert any(f['name'].lower() == 'font of inspiration' for f in by_id['custom_4']['sheet']['features'])
+    # Story mode still rejects custom L5 casters.
+    bad_story = post(client, '/api/new', state, {
+        'encounter': 'tall_country',
+        'preset': 'story_1',
+        'party': ['custom:0'],
+        'custom_heroes': [w5],
     })
     assert bad_story.status_code == 400

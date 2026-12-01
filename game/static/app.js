@@ -18,6 +18,10 @@
     scorching_ray: 'Scorching Ray', burning_hands: 'Burning Hands', thunderwave: 'Thunderwave',
     mage_armor: 'Mage Armor', mirror_image: 'Mirror Image', shield: 'Shield', sleep: 'Sleep',
     shatter: 'Shatter', sorcerous_burst: 'Sorcerous Burst', dragons_breath: "Dragon's Breath",
+    fireball: 'Fireball', lightning_bolt: 'Lightning Bolt', mass_healing_word: 'Mass Healing Word',
+    revivify: 'Revivify', hypnotic_pattern: 'Hypnotic Pattern', beacon_of_hope: 'Beacon of Hope',
+    protection_from_energy: 'Protection from Energy', font_of_inspiration: 'Font of Inspiration',
+    shake_awake: 'Shake Awake', sear_undead: 'Sear Undead',
     cure_wounds: 'Cure Wounds', healing_word: 'Healing Word', bless: 'Bless', aid: 'Aid',
     guiding_bolt: 'Guiding Bolt', sacred_flame: 'Sacred Flame', sanctuary: 'Sanctuary',
     shield_of_faith: 'Shield of Faith', spiritual_weapon: 'Spiritual Weapon', command: 'Command',
@@ -287,7 +291,7 @@
   // APPLICATION STATE
   // ===========================================================================
   const RECOVERY_LIMIT = 3, RECOVERY_WINDOW_MS = 60000, RECOVERY_DELAY_MS = 1500;
-  const NEEDS_CONFIRM = new Set(['channel_divinity_turn_undead', 'preserve_life', 'innate_sorcery', 'action_surge', 'rage', 'create_spell_slot', 'convert_spell_slot']);
+  const NEEDS_CONFIRM = new Set(['channel_divinity_turn_undead', 'preserve_life', 'innate_sorcery', 'action_surge', 'rage', 'create_spell_slot', 'convert_spell_slot', 'font_of_inspiration']);
   const SHORTCUT_KEY = 'ff-shortcuts';
   const IDLE_KEY = 'ff-idle-animation';
   const CUSTOM_HEROES_KEY = 'ff-custom-heroes-v1';
@@ -472,7 +476,7 @@
   };
   const DAMAGE_TYPES = new Set(['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder']);
   const SPELL_DAMAGE = {
-    acid_splash: 'acid', firebolt: 'fire', fire_bolt: 'fire', burning_hands: 'fire', scorching_ray: 'fire',
+    acid_splash: 'acid', firebolt: 'fire', fire_bolt: 'fire', burning_hands: 'fire', scorching_ray: 'fire', fireball: 'fire', lightning_bolt: 'lightning',
     shatter: 'thunder', thunderwave: 'thunder', sacred_flame: 'radiant', guiding_bolt: 'radiant', starry_wisp: 'radiant',
     magic_missile: 'force', spiritual_weapon: 'force', spiritual_weapon_attack: 'force',
     ray_of_frost: 'cold', shocking_grasp: 'lightning', toll_the_dead: 'necrotic', chill_touch: 'necrotic',
@@ -1266,8 +1270,10 @@
     stand: 'Standing up from Prone costs movement equal to half your Speed.',
     extend_rage: 'Bonus Action: keep your Rage going until the end of your next turn.',
     dragons_breath_exhale: 'Action: exhale a 15-ft cone; each creature in it makes a DEX save, taking 3d6 damage of the chosen type, half on a success.',
-    create_spell_slot: 'Bonus Action: turn sorcery points into one spell slot (2 points for a level 1 slot, 3 for a level 2 slot).',
+    create_spell_slot: 'Bonus Action: turn sorcery points into one spell slot (2 points for a level 1 slot, 3 for a level 2 slot, 5 for a level 3 slot).',
     convert_spell_slot: 'No action: expend a spell slot to gain sorcery points equal to its level.',
+    font_of_inspiration: 'No action: expend a spell slot to regain one expended use of Bardic Inspiration.',
+    shake_awake: 'Action: shake an adjacent ally out of Hypnotic Pattern.',
     first_aid: 'Action: make a DC 10 Wisdom (Medicine) check on an adjacent Unconscious ally at 0 HP. On a success, the ally becomes Stable and no longer makes Death Saving Throws.',
     escape_grapple: 'Action: make a Strength (Athletics) or Dexterity (Acrobatics) check (using your higher modifier) against the grappler’s escape DC to end the Grappled condition.',
     break_free: 'Action: make a Strength (Athletics) check against the restraint’s escape DC to end the Restrained condition on yourself.',
@@ -1282,6 +1288,8 @@
     protection_from_evil_and_good: 'Touch', ray_of_frost: '60 ft', ray_of_sickness: '60 ft', sacred_flame: '60 ft', sanctuary: '30 ft',
     scorching_ray: '120 ft', see_invisibility: 'Self', shatter: '60 ft', shield: 'Self', shield_of_faith: '60 ft', sorcerous_burst: '120 ft',
     spare_the_dying: '15 ft', spiritual_weapon: '60 ft', starry_wisp: '60 ft', thunderwave: 'Self', vicious_mockery: '60 ft',
+    fireball: '150 ft', lightning_bolt: 'Self (100-ft line)', mass_healing_word: '60 ft', revivify: 'Touch',
+    hypnotic_pattern: '120 ft', beacon_of_hope: '30 ft', protection_from_energy: 'Touch',
   };
   const THROWN_RANGE = { Dagger: '20/60 ft', Handaxe: '20/60 ft', Javelin: '30/120 ft', Spear: '20/60 ft', 'Light Hammer': '20/60 ft' };
 
@@ -1316,8 +1324,9 @@
       out.push(find(l => nameKey(l) === nameKey(`Magic Initiate ${spKey}`) || nameKey(l) === nameKey(`Abyssal Legacy ${spKey}`)));
     }
     else if (Number(a.at_level) > 0) out.push(find(l => l === `Level ${a.at_level} slots`));
-    const byKind = { second_wind: 'Second Wind', action_surge: 'Action Surge', divine_spark: 'Channel Divinity', channel_divinity_turn_undead: 'Channel Divinity', preserve_life: 'Channel Divinity', rage: 'Rage', innate_sorcery: 'Innate Sorcery', create_spell_slot: 'Sorcery points', bardic_inspiration: 'Bardic Inspiration (1d6)' };
+    const byKind = { second_wind: 'Second Wind', action_surge: 'Action Surge', divine_spark: 'Channel Divinity', channel_divinity_turn_undead: 'Channel Divinity', preserve_life: 'Channel Divinity', rage: 'Rage', innate_sorcery: 'Innate Sorcery', create_spell_slot: 'Sorcery points' };
     if (byKind[a.kind]) out.push(find(l => l === byKind[a.kind]));
+    if (a.kind === 'bardic_inspiration') out.push(find(l => l.startsWith('Bardic Inspiration')));
     if (a.metamagic) out.push(find(l => l === 'Sorcery points'));
     return out.filter(Boolean);
   }
@@ -1510,7 +1519,7 @@
 
   function aimLabel(action) {
     const actor = activeUnit();
-    if (['burning_hands', 'thunderwave'].includes(action.spell) || action.kind === 'dragons_breath_exhale') {
+    if (['burning_hands', 'thunderwave', 'lightning_bolt'].includes(action.spell) || action.kind === 'dragons_breath_exhale') {
       return `aim ${actor ? compass(action.x - actor.x, action.y - actor.y) : cellName(action.x, action.y)}`;
     }
     return `centre ${cellName(action.x, action.y)}`;
@@ -1951,7 +1960,7 @@
         else if (action.square_attack && Number.isInteger(action.x) && Number.isInteger(action.y)) {
           txt += ` → ${cellName(action.x, action.y)} (Disadvantage — unseen target)`;
         } else if (Number.isInteger(action.x) && actor && action.cells) {
-          txt += ['burning_hands', 'thunderwave'].includes(action.spell) || action.kind === 'dragons_breath_exhale'
+          txt += ['burning_hands', 'thunderwave', 'lightning_bolt'].includes(action.spell) || action.kind === 'dragons_breath_exhale'
             ? ` → ${compass(action.x - actor.x, action.y - actor.y)}` : ` → ${cellName(action.x, action.y)}`;
         }
         if (action.cover) {
@@ -2843,7 +2852,7 @@
   }
 
   // ===========================================================================
-  // PRACTICE CHARACTER BUILDER & LEVEL-UP (SRD 5.2.1, Levels 1-3)
+  // PRACTICE CHARACTER BUILDER & LEVEL-UP (SRD 5.2.1, Levels 1-5)
   // ===========================================================================
   const BUILDER_TABS = [
     { id: 'identity', label: '1. Identity' },
@@ -2993,14 +3002,16 @@
         owned[p.id] = (owned[p.id] || 0) + p.qty;
       }
     }
-    const starting = (cPkg.cp || 0) + (bPkg.cp || 0);
-    return { owned, starting, spent, remaining: starting - spent };
+    const bonusMap = builderOptions?.higher_level_bonus_cp || { '5': 62500 };
+    const lvBonus = Number(bonusMap[String(r.level)] || 0);
+    const starting = (cPkg.cp || 0) + (bPkg.cp || 0) + lvBonus;
+    return { owned, starting, spent, remaining: starting - spent, lvBonus };
   }
 
   function maxLevelForClass(classId) {
     const cls = builderOptions?.classes?.[classId];
     if (cls?.max_level != null) return Number(cls.max_level);
-    return (classId === 'fighter' || classId === 'barbarian') ? 5 : 3;
+    return 5;
   }
   function masteryCountFor(clsObj, level) {
     return Number(clsObj?.weapon_mastery_counts?.[String(level)] ?? clsObj?.weapon_mastery_count ?? 0);
@@ -3259,7 +3270,10 @@
       originUsed.add('poison_spray'); originUsed.add('thaumaturgy');
       if (r.level >= 3) originUsed.add('ray_of_sickness');
     }
-    const alwaysPrep = new Set(r.level >= 3 ? (cls.always_prepared_l3 || []) : []);
+    const alwaysPrep = new Set([
+      ...(r.level >= 3 ? (cls.always_prepared_l3 || []) : []),
+      ...(r.level >= 5 ? (cls.always_prepared_l5 || []) : []),
+    ]);
     if (feats.includes('magic_initiate_cleric')) {
       const c0 = spellsFor('cleric', 0), c1 = spellsFor('cleric', 1);
       r.mi_cleric_cantrips = pickFrom(r.mi_cleric_cantrips, c0.filter(s => !s.combat).concat(c0.filter(s => s.combat)), 2, originUsed);
@@ -3288,44 +3302,81 @@
     const needC0 = cls.cantrip_counts[String(r.level)] + (r.class_id === 'cleric' && r.divine_order === 'thaumaturge' ? 1 : 0);
     r.class_cantrips = pickFrom(r.class_cantrips, spellsFor(r.class_id, 0), needC0, originUsed);
 
-    const maxSpLv = r.level >= 3 ? 2 : 1;
+    const maxSpLv = r.level >= 5 ? 3 : (r.level >= 3 ? 2 : 1);
     const clsL1 = spellsFor(r.class_id, 1);
     const clsL2 = maxSpLv >= 2 ? spellsFor(r.class_id, 2) : [];
-    const clsLeveled = [...clsL1, ...clsL2];
+    const clsL3 = maxSpLv >= 3 ? spellsFor(r.class_id, 3) : [];
+    const clsLeveled = [...clsL1, ...clsL2, ...clsL3];
     const prepAvoid = new Set([...originUsed, ...alwaysPrep]);
 
     if (r.class_id === 'wizard') {
       const needSb = cls.spellbook_counts[String(r.level)];
       const l1Ids = new Set(clsL1.map(x => x.id));
-      const prior = (r.level >= 3 && Array.isArray(r.prior_spellbook) && r.prior_spellbook.length === 8)
+      const prior = (r.level === 3 && Array.isArray(r.prior_spellbook) && r.prior_spellbook.length === 8)
         ? r.prior_spellbook.filter(s => l1Ids.has(s)) : [];
       r.prior_spellbook = prior.length === 8 ? prior : [];
       const priorSet = new Set(r.prior_spellbook);
       if (r.level >= 3) {
-        const allEv = [...clsL2.filter(s => s.school === 'evocation'), ...clsL1.filter(s => s.school === 'evocation')]
+        const needEv = r.level >= 5 ? 3 : 2;
+        const evL12 = [...clsL2.filter(s => s.school === 'evocation'), ...clsL1.filter(s => s.school === 'evocation')]
           .filter(s => !priorSet.has(s.id));
+        const evL3 = clsL3.filter(s => s.school === 'evocation');
+        const allEv = [...evL3, ...evL12];
         const curEv = (r.evocation_savant || []).filter(id => allEv.some(s => s.id === id) && !priorSet.has(id));
-        r.evocation_savant = pickFrom(curEv, allEv, 2, priorSet);
+        const evPicked = [];
+        let evL3Count = 0;
+        for (const id of curEv) {
+          const lv = builderOptions.spells[id]?.level || 1;
+          if (lv === 3 && (r.level < 5 || evL3Count >= 1)) continue;
+          if (!evPicked.includes(id)) {
+            evPicked.push(id);
+            if (lv === 3) evL3Count++;
+          }
+          if (evPicked.length >= needEv) break;
+        }
+        if (r.level >= 5 && evL3Count < 1) {
+          for (const spObj of evL3) {
+            if (evPicked.length >= needEv) break;
+            if (!evPicked.includes(spObj.id)) { evPicked.push(spObj.id); evL3Count++; break; }
+          }
+        }
+        for (const spObj of evL12) {
+          if (evPicked.length >= needEv) break;
+          if (!evPicked.includes(spObj.id)) evPicked.push(spObj.id);
+        }
+        r.evocation_savant = evPicked.slice(0, needEv);
         const evSet = new Set(r.evocation_savant);
+        const normalCap = needSb - r.evocation_savant.length;
+        const maxL2Norm = r.level === 3 ? 2 : (r.level === 4 ? 4 : 6);
+        const maxL3Norm = r.level >= 5 ? 2 : 0;
         const normal = [...r.prior_spellbook];
         let l2Normal = 0;
+        let l3Normal = 0;
         const sbKeep = (r.wizard_spellbook || []).filter(s => clsLeveled.some(x => x.id === s) && !evSet.has(s) && !priorSet.has(s));
         for (const s of sbKeep) {
-          if (normal.length >= 10 || normal.includes(s)) continue;
-          const isL2 = builderOptions.spells[s]?.level === 2;
-          if (isL2 && l2Normal >= 2) continue;
+          if (normal.length >= normalCap || normal.includes(s)) continue;
+          const lv = builderOptions.spells[s]?.level || 1;
+          if (lv === 2 && l2Normal >= maxL2Norm) continue;
+          if (lv === 3 && l3Normal >= maxL3Norm) continue;
+          if (r.level >= 5 && lv >= 2 && (l2Normal + l3Normal + r.evocation_savant.filter(e => (builderOptions.spells[e]?.level || 1) >= 2).length) >= 9) continue;
           normal.push(s);
-          if (isL2) l2Normal++;
+          if (lv === 2) l2Normal++;
+          if (lv === 3) l3Normal++;
+        }
+        for (const spObj of clsL3) {
+          if (normal.length >= normalCap || l3Normal >= maxL3Norm) break;
+          if (!normal.includes(spObj.id) && !evSet.has(spObj.id)) { normal.push(spObj.id); l3Normal++; }
         }
         for (const spObj of clsL2) {
-          if (normal.length >= 10 || l2Normal >= 2) break;
+          if (normal.length >= normalCap || l2Normal >= maxL2Norm) break;
+          if (r.level >= 5 && (l2Normal + l3Normal + r.evocation_savant.filter(e => (builderOptions.spells[e]?.level || 1) >= 2).length) >= 9) break;
           if (!normal.includes(spObj.id) && !evSet.has(spObj.id)) { normal.push(spObj.id); l2Normal++; }
         }
         for (const spObj of clsL1) {
-          if (normal.length >= 10) break;
+          if (normal.length >= normalCap) break;
           if (!normal.includes(spObj.id) && !evSet.has(spObj.id)) normal.push(spObj.id);
         }
-        r.wizard_spellbook = [...normal.slice(0, 10), ...r.evocation_savant].slice(0, needSb);
+        r.wizard_spellbook = [...normal.slice(0, normalCap), ...r.evocation_savant].slice(0, needSb);
       } else {
         const sb = [];
         for (const s of (r.wizard_spellbook || [])) {
@@ -3511,6 +3562,7 @@
     if (sp.reaction) out.push('<span class="builder-badge">Reaction</span>');
     if (sp.concentration) out.push('<span class="builder-badge conc">Conc.</span>');
     if (sp.requires_diamond_50gp) out.push('<span class="builder-badge warn">50 GP Diamond</span>');
+    if (sp.requires_diamond_300gp) out.push('<span class="builder-badge warn">300 GP Diamond</span>');
     if (sp.requires_holy_water) out.push('<span class="builder-badge warn">Holy Water</span>');
     return out.join('');
   }
@@ -3535,7 +3587,7 @@
           <input type="text" id="builder-name" class="builder-input" maxlength="32" value="${escape(r.name)}" placeholder="e.g. Lyra Songweaver">
         </div>
         <div class="builder-field">
-          <div class="builder-field-head"><span class="builder-label">Level</span><span class="builder-hint">${isLvUp ? 'Advancing one level' : (maxLv > 3 ? `${escape(cls.name)} supports Levels 1–${maxLv}` : 'Levels 1–3 (Fighter & Barbarian unlock Levels 4–5)')}</span></div>
+          <div class="builder-field-head"><span class="builder-label">Level</span><span class="builder-hint">${isLvUp ? 'Advancing one level' : (maxLv > 3 ? `${escape(cls.name)} supports Levels 1–${maxLv}` : 'Levels 1–5 (SRD 5.2.1)')}</span></div>
           <div class="builder-pill-row">${levelList.map(lv => `<button type="button" class="builder-pill ${r.level === lv ? 'is-selected' : ''}" data-set-level="${lv}" ${isLvUp && lv !== r.level ? 'disabled' : ''}>Level ${lv}</button>`).join('')}</div>
         </div>
         <div class="builder-field">
@@ -3834,7 +3886,7 @@
     }
 
     if (builderState.tab === 'equipment') {
-      const { owned, starting, spent, remaining } = computeOwnedAndPurse(r);
+      const { owned, starting, spent, remaining, lvBonus } = computeOwnedAndPurse(r);
       const fin = finalAbilitiesOf(r);
       const armorProfs = new Set(cls.armor_training);
       const wepProfs = new Set(cls.weapon_proficiencies);
@@ -3877,7 +3929,7 @@
           <div class="builder-grid two-col">${Object.entries(bg.equipment).map(([k, pkg]) => `<button type="button" class="builder-card ${r.bg_equip_choice === k ? 'is-selected' : ''}" data-set-equip-bg="${k}"><strong>Option ${k}</strong><small>${escape(pkg.label)}</small></button>`).join('')}</div>
         </div>
         <div class="builder-point-bar ${remaining < 0 ? 'is-over' : ''}">
-          <span>Purse: <b>${escape(fmtCp(starting))}</b> · Spent: <b>${escape(fmtCp(spent))}</b></span>
+          <span>Purse: <b>${escape(fmtCp(starting))}</b>${lvBonus > 0 ? ` <small>(incl. +${escape(fmtCp(lvBonus))} Lv ${r.level} bonus)</small>` : ''} · Spent: <b>${escape(fmtCp(spent))}</b></span>
           <span>Remaining: <b>${remaining >= 0 ? escape(fmtCp(remaining)) : 'Over budget!'}</b></span>
         </div>
         <div class="builder-field">
@@ -3917,7 +3969,7 @@
     if (builderState.tab === 'spells' && isCaster) {
       const needC0 = cls.cantrip_counts[String(r.level)] + (r.class_id === 'cleric' && r.divine_order === 'thaumaturge' ? 1 : 0);
       const needPrep = cls.prepared_counts[String(r.level)];
-      const maxSpLv = r.level >= 3 ? 2 : 1;
+      const maxSpLv = r.level >= 5 ? 3 : (r.level >= 3 ? 2 : 1);
       const originIds = new Set([
         ...(r.high_elf_cantrip ? [r.high_elf_cantrip] : []),
         ...(r.species === 'elf' && r.level >= 3 ? ['detect_magic'] : []),
@@ -3925,7 +3977,10 @@
         ...(r.mi_cleric_cantrips || []), ...(r.mi_cleric_spell ? [r.mi_cleric_spell] : []),
         ...(r.mi_wizard_cantrips || []), ...(r.mi_wizard_spell ? [r.mi_wizard_spell] : []),
       ]);
-      const alwaysPrep = r.level >= 3 ? (cls.always_prepared_l3 || []) : [];
+      const alwaysPrep = [
+        ...(r.level >= 3 ? (cls.always_prepared_l3 || []) : []),
+        ...(r.level >= 5 ? (cls.always_prepared_l5 || []) : []),
+      ];
       const alwaysSet = new Set(alwaysPrep);
       const blocks = [];
 
@@ -3940,7 +3995,7 @@
 
       if (alwaysPrep.length) {
         blocks.push(`<div class="builder-field">
-          <div class="builder-field-head"><span class="builder-label">${escape(cls.subclass_name)} Always Prepared (Level 3)</span><span class="builder-hint">Free bonus prepared spells</span></div>
+          <div class="builder-field-head"><span class="builder-label">${escape(cls.subclass_name)} Always Prepared (${r.level >= 5 && (cls.always_prepared_l5 || []).length ? 'Levels 3 & 5' : 'Level 3'})</span><span class="builder-hint">Free bonus prepared spells</span></div>
           <div class="builder-pill-row">${alwaysPrep.map(id => {
             const s = builderOptions.spells[id];
             return `<span class="builder-pill is-locked">${escape(s?.name || niceName(id))}${s ? spellBadgesHtml(s) : ''}</span>`;
@@ -3951,9 +4006,14 @@
       if (r.class_id === 'wizard') {
         const needSb = cls.spellbook_counts[String(r.level)];
         const priorSet = new Set(r.level >= 3 && Array.isArray(r.prior_spellbook) ? r.prior_spellbook : []);
-        const pool = [...spellsFor('wizard', 1), ...(maxSpLv >= 2 ? spellsFor('wizard', 2) : [])];
+        const pool = [...spellsFor('wizard', 1), ...(maxSpLv >= 2 ? spellsFor('wizard', 2) : []), ...(maxSpLv >= 3 ? spellsFor('wizard', 3) : [])];
+        const sbHint = r.level >= 5
+          ? 'At most 3 Level 3 spells (2 regular + 1 L5 Evocation Savant) and at least 8 Level 1 spells'
+          : r.level === 4 ? 'At most 4 Level 2 spells outside Evocation Savant'
+          : r.level === 3 ? 'At most 2 Level 2 spells outside Evocation Savant (+ up to 2 Level 2 Evocation Savant picks)'
+          : 'Level 1 Wizard spells';
         blocks.push(`<div class="builder-field">
-          <div class="builder-field-head"><span class="builder-label">Wizard Spellbook (${(r.wizard_spellbook || []).length}/${needSb})</span><span class="builder-hint">${r.level === 3 ? 'At most 2 Level 2 spells outside Evocation Savant (+ up to 2 Level 2 Evocation Savant picks)' : 'Level 1 Wizard spells'}</span></div>
+          <div class="builder-field-head"><span class="builder-label">Wizard Spellbook (${(r.wizard_spellbook || []).length}/${needSb})</span><span class="builder-hint">${sbHint}</span></div>
           <div class="builder-pill-row">${pool.map(s => {
             const on = (r.wizard_spellbook || []).includes(s.id);
             const lockedPrior = priorSet.has(s.id);
@@ -3961,10 +4021,11 @@
           }).join('')}</div>
         </div>`);
         if (r.level >= 3) {
+          const needEv = r.level >= 5 ? 3 : 2;
           const evPool = (r.wizard_spellbook || []).map(id => builderOptions.spells[id]).filter(s => s && s.school === 'evocation' && !priorSet.has(s.id));
           blocks.push(`<div class="builder-field">
-            <div class="builder-field-head"><span class="builder-label">Evocation Savant (${(r.evocation_savant || []).length}/2 New Evocation Spells)</span><span class="builder-hint">2 newly added Level 1–2 Wizard Evocations (not already known at Lv 2)</span></div>
-            <div class="builder-pill-row">${evPool.map(s => `<button type="button" class="builder-pill ${(r.evocation_savant || []).includes(s.id) ? 'is-selected' : ''}" data-toggle-list="evocation_savant" data-val="${s.id}" data-max="2">Lv${s.level} ${escape(s.name)}</button>`).join('')}</div>
+            <div class="builder-field-head"><span class="builder-label">Evocation Savant (${(r.evocation_savant || []).length}/${needEv} Evocation Spells)</span><span class="builder-hint">${r.level >= 5 ? '2 Level 1–2 + 1 Level 1–3 Wizard Evocation spells' : '2 newly added Level 1–2 Wizard Evocations (not already known at Lv 2)'}</span></div>
+            <div class="builder-pill-row">${evPool.map(s => `<button type="button" class="builder-pill ${(r.evocation_savant || []).includes(s.id) ? 'is-selected' : ''}" data-toggle-list="evocation_savant" data-val="${s.id}" data-max="${needEv}">Lv${s.level} ${escape(s.name)}</button>`).join('')}</div>
           </div>`);
         }
         const sbObjs = (r.wizard_spellbook || []).map(id => builderOptions.spells[id]).filter(Boolean);
@@ -3977,9 +4038,9 @@
           }).join('')}</div>
         </div>`);
       } else {
-        const pool = [...spellsFor(r.class_id, 1), ...(maxSpLv >= 2 ? spellsFor(r.class_id, 2) : [])];
+        const pool = [...spellsFor(r.class_id, 1), ...(maxSpLv >= 2 ? spellsFor(r.class_id, 2) : []), ...(maxSpLv >= 3 ? spellsFor(r.class_id, 3) : [])];
         blocks.push(`<div class="builder-field">
-          <div class="builder-field-head"><span class="builder-label">Prepared Spells (${(r.class_prepared || []).length}/${needPrep})</span><span class="builder-hint">Level 1${maxSpLv >= 2 ? '–2' : ''} ${escape(cls.name)} spells</span></div>
+          <div class="builder-field-head"><span class="builder-label">Prepared Spells (${(r.class_prepared || []).length}/${needPrep})</span><span class="builder-hint">Level 1${maxSpLv >= 2 ? '–' + maxSpLv : ''} ${escape(cls.name)} spells</span></div>
           <div class="builder-pill-row">${pool.map(s => {
             const on = (r.class_prepared || []).includes(s.id);
             const locked = originIds.has(s.id) || alwaysSet.has(s.id);
@@ -4033,7 +4094,7 @@
     </div>
     ${sc ? `<div class="builder-preview-sec">
       <h4>Spellcasting (${escape(sc.ability.toUpperCase())} · Atk ${escape(fmtMod(sc.attack))} · DC ${escape(sc.dc)})</h4>
-      <p class="builder-hint">Slots: L1 ×${sc.slots[1] || 0}${sc.slots[2] ? ` · L2 ×${sc.slots[2]}` : ''}${sc.free_casts?.length ? ` · Free: ${escape(sc.free_casts.join(', '))}` : ''}</p>
+      <p class="builder-hint">Slots: L1 ×${sc.slots[1] || 0}${sc.slots[2] ? ` · L2 ×${sc.slots[2]}` : ''}${sc.slots[3] ? ` · L3 ×${sc.slots[3]}` : ''}${sc.free_casts?.length ? ` · Free: ${escape(sc.free_casts.join(', '))}` : ''}</p>
       <p class="builder-hint"><b>Combat:</b> ${escape(sc.active_spells.join(', ') || 'None')}</p>
       ${sc.inert_spells?.length ? `<ul class="builder-preview-list">${sc.inert_spells.map(sp => `<li><b>${escape(sp.name)}:</b> ${escape(sp.reason)}</li>`).join('')}</ul>` : ''}
     </div>` : ''}

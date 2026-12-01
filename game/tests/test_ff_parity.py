@@ -535,9 +535,10 @@ def test_batch_env_rule_version_isolation_and_rule17_curogana_compat(tmp_path: P
         23: '8ed9d15bde3d4c4e118636feebd5478573b4ccb9',
         24: '0a21c2b91b01b0af7ca583df45c14a619bd6c6ca',
         25: 'c965f9a74bc7c2c2542be5005ef916d1814f520c',
-        26: ember_rs.NATURAL20_COMMIT,
+        26: '92ac9e92840bfd5f786da30a6da55d1f58d9fd03',
+        27: ember_rs.NATURAL20_COMMIT,
     }
-    for rv in (18, 19, 20, 21, 22, 23, 24, 25, 26):
+    for rv in (18, 19, 20, 21, 22, 23, 24, 25, 26, 27):
         expected_commit = rule_pins[rv]
         env_v = ember_rs.BatchEnv(n_slots=1, catalog=[row], threads=1, rule_version=rv)
         assert env_v.rule_version == rv
@@ -551,7 +552,7 @@ def test_batch_env_rule_version_isolation_and_rule17_curogana_compat(tmp_path: P
     # Every rule-version pin must match real provenance / reference history (never a typo or made-up hash).
     repo_root = Path(__file__).resolve().parents[2]
     ref_pin = (repo_root / 'engine' / 'reference' / 'NATURAL20_COMMIT').read_text(encoding='utf-8').strip()
-    assert rule_pins[26] == ref_pin
+    assert rule_pins[27] == ref_pin
     srd_commits = {
         json.loads(p.read_text(encoding='utf-8')).get('provenance', {}).get('natural20_commit')
         for p in (repo_root / 'engine' / 'content' / 'srd').glob('*.json')
@@ -568,7 +569,7 @@ def test_batch_env_rule_version_isolation_and_rule17_curogana_compat(tmp_path: P
         )
         for rv, sha in rule_pins.items():
             assert len(sha) == 40 and all(c in '0123456789abcdef' for c in sha), f'rule {rv} pin malformed: {sha}'
-            if rv < 26:
+            if rv < 27:
                 assert sha in hist, f'rule {rv} pin {sha} not found in engine/reference/NATURAL20_COMMIT git history'
     priv_repo = repo_root.parent / 'forests-and-faeries-private'
     if (priv_repo / '.git').exists():

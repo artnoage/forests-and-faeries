@@ -38,11 +38,13 @@ PROFICIENCY_BONUS_L1_3 = 2
 MAX_LEVEL_BY_CLASS: dict[str, int] = {
     'fighter': 5,
     'barbarian': 5,
-    'cleric': 3,
-    'wizard': 3,
-    'sorcerer': 3,
-    'bard': 3,
+    'cleric': 5,
+    'wizard': 5,
+    'sorcerer': 5,
+    'bard': 5,
 }
+# SRD 5.2.1 p. 24 "Starting Equipment at Higher Levels": Level 5 adds +625 GP (500 + 5*25 GP); L2-L4 add +0 GP.
+HIGHER_LEVEL_BONUS_CP: dict[int, int] = {1: 0, 2: 0, 3: 0, 4: 0, 5: 62500}
 
 
 def proficiency_bonus_for_level(level: int) -> int:
@@ -179,11 +181,12 @@ CLASSES: dict[str, dict[str, Any]] = {
         'skills': ('history', 'insight', 'medicine', 'persuasion', 'religion'),
         'subclass_id': 'life',
         'subclass_name': 'Life Domain',
-        'max_level': 3,
+        'max_level': 5,
         'casting_ability': 'wis',
-        'cantrip_counts': {1: 3, 2: 3, 3: 3},
-        'prepared_counts': {1: 4, 2: 5, 3: 6},
+        'cantrip_counts': {1: 3, 2: 3, 3: 3, 4: 4, 5: 4},
+        'prepared_counts': {1: 4, 2: 5, 3: 6, 4: 7, 5: 9},
         'always_prepared_l3': ('aid', 'bless', 'cure_wounds', 'lesser_restoration'),
+        'always_prepared_l5': ('mass_healing_word', 'revivify'),
         'default_model': 'elion',
         'recommended_array': {'str': 14, 'dex': 8, 'con': 13, 'int': 10, 'wis': 15, 'cha': 12},
         'starting_equipment': {
@@ -214,11 +217,11 @@ CLASSES: dict[str, dict[str, Any]] = {
         'scholar_skills': ('arcana', 'history', 'investigation', 'medicine', 'nature', 'religion'),
         'subclass_id': 'evoker',
         'subclass_name': 'Evoker',
-        'max_level': 3,
+        'max_level': 5,
         'casting_ability': 'int',
-        'cantrip_counts': {1: 3, 2: 3, 3: 3},
-        'prepared_counts': {1: 4, 2: 5, 3: 6},
-        'spellbook_counts': {1: 6, 2: 8, 3: 12},
+        'cantrip_counts': {1: 3, 2: 3, 3: 3, 4: 4, 5: 4},
+        'prepared_counts': {1: 4, 2: 5, 3: 6, 4: 7, 5: 9},
+        'spellbook_counts': {1: 6, 2: 8, 3: 12, 4: 14, 5: 17},
         'default_model': 'ilyra',
         'recommended_array': {'str': 8, 'dex': 12, 'con': 13, 'int': 15, 'wis': 14, 'cha': 10},
         'starting_equipment': {
@@ -248,11 +251,12 @@ CLASSES: dict[str, dict[str, Any]] = {
         'skills': ('arcana', 'deception', 'insight', 'intimidation', 'persuasion', 'religion'),
         'subclass_id': 'draconic',
         'subclass_name': 'Draconic Sorcery',
-        'max_level': 3,
+        'max_level': 5,
         'casting_ability': 'cha',
-        'cantrip_counts': {1: 4, 2: 4, 3: 4},
-        'prepared_counts': {1: 2, 2: 4, 3: 6},
+        'cantrip_counts': {1: 4, 2: 4, 3: 4, 4: 5, 5: 5},
+        'prepared_counts': {1: 2, 2: 4, 3: 6, 4: 7, 5: 9},
         'always_prepared_l3': ('alter_self', 'chromatic_orb', 'command', 'dragons_breath'),
+        'always_prepared_l5': ('fear', 'fly'),
         'default_model': 'curogana',
         'recommended_array': {'str': 10, 'dex': 13, 'con': 14, 'int': 8, 'wis': 12, 'cha': 15},
         'starting_equipment': {
@@ -281,10 +285,10 @@ CLASSES: dict[str, dict[str, Any]] = {
         'skills': ALL_SKILLS,
         'subclass_id': 'college_of_lore',
         'subclass_name': 'College of Lore',
-        'max_level': 3,
+        'max_level': 5,
         'casting_ability': 'cha',
-        'cantrip_counts': {1: 2, 2: 2, 3: 2},
-        'prepared_counts': {1: 4, 2: 5, 3: 6},
+        'cantrip_counts': {1: 2, 2: 2, 3: 2, 4: 3, 5: 3},
+        'prepared_counts': {1: 4, 2: 5, 3: 6, 4: 7, 5: 9},
         'default_model': 'vesper',
         'recommended_array': {'str': 8, 'dex': 14, 'con': 12, 'int': 13, 'wis': 10, 'cha': 15},
         'starting_equipment': {
@@ -648,6 +652,10 @@ EXTRA_SHOP_ITEMS: dict[str, dict[str, Any]] = {
         'id': 'diamond_50gp', 'name': 'Diamond (50 GP component)', 'kind': 'component', 'cost_cp': 5000,
         'note': 'Required (not consumed) to cast Chromatic Orb.',
     },
+    'diamond_300gp': {
+        'id': 'diamond_300gp', 'name': 'Diamond (300 GP component)', 'kind': 'component', 'cost_cp': 30000,
+        'note': 'Consumed when casting Revivify.',
+    },
 }
 
 PACK_ITEM_LABELS: dict[str, str] = {
@@ -734,6 +742,17 @@ SPELLS: dict[str, dict[str, Any]] = {
     'shatter': {'name': 'Shatter', 'level': 2, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard'), 'combat': True, 'attack_roll': False},
     # Level 2 (sheet-only / inert)
     'alter_self': {'name': 'Alter Self', 'level': 2, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': True, 'lists': ('wizard', 'sorcerer'), 'combat': False, 'attack_roll': False},
+    # Level 3 (combat-active, Rule 27 Batch 4A)
+    'fireball': {'name': 'Fireball', 'level': 3, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
+    'lightning_bolt': {'name': 'Lightning Bolt', 'level': 3, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
+    'mass_healing_word': {'name': 'Mass Healing Word', 'level': 3, 'school': 'abjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('cleric', 'bard'), 'combat': True, 'attack_roll': False},
+    'revivify': {'name': 'Revivify', 'level': 3, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric',), 'combat': True, 'attack_roll': False, 'requires_diamond_300gp': True},
+    'hypnotic_pattern': {'name': 'Hypnotic Pattern', 'level': 3, 'school': 'illusion', 'casting_time': '1:action', 'concentration': True, 'lists': ('bard', 'sorcerer', 'wizard'), 'combat': True, 'attack_roll': False},
+    'beacon_of_hope': {'name': 'Beacon of Hope', 'level': 3, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric',), 'combat': True, 'attack_roll': False},
+    'protection_from_energy': {'name': 'Protection from Energy', 'level': 3, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'sorcerer', 'wizard'), 'combat': True, 'attack_roll': False},
+    # Level 3 (sheet-only / inert for now)
+    'fear': {'name': 'Fear', 'level': 3, 'school': 'illusion', 'casting_time': '1:action', 'concentration': True, 'lists': ('bard', 'sorcerer', 'wizard'), 'combat': False, 'attack_roll': False},
+    'fly': {'name': 'Fly', 'level': 3, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': True, 'lists': ('sorcerer', 'wizard'), 'combat': False, 'attack_roll': False},
 }
 
 RECIPE_ALLOWED_KEYS = frozenset({
@@ -866,6 +885,7 @@ def builder_options() -> dict[str, Any]:
             'reaction': bool(sp.get('reaction')),
             'mi_excluded': sid in MI_WIZARD_EXCLUDED_L1,
             'requires_diamond_50gp': bool(sp.get('requires_diamond_50gp')),
+            'requires_diamond_300gp': bool(sp.get('requires_diamond_300gp')),
             'requires_holy_water': sid == 'protection_from_evil_and_good',
             'combat_note': '' if sp['combat'] else 'No effect in combat',
         }
@@ -912,6 +932,7 @@ def builder_options() -> dict[str, Any]:
         'divine_orders': DIVINE_ORDERS,
         'metamagic': METAMAGIC_OPTIONS,
         'mastery_weapons': list(MASTERY_WEAPONS),
+        'higher_level_bonus_cp': {str(k): v for k, v in HIGHER_LEVEL_BONUS_CP.items()},
         'shop': shop,
         'spells': spells_view,
     }
@@ -923,6 +944,8 @@ def _level_hp_gain(hit_die: int, con_mod: int, level: int, draconic_l3: bool = F
     gain = max(1, hit_die // 2 + 1 + con_mod)
     if draconic_l3 and level == 3:
         gain += 3
+    elif draconic_l3 and level >= 4:
+        gain += 1
     return gain
 
 
@@ -1320,7 +1343,8 @@ def validate_and_derive(
         owned[item_id] = owned.get(item_id, 0) + qty
     for item_id, qty in bg['equipment'][bg_pkg_key]['items']:
         owned[item_id] = owned.get(item_id, 0) + qty
-    starting_cp = cls['starting_equipment'][cls_pkg_key]['cp'] + bg['equipment'][bg_pkg_key]['cp']
+    higher_level_cp = HIGHER_LEVEL_BONUS_CP.get(level, 0)
+    starting_cp = cls['starting_equipment'][cls_pkg_key]['cp'] + bg['equipment'][bg_pkg_key]['cp'] + higher_level_cp
     spent_cp = 0
 
     purchases_raw = recipe.get('purchases')
@@ -1429,6 +1453,7 @@ def validate_and_derive(
     has_mi_cleric = 'magic_initiate_cleric' in feats
     has_mi_wizard = 'magic_initiate_wizard' in feats
     has_diamond = owned.get('diamond_50gp', 0) >= 1
+    diamond_300gp_qty = owned.get('diamond_300gp', 0)
     holy_water_qty = owned.get('holy_water', 0)
 
     origin_cantrips: list[str] = []
@@ -1544,15 +1569,19 @@ def validate_and_derive(
                 elif s in origin_spell_ids:
                     err('class_cantrips', f'{SPELLS[s]["name"]} is already granted by your species/Origin feat; pick a different class cantrip (or swap via Magic Initiate Spell Change on level-up).')
 
-        # Always-prepared subclass spells at L3
+        # Always-prepared subclass spells at L3 and L5
         always_prepared: list[str] = list(cls.get('always_prepared_l3', ())) if level >= 3 else []
+        if level >= 5:
+            for s in cls.get('always_prepared_l5', ()):
+                if s not in always_prepared:
+                    always_prepared.append(s)
         for s in always_prepared:
             if s in origin_spell_ids:
                 err('mi_wizard_spell' if has_mi_wizard else 'mi_cleric_spell',
-                    f'{SPELLS[s]["name"]} is always prepared by {cls["subclass_name"]} at level 3; swap your Magic Initiate spell via Spell Change.')
+                    f'{SPELLS[s]["name"]} is always prepared by {cls["subclass_name"]}; swap your Magic Initiate spell via Spell Change.')
 
         # Wizard Spellbook & Evocation Savant
-        max_spell_lvl = 2 if level >= 3 else 1
+        max_spell_lvl = 3 if level >= 5 else (2 if level >= 3 else 1)
         valid_cls_leveled = set()
         for lv in range(1, max_spell_lvl + 1):
             valid_cls_leveled.update(_spells_for_class(class_id, lv))
@@ -1561,55 +1590,78 @@ def validate_and_derive(
         evocation_savant: list[str] = []
         if class_id == 'wizard':
             need_sb = cls['spellbook_counts'][level]
-            sb_raw = _clean_str_list(recipe.get('wizard_spellbook'), 'wizard_spellbook', errors, max_len=16)
+            sb_raw = _clean_str_list(recipe.get('wizard_spellbook'), 'wizard_spellbook', errors, max_len=24)
             if len(sb_raw) != need_sb or len(set(sb_raw)) != need_sb:
                 err('wizard_spellbook', f'Level {level} Wizard spellbook must contain {need_sb} distinct Wizard spells.')
             else:
                 l2_count = 0
+                l3_count = 0
                 for s in sb_raw:
                     if s not in valid_cls_leveled:
                         err('wizard_spellbook', f'{s} is not a legal Level 1–{max_spell_lvl} Wizard spell.')
                     elif SPELLS[s]['level'] == 2:
                         l2_count += 1
+                    elif SPELLS[s]['level'] == 3:
+                        l3_count += 1
                 if level == 3 and l2_count > 4:
                     err('wizard_spellbook', 'At Level 3, at most 4 spellbook spells can be Level 2 (the first 8 spells learned at Levels 1–2 are Level 1).')
+                elif level == 4 and l2_count > 6:
+                    err('wizard_spellbook', 'At Level 4, at most 6 spellbook spells can be Level 2 (8 spells learned at Levels 1–2 are Level 1).')
+                elif level == 5 and l3_count > 3:
+                    err('wizard_spellbook', 'At Level 5, at most 3 spellbook spells can be Level 3 (2 regular Level 5 spells + 1 Level 5 Evocation Savant spell).')
+                elif level == 5 and (l2_count + l3_count) > 9:
+                    err('wizard_spellbook', 'At Level 5, at least 8 spellbook spells must be Level 1 (learned at Levels 1–2).')
                 wizard_spellbook = sb_raw
             if level >= 3:
                 prior_sb: list[str] = []
                 if recipe.get('prior_spellbook') not in (None, []):
-                    prior_raw = _clean_str_list(recipe.get('prior_spellbook'), 'prior_spellbook', errors, max_len=12)
+                    prior_raw = _clean_str_list(recipe.get('prior_spellbook'), 'prior_spellbook', errors, max_len=16)
                     valid_w1_sb = set(_spells_for_class('wizard', 1))
-                    if len(prior_raw) != 8 or len(set(prior_raw)) != 8 or any(s not in valid_w1_sb for s in prior_raw):
+                    if level == 3 and (len(prior_raw) != 8 or len(set(prior_raw)) != 8 or any(s not in valid_w1_sb for s in prior_raw)):
                         err('prior_spellbook', 'prior_spellbook must contain the 8 distinct Level 1 Wizard spells known at Level 2.')
+                    elif level > 3 and any(s not in valid_cls_leveled for s in prior_raw):
+                        err('prior_spellbook', 'prior_spellbook contains an invalid Wizard spell.')
                     else:
                         prior_sb = prior_raw
                         if wizard_spellbook and not set(prior_sb).issubset(wizard_spellbook):
-                            err('wizard_spellbook', 'Level 3 spellbook must retain all 8 spells from your Level 2 spellbook.')
+                            err('wizard_spellbook', f'Level {level} spellbook must retain all spells from your prior spellbook.')
 
-                ev_raw = _clean_str_list(recipe.get('evocation_savant'), 'evocation_savant', errors, max_len=4)
-                if len(ev_raw) != 2 or len(set(ev_raw)) != 2:
-                    err('evocation_savant', 'Level 3 Evoker must pick 2 distinct newly added Wizard Evocation spells (levels 1–2) for Evocation Savant.')
+                need_ev = 3 if level >= 5 else 2
+                ev_raw = _clean_str_list(recipe.get('evocation_savant'), 'evocation_savant', errors, max_len=6)
+                if len(ev_raw) != need_ev or len(set(ev_raw)) != need_ev:
+                    err('evocation_savant', f'Level {level} Evoker must pick {need_ev} distinct Wizard Evocation spells (levels 1–{max_spell_lvl}) for Evocation Savant.')
                 else:
                     ev_ok = True
+                    ev_l3 = 0
                     for s in ev_raw:
                         if s not in valid_cls_leveled or SPELLS[s]['school'] != 'evocation':
-                            err('evocation_savant', f'{s} is not a Level 1–2 Wizard Evocation spell.')
+                            err('evocation_savant', f'{s} is not a Level 1–{max_spell_lvl} Wizard Evocation spell.')
                             ev_ok = False
                         elif s not in wizard_spellbook:
                             err('evocation_savant', f'Evocation Savant spell {SPELLS[s]["name"]} must be included in wizard_spellbook.')
                             ev_ok = False
-                        elif s in prior_sb:
+                        elif level == 3 and s in prior_sb:
                             err('evocation_savant', f'{SPELLS[s]["name"]} was already in your Level 2 spellbook; Evocation Savant must add 2 newly learned Evocation spells.')
                             ev_ok = False
+                        elif SPELLS[s]['level'] == 3:
+                            ev_l3 += 1
+                    if ev_ok and level >= 5 and ev_l3 > 1:
+                        err('evocation_savant', 'At Level 5, at most 1 Evocation Savant spell can be Level 3 (the 2 Level-3 Savant spells must be Level 1–2).')
+                        ev_ok = False
                     if ev_ok and wizard_spellbook:
                         normal_sb = [s for s in wizard_spellbook if s not in ev_raw]
                         l2_normal = sum(1 for s in normal_sb if SPELLS[s]['level'] == 2)
-                        if l2_normal > 2:
+                        l3_normal = sum(1 for s in normal_sb if SPELLS[s]['level'] == 3)
+                        if level == 3 and l2_normal > 2:
                             err(
                                 'evocation_savant',
                                 'At Level 3, at most 2 non-Savant spellbook spells can be Level 2 '
                                 '(your 2 Evocation Savant spells must be newly added alongside your 2 regular Level 3 spells).',
                             )
+                        elif level == 4 and l2_normal > 4:
+                            err('evocation_savant', 'At Level 4, at most 4 non-Savant spellbook spells can be Level 2.')
+                        elif level == 5 and l3_normal > 2:
+                            err('evocation_savant', 'At Level 5, at most 2 non-Savant spellbook spells can be Level 3.')
                         else:
                             evocation_savant = ev_raw
             else:
@@ -1875,6 +1927,10 @@ def validate_and_derive(
             features.append({'id': 'divine_domain'})
             features.append({'id': 'disciple_of_life'})
             features.append({'id': 'preserve_life', 'level': level})
+        if level >= 4:
+            features.append({'id': 'ability_score_improvement'})
+        if level >= 5:
+            features.append({'id': 'sear_undead'})
     elif class_id == 'wizard':
         features.append({'id': 'spellcasting'})
         features.append({'id': 'ritual_adept'})
@@ -1885,6 +1941,10 @@ def validate_and_derive(
             features.append({'id': 'wizard_subclass'})
             features.append({'id': 'evocation_savant'})
             features.append({'id': 'potent_cantrip'})
+        if level >= 4:
+            features.append({'id': 'ability_score_improvement'})
+        if level >= 5:
+            features.append({'id': 'memorize_spell'})
     elif class_id == 'sorcerer':
         features.append({'id': 'spellcasting'})
         features.append({'id': 'innate_sorcery', 'uses': 2})
@@ -1895,9 +1955,14 @@ def validate_and_derive(
             features.append({'id': 'sorcerer_subclass'})
             features.append({'id': 'draconic_resilience'})
             features.append({'id': 'draconic_spells'})
+        if level >= 4:
+            features.append({'id': 'ability_score_improvement'})
+        if level >= 5:
+            features.append({'id': 'sorcerous_restoration'})
     elif class_id == 'bard':
         bi_uses = max(1, mods['cha'])
-        features.append({'id': 'bardic_inspiration', 'uses': bi_uses, 'die': '1d6'})
+        bi_die = '1d8' if level >= 5 else '1d6'
+        features.append({'id': 'bardic_inspiration', 'uses': bi_uses, 'die': bi_die})
         features.append({'id': 'spellcasting'})
         if level >= 2:
             features.append({'id': 'expertise'})
@@ -1906,6 +1971,11 @@ def validate_and_derive(
             features.append({'id': 'bard_subclass'})
             features.append({'id': 'bonus_proficiencies'})
             features.append({'id': 'cutting_words'})
+        if level >= 4:
+            features.append({'id': 'ability_score_improvement'})
+        if level >= 5:
+            features.append({'id': 'bardic_inspiration_improvement'})
+            features.append({'id': 'font_of_inspiration'})
 
     # Feat features
     for fid in feats:
@@ -1933,6 +2003,13 @@ def validate_and_derive(
         notes.append('Thaumaturge +WIS to Arcana/Religion is sheet-only in Practice.')
     if class_id == 'fighter' and level >= 2:
         notes.append('Tactical Mind is sheet-only in Practice.')
+    if class_id == 'wizard' and level >= 5:
+        notes.append('Memorize Spell (Short Rest spell swap) is sheet-only in Practice.')
+    if class_id == 'sorcerer' and level >= 5:
+        notes.append('Sorcerous Restoration (Short Rest SP recovery) is sheet-only in Practice.')
+        notes.append('Draconic Spells Fear and Fly are kept on your sheet as inert for now.')
+    if level >= 5:
+        notes.append('Starting Equipment at Higher Levels (SRD 5.2.1 p. 24): +625 GP starting gold bonus applied.')
 
     all_sheet_spells: list[str] = []
     if is_caster:
@@ -1940,7 +2017,13 @@ def validate_and_derive(
         cast_atk = pb + mods[cast_ab]
         cast_dc = 8 + cast_atk
         c0_cnt = cls['cantrip_counts'][level]
-        slots = [c0_cnt, 2] if level == 1 else ([c0_cnt, 3] if level == 2 else [c0_cnt, 4, 2])
+        slots = {
+            1: [c0_cnt, 2],
+            2: [c0_cnt, 3],
+            3: [c0_cnt, 4, 2],
+            4: [c0_cnt, 4, 3],
+            5: [c0_cnt, 4, 3, 2],
+        }[level]
 
         ordered_spells: list[str] = []
         for s in list(class_cantrips) + list(origin_cantrips) + list(class_prepared) + list(always_prepared) + list(origin_l1_spells):
@@ -1970,6 +2053,8 @@ def validate_and_derive(
 
         if 'protection_from_evil_and_good' in action_spells and holy_water_qty < 1:
             warnings.append('Protection from Evil and Good requires Holy Water (25 GP) to cast in combat.')
+        if 'revivify' in action_spells and diamond_300gp_qty < 1:
+            warnings.append('Revivify requires a 300 GP Diamond (consumed on cast) to cast in combat.')
 
         spell_info_list = []
         for s in action_spells + reaction_spells:
@@ -1998,6 +2083,8 @@ def validate_and_derive(
             resources['channel_divinity'] = 2
         if holy_water_qty > 0:
             resources['holy_water'] = holy_water_qty
+        if diamond_300gp_qty > 0:
+            resources['diamond'] = diamond_300gp_qty
         if class_id == 'sorcerer':
             resources['innate_sorcery'] = 2
             if level >= 2:
@@ -2037,7 +2124,7 @@ def validate_and_derive(
             'The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.'
         ),
         'provenance': {
-            'natural20_commit': 'custom-builder-step3',
+            'natural20_commit': 'custom-builder-step4a',
             'exporter': 'game/builder.py',
             'files': {},
         },
@@ -2146,17 +2233,53 @@ def validate_and_derive(
                 gained.append('Extra Attack: attack twice whenever you take the Attack action on your turn')
                 gained.append('Fast Movement: +10 ft Speed while not wearing Heavy armor')
         elif class_id == 'cleric':
-            gained.append('Channel Divinity (2 uses: Divine Spark, Turn Undead), +1 L1 slot (3), +1 prepared spell (5)' if nxt == 2
-                          else 'Life Domain: Disciple of Life, Preserve Life, 4 Domain Spells, +1 L1 slot (4), +2 L2 slots, +1 prepared spell (6)')
+            if nxt == 2:
+                gained.append('Channel Divinity (2 uses: Divine Spark, Turn Undead), +1 L1 slot (3), +1 prepared spell (5)')
+            elif nxt == 3:
+                gained.append('Life Domain: Disciple of Life, Preserve Life (15 HP), 4 Domain Spells, +1 L1 slot (4), +2 L2 slots, +1 prepared spell (6)')
+            elif nxt == 4:
+                gained.append('Ability Score Improvement (+2 to one ability or +1/+1, cap 20)')
+                gained.append('+1 cantrip (4), +1 L2 slot (3), +1 prepared spell (7), Preserve Life 20 HP')
+            elif nxt == 5:
+                gained.append('Proficiency Bonus +3, Cantrips scale (2 dice; Spare the Dying 30 ft), +625 GP starting gold')
+                gained.append('Sear Undead (Turn Undead deals WIS-mod d8 Radiant without ending Turn), Preserve Life 25 HP')
+                gained.append('+2 L3 slots, +2 prepared spells (9), Life Domain L5 spells: Mass Healing Word, Revivify')
         elif class_id == 'wizard':
-            gained.append('Scholar (Expertise), +2 spellbook spells (8), +1 L1 slot (3), +1 prepared spell (5)' if nxt == 2
-                          else 'Evoker: Potent Cantrip, Evocation Savant (+2 Evocation spells), +2 spellbook spells (12 total), +1 L1 slot (4), +2 L2 slots, +1 prepared spell (6)')
+            if nxt == 2:
+                gained.append('Scholar (Expertise), +2 spellbook spells (8), +1 L1 slot (3), +1 prepared spell (5)')
+            elif nxt == 3:
+                gained.append('Evoker: Potent Cantrip, Evocation Savant (+2 Evocation spells), +2 spellbook spells (12 total), +1 L1 slot (4), +2 L2 slots, +1 prepared spell (6)')
+            elif nxt == 4:
+                gained.append('Ability Score Improvement (+2 to one ability or +1/+1, cap 20)')
+                gained.append('+1 cantrip (4), +2 spellbook spells (14), +1 L2 slot (3), +1 prepared spell (7)')
+            elif nxt == 5:
+                gained.append('Proficiency Bonus +3, Cantrips scale (2 dice), +625 GP starting gold')
+                gained.append('Evocation Savant (+1 free Evocation spell <= L3; 17 total spellbook), Memorize Spell (sheet-only)')
+                gained.append('+2 L3 slots, +2 prepared spells (9)')
         elif class_id == 'sorcerer':
-            gained.append('Font of Magic (2 SP), Metamagic (2 options), +1 L1 slot (3), +2 prepared spells (4)' if nxt == 2
-                          else 'Draconic Sorcery: Draconic Resilience (+3 HP, unarmored AC 10+DEX+CHA), 4 Draconic Spells, 3 SP, +1 L1 slot (4), +2 L2 slots, +2 prepared spells (6)')
+            if nxt == 2:
+                gained.append('Font of Magic (2 SP), Metamagic (2 options), +1 L1 slot (3), +2 prepared spells (4)')
+            elif nxt == 3:
+                gained.append('Draconic Sorcery: Draconic Resilience (+3 HP, unarmored AC 10+DEX+CHA), 4 Draconic Spells, 3 SP, +1 L1 slot (4), +2 L2 slots, +2 prepared spells (6)')
+            elif nxt == 4:
+                gained.append('Ability Score Improvement (+2 to one ability or +1/+1, cap 20)')
+                gained.append('+1 cantrip (5), +1 Sorcery Point (4), Draconic Resilience +4 HP, +1 L2 slot (3), +1 prepared spell (7)')
+            elif nxt == 5:
+                gained.append('Proficiency Bonus +3, Cantrips scale (2 dice), +625 GP starting gold')
+                gained.append('5 Sorcery Points (Font of Magic L3 slot = 5 SP), Draconic Resilience +5 HP, Sorcerous Restoration (sheet-only)')
+                gained.append('+2 L3 slots, +2 prepared spells (9), Draconic L5 spells: Fear, Fly (inert)')
         elif class_id == 'bard':
-            gained.append('Expertise (2 skills), Jack of All Trades (+1 non-proficient checks), +1 L1 slot (3), +1 prepared spell (5)' if nxt == 2
-                          else 'College of Lore: Cutting Words, Bonus Proficiencies (+3 skills), +1 L1 slot (4), +2 L2 slots, +1 prepared spell (6)')
+            if nxt == 2:
+                gained.append('Expertise (2 skills), Jack of All Trades (+1 non-proficient checks), +1 L1 slot (3), +1 prepared spell (5)')
+            elif nxt == 3:
+                gained.append('College of Lore: Cutting Words, Bonus Proficiencies (+3 skills), +1 L1 slot (4), +2 L2 slots, +1 prepared spell (6)')
+            elif nxt == 4:
+                gained.append('Ability Score Improvement (+2 to one ability or +1/+1, cap 20)')
+                gained.append('+1 cantrip (3), +1 L2 slot (3), +1 prepared spell (7)')
+            elif nxt == 5:
+                gained.append('Proficiency Bonus +3, Cantrips scale (2 dice), +625 GP starting gold')
+                gained.append('Bardic Inspiration die scales to 1d8, Font of Inspiration (Short Rest + spend spell slot for +1 BI)')
+                gained.append('+2 L3 slots, +2 prepared spells (9)')
         if has_mi_cleric or has_mi_wizard:
             gained.append('Magic Initiate Spell Change: may swap 1 feat spell for another of the same level.')
         if nxt == 3 and species_id == 'tiefling' and lineage_id == 'abyssal':
@@ -2194,6 +2317,7 @@ def validate_and_derive(
         'owned_equipment': owned_summary,
         'owned_counts': dict(owned),
         'starting_cp': starting_cp,
+        'higher_level_cp': higher_level_cp,
         'spent_cp': spent_cp,
         'remaining_cp': remaining_cp,
         'coins_label': coins_label,

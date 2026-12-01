@@ -258,10 +258,10 @@ fn rule26_default_fight_uses_the_canonical_sight() {
     let places = vec![Placement { id: "guy".into(), x: 0, y: 0 }, Placement { id: "skeleton-1".into(), x: 9, y: 5 }];
     let shared = Grid::shared(&rows).unwrap();
     assert!(shared.symmetric_sight && !shared.canonical_sight);
-    assert_eq!(CURRENT_RULE_VERSION, 26);
+    assert_eq!(CURRENT_RULE_VERSION, 27);
 
     let mut f = Fight::on_map(ContentPool::global(), shared.clone(), &units, &places, 30, Trace::free(1)).unwrap();
-    assert_eq!(f.rule_version(), 26);
+    assert_eq!(f.rule_version(), CURRENT_RULE_VERSION);
     f.start();
     assert!(f.grid.canonical_sight, "a started default fight sees with the rule-26 ray");
 

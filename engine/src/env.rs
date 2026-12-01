@@ -701,8 +701,9 @@ impl Env {
                 | ObjKind::SpeedPenalty { target, .. }
                 | ObjKind::ViciousMockery { target }
                 | ObjKind::StarryWisp { target, .. }
-                | ObjKind::BardicInspiration { target, .. } => *target = m(*target),
-                ObjKind::Spell
+                | ObjKind::BardicInspiration { target, .. }
+                | ObjKind::ProtectionFromEnergy { target, .. } => *target = m(*target),
+                ObjKind::BeaconOfHope | ObjKind::HypnoticPattern | ObjKind::Spell
                 | ObjKind::Force { .. }
                 | ObjKind::Blur
                 | ObjKind::Invisibility
@@ -733,7 +734,8 @@ impl Env {
                     | Act::EscapeGrapple { target }
                     | Act::BreakFree { target }
                     | Act::DropGrapple { target }
-                    | Act::BardicInspiration { target } => *target = m(*target),
+                    | Act::BardicInspiration { target }
+                    | Act::ShakeAwake { target } => *target = m(*target),
                     Act::Spell(c) => {
                         for t in c.targets.iter_mut() {
                             *t = m(*t);

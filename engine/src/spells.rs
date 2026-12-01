@@ -126,7 +126,7 @@ pub(crate) enum Item {
     Breath { t: usize, dt: Dmg, dice: i32 },
     Blur,
     MageArmor(usize),
-    Invisibility(usize),
+    Invisibility(Vec<usize>),
     RayOfSickness { t: usize },
     CharmMonster { t: usize, charmed: bool },
     Entangle { squares: Vec<Pos>, dc: i32, failed: Vec<usize> },
@@ -134,6 +134,10 @@ pub(crate) enum Item {
     SeeInvisibility,
     ViciousMockery { t: usize },
     StarryWisp { t: usize },
+    Revivify { t: usize },
+    HypnoticPattern { targets: Vec<usize> },
+    BeaconOfHope { targets: Vec<usize> },
+    ProtectionFromEnergy { t: usize, dt: Dmg },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -184,6 +188,13 @@ impl SpellId {
             ViciousMockery => "vicious_mockery",
             StarryWisp => "starry_wisp",
             PoisonSpray => "poison_spray",
+            Fireball => "fireball",
+            LightningBolt => "lightning_bolt",
+            MassHealingWord => "mass_healing_word",
+            Revivify => "revivify",
+            HypnoticPattern => "hypnotic_pattern",
+            BeaconOfHope => "beacon_of_hope",
+            ProtectionFromEnergy => "protection_from_energy",
         }
     }
 
@@ -207,6 +218,13 @@ impl SpellId {
             ViciousMockery => "Vicious Mockery",
             StarryWisp => "Starry Wisp",
             PoisonSpray => "Poison Spray",
+            Fireball => "Fireball",
+            LightningBolt => "Lightning Bolt",
+            MassHealingWord => "Mass Healing Word",
+            Revivify => "Revivify",
+            HypnoticPattern => "Hypnotic Pattern",
+            BeaconOfHope => "Beacon of Hope",
+            ProtectionFromEnergy => "Protection from Energy",
             _ => self.key(),
         }
     }
@@ -218,6 +236,8 @@ impl SpellId {
                 | ViciousMockery | StarryWisp | PoisonSpray => 0,
             SpiritualWeapon | Aid | LesserRestoration | Shatter | ScorchingRay | DragonsBreath
                 | Blur | Invisibility | SeeInvisibility => 2,
+            Fireball | LightningBolt | MassHealingWord | Revivify | HypnoticPattern | BeaconOfHope
+                | ProtectionFromEnergy => 3,
             CharmMonster => 4,
             _ => 1,
         }
@@ -225,7 +245,11 @@ impl SpellId {
 
     pub fn bonus_action(self) -> bool {
         use SpellId::*;
-        matches!(self, SpiritualWeapon | ShieldOfFaith | HealingWord | Sanctuary | LesserRestoration | DragonsBreath)
+        matches!(
+            self,
+            SpiritualWeapon | ShieldOfFaith | HealingWord | Sanctuary | LesserRestoration | DragonsBreath
+                | MassHealingWord
+        )
     }
 
     pub fn concentration(self) -> bool {
@@ -233,7 +257,8 @@ impl SpellId {
         matches!(
             self,
             SpiritualWeapon | Bless | ShieldOfFaith | ProtectionFromEvilAndGood | DragonsBreath
-                | Blur | Invisibility | Entangle | FaerieFire
+                | Blur | Invisibility | Entangle | FaerieFire | HypnoticPattern | BeaconOfHope
+                | ProtectionFromEnergy
         )
     }
 
@@ -244,7 +269,8 @@ impl SpellId {
             self,
             Bless | ShieldOfFaith | CureWounds | HealingWord | Aid | ProtectionFromEvilAndGood | Sanctuary
                 | SpareTheDying | LesserRestoration | DragonsBreath | Blur | Shield | MageArmor
-                | Invisibility | SeeInvisibility
+                | Invisibility | SeeInvisibility | MassHealingWord | Revivify | BeaconOfHope
+                | ProtectionFromEnergy
         )
     }
 
@@ -253,6 +279,10 @@ impl SpellId {
     /// loop over the list.
     pub fn consumed_holy_water(self) -> bool {
         self == SpellId::ProtectionFromEvilAndGood
+    }
+
+    pub fn consumed_diamond(self) -> bool {
+        self == SpellId::Revivify
     }
 }
 
@@ -359,7 +389,21 @@ impl Fight {
     /// bludgeoning, piercing and slashing while raging
     /// (`effective_resistances`).
     pub fn resists(&self, t: usize, dt: Dmg) -> bool {
-        self.units[t].t.resist & dt.bit() != 0 || (crate::barbarian::rage_resists(dt) && self.is_raging(t))
+        self.units[t].t.resist & dt.bit() != 0
+            || (crate::barbarian::rage_resists(dt) && self.is_raging(t))
+            || self.active_effects(t, EffKey::ProtectionFromEnergy).iter().any(|&o| {
+                matches!(self.objs[o as usize].kind, ObjKind::ProtectionFromEnergy { dt: d, .. } if d == dt)
+            })
+    }
+
+    /// SRD 5.2.1 cantrip scaling dice count (1 at L1-4, 2 at L5-10, 3 at L11-16, 4 at L17+), gated at rule >= 27.
+    #[inline]
+    pub(crate) fn cantrip_dice(&self, u: usize) -> i32 {
+        if self.rule_version < 27 {
+            return 1;
+        }
+        let lv = self.units[u].t.level;
+        if lv >= 17 { 4 } else if lv >= 11 { 3 } else if lv >= 5 { 2 } else { 1 }
     }
 
     /// `spell_ai.damage_multiplier`.
@@ -478,7 +522,7 @@ impl Fight {
     }
 
     /// `spell_ai.concentration_value` via `concentration_cost(caster, battle, spell_id)`.
-    fn concentration_cost(&self, caster: usize, spell: Option<SpellId>) -> f64 {
+    pub(crate) fn concentration_cost(&self, caster: usize, spell: Option<SpellId>) -> f64 {
         let Some(held) = self.units[caster].concentration else { return 0.0 };
         let obj = &self.objs[held as usize];
         if let Some(s) = spell {
@@ -744,7 +788,7 @@ impl Fight {
 
     pub(crate) fn next_slot(&self, u: usize, min_level: i32) -> Option<i32> {
         let slots = &self.units[u].slots;
-        (min_level.max(1)..=2).find(|&l| slots[l as usize] > 0)
+        (min_level.max(1)..slots.len() as i32).find(|&l| slots[l as usize] > 0)
     }
 
     pub(crate) fn spent_slot_this_turn(&self, u: usize) -> bool {
@@ -771,6 +815,9 @@ impl Fight {
             return false;
         }
         if spell.consumed_holy_water() && unit.holy_water < 1 {
+            return false;
+        }
+        if spell.consumed_diamond() && unit.diamond < 1 {
             return false;
         }
         if spell == SpellId::Shield {
@@ -860,7 +907,15 @@ impl Fight {
             Command => (60, TargetTypes::Enemies, 1 + extra, 1),
             ProtectionFromEvilAndGood => (5, TargetTypes::AlliesSelf, 1, 1),
             Sanctuary => (30, TargetTypes::AlliesSelf, 1, 1),
-            SpareTheDying => (15, TargetTypes::AlliesSelfEnemies, 1, 1),
+            SpareTheDying => {
+                let rng = if self.rule_version >= 27 && self.units[u].t.level >= 5 {
+                    let lv = self.units[u].t.level;
+                    if lv >= 17 { 120 } else if lv >= 11 { 60 } else { 30 }
+                } else {
+                    15
+                };
+                (rng, TargetTypes::AlliesSelfEnemies, 1, 1)
+            }
             LesserRestoration => (5, TargetTypes::AlliesSelf, 1, 1),
             MageArmor => (5, TargetTypes::AlliesSelf, 1, 1),
             RayOfSickness => (60, TargetTypes::Enemies, 1, 1),
@@ -950,7 +1005,7 @@ impl Fight {
             builds = self.human_sorcerer_builds(u, spell, at_level);
         }
         for (mut targets, multi, point, dt) in builds {
-            if targets.iter().any(|&t| self.units[t].dead()) {
+            if spell != SpellId::Revivify && targets.iter().any(|&t| self.units[t].dead()) {
                 continue;
             }
             let harmful = spell.harmful();
@@ -961,7 +1016,7 @@ impl Fight {
             if harmful && targets.iter().any(|&t| self.is_charmed_by(u, t)) {
                 continue;
             }
-            if !harmful && targets.iter().any(|&t| self.opposing(u, t)) {
+            if !harmful && !(self.rule_version >= 27 && spell == SpellId::BeaconOfHope) && targets.iter().any(|&t| self.opposing(u, t)) {
                 continue;
             }
             // `MageArmorSpell.validate`: not on a creature wearing armor
@@ -987,6 +1042,8 @@ impl Fight {
     /// Class-feature actions (`collect_class_feature_actions`).
     pub fn feature_candidates(&self, u: usize, out: &mut Vec<Act>) {
         self.sorcerer_feature_candidates(u, out);
+        self.font_of_inspiration_candidates(u, out);
+        self.shake_awake_candidates(u, out);
         let unit = &self.units[u];
         if unit.t.channel_divinity {
             if unit.cd > 0 && unit.action > 0 {
@@ -1165,7 +1222,7 @@ impl Fight {
                     return POINTLESS;
                 }
                 let p_fail = self.save_fail_probability(t, Ability::Dex, self.spell_dc_for(u, c.spell));
-                let mut v = p_fail * 4.5 * mult;
+                let mut v = p_fail * (self.cantrip_dice(u) as f64 * 4.5) * mult;
                 if !self.units[t].conscious() {
                     v *= DOWNED_FOE_WEIGHT;
                 }
@@ -1543,7 +1600,7 @@ impl Fight {
                     return POINTLESS;
                 }
                 let p_fail = self.save_fail_probability(t, Ability::Wis, self.spell_dc_for(u, c.spell));
-                let mut v = p_fail * (3.5 * mult + dis_val);
+                let mut v = p_fail * (self.cantrip_dice(u) as f64 * 3.5 * mult + dis_val);
                 if !self.units[t].conscious() {
                     v *= DOWNED_FOE_WEIGHT;
                 }
@@ -1567,7 +1624,7 @@ impl Fight {
                     t,
                     self.units[u].pos,
                     Dmg::Radiant,
-                    4.5,
+                    self.cantrip_dice(u) as f64 * 4.5,
                     0.0,
                     rider,
                     self.kind_for_spell(u, c.spell, WeaponKind::spell_ranged(60)),
@@ -1580,12 +1637,42 @@ impl Fight {
                     t,
                     self.units[u].pos,
                     Dmg::Poison,
-                    6.5,
+                    self.cantrip_dice(u) as f64 * 6.5,
                     0.0,
                     0.0,
                     self.kind_for_spell(u, c.spell, WeaponKind::spell_ranged(30)),
                 )
             }
+            MassHealingWord => {
+                let dice_n = 2 + (c.at_level - 3).max(0);
+                let mut expected = dice_n as f64 * 2.5 + self.spell_mod(u) as f64;
+                if self.units[u].t.disciple_of_life && !c.free {
+                    expected += (2 + c.at_level) as f64;
+                }
+                if c.targets.is_empty() {
+                    return POINTLESS;
+                }
+                let mut total = 0.0;
+                for &t in &c.targets {
+                    if self.units[t].dead() || self.units[t].hp >= self.max_hp_of(t) {
+                        continue;
+                    }
+                    let missing = (self.max_hp_of(t) - self.units[t].hp).max(0) as f64;
+                    let eff = expected.min(missing);
+                    if !self.units[t].conscious() {
+                        total += eff + 6.0;
+                    } else {
+                        let w = if (self.units[t].hp as f64) < 0.5 * (self.max_hp_of(t) as f64) {
+                            1.2
+                        } else {
+                            0.7
+                        };
+                        total += eff * w;
+                    }
+                }
+                if total > 0.0 { total - 1.5 } else { POINTLESS }
+            }
+            Revivify => 12.0,
             _ => 0.0,
         }
     }
@@ -1658,16 +1745,39 @@ impl Fight {
     /// Feature actions' `ai_value`.
     pub fn feature_ai_value(&mut self, u: usize, act: &Act) -> f64 {
         match act {
-            Act::CreateSpellSlot { .. } | Act::ConvertSpellSlot { .. } => POINTLESS,
+            Act::CreateSpellSlot { .. } | Act::ConvertSpellSlot { .. } | Act::FontOfInspiration { .. } => POINTLESS,
+            Act::ShakeAwake { target } => {
+                if self.opposing(u, *target) {
+                    POINTLESS
+                } else {
+                    (2.0 * self.expected_round_damage(*target, 15)).max(3.0)
+                }
+            }
             Act::InnateSorcery | Act::DragonsBreathExhale => self.sorcerer_feature_value(u, act),
             Act::TurnUndead => {
                 let dc = self.spell_dc(u);
+                let has_sear = self.rule_version >= 27 && self.units[u].t.sear_undead;
+                let sear_avg = if has_sear {
+                    crate::content::ability_mod(self.units[u].t.abil[Ability::Wis.idx()]).max(1) as f64 * 4.5
+                } else {
+                    0.0
+                };
                 let mut value = 0.0;
                 for t in self.turn_undead_targets(u) {
-                    if !self.units[t].conscious() || self.is_turned(t) || !self.opposing(u, t) {
+                    if !self.units[t].conscious() || !self.opposing(u, t) {
                         continue;
                     }
-                    value += self.save_fail_chance_est(t, Ability::Wis, dc) * 2.0 * self.expected_round_damage(t, 15);
+                    let already_turned = self.is_turned(t);
+                    if already_turned && !has_sear {
+                        continue;
+                    }
+                    let p_fail = self.save_fail_chance_est(t, Ability::Wis, dc);
+                    if !already_turned {
+                        value += p_fail * 2.0 * self.expected_round_damage(t, 15);
+                    }
+                    if has_sear {
+                        value += p_fail * sear_avg * self.damage_multiplier_est(t, Dmg::Radiant);
+                    }
                 }
                 if value > 0.0 {
                     value - 1.0
@@ -1826,13 +1936,23 @@ impl Fight {
             return;
         }
         let gt = self.gt();
-        let added;
-        if !self.units[t].has(St::Incapacitated) {
-            self.units[t].statuses.push(St::Incapacitated);
-            added = true;
+        let added = if !self.units[t].t.immune_incapacitated {
+            let a = if !self.units[t].has(St::Incapacitated) {
+                self.units[t].statuses.push(St::Incapacitated);
+                true
+            } else {
+                self.units[t].turned_by.iter().any(|e| e.2)
+            };
+            // SRD 5.2.1 p. 179 (N20-130): gaining Incapacitated ends Concentration.
+            if self.rule_version >= 27 {
+                if let Some(conc) = self.units[t].concentration {
+                    self.dismiss_effect(t, conc);
+                }
+            }
+            a
         } else {
-            added = self.units[t].turned_by.iter().any(|e| e.2);
-        }
+            false
+        };
         let entry = (src, gt + 60, added);
         match self.units[t].turned_by.iter_mut().find(|e| e.0 == src) {
             Some(e) => *e = entry,
@@ -1997,11 +2117,12 @@ impl Fight {
 
     /// Damage ends fear (`ends_on_damage`) and the turn effect.
     pub fn on_damaged_turn_fear(&mut self, t: usize) {
+        let preserve = self.preserve_turn_source;
         if !self.units[t].frightened_by.is_empty() {
             let ends: Vec<usize> = self.units[t]
                 .frightened_by
                 .iter()
-                .filter(|&&(s, until, eod)| eod && !self.fear_lapsed(s, until))
+                .filter(|&&(s, until, eod)| eod && Some(s) != preserve && !self.fear_lapsed(s, until))
                 .map(|e| e.0)
                 .collect();
             for s in ends {
@@ -2009,7 +2130,14 @@ impl Fight {
             }
         }
         if !self.units[t].turned_by.is_empty() {
-            self.end_turned(t, None);
+            if let Some(ps) = preserve {
+                let others: Vec<usize> = self.units[t].turned_by.iter().map(|e| e.0).filter(|&s| s != ps).collect();
+                for s in others {
+                    self.end_turned(t, Some(s));
+                }
+            } else {
+                self.end_turned(t, None);
+            }
         }
     }
 
@@ -2105,7 +2233,11 @@ impl Fight {
                 }
             }
         } else if level > 0 {
-            let l = if unit.slots[level as usize] >= 1 { Some(level) } else { (level.max(1)..=2).find(|&x| unit.slots[x as usize] > 0) };
+            let l = if unit.slots[level as usize] >= 1 {
+                Some(level)
+            } else {
+                (level.max(1)..unit.slots.len() as i32).find(|&x| unit.slots[x as usize] > 0)
+            };
             if let Some(l) = l {
                 unit.slots[l as usize] -= 1;
                 unit.last_slot_turn = Some((self.round, self.turn_idx));
@@ -2113,6 +2245,9 @@ impl Fight {
         }
         if c.spell.consumed_holy_water() {
             unit.holy_water = (unit.holy_water - 1).max(0);
+        }
+        if c.spell.consumed_diamond() {
+            unit.diamond = (unit.diamond - 1).max(0);
         }
     }
 
@@ -2193,7 +2328,7 @@ impl Fight {
                 let dc = self.spell_dc_for(u, c.spell);
                 let total = self.save_with_dc(t, Ability::Dex, dc, false, 0, true, false, false).0;
                 if total < dc || self.units[u].t.potent_cantrip {
-                    let faces = self.roll_dice(u, "spells.sacred_flame", 1, 8);
+                    let faces = self.roll_dice(u, "spells.sacred_flame", self.cantrip_dice(u), 8);
                     let amount: i32 = faces.iter().sum();
                     let dmg_fmt = self.web_events.is_some().then(|| crate::web_events::fmt_dice_roll(8, &faces, 0, false, amount));
                     items.push(Item::Damage {
@@ -2277,7 +2412,12 @@ impl Fight {
                 let t = t0.unwrap();
                 let sides = if c.spell == CureWounds { 8 } else { 4 };
                 let rolls = self.roll_dice(u, "spells.cure_wounds", 2 * c.at_level, sides);
-                let amount: i32 = rolls.iter().sum::<i32>() + self.spell_mod(u);
+                let raw_amount: i32 = rolls.iter().sum::<i32>() + self.spell_mod(u);
+                let amount = if self.has_effect(t, EffKey::BeaconOfHope) {
+                    2 * c.at_level * sides + self.spell_mod(u)
+                } else {
+                    raw_amount
+                };
                 // Disciple of Life (not on a free cast, nor on undead)
                 let bonus = if !self.units[u].t.disciple_of_life || c.free || self.units[t].t.undead { 0 } else { 2 + c.at_level };
                 let roll = self.web_events.as_ref().filter(|_| self.rule_version >= 6).map(|_|
@@ -2322,7 +2462,10 @@ impl Fight {
             SpareTheDying => items.push(Item::Stabilize(t0.unwrap())),
             LesserRestoration => items.push(Item::Restore(t0.unwrap_or(u))),
             MageArmor => items.push(Item::MageArmor(t0.unwrap())),
-            Invisibility => items.push(Item::Invisibility(t0.unwrap_or(u))),
+            Invisibility => {
+                let tgts = if c.targets.is_empty() { vec![u] } else { c.targets.clone() };
+                items.push(Item::Invisibility(tgts));
+            }
             RayOfSickness => {
                 let t = t0.unwrap();
                 let (hit, nat20, dismiss, t, atk_fmt) =
@@ -2408,7 +2551,7 @@ impl Fight {
                 let dc = self.spell_dc_for(u, c.spell);
                 let (total, _) = self.save_with_dc(t, Ability::Wis, dc, false, 0, true, false, false);
                 if total < dc || self.units[u].t.potent_cantrip {
-                    let faces = self.roll_dice(u, "spells.vicious_mockery", 1, 6);
+                    let faces = self.roll_dice(u, "spells.vicious_mockery", self.cantrip_dice(u), 6);
                     let amount: i32 = faces.iter().sum();
                     let dmg_fmt = self.web_events.is_some().then(|| crate::web_events::fmt_dice_roll(6, &faces, 0, false, amount));
                     items.push(Item::Damage {
@@ -2436,7 +2579,8 @@ impl Fight {
                     items.push(Item::Dismiss(d.0, d.1));
                 }
                 if hit || self.units[u].t.potent_cantrip {
-                    let n = if nat20 { 2 } else { 1 };
+                    let base_n = self.cantrip_dice(u);
+                    let n = if nat20 { base_n * 2 } else { base_n };
                     let faces = self.roll_dice(u, "spells.starry_wisp", n, 8);
                     let amount: i32 = faces.iter().sum();
                     let dmg_fmt = self.web_events.is_some().then(|| {
@@ -2467,7 +2611,8 @@ impl Fight {
                     items.push(Item::Dismiss(d.0, d.1));
                 }
                 if hit || self.units[u].t.potent_cantrip {
-                    let n = if nat20 { 2 } else { 1 };
+                    let base_n = self.cantrip_dice(u);
+                    let n = if nat20 { base_n * 2 } else { base_n };
                     let faces = self.roll_dice(u, "spells.poison_spray", n, 12);
                     let amount: i32 = faces.iter().sum();
                     let dmg_fmt = self.web_events.is_some().then(|| {
@@ -2788,17 +2933,17 @@ impl Fight {
                         }
                     }
                 }
-                Item::Invisibility(t) => {
-                    let obj = self.new_obj(Invisibility, ObjKind::Invisibility, u, vec![t], false);
-                    self.add_casted(u, t, obj, Some(3600));
-                    if self.units[u].concentration != Some(obj) {
-                        self.concentration_on(u, obj);
-                    }
-                    self.register_effect(t, EffKey::Invisible, obj, Some(3600));
-                    self.register_hook(t, HookEv::AttackResolved, HookKind::InvisibilityBreak, obj, Some(3600));
-                    self.register_hook(t, HookEv::SpellCast, HookKind::InvisibilityBreak, obj, Some(3600));
-                    if !self.units[t].has(St::Invisible) {
-                        self.units[t].statuses.push(St::Invisible);
+                Item::Invisibility(tgts) => {
+                    let obj = self.new_obj(Invisibility, ObjKind::Invisibility, u, tgts.clone(), false);
+                    self.concentration_on(u, obj);
+                    for t in tgts {
+                        self.add_casted(u, t, obj, Some(3600));
+                        self.register_effect(t, EffKey::Invisible, obj, Some(3600));
+                        self.register_hook(t, HookEv::AttackResolved, HookKind::InvisibilityBreak, obj, Some(3600));
+                        self.register_hook(t, HookEv::SpellCast, HookKind::InvisibilityBreak, obj, Some(3600));
+                        if !self.units[t].has(St::Invisible) {
+                            self.units[t].statuses.push(St::Invisible);
+                        }
                     }
                 }
                 Item::RayOfSickness { t } => {
@@ -2931,6 +3076,52 @@ impl Fight {
                         self.register_hook(u, HookEv::EndOfTurn, HookKind::StarryWispEnd, obj, Some(12));
                         self.reveal_exposed_hiders();
                     }
+                }
+                Item::Revivify { t } => {
+                    self.revive_unit(t);
+                }
+                Item::HypnoticPattern { targets } => {
+                    let obj = self.new_obj(HypnoticPattern, ObjKind::HypnoticPattern, u, targets.clone(), true);
+                    self.add_casted(u, u, obj, Some(60));
+                    self.concentration_on(u, obj);
+                    for t in targets {
+                        if self.objs[obj as usize].ended {
+                            break;
+                        }
+                        if self.units[t].dead() {
+                            continue;
+                        }
+                        self.register_effect(t, EffKey::HypnoticPattern, obj, Some(60));
+                        if !self.units[t].t.immune_incapacitated {
+                            if !self.units[t].has(St::Incapacitated) {
+                                self.units[t].statuses.push(St::Incapacitated);
+                            }
+                            // SRD 5.2.1 p. 179 (N20-130): Incapacitated breaks Concentration
+                            // (including the caster's own if they failed the save inside the cube).
+                            if let Some(conc) = self.units[t].concentration {
+                                self.dismiss_effect(t, conc);
+                            }
+                        }
+                        if self.objs[obj as usize].ended {
+                            break;
+                        }
+                        self.apply_charm(t, u, None, None, false, false, Some("hypnotic_pattern"));
+                    }
+                }
+                Item::BeaconOfHope { targets } => {
+                    let obj = self.new_obj(BeaconOfHope, ObjKind::BeaconOfHope, u, targets.clone(), true);
+                    self.concentration_on(u, obj);
+                    for t in targets {
+                        if self.units[t].dead() { continue; }
+                        self.add_casted(u, t, obj, Some(60));
+                        self.register_effect(t, EffKey::BeaconOfHope, obj, Some(60));
+                    }
+                }
+                Item::ProtectionFromEnergy { t, dt } => {
+                    let obj = self.new_obj(ProtectionFromEnergy, ObjKind::ProtectionFromEnergy { target: t, dt }, u, vec![t], true);
+                    self.add_casted(u, t, obj, Some(3600));
+                    self.concentration_on(u, obj);
+                    self.register_effect(t, EffKey::ProtectionFromEnergy, obj, Some(3600));
                 }
             }
         }
@@ -3086,10 +3277,18 @@ impl Fight {
             Act::TurnUndead => {
                 let dc = self.spell_dc(u);
                 let targets: Vec<usize> = self.turn_undead_targets(u).into_iter().filter(|&t| self.opposing(u, t)).collect();
+                let has_sear = self.rule_version >= 27 && self.units[u].t.sear_undead;
+                let mut sear_dmg: Option<i32> = None;
                 let mut rolls = Vec::new();
                 for &t in &targets {
                     let (total, roll_fmt) = self.save_with_dc(t, Ability::Wis, dc, false, 0, false, false, false);
-                    rolls.push((total < dc, roll_fmt));
+                    let failed = total < dc;
+                    if failed && has_sear && sear_dmg.is_none() {
+                        let dice = crate::content::ability_mod(self.units[u].t.abil[Ability::Wis.idx()]).max(1);
+                        let faces = self.roll_dice(u, "sear_undead", dice, 8);
+                        sear_dmg = Some(faces.iter().sum());
+                    }
+                    rolls.push((failed, roll_fmt));
                 }
                 for (i, (&t, (failed, roll_fmt))) in targets.iter().zip(rolls.into_iter()).enumerate() {
                     let sp = self.units[u].pos;
@@ -3098,6 +3297,13 @@ impl Fight {
                     if failed {
                         self.apply_turn(t, u);
                         self.emit_web(crate::web_events::WebEv::Turned { target: t });
+                        if let Some(sd) = sear_dmg {
+                            if !self.units[t].dead() {
+                                self.preserve_turn_source = Some(u);
+                                self.take_damage(t, sd, Dmg::Radiant, false, None, Some(u));
+                                self.preserve_turn_source = None;
+                            }
+                        }
                     }
                     self.emit_web(crate::web_events::WebEv::TurnUndeadSave {
                         cleric: u,

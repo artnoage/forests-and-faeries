@@ -1,0 +1,383 @@
+{
+  "schema": 1,
+  "id": "sorcerer_l5",
+  "source": "srd-5.2.1",
+  "licence": "CC-BY-4.0",
+  "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
+  "provenance": {
+    "natural20_commit": "b6f9e3137cc6560e11dcf5be742df479471c41eb",
+    "exporter": "validation/export_content.py",
+    "files": {
+      "scenarios/general/campaign/characters/sorcerer_l5.yml": "925c784949b02301e2e06ec128258e178562115f1bee2e0ec1bb218b775c6d8b",
+      "scenarios/general/campaign/game.yml": "d17569c7b7a99cfdedc84514d8c2bdaf4fafa9e690076e100d4748884d516361",
+      "templates/char_classes/sorcerer.yml": "277fa5753370a2254d05f97cae4a470283dd8794d5458ddecdc86537632db42e",
+      "templates/feats/alert.yml": "f3d3345e243c49700211a88ebb58ed07fe88c7a0f16d2a8338c18a551b17b8ef",
+      "templates/feats/magic_initiate_wizard.yml": "50f15eac952fce9b41615bb1e5a5c86fd05bff1f0ec46b2a858b7d8776a5fdb0",
+      "templates/items/equipment.yml": "3bcbd81adfb5d0990115be4f05ff4070b0f405d6d85485664aba499d96111dcb",
+      "templates/items/magic_items.yml": "c7faf12f92d0074926e8b3fa3efd6016843ce87e915ca223d4dc9f7a0775f949",
+      "templates/items/spells.yml": "0c7b7d1897da1ad8ef9381e75dad102f67b9767b943583d4fa3658a28c881000",
+      "templates/items/weapons.yml": "6a9e0007b3e653e3d35a1de93d2abd512217311d4819cdb56140283987718e7b",
+      "templates/rulesets/5e-2024/char_classes/sorcerer.yml": "2b3a85ef2c17e0dc9bc0244ffe5a2efbb367938e817bd812515dc81fc2dc5d40",
+      "templates/rulesets/5e-2024/items/spells.yml": "a49822d265bb3ae37d221faccb606335e9d85d2e443940f1838dafdc8044cc5e",
+      "templates/rulesets/5e-2024/items/weapons.yml": "abf8633431ca61f271237dbf6266d2e2a70a57e27b3844d583dbcb88ed4d0602",
+      "templates/rulesets/5e-2024/races/human.yml": "8fb26b79eda7e1ab395db2b3c912e04434d4c180922cf51666f06cc7a0c6c432"
+    }
+  },
+  "side": "heroes",
+  "name": "Sera",
+  "pc": true,
+  "size": "medium",
+  "tags": {
+    "undead": false,
+    "elf": false,
+    "object": false
+  },
+  "races": [
+    "human"
+  ],
+  "ac": 17,
+  "max_hp": 32,
+  "speed": 30,
+  "fly": false,
+  "abilities": {
+    "str": 10,
+    "dex": 16,
+    "con": 13,
+    "int": 8,
+    "wis": 12,
+    "cha": 18
+  },
+  "proficiency_bonus": 3,
+  "saves": {
+    "str": 0,
+    "dex": 3,
+    "con": 4,
+    "int": -1,
+    "wis": 1,
+    "cha": 7
+  },
+  "initiative": {
+    "bonus": 6,
+    "advantage": false
+  },
+  "melee_reach": 5,
+  "damage": {
+    "resistances": [],
+    "immunities": [],
+    "vulnerabilities": []
+  },
+  "condition_immunities": [],
+  "passive_perception": 14,
+  "skills": {
+    "medicine": 1,
+    "athletics": 0,
+    "acrobatics": 3
+  },
+  "base_id": "sorcerer",
+  "loadout": {
+    "equipment": [
+      {
+        "id": "quarterstaff",
+        "type": "melee_attack",
+        "hand_slots": 1.0
+      }
+    ],
+    "spares": {},
+    "wearing_armor": false
+  },
+  "classes": {
+    "sorcerer": 5
+  },
+  "attacks": [
+    {
+      "name": "quarterstaff",
+      "type": "melee_attack",
+      "range": 5,
+      "range_max": 5,
+      "to_hit": 3,
+      "damage": "1d8+0",
+      "damage_type": "bludgeoning",
+      "ability": "str",
+      "proficient": true,
+      "additional": [],
+      "on_hit": [],
+      "save_attack": null,
+      "multiattack_group": null,
+      "masteries": [],
+      "riders": [],
+      "thrown": false,
+      "versatile": "1d8",
+      "item": "quarterstaff"
+    },
+    {
+      "name": "unarmed_attack",
+      "type": "melee_attack",
+      "range": 5,
+      "range_max": 5,
+      "to_hit": 3,
+      "damage": "1+0",
+      "damage_type": "bludgeoning",
+      "ability": "str",
+      "proficient": true,
+      "additional": [],
+      "on_hit": [],
+      "save_attack": null,
+      "multiattack_group": null,
+      "masteries": [],
+      "riders": [],
+      "thrown": false,
+      "versatile": null,
+      "item": null
+    }
+  ],
+  "multiattack": [],
+  "features": [
+    {
+      "id": "magic_initiate_wizard"
+    },
+    {
+      "id": "alert"
+    },
+    {
+      "id": "resourceful"
+    },
+    {
+      "id": "skillful"
+    },
+    {
+      "id": "versatile"
+    },
+    {
+      "id": "spellcasting"
+    },
+    {
+      "id": "innate_sorcery",
+      "uses": 2
+    },
+    {
+      "id": "font_of_magic",
+      "sorcery_points": 5
+    },
+    {
+      "id": "metamagic",
+      "options": [
+        "empowered_spell",
+        "heightened_spell"
+      ]
+    },
+    {
+      "id": "sorcerer_subclass"
+    },
+    {
+      "id": "ability_score_improvement"
+    },
+    {
+      "id": "sorcerous_restoration"
+    },
+    {
+      "id": "draconic_resilience"
+    },
+    {
+      "id": "draconic_spells"
+    }
+  ],
+  "traits": [],
+  "spellcasting": {
+    "class": "sorcerer",
+    "level": 5,
+    "ability": "cha",
+    "attack": 7,
+    "dc": 15,
+    "slots": [
+      5,
+      4,
+      3,
+      2
+    ],
+    "spells": [
+      "sorcerous_burst",
+      "firebolt",
+      "ray_of_frost",
+      "acid_splash",
+      "poison_spray",
+      "thunderwave",
+      "shatter",
+      "scorching_ray",
+      "blur",
+      "fireball",
+      "lightning_bolt",
+      "hypnotic_pattern",
+      "protection_from_energy",
+      "chromatic_orb",
+      "command",
+      "dragons_breath",
+      "magic_missile"
+    ],
+    "reaction_spells": [
+      "shield"
+    ],
+    "inert_spells": [
+      "mage_hand",
+      "light",
+      "alter_self",
+      "fear",
+      "fly"
+    ],
+    "spell_info": [
+      {
+        "id": "sorcerous_burst",
+        "name": "Sorcerous Burst",
+        "level": 0,
+        "casting_time": "1:action",
+        "concentration": false,
+        "sorcerer_spell": true
+      },
+      {
+        "id": "firebolt",
+        "name": "Firebolt",
+        "level": 0,
+        "casting_time": "1:action",
+        "concentration": false,
+        "sorcerer_spell": true
+      },
+      {
+        "id": "ray_of_frost",
+        "name": "Ray of Frost",
+        "level": 0,
+        "casting_time": "1:action",
+        "concentration": false,
+        "sorcerer_spell": true
+      },
+      {
+        "id": "acid_splash",
+        "name": "Acid Splash",
+        "level": 0,
+        "casting_time": "1:action",
+        "concentration": false,
+        "sorcerer_spell": true
+      },
+      {
+        "id": "poison_spray",
+        "name": "Poison Spray",
+        "level": 0,
+        "casting_time": "1:action",
+        "concentration": false,
+        "sorcerer_spell": true
+      },
+      {
+        "id": "thunderwave",
+        "name": "Thunderwave",
+        "level": 1,
+        "casting_time": "1:action",
+        "concentration": false,
+        "sorcerer_spell": true
+      },
+      {
+        "id": "shatter",
+        "name": "Shatter",
+        "level": 2,
+        "casting_time": "1:action",
+        "concentration": false,
+        "sorcerer_spell": true
+      },
+      {
+        "id": "scorching_ray",
+        "name": "Scorching Ray",
+        "level": 2,
+        "casting_time": "1:action",
+        "concentration": false,
+        "sorcerer_spell": true
+      },
+      {
+        "id": "blur",
+        "name": "Blur",
+        "level": 2,
+        "casting_time": "1:action",
+        "concentration": true,
+        "sorcerer_spell": true
+      },
+      {
+        "id": "fireball",
+        "name": "Fireball",
+        "level": 3,
+        "casting_time": "1:action",
+        "concentration": false,
+        "sorcerer_spell": true
+      },
+      {
+        "id": "lightning_bolt",
+        "name": "Lightning Bolt",
+        "level": 3,
+        "casting_time": "1:action",
+        "concentration": false,
+        "sorcerer_spell": true
+      },
+      {
+        "id": "hypnotic_pattern",
+        "name": "Hypnotic Pattern",
+        "level": 3,
+        "casting_time": "1:action",
+        "concentration": true,
+        "sorcerer_spell": true
+      },
+      {
+        "id": "protection_from_energy",
+        "name": "Protection from Energy",
+        "level": 3,
+        "casting_time": "1:action",
+        "concentration": true,
+        "sorcerer_spell": true
+      },
+      {
+        "id": "chromatic_orb",
+        "name": "Chromatic Orb",
+        "level": 1,
+        "casting_time": "1:action",
+        "concentration": false,
+        "sorcerer_spell": true
+      },
+      {
+        "id": "command",
+        "name": "Command",
+        "level": 1,
+        "casting_time": "1:action",
+        "concentration": false,
+        "sorcerer_spell": true
+      },
+      {
+        "id": "dragons_breath",
+        "name": "Dragon's Breath",
+        "level": 2,
+        "casting_time": "1:bonus_action",
+        "concentration": true,
+        "sorcerer_spell": true
+      },
+      {
+        "id": "magic_missile",
+        "name": "Magic Missile",
+        "level": 1,
+        "casting_time": "1:action",
+        "concentration": false
+      },
+      {
+        "id": "shield",
+        "name": "Shield",
+        "level": 1,
+        "casting_time": "1:reaction",
+        "concentration": false,
+        "sorcerer_spell": true
+      }
+    ],
+    "free_casts": [
+      {
+        "spell": "magic_missile",
+        "pool": "magic_initiate_wizard",
+        "uses": 1
+      }
+    ],
+    "resources": {
+      "sorcery_points": 5,
+      "innate_sorcery": 2
+    }
+  }
+}

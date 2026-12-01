@@ -10,7 +10,7 @@
 
 use std::path::Path;
 
-use ember_rs::batch::{natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_25};
+use ember_rs::batch::{natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_25, NATURAL20_COMMIT_RULE_26};
 use ember_rs::content::ContentPool;
 use ember_rs::replay::{check_stats, install_quiet_hook, replay_file, replay_tape, Outcome};
 use ember_rs::tape::{Ev, Tape};
@@ -18,8 +18,9 @@ use ember_rs::tape::{Ev, Tape};
 #[test]
 fn rule26_pins() {
     assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);
-    assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT.trim());
-    assert_ne!(NATURAL20_COMMIT_RULE_25, NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT_RULE_26);
+    assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT.trim());
+    assert_ne!(NATURAL20_COMMIT_RULE_25, NATURAL20_COMMIT_RULE_26);
 }
 
 fn fixtures() -> Vec<std::path::PathBuf> {
@@ -51,7 +52,7 @@ fn rule26_fixtures_replay_without_divergence_and_exercise_the_changes() {
     let files = fixtures();
     assert!(files.len() >= 9, "expected >= 9 rule-26 fixtures, got {}", files.len());
     let pool = ContentPool::global();
-    let pinned = NATURAL20_COMMIT.trim();
+    let pinned = NATURAL20_COMMIT_RULE_26;
     let mut failures = Vec::new();
     let mut saw_move_through = 0;
     let mut saw_pfeg_immunity = false;

@@ -135,9 +135,9 @@ pub struct UnitDigest {
     pub ds: [i32; 2],
     #[serde(rename = "str")]
     pub strength: i32,
-    /// Spell slots (levels 1, 2).
+    /// Spell slots (levels 1, 2; levels 1, 2, 3 on rule >= 27).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sl: Option<[i32; 2]>,
+    pub sl: Option<Vec<i32>>,
     /// Concentration (spell name).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conc: Option<String>,

@@ -739,3 +739,15 @@ test('Step 3 Barbarian Levels 4-5 UI: class-generic Level 4 ASI and maxLevelForC
   assert.ok(!appSrc.includes('Level 4 Ability Score Improvement (Fighter)'), 'Level 4 ASI heading must be class-generic');
   assert.ok(appSrc.includes('Level 4 Ability Score Improvement'), 'Level 4 ASI heading present');
 });
+
+test('Step 4A Casters Levels 4-5 UI: L3 slots preview, +625 GP Lv5 purse bonus, 300 GP Diamond badge, and L3 spell metadata', () => {
+  const appSrc = read('static/app.js');
+  assert.ok(appSrc.includes('higher_level_bonus_cp'), 'Level-5 higher-level gold bonus wired');
+  assert.ok(appSrc.includes('requires_diamond_300gp') && appSrc.includes('300 GP Diamond'), '300 GP Diamond badge rendered');
+  assert.ok(appSrc.includes('sc.slots[3]'), 'Builder preview shows Level 3 spell slots');
+  assert.ok(appSrc.includes('always_prepared_l5'), 'Subclass Level-5 always-prepared spells handled');
+  for (const key of ['fireball', 'lightning_bolt', 'mass_healing_word', 'revivify', 'hypnotic_pattern', 'beacon_of_hope', 'protection_from_energy', 'font_of_inspiration', 'shake_awake']) {
+    assert.ok(appSrc.includes(key), `app.js includes ${key}`);
+  }
+  assert.ok(appSrc.includes("l.startsWith('Bardic Inspiration')"), 'poolsFor matches both 1d6 and 1d8 Bardic Inspiration pools');
+});

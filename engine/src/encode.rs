@@ -697,6 +697,8 @@ pub fn act_kind_index(a: &Act) -> usize {
         Act::LuringSong => 31,
         Act::NpcVanish => 32,
         Act::BardicInspiration { .. } => 33,
+        Act::FontOfInspiration { .. } => 34,
+        Act::ShakeAwake { .. } => 35,
     }
 }
 
@@ -2124,6 +2126,7 @@ fn creature_row(cx: &Ctx, i: usize, row: &mut [f32]) {
     // class resources
     row[ci!("slots_l1_div4")] = u.slots[1] as f32 / 4.0;
     row[ci!("slots_l2_div4")] = u.slots[2] as f32 / 4.0;
+    row[ci!("slots_l3_div4")] = u.slots[3] as f32 / 4.0;
     row[ci!("sorcery_points_div5")] = u.sorcery_points as f32 / 5.0;
     row[ci!("channel_divinity_div2")] = if t.channel_divinity { u.cd as f32 / 2.0 } else { 0.0 };
     row[ci!("second_wind_div3")] = if t.fighter { u.second_wind_count as f32 / 3.0 } else { 0.0 };
@@ -3194,6 +3197,19 @@ fn encode_cand(cx: &Ctx, a: usize, act: &Act, row: &mut [f32], tg: &mut Targets)
                 }
             }
         }
+        Act::FontOfInspiration { level } => {
+            row[ai!("no_cost")] = 1.0;
+            row[ai!("targets_self")] = 1.0;
+            row[ai!("slot_level_div9")] = *level as f32 / 9.0;
+        }
+        Act::ShakeAwake { target } => {
+            row[ai!("uses_action")] = 1.0;
+            row[ai!("buff")] = 1.0;
+            row[ai!("range_div120")] = 5.0 / 120.0;
+            est.p_sum = 1.0;
+            est.p_n = 1.0;
+            est.ally(*target, 0.0);
+        }
         Act::CreateSpellSlot { level } => {
             row[ai!("uses_bonus_action")] = 1.0;
             row[ai!("targets_self")] = 1.0;
@@ -3895,8 +3911,61 @@ fn spell_row(cx: &Ctx, a: usize, c: &Cast, row: &mut [f32], tg: &mut Targets, es
                 area_save(f, a, t, Ability::Wis, dc, dice_stats(d).0, false, Dmg::Psychic, heightened, est);
             }
         }
+        Fireball | LightningBolt => {
+            save(row, Ability::Dex, true);
+            row[ai!("area_sphere")] = if s == Fireball { 1.0 } else { 0.0 };
+            row[ai!("range_div120")] = if s == Fireball { 150.0 / 120.0 } else { 100.0 / 120.0 };
+            let n = 8 + (at - 3).max(0);
+            let dt = if s == Fireball { Dmg::Fire } else { Dmg::Lightning };
+            let d = Dice::new(n, 6, 0);
+            dmg_desc(row, d, dt);
+            if let Some(p) = c.point {
+                let sqs = if s == Fireball {
+                    f.squares_in_radius(p, 20, true)
+                } else {
+                    f.squares_in_line(unit.pos, p, 100, 5)
+                };
+                for t in f.creatures_in_squares(&sqs, Some(a)) {
+                    tg.add(t);
+                    area_save(f, a, t, Ability::Dex, dc, dice_stats(d).0, true, dt, heightened, est);
+                }
+            }
+        }
+        HypnoticPattern => {
+            save(row, Ability::Wis, false);
+            row[ai!("area_cube")] = 1.0;
+            row[ai!("range_div120")] = 1.0;
+            row[ai!("duration_div10")] = 1.0;
+            if let Some(p) = c.point {
+                let sqs = f.cube_area_squares(p, 30);
+                for t in f.creatures_in_squares(&sqs, Some(a)) {
+                    tg.add(t);
+                    let pf = f.save_fail_probability(t, Ability::Wis, dc);
+                    est.p_sum += pf;
+                    est.p_n += 1.0;
+                }
+            }
+        }
+        MassHealingWord => {
+            row[ai!("heals")] = 1.0;
+            row[ai!("range_div120")] = 60.0 / 120.0;
+            let dice = 2 + (at - 3).max(0);
+            let mut mean = dice as f64 * 2.5 + f.spell_mod(a) as f64;
+            if !c.free && unit.t.disciple_of_life {
+                mean += (2 + at) as f64;
+            }
+            for &t in &c.targets {
+                tg.add(t);
+                est.ally(t, mean);
+            }
+        }
+        Revivify => {
+            row[ai!("heals")] = 1.0;
+            row[ai!("range_div120")] = 5.0 / 120.0;
+        }
         Bless | ShieldOfFaith | ProtectionFromEvilAndGood | Sanctuary | MageArmor | Blur | DragonsBreath
-        | LesserRestoration | SpareTheDying | Shield | Invisibility | SeeInvisibility => {
+        | LesserRestoration | SpareTheDying | Shield | Invisibility | SeeInvisibility
+        | BeaconOfHope | ProtectionFromEnergy => {
             row[ai!("buff")] = 1.0;
             if s == SeeInvisibility && cx.version == Version::V5 {
                 row[ai!("spell_see_invisibility")] = 1.0;

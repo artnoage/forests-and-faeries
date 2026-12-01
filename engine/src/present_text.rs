@@ -493,6 +493,13 @@ pub fn spell_short_summary(key: &str) -> &'static str {
         "scorching_ray" => "Level 2. 120 ft: three fire rays, 2d6 fire each.",
         "see_invisibility" => "Level 2 (1 hour, no concentration). See Invisible creatures and objects clearly.",
         "shatter" => "Level 2. 10-ft sphere within 60 ft, CON save, 3d8 thunder (half on success).",
+        "fireball" => "Level 3. 20-ft sphere within 150 ft, DEX save, 8d6 fire (half on success).",
+        "lightning_bolt" => "Level 3. 100-ft × 5-ft line, DEX save, 8d6 lightning (half on success).",
+        "mass_healing_word" => "Level 3, bonus action. Up to six creatures within 60 ft regain 2d4 + spellcasting modifier HP.",
+        "revivify" => "Level 3. Touch a creature dead for at most 1 minute to restore it to life with 1 HP (consumes a 300 GP diamond).",
+        "hypnotic_pattern" => "Level 3, concentration. 30-ft cube within 120 ft, WIS save or Charmed, Incapacitated, and Speed 0 until damaged or shaken awake.",
+        "beacon_of_hope" => "Level 3, concentration. Allies within 30 ft gain Advantage on WIS and Death saves and regain maximum HP from healing.",
+        "protection_from_energy" => "Level 3, concentration. Touch: target gains Resistance to Acid, Cold, Fire, Lightning, or Thunder damage.",
         _ => "",
     }
 }
@@ -628,7 +635,11 @@ pub(crate) fn custom_hero_sheet_for_replay(
             }
             "draconic_resilience" => format!("+{} max HP and unarmored AC 10 + DEX + CHA.", t.level),
             "potent_cantrip" => "Missed cantrip attacks and saved cantrips still deal half damage with no additional effect.".into(),
-            "evocation_savant" => "Added two Evocation spells (levels 1–2) to the spellbook.".into(),
+            "evocation_savant" => if t.level >= 5 { "Added three Evocation spells (levels 1–3) to the spellbook.".into() } else { "Added two Evocation spells (levels 1–2) to the spellbook.".into() },
+            "sear_undead" => "Turn Undead also deals Radiant damage equal to your WIS modifier (min 1) d8 to each Undead that fails its save without ending the turn.".into(),
+            "font_of_inspiration" => "Regain Bardic Inspiration on a Short Rest; you can also expend a spell slot (no action) to regain one use.".into(),
+            "memorize_spell" => "Swap one prepared Wizard spell after a Short Rest (sheet-only in Practice).".into(),
+            "sorcerous_restoration" => "Regain Sorcery Points equal to half your Sorcerer level on a Short Rest (sheet-only in Practice).".into(),
             "rage" => {
                 let dmg_label = if replay_version >= 26 {
                     "Strength attack damage"

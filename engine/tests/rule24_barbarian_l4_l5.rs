@@ -1,6 +1,6 @@
 use ember_rs::batch::{
     natural20_commit_for_rule_version, DEFAULT_BATCH_RULE_VERSION, NATURAL20_COMMIT,
-    NATURAL20_COMMIT_RULE_23, NATURAL20_COMMIT_RULE_24, NATURAL20_COMMIT_RULE_25,
+    NATURAL20_COMMIT_RULE_23, NATURAL20_COMMIT_RULE_24, NATURAL20_COMMIT_RULE_25, NATURAL20_COMMIT_RULE_26,
 };
 use ember_rs::content::{ContentDoc, ContentPool, SpellId, Template};
 use ember_rs::effects::{EffKey, ObjKind};
@@ -255,12 +255,13 @@ fn make_custom_hero_input(id: &str, doc: Value) -> CustomHeroInput {
 #[test]
 fn rule24_versioning_pins_and_template_gating() {
     assert_eq!(DEFAULT_BATCH_RULE_VERSION, 17);
-    assert_eq!(CURRENT_RULE_VERSION, 26);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 28);
+    assert_eq!(CURRENT_RULE_VERSION, 27);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 29);
     assert_eq!(natural20_commit_for_rule_version(23), NATURAL20_COMMIT_RULE_23);
     assert_eq!(natural20_commit_for_rule_version(24), NATURAL20_COMMIT_RULE_24);
     assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);
-    assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT_RULE_26);
+    assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT.trim());
 
     let pool = ContentPool::global();
     // Shipped Barbarian controls stay Rule 1!

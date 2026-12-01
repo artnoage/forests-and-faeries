@@ -62,3 +62,8 @@ owlbear
 # SRD 5.2.1 Reference Fighter L5 (Rule 23 replay fixtures; shipped fixed heroes stay L1-L3)
 fighter_l5
 barbarian_l5
+# SRD 5.2.1 Reference Casters L5 (Rule 27 Batch 4A replay fixtures)
+cleric_l5
+wizard_l5
+sorcerer_l5
+bard_l5

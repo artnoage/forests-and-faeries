@@ -56,7 +56,7 @@ fn level2_heroes_content() {
     );
     assert_eq!(ilyra.spares, vec![(1, 1)]);
     let c = ilyra.caster.as_ref().unwrap();
-    assert_eq!((c.spell_attack, c.dc, c.slots), (5, 13, [0, 3, 0]));
+    assert_eq!((c.spell_attack, c.dc, c.slots), (5, 13, [0, 3, 0, 0]));
     assert!(c.spells.contains(&SpellId::MageArmor) && c.reaction_spells == vec![SpellId::Shield]);
     assert_eq!(c.free_casts, vec![SpellId::MagicMissile]);
 }

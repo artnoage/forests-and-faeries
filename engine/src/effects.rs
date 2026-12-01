@@ -59,6 +59,12 @@ pub enum EffKey {
     /// immunity (Charmed/Frightened from the protected types), registered
     /// beside its attack ward (SRD 5.2.1 p. 157).
     ConditionImmunity,
+    /// Rule >= 27: Beacon of Hope (Adv on WIS/Death saves, max healing).
+    BeaconOfHope,
+    /// Rule >= 27: Protection from Energy (Resistance to chosen energy type).
+    ProtectionFromEnergy,
+    /// Rule >= 27: Hypnotic Pattern (Charmed, Incapacitated, Speed 0; ends on damage/Shake Awake).
+    HypnoticPattern,
 }
 
 impl EffKey {
@@ -85,6 +91,9 @@ impl EffKey {
             EffKey::StarryWisp => "starry_wisp",
             EffKey::BardicInspiration => "bardic_inspiration",
             EffKey::ConditionImmunity => "condition_immunity",
+            EffKey::BeaconOfHope => "beacon_of_hope",
+            EffKey::ProtectionFromEnergy => "protection_from_energy",
+            EffKey::HypnoticPattern => "hypnotic_pattern",
         }
     }
 }
@@ -188,6 +197,12 @@ pub enum ObjKind {
     StarryWisp { target: usize, armed: bool },
     /// `BardicInspiration` die held by recipient (1 hour; SRD 5.2.1).
     BardicInspiration { target: usize, die: crate::content::Dice },
+    /// Rule 27: Beacon of Hope (Concentration on caster; buffs all targets).
+    BeaconOfHope,
+    /// Rule 27: Protection from Energy (Concentration on caster; Resistance to `dt`).
+    ProtectionFromEnergy { target: usize, dt: crate::content::Dmg },
+    /// Rule 27: Hypnotic Pattern (Concentration on caster; Charmed + Incapacitated + Speed 0).
+    HypnoticPattern,
 }
 
 #[derive(Clone, Debug)]
@@ -320,10 +335,25 @@ impl Fight {
         if self.units[u].concentration == Some(obj) {
             self.units[u].concentration = None;
         }
-        if matches!(self.objs[obj as usize].kind, ObjKind::Spell | ObjKind::Invisibility | ObjKind::FaerieFire) {
+        if matches!(
+            self.objs[obj as usize].kind,
+            ObjKind::Spell
+                | ObjKind::Invisibility
+                | ObjKind::FaerieFire
+                | ObjKind::BeaconOfHope
+                | ObjKind::ProtectionFromEnergy { .. }
+                | ObjKind::HypnoticPattern
+        ) {
             let targets = self.objs[obj as usize].targets.clone();
+            let is_hp = matches!(self.objs[obj as usize].kind, ObjKind::HypnoticPattern);
+            if is_hp {
+                self.objs[obj as usize].ended = true;
+            }
             for t in targets {
                 self.remove_effect(t, obj);
+                if is_hp {
+                    self.clear_hypnotic_status_on(t, obj);
+                }
             }
         }
         self.remove_effect(u, obj);
@@ -341,7 +371,7 @@ impl Fight {
     fn obj_dismiss(&mut self, obj: u32, entity: usize) {
         let kind = self.objs[obj as usize].kind.clone();
         match kind {
-            ObjKind::Spell => {}
+            ObjKind::Spell | ObjKind::BeaconOfHope | ObjKind::ProtectionFromEnergy { .. } | ObjKind::HypnoticPattern => {}
             ObjKind::Aid { target, .. } => {
                 if self.objs[obj as usize].ended {
                     return;

@@ -119,7 +119,7 @@ impl Fight {
     /// `Entity.speed()`: walking (or flying) speed after Restrained (0), Ray of Frost
     /// (-10 once, N20-022), and `SpeedPenalty` (e.g. Steam Breath -10).
     pub fn speed_of(&self, u: usize) -> i32 {
-        if self.is_restrained(u) {
+        if self.is_restrained(u) || self.has_effect(u, EffKey::HypnoticPattern) {
             return 0;
         }
         let mut s = self.units[u].speed();
@@ -516,7 +516,7 @@ impl Fight {
 
     /// `select_radius` (range, require_los from the caster) with
     /// `_optimize_radius_targets` (the sphere scored without line of sight).
-    fn radius_target(&mut self, u: usize, range_ft: i32, radius_ft: i32) -> Option<Pos> {
+    fn radius_target(&mut self, u: usize, range_ft: i32, radius_ft: i32, require_los: bool) -> Option<Pos> {
         let cur = self.units[u].pos;
         let max_sq = (range_ft / 5).max(0);
         let mut positions = Vec::new();
@@ -526,7 +526,7 @@ impl Fight {
                 if !self.grid.in_bounds(x, y) {
                     continue;
                 }
-                if !self.clear_effect(cur, (x, y)) {
+                if require_los && !self.clear_effect(cur, (x, y)) {
                     continue;
                 }
                 positions.push((x, y));
@@ -630,6 +630,78 @@ impl Fight {
     /// Optimal 20-ft Cube origin within 60 ft for `Faerie Fire`, strongly
     /// prioritizing heard unseen invisible enemies without reading hidden foes
     /// and strictly preferring ally-free placements whenever a positive one exists.
+    /// Natural20 `Map.squares_in_line(origin, direction, length_ft, width_ft)` (5-ft grid).
+    pub(crate) fn squares_in_line(&self, origin: Pos, dir: Pos, length_ft: i32, width_ft: i32) -> Vec<Pos> {
+        if origin == dir {
+            return Vec::new();
+        }
+        let len_sq = (length_ft / 5).max(1);
+        let width_sq = (width_ft / 5).max(1);
+        let half = (width_sq - 1) / 2;
+        let sx = (dir.0 - origin.0).signum();
+        let sy = (dir.1 - origin.1).signum();
+        let mut out: Vec<Pos> = Vec::new();
+        for step in 1..=len_sq {
+            let cx = origin.0 + sx * step;
+            let cy = origin.1 + sy * step;
+            for ux in -half..=half {
+                for uy in -half..=half {
+                    let p = (cx + ux, cy + uy);
+                    if !self.grid.in_bounds(p.0, p.1) {
+                        continue;
+                    }
+                    if p != origin && !self.clear_effect(origin, p) {
+                        continue;
+                    }
+                    if !out.contains(&p) {
+                        out.push(p);
+                    }
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
+    /// AI target optimizer for `select_line` (Lightning Bolt: best 8-direction anchor).
+    pub(crate) fn line_target(&mut self, u: usize, length_ft: i32, width_ft: i32) -> Option<Pos> {
+        let origin = self.units[u].pos;
+        let len_sq = (length_ft / 5).max(1);
+        let sensed = self.sensed_foe_squares(u);
+        let mut best: Option<Pos> = None;
+        let mut best_score = 1.0;
+        for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
+            let ax = (origin.0 + dx * len_sq).clamp(0, self.grid.w - 1);
+            let ay = (origin.1 + dy * len_sq).clamp(0, self.grid.h - 1);
+            if (ax, ay) == origin {
+                continue;
+            }
+            let sqs = self.squares_in_line(origin, (ax, ay), length_ft, width_ft);
+            let score = self.score_squares(u, &sqs, &sensed);
+            if score >= best_score {
+                best_score = score;
+                best = Some((ax, ay));
+            }
+        }
+        best
+    }
+
+    /// 30-ft Cube (or arbitrary size_ft square) from corner `origin` matching `ConditionSaveSpell._area_squares`.
+    pub(crate) fn cube_area_squares(&self, origin: Pos, size_ft: i32) -> Vec<Pos> {
+        let side = (size_ft / 5).max(1);
+        let mut out = Vec::new();
+        for dx in 0..side {
+            for dy in 0..side {
+                let p = (origin.0 + dx, origin.1 + dy);
+                if self.grid.in_bounds(p.0, p.1) && (p == origin || self.clear_effect(origin, p)) {
+                    out.push(p);
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
     pub(crate) fn faerie_fire_target(&mut self, u: usize) -> Option<Pos> {
         let cur = self.units[u].pos;
         let sensed = self.sensed_foe_squares(u);
@@ -826,6 +898,103 @@ impl Fight {
                     }
                 }
             }
+            Fireball => {
+                let max_sq = 30;
+                for dx in -max_sq..=max_sq {
+                    for dy in -max_sq..=max_sq {
+                        let (nx, ny) = (origin.0 + dx, origin.1 + dy);
+                        if self.grid.in_bounds(nx, ny) && self.clear_effect(origin, (nx, ny)) {
+                            out.push((Vec::new(), false, Some((nx, ny)), None));
+                        }
+                    }
+                }
+            }
+            LightningBolt => {
+                for dx in -1..=1 {
+                    for dy in -1..=1 {
+                        if dx == 0 && dy == 0 {
+                            continue;
+                        }
+                        let p = (origin.0 + dx, origin.1 + dy);
+                        if self.grid.in_bounds(p.0, p.1) && !self.squares_in_line(origin, p, 100, 5).is_empty() {
+                            out.push((Vec::new(), false, Some(p), None));
+                        }
+                    }
+                }
+            }
+            HypnoticPattern => {
+                let origin = self.units[u].pos;
+                let max_sq = 24;
+                for dx in -max_sq..=max_sq {
+                    for dy in -max_sq..=max_sq {
+                        let (nx, ny) = (origin.0 + dx, origin.1 + dy);
+                        if self.grid.in_bounds(nx, ny) && self.clear_effect(origin, (nx, ny)) {
+                            out.push((Vec::new(), false, Some((nx, ny)), None));
+                        }
+                    }
+                }
+            }
+            MassHealingWord => {
+                let mut wounded: Vec<usize> = self
+                    .acquire_targets(u, 60, TargetTypes::AlliesSelf)
+                    .into_iter()
+                    .filter(|&t| !self.units[t].dead() && self.units[t].hp < self.max_hp_of(t))
+                    .collect();
+                wounded.sort_by(|&a, &b| {
+                    let fa = self.units[a].hp as f64 / self.max_hp_of(a).max(1) as f64;
+                    let fb = self.units[b].hp as f64 / self.max_hp_of(b).max(1) as f64;
+                    fa.partial_cmp(&fb).unwrap_or(std::cmp::Ordering::Equal).then(self.units[a].id.cmp(&self.units[b].id))
+                });
+                wounded.truncate(6);
+                if !wounded.is_empty() {
+                    out.push((wounded, true, None, None));
+                }
+            }
+            BeaconOfHope => {
+                let pool = self.acquire_targets(u, 30, TargetTypes::AlliesSelfEnemies);
+                if pool.len() <= 8 {
+                    let mut combos: Vec<Vec<usize>> = Vec::new();
+                    for k in 1..=pool.len() {
+                        crate::spells::combinations(&pool, k, &mut combos);
+                    }
+                    for c in combos {
+                        out.push((c, true, None, None));
+                    }
+                } else {
+                    let allies = self.acquire_targets(u, 30, TargetTypes::AlliesSelf);
+                    if !allies.is_empty() {
+                        out.push((allies, true, None, None));
+                    }
+                    if !pool.is_empty() {
+                        out.push((pool.clone(), true, None, None));
+                        for t in pool {
+                            out.push((vec![t], true, None, None));
+                        }
+                    }
+                }
+            }
+            Revivify => {
+                let gt = self.gt();
+                let mut seen: Vec<Pos> = Vec::new();
+                for t in 0..self.units.len() {
+                    if self.units[t].dead() && !self.opposing(u, t) && gt - self.units[t].dead_at <= 60 && self.feet(u, t) <= 5 {
+                        let p = self.units[t].pos;
+                        if !seen.contains(&p) {
+                            seen.push(p);
+                            out.push((Vec::new(), false, Some(p), None));
+                        }
+                    }
+                }
+            }
+            ProtectionFromEnergy => {
+                const ENERGY_TYPES: [Dmg; 5] = [Dmg::Acid, Dmg::Cold, Dmg::Fire, Dmg::Lightning, Dmg::Thunder];
+                let pool = self.acquire_targets(u, 5, TargetTypes::AlliesSelf);
+                for dt in ENERGY_TYPES {
+                    for &t in &pool {
+                        out.push((vec![t], false, None, Some(dt)));
+                    }
+                }
+            }
             AcidSplash | Shatter => {
                 let max_sq = 12;
                 for dx in -max_sq..=max_sq {
@@ -879,12 +1048,25 @@ impl Fight {
                 }
             }
             Invisibility => {
-                let self_only = self.units[u].t.caster.as_ref().is_some_and(|c| c.self_only.contains(&Invisibility));
+                let self_only = self.units[u].t.caster.as_ref().is_some_and(|c| c.self_only.contains(&Invisibility))
+                    && (self.rule_version < 27 || at_level <= 2);
                 if self_only {
                     out.push((vec![u], false, None, None));
                 } else {
-                    for t in self.acquire_targets(u, 5, TargetTypes::AlliesSelf) {
-                        out.push((vec![t], false, None, None));
+                    let pool = self.acquire_targets(u, 5, TargetTypes::AlliesSelf);
+                    let num = if self.rule_version >= 27 { (1 + (at_level - 2).max(0)) as usize } else { 1 };
+                    if num <= 1 {
+                        for t in pool {
+                            out.push((vec![t], false, None, None));
+                        }
+                    } else {
+                        let mut combos: Vec<Vec<usize>> = Vec::new();
+                        for k in 1..=num.min(pool.len()) {
+                            crate::spells::combinations(&pool, k, &mut combos);
+                        }
+                        for c in combos {
+                            out.push((c, true, None, None));
+                        }
                     }
                 }
             }
@@ -977,13 +1159,79 @@ impl Fight {
                     out.push((vec![t], false, None, None));
                 }
             }
+            Fireball => {
+                if let Some(p) = self.radius_target(u, 150, 20, false) {
+                    out.push((Vec::new(), false, Some(p), None));
+                }
+            }
+            LightningBolt => {
+                if let Some(p) = self.line_target(u, 100, 5) {
+                    out.push((Vec::new(), false, Some(p), None));
+                }
+            }
+            HypnoticPattern => {
+                let origin = self.units[u].pos;
+                let max_sq = 24;
+                for dx in -max_sq..=max_sq {
+                    for dy in -max_sq..=max_sq {
+                        let (nx, ny) = (origin.0 + dx, origin.1 + dy);
+                        if self.grid.in_bounds(nx, ny) {
+                            out.push((Vec::new(), false, Some((nx, ny)), None));
+                        }
+                    }
+                }
+            }
+            MassHealingWord => {
+                let mut wounded: Vec<usize> = self
+                    .acquire_targets(u, 60, TargetTypes::AlliesSelf)
+                    .into_iter()
+                    .filter(|&t| !self.units[t].dead() && self.units[t].hp < self.max_hp_of(t))
+                    .collect();
+                wounded.sort_by(|&a, &b| {
+                    let fa = self.units[a].hp as f64 / self.max_hp_of(a).max(1) as f64;
+                    let fb = self.units[b].hp as f64 / self.max_hp_of(b).max(1) as f64;
+                    fa.partial_cmp(&fb).unwrap_or(std::cmp::Ordering::Equal).then(self.units[a].id.cmp(&self.units[b].id))
+                });
+                wounded.truncate(6);
+                if !wounded.is_empty() {
+                    out.push((wounded, true, None, None));
+                }
+            }
+            BeaconOfHope => {
+                let allies = self.acquire_targets(u, 30, TargetTypes::AlliesSelf);
+                if !allies.is_empty() {
+                    out.push((allies, true, None, None));
+                }
+            }
+            Revivify => {
+                let gt = self.gt();
+                let mut seen: Vec<Pos> = Vec::new();
+                for t in 0..self.units.len() {
+                    if self.units[t].dead() && !self.opposing(u, t) && gt - self.units[t].dead_at <= 60 && self.feet(u, t) <= 5 {
+                        let p = self.units[t].pos;
+                        if !seen.contains(&p) {
+                            seen.push(p);
+                            out.push((Vec::new(), false, Some(p), None));
+                        }
+                    }
+                }
+            }
+            ProtectionFromEnergy => {
+                const ENERGY_TYPES: [Dmg; 5] = [Dmg::Acid, Dmg::Cold, Dmg::Fire, Dmg::Lightning, Dmg::Thunder];
+                let pool = self.acquire_targets(u, 5, TargetTypes::AlliesSelf);
+                for dt in ENERGY_TYPES {
+                    for &t in &pool {
+                        out.push((vec![t], false, None, Some(dt)));
+                    }
+                }
+            }
             AcidSplash => {
-                if let Some(p) = self.radius_target(u, 60, 5) {
+                if let Some(p) = self.radius_target(u, 60, 5, true) {
                     out.push((Vec::new(), false, Some(p), None));
                 }
             }
             Shatter => {
-                if let Some(p) = self.radius_target(u, 60, 10) {
+                if let Some(p) = self.radius_target(u, 60, 10, true) {
                     out.push((Vec::new(), false, Some(p), None));
                 }
             }
@@ -998,12 +1246,25 @@ impl Fight {
                 }
             }
             Invisibility => {
-                let self_only = self.units[u].t.caster.as_ref().is_some_and(|c| c.self_only.contains(&Invisibility));
+                let self_only = self.units[u].t.caster.as_ref().is_some_and(|c| c.self_only.contains(&Invisibility))
+                    && (self.rule_version < 27 || at_level <= 2);
                 if self_only {
                     out.push((vec![u], false, None, None));
                 } else {
-                    for t in self.acquire_targets(u, 5, TargetTypes::AlliesSelf) {
-                        out.push((vec![t], false, None, None));
+                    let pool = self.acquire_targets(u, 5, TargetTypes::AlliesSelf);
+                    let num = if self.rule_version >= 27 { (1 + (at_level - 2).max(0)) as usize } else { 1 };
+                    if num <= 1 {
+                        for t in pool {
+                            out.push((vec![t], false, None, None));
+                        }
+                    } else {
+                        let mut combos: Vec<Vec<usize>> = Vec::new();
+                        for k in 1..=num.min(pool.len()) {
+                            crate::spells::combinations(&pool, k, &mut combos);
+                        }
+                        for c in combos {
+                            out.push((c, true, None, None));
+                        }
                     }
                 }
             }
@@ -1063,9 +1324,10 @@ impl Fight {
         // eligible: Empowered needs a YAML `damage_type`; Heightened a save
         let empowered = matches!(base.spell, AcidSplash | Firebolt | RayOfFrost | BurningHands | Thunderwave | Shatter
             | ScorchingRay | MagicMissile | ChromaticOrb | SacredFlame | GuidingBolt
-            | ViciousMockery | StarryWisp | PoisonSpray);
+            | ViciousMockery | StarryWisp | PoisonSpray | Fireball | LightningBolt);
         let heightened = matches!(base.spell, AcidSplash | BurningHands | Thunderwave | Shatter | Command | SacredFlame
-            | FaerieFire | ViciousMockery);
+            | FaerieFire | ViciousMockery | Fireball | LightningBolt | HypnoticPattern)
+            || (self.rule_version >= 27 && matches!(base.spell, PoisonSpray | RayOfSickness));
         if knows(Mm::Empowered) && sp >= Mm::Empowered.cost() && empowered {
             let mut v = base.clone();
             v.mm = Some(Mm::Empowered);
@@ -1094,7 +1356,7 @@ impl Fight {
 
     /// Slot levels supported by the roster, and their SRD Font of Magic costs.
     pub(crate) fn slot_creation_cost(level: usize) -> i32 {
-        [0, 2, 3][level]
+        [0, 2, 3, 5, 6, 7][level]
     }
 
     /// Class-feature candidates of the sorcerer and of a Dragon's Breath breather.
@@ -1433,17 +1695,20 @@ impl Fight {
             SorcerousBurst => {
                 let Some(t) = t0 else { return POINTLESS };
                 let cap = ability_mod(self.units[u].t.abil[Ability::Cha.idx()]).max(0);
-                let hit = 4.5 * expected_dice(1, cap);
-                let crit = 4.5 * expected_dice(2, cap);
+                let base_n = self.cantrip_dice(u);
+                let hit = 4.5 * expected_dice(base_n, cap);
+                let crit = 4.5 * expected_dice(base_n * 2, cap);
                 self.single_attack_value(u, t, c.spell, c.dt.unwrap_or(Dmg::Acid), hit, crit, 120, true)
             }
             Firebolt => {
                 let Some(t) = t0 else { return POINTLESS };
-                self.single_attack_value(u, t, c.spell, Dmg::Fire, 1.0 * 1.0 * 11.0 / 2.0, 1.0 * 2.0 * 11.0 / 2.0, 120, true)
+                let n = self.cantrip_dice(u) as f64;
+                self.single_attack_value(u, t, c.spell, Dmg::Fire, n * 11.0 / 2.0, 2.0 * n * 11.0 / 2.0, 120, true)
             }
             RayOfFrost => {
                 let Some(t) = t0 else { return POINTLESS };
-                self.single_attack_value(u, t, c.spell, Dmg::Cold, 1.0 * 1.0 * 9.0 / 2.0, 1.0 * 2.0 * 9.0 / 2.0, 60, true)
+                let n = self.cantrip_dice(u) as f64;
+                self.single_attack_value(u, t, c.spell, Dmg::Cold, n * 9.0 / 2.0, 2.0 * n * 9.0 / 2.0, 60, true)
             }
             ChromaticOrb => {
                 let Some(t) = t0 else { return POINTLESS };
@@ -1480,10 +1745,77 @@ impl Fight {
                     mult * ((p_hit - p_crit) * 7.0 + p_crit * 2.0 * 7.0)
                 })
             }
+            Fireball => {
+                let Some(p) = c.point else { return POINTLESS };
+                let full = (8 + (c.at_level - 3).max(0)) as f64 * 3.5;
+                let creatures = self.creatures_in_squares(&self.squares_in_radius(p, 20, true), Some(u));
+                let v = self.area_save_value(u, self.units[u].pos, &creatures, Ability::Dex, dc, full, Dmg::Fire, true, false);
+                if v > 0.0 { v } else { POINTLESS }
+            }
+            LightningBolt => {
+                let Some(p) = c.point else { return POINTLESS };
+                let full = (8 + (c.at_level - 3).max(0)) as f64 * 3.5;
+                let creatures = self.creatures_in_squares(&self.squares_in_line(self.units[u].pos, p, 100, 5), Some(u));
+                let v = self.area_save_value(u, self.units[u].pos, &creatures, Ability::Dex, dc, full, Dmg::Lightning, true, false);
+                if v > 0.0 { v } else { POINTLESS }
+            }
+            HypnoticPattern => {
+                let Some(p) = c.point else { return POINTLESS };
+                let sqs = self.cube_area_squares(p, 30);
+                let mut val = 0.0;
+                for t in self.creatures_in_squares(&sqs, None) {
+                    if self.units[t].dead()
+                        || self.units[t].t.immune_charmed
+                        || self.units[t].has(St::Blinded)
+                        || self.has_effect(t, EffKey::HypnoticPattern)
+                    {
+                        continue;
+                    }
+                    let p_fail = self.save_fail_probability(t, Ability::Wis, dc);
+                    let dpr = self.expected_dpr(t, None);
+                    if self.opposing(u, t) {
+                        val += p_fail * 2.5 * dpr.max(2.0);
+                    } else {
+                        val -= p_fail * 3.0 * dpr.max(2.0);
+                    }
+                }
+                val -= self.concentration_cost(u, Some(HypnoticPattern));
+                if val > 0.0 { val } else { POINTLESS }
+            }
+            MassHealingWord => {
+                let dice = 2 + (c.at_level - 3).max(0);
+                let mut expected = dice as f64 * 2.5 + self.spell_mod(u) as f64;
+                if !c.free && self.units[u].t.disciple_of_life {
+                    expected += (2 + c.at_level) as f64;
+                }
+                let mut total = 0.0;
+                for &t in &c.targets {
+                    if self.units[t].dead() { continue; }
+                    let mhp = self.max_hp_of(t);
+                    if self.units[t].hp >= mhp { continue; }
+                    let eff = expected.min((mhp - self.units[t].hp) as f64);
+                    if !self.units[t].conscious() {
+                        total += eff + 6.0;
+                    } else {
+                        total += eff * if (self.units[t].hp as f64) < 0.5 * (mhp as f64) { 1.2 } else { 0.7 };
+                    }
+                }
+                if total > 1.5 { total - 1.5 } else { POINTLESS }
+            }
+            Revivify => 12.0,
+            BeaconOfHope => {
+                let new_allies = c.targets.iter().filter(|&&t| !self.units[t].dead() && !self.opposing(u, t) && !self.has_effect(t, EffKey::BeaconOfHope)).count();
+                let new_enemies = c.targets.iter().filter(|&&t| !self.units[t].dead() && self.opposing(u, t) && !self.has_effect(t, EffKey::BeaconOfHope)).count();
+                if new_allies == 0 || new_enemies > 0 { POINTLESS } else { 2.0 * new_allies as f64 - self.concentration_cost(u, Some(BeaconOfHope)) }
+            }
+            ProtectionFromEnergy => {
+                let Some(t) = t0 else { return POINTLESS };
+                if self.has_effect(t, EffKey::ProtectionFromEnergy) { POINTLESS } else { 1.0 - self.concentration_cost(u, Some(ProtectionFromEnergy)) }
+            }
             AcidSplash | Shatter => {
                 let Some(p) = c.point else { return POINTLESS };
                 let (radius, ab, full, dt, half) = if c.spell == AcidSplash {
-                    (5, Ability::Dex, 3.5, Dmg::Acid, self.units[u].t.potent_cantrip)
+                    (5, Ability::Dex, self.cantrip_dice(u) as f64 * 3.5, Dmg::Acid, self.units[u].t.potent_cantrip)
                 } else {
                     (10, Ability::Con, (3 + (c.at_level - 2).max(0)) as f64 * 4.5, Dmg::Thunder, true)
                 };
@@ -1752,7 +2084,8 @@ impl Fight {
                         SorcerousBurst => {
                             let dt = c.dt.unwrap_or(Dmg::Acid);
                             let cap = ability_mod(self.units[u].t.abil[Ability::Cha.idx()]).max(0);
-                            let n = if nat20 { 2 } else { 1 };
+                            let base_n = self.cantrip_dice(u);
+                            let n = if nat20 { base_n * 2 } else { base_n };
                             let mut faces = self.roll_dice(u, "spells.sorcerous_burst", n, 8);
                             let mut pending = faces.iter().filter(|&&f| f == 8).count() as i32;
                             let mut extra = 0;
@@ -1770,11 +2103,13 @@ impl Fight {
                             items.push(Item::RDamage(DmgRef { t, dt, crit: nat20, dmg: if hit { i } else { Fight::half_of(rolls, i) }, droll: i, save: None, atk_roll_fmt: atk_fmt }));
                         }
                         Firebolt => {
-                            let i = self.new_roll(u, "spells.generic_damage", if nat20 { 2 } else { 1 }, 10, 0, rolls);
+                            let base_n = self.cantrip_dice(u);
+                            let i = self.new_roll(u, "spells.generic_damage", if nat20 { base_n * 2 } else { base_n }, 10, 0, rolls);
                             items.push(Item::RDamage(DmgRef { t, dt: Dmg::Fire, crit: nat20, dmg: if hit { i } else { Fight::half_of(rolls, i) }, droll: i, save: None, atk_roll_fmt: atk_fmt }));
                         }
                         _ => {
-                            let i = self.new_roll(u, "spells.ray_of_frost", if nat20 { 2 } else { 1 }, 8, 0, rolls);
+                            let base_n = self.cantrip_dice(u);
+                            let i = self.new_roll(u, "spells.ray_of_frost", if nat20 { base_n * 2 } else { base_n }, 8, 0, rolls);
                             items.push(Item::RDamage(DmgRef { t, dt: Dmg::Cold, crit: nat20, dmg: if hit { i } else { Fight::half_of(rolls, i) }, droll: i, save: None, atk_roll_fmt: atk_fmt }));
                             if hit {
                                 items.push(Item::RayOfFrost { t, action_t });
@@ -1870,10 +2205,98 @@ impl Fight {
                     }
                 }
             }
+            Fireball | LightningBolt => {
+                let p = c.point.unwrap();
+                let origin = self.units[u].pos;
+                let squares = if c.spell == Fireball {
+                    self.squares_in_radius(p, 20, true)
+                } else {
+                    self.squares_in_line(origin, p, 100, 5)
+                };
+                let targets = self.creatures_in_squares(&squares, Some(u));
+                if !targets.is_empty() {
+                    let n = 8 + (c.at_level - 3).max(0);
+                    let dt = if c.spell == Fireball { Dmg::Fire } else { Dmg::Lightning };
+                    let tag = if c.spell == Fireball { "spells.fireball" } else { "spells.lightning_bolt" };
+                    let dc = self.spell_dc_for(u, c.spell);
+                    let roll = self.new_roll(u, tag, n, 6, 0, rolls);
+                    for t in targets {
+                        let (passed, rolled) = self.save_check(origin, t, Ability::Dex, dc, false);
+                        let dmg = if passed { Fight::half_of(rolls, roll) } else { roll };
+                        items.push(Item::RDamage(DmgRef {
+                            t,
+                            dt,
+                            crit: false,
+                            dmg,
+                            droll: roll,
+                            save: Some(SaveOutcome::from_check(passed, rolled)),
+                            atk_roll_fmt: None,
+                        }));
+                    }
+                }
+            }
+            HypnoticPattern => {
+                let p = c.point.unwrap();
+                let squares = self.cube_area_squares(p, 30);
+                let targets = self.creatures_in_squares(&squares, None);
+                let dc = self.spell_dc_for(u, c.spell);
+                let mut afflicted = Vec::new();
+                for t in targets {
+                    if self.units[t].dead() || self.units[t].t.immune_charmed || self.units[t].has(St::Blinded) {
+                        continue;
+                    }
+                    let (total, _) = self.save_with_dc(t, Ability::Wis, dc, false, 0, true, true, false);
+                    if total < dc {
+                        afflicted.push(t);
+                    } else {
+                        items.push(Item::SpellMiss { t, save: Some(SaveOutcome::Made), atk_roll_fmt: None });
+                    }
+                }
+                if !afflicted.is_empty() {
+                    items.push(Item::HypnoticPattern { targets: afflicted });
+                }
+            }
+            MassHealingWord => {
+                let dice = 2 + (c.at_level - 3).max(0);
+                let m = self.spell_mod(u);
+                let max_val = dice * 4 + m;
+                for &t in &c.targets {
+                    if self.units[t].dead() {
+                        continue;
+                    }
+                    let faces = self.roll_dice(u, "spells.cure_wounds", dice, 4);
+                    let raw_amount: i32 = faces.iter().sum::<i32>() + m;
+                    let amount = if self.has_effect(t, EffKey::BeaconOfHope) { max_val } else { raw_amount };
+                    let bonus = if !self.units[u].t.disciple_of_life || c.free { 0 } else { 2 + c.at_level };
+                    let roll = self.web_events.as_ref().map(|_| crate::web_events::fmt_dice_roll(4, &faces, m, false, amount));
+                    items.push(Item::Heal { t, amount, bonus, roll });
+                }
+            }
+            Revivify => {
+                if let Some(p) = c.point {
+                    let gt = self.gt();
+                    if let Some(corpse) = (0..self.units.len()).find(|&t| self.units[t].dead() && self.units[t].pos == p && gt - self.units[t].dead_at <= 60) {
+                        items.push(Item::Revivify { t: corpse });
+                    }
+                }
+            }
+            BeaconOfHope => {
+                let targets: Vec<usize> = c.targets.iter().copied().filter(|&t| !self.units[t].dead()).collect();
+                if !targets.is_empty() {
+                    items.push(Item::BeaconOfHope { targets });
+                }
+            }
+            ProtectionFromEnergy => {
+                if let (Some(&t), Some(dt)) = (c.targets.first(), c.dt) {
+                    if !self.units[t].dead() {
+                        items.push(Item::ProtectionFromEnergy { t, dt });
+                    }
+                }
+            }
             AcidSplash | Shatter => {
                 let p = c.point.unwrap();
                 let (radius, ab, n, sides, dt, half, tag) = if c.spell == AcidSplash {
-                    (5, Ability::Dex, 1, 6, Dmg::Acid, self.units[u].t.potent_cantrip, "spells.acid_splash")
+                    (5, Ability::Dex, self.cantrip_dice(u), 6, Dmg::Acid, self.units[u].t.potent_cantrip, "spells.acid_splash")
                 } else {
                     (10, Ability::Con, 3 + (c.at_level - 2).max(0), 8, Dmg::Thunder, true, "spells.shatter")
                 };
