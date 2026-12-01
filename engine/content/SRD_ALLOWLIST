@@ -67,3 +67,16 @@ cleric_l5
 wizard_l5
 sorcerer_l5
 bard_l5
+# SRD 5.2.1 Rule 28 (Step 5A): Rogue L1-L5, PC-sheet enemies, and 3 Constructs
+rogue_l1
+rogue_l2
+rogue_l3
+rogue_l4
+rogue_l5
+orc_fighter_l2
+orc_barbarian_l3
+orc_chief_l5
+orrin_valecourt
+homunculus
+animated_flying_sword
+flesh_golem

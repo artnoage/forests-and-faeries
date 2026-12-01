@@ -130,12 +130,27 @@ impl Fight {
                 k.ids = vec![self.units[*target].id.clone()];
             }
             Act::FirstAid { target }
+            | Act::FirstAidBonus { target }
             | Act::EscapeGrapple { target }
             | Act::BreakFree { target }
             | Act::DropGrapple { target }
             | Act::BardicInspiration { target }
             | Act::ShakeAwake { target } => {
                 k.ids = vec![self.units[*target].id.clone()];
+            }
+            Act::TwoWeaponAttack { atk, target, .. } => {
+                let def = &self.units[src].t.attacks[*atk];
+                k.weapon = def.name;
+                k.thrown = def.thrown;
+                k.ids = vec![self.units[*target].id.clone()];
+            }
+            Act::CunningStrikeAttack { atk, target, strike } => {
+                k.weapon = self.units[src].t.attacks[*atk].name;
+                k.ids = vec![self.units[*target].id.clone()];
+                k.mode = strike.key();
+            }
+            Act::CunningStrikeWithdraw(path) => {
+                k.path = path_repr(path);
             }
             Act::FontOfInspiration { level } => {
                 k.at_level = level.to_string();
@@ -259,12 +274,28 @@ impl Fight {
             if !self.attack_available(u, ai) {
                 continue;
             }
+            let berserk_nearest = if self.rule_version >= 28 && !opportunity && unit.berserk_active {
+                (0..self.units.len())
+                    .filter(|&t| t != u && !self.units[t].dead() && self.can_see(u, t))
+                    .map(|t| self.dist(u, t))
+                    .min()
+            } else {
+                None
+            };
             for t in 0..self.units.len() {
-                if t == u || !self.opposing(u, t) || self.units[t].dead() {
+                if t == u || self.units[t].dead() {
+                    continue;
+                }
+                if berserk_nearest.is_none() && !self.opposing(u, t) {
                     continue;
                 }
                 if !self.can_see(u, t) {
                     continue;
+                }
+                if let Some(min_d) = berserk_nearest {
+                    if self.dist(u, t) > min_d {
+                        continue;
+                    }
                 }
                 if self.dist(u, t) * 5 > def.range_max {
                     continue;
@@ -603,6 +634,9 @@ impl Fight {
             acts.push(Act::Stand);
         }
         if self.units[u].t.pc {
+            if self.rule_version >= 28 {
+                self.push_rule28_candidates(u, &mut acts);
+            }
             self.feature_candidates(u, &mut acts);
             self.barbarian_candidates(u, &mut acts);
             acts.extend(self.bardic_inspiration_candidates(u));
@@ -618,7 +652,7 @@ impl Fight {
                             && !self.units[t].dead()
                             && self.units[t].unconscious()
                             && !self.units[t].has(crate::engine::St::Stable)
-                            && self.dist(u, t) == 1
+                            && (self.dist(u, t) == 1 || (self.rule_version >= 28 && self.dist(u, t) == 0))
                             && self.can_see(u, t)
                         {
                             acts.push(Act::FirstAid { target: t });
@@ -1279,6 +1313,12 @@ impl Fight {
                 Act::Dash if pursuit && !can_pursue_with_dash => SKIP_NATIVE,
                 Act::SecondWind => self.score_second_wind(u),
                 Act::Dash | Act::Dodge => 0.1,
+                Act::DashBonus | Act::SteadyAim | Act::AdrenalineRush | Act::CunningStrikeWithdraw(_) => 0.0,
+                Act::TwoWeaponAttack { atk, .. }
+                    if self.rule_version >= 4 && self.throws_last_melee_weapon(u, *atk) => SKIP_NATIVE,
+                Act::TwoWeaponAttack { atk, target, .. } => self.ai_attack_value_ex(u, *atk, *target, true),
+                Act::CunningStrikeAttack { atk, target, .. } => self.ai_attack_value(u, *atk, *target),
+                Act::FirstAidBonus { .. } => 0.0,
                 // `DisengageBonusAction` has no `ai_value`: 0 (the action
                 // versions get 0.1); `HideBonusAction.ai_value` (N20-040)
                 Act::Disengage | Act::DisengageBonus => 0.0,
@@ -1442,7 +1482,7 @@ impl Fight {
         }
         self.move_cache = cache;
         // Weigh FirstAid against actual combat alternatives (N20-115, rules v17).
-        if self.rule_version >= 17 && cands.iter().any(|a| matches!(a, Act::FirstAid { .. })) {
+        if self.rule_version >= 17 && cands.iter().any(|a| matches!(a, Act::FirstAid { .. } | Act::FirstAidBonus { .. })) {
             let med_mod = self.units[u].medicine_mod();
             let p_med = ((21 - (10 - med_mod)) as f64 / 20.0).clamp(0.05, 0.95);
             let best_other = cands
@@ -1452,6 +1492,7 @@ impl Fight {
                     !matches!(
                         a,
                         Act::FirstAid { .. }
+                            | Act::FirstAidBonus { .. }
                             | Act::Dodge
                             | Act::Disengage
                             | Act::DisengageBonus
@@ -1467,7 +1508,7 @@ impl Fight {
                 && self.speed_of(u) > 0
                 && cands.iter().zip(&scores).any(|(a, &s)| matches!(a, Act::Dash) && s >= 0.1);
             for (i, act) in cands.iter().enumerate() {
-                let Act::FirstAid { target } = *act else { continue };
+                let (Act::FirstAid { target } | Act::FirstAidBonus { target }) = *act else { continue };
                 if !self.allies(u, target) {
                     scores[i] = -2.0;
                 } else if self.units[target].dead()

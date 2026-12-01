@@ -1,5 +1,5 @@
 {
- "what": "The 33 rigged figures of Forests and Faeries (game/static/models/).",
+ "what": "The 41 rigged figures of Forests and Faeries (game/static/models/).",
  "pipeline": "Project-original meshes (Codex / Gemini reference images, Tripo multiview image-to-3D, reduced in Blender; see mesh_source) rigged and animated by Gemini with its own armatures, geodesic skinning and clips. No third-party geometry, armature, texture or animation data.",
  "rig_manifests": [
   "<repo-root> (with hashes)",
@@ -14,7 +14,8 @@
   "six-hero polish (guy, mara, elion, ilyra, curogana, chruna)": "2026-11-20 (watertight --weld meshes from raw Tripo masters with 0 UV-seam cracks, rigid bone-parented weapons/shields/staves, two-handed Chruna halberd IK, zero-slide Leg-IK walk/run cycles, smooth clip crossfading in skinned-cast.js)",
   "weapon grips (guy, chruna, mara, ilyra, elion)": "2026-11-24 (game/tools/figures/grips.py: weapons through the fist, two-handed weapons in both hands, shields on the forearm, gear limited to the character sheet)",
   "fey campaign batch (12 creatures)": "2026-11-25 (11 SRD 5.2.1 Tripo multiview meshes [440.0/520.0 cr] + 1 procedural Blender Will-o'-Wisp [0 cr]; welded ~18k tris, 9 clips each, rigid Weapon.R on Bugbear Warrior and Sprite)",
-  "large creatures (ogre, owlbear)": "2026-11-27 (2 SRD 5.2.1 Large 2x2 Tripo multiview meshes [80.0/160.0 cr]; welded 18k tris, 9 clips each, rigid Ogre_Greatclub on Weapon.R)"
+  "large creatures (ogre, owlbear)": "2026-11-27 (2 SRD 5.2.1 Large 2x2 Tripo multiview meshes [80.0/160.0 cr]; welded 18k tris, 9 clips each, rigid Ogre_Greatclub on Weapon.R)",
+  "step5a rule28 (8 figures)": "2026-12-01 (naniya, orrin, flesh_golem, homunculus, animated_flying_sword by Claude; orc_warrior, orc_berserker, orc_chief by Gemini; separate hideable Weapon.R objects)"
  },
  "figures": [
   {
@@ -1363,6 +1364,192 @@
    },
    "rigged_by": "Gemini, Blender 5.2, <repo-root>",
    "rig_manifest_sha256_match": true
+  },
+  {
+   "kind": "naniya",
+   "file": "game/static/models/naniya.glb",
+   "sha256": "f221f168ebdbc04e218d59551082f6e6970f90d4188d03aa14e7d34b934837f1",
+   "bytes": 1349924,
+   "triangles": 18170,
+   "bones": 22,
+   "clips": [
+    "arrow",
+    "cast",
+    "death",
+    "guard",
+    "hit",
+    "idle",
+    "run",
+    "slash",
+    "walk"
+   ],
+   "note": "Claude story-naniya (Tripo multiview + mara rig + separate weapon_shortsword/daggers/shortbow)",
+   "mesh_source": {
+    "tripo_task": "6d20121a"
+   }
+  },
+  {
+   "kind": "orrin",
+   "file": "game/static/models/orrin.glb",
+   "sha256": "16efa6e108f3d398fe3114ce3a53980c884f35c6b4917492bec13c143d48e22d",
+   "bytes": 1241216,
+   "triangles": 18480,
+   "bones": 21,
+   "clips": [
+    "arrow",
+    "cast",
+    "cast_area",
+    "death",
+    "guard",
+    "hit",
+    "idle",
+    "run",
+    "slash",
+    "walk"
+   ],
+   "note": "Claude story-naniya (Tripo multiview + ilyra rig + separate weapon_cane)",
+   "mesh_source": {
+    "tripo_task": "bcc7615a"
+   }
+  },
+  {
+   "kind": "flesh_golem",
+   "file": "game/static/models/flesh_golem.glb",
+   "sha256": "cb84b4870f204f4aa6ac4b4c7e097fb9053b51c87e883f5614ed56b4bde0af39",
+   "bytes": 1330856,
+   "triangles": 18000,
+   "bones": 21,
+   "clips": [
+    "arrow",
+    "cast",
+    "death",
+    "guard",
+    "hit",
+    "idle",
+    "run",
+    "slash",
+    "walk"
+   ],
+   "note": "Claude story-naniya (Tripo multiview + ogre rig)",
+   "mesh_source": {
+    "tripo_task": "a6738d40"
+   }
+  },
+  {
+   "kind": "homunculus",
+   "file": "game/static/models/homunculus.glb",
+   "sha256": "8319303f9e448c389bd5ff119111d1be69bd96064f2e3c3c110e65682a5cb269",
+   "bytes": 1251796,
+   "triangles": 18000,
+   "bones": 25,
+   "clips": [
+    "arrow",
+    "cast",
+    "death",
+    "guard",
+    "hit",
+    "idle",
+    "run",
+    "slash",
+    "walk"
+   ],
+   "note": "Claude story-naniya (Tripo multiview + sprite rig)",
+   "mesh_source": {
+    "tripo_task": "362886cf"
+   }
+  },
+  {
+   "kind": "animated_flying_sword",
+   "file": "game/static/models/animated_flying_sword.glb",
+   "sha256": "761f92b55fd812baf95d67f1282f656e23969fe6bb8e483ef765297b3e3b20bc",
+   "bytes": 566192,
+   "triangles": 8000,
+   "bones": 2,
+   "clips": [
+    "death",
+    "guard",
+    "hit",
+    "idle",
+    "run",
+    "slash",
+    "walk"
+   ],
+   "note": "Claude story-naniya (Tripo multiview + rig_flying_sword)",
+   "mesh_source": {
+    "tripo_task": "22098e72"
+   }
+  },
+  {
+   "kind": "orc_warrior",
+   "file": "game/static/models/orc_warrior.glb",
+   "sha256": "179bce3eecc2c09e83188cae9a51d4c73416b189cd90b0564d176e462365f55f",
+   "bytes": 1302152,
+   "triangles": 18000,
+   "bones": 21,
+   "clips": [
+    "arrow",
+    "attack",
+    "cast",
+    "death",
+    "guard",
+    "hit",
+    "idle",
+    "run",
+    "slash",
+    "walk"
+   ],
+   "note": "Gemini step5-rogue-druid (Tripo multiview + separate weapon_greatsword on Weapon.R)",
+   "mesh_source": {
+    "tripo_task": "tripo-step5-orc_warrior"
+   }
+  },
+  {
+   "kind": "orc_berserker",
+   "file": "game/static/models/orc_berserker.glb",
+   "sha256": "e9656d31430c3004ff143abd5b466097be1a479a0724cf9201618022be9dad5c",
+   "bytes": 1141180,
+   "triangles": 18000,
+   "bones": 21,
+   "clips": [
+    "arrow",
+    "attack",
+    "cast",
+    "death",
+    "guard",
+    "hit",
+    "idle",
+    "run",
+    "slash",
+    "walk"
+   ],
+   "note": "Gemini step5-rogue-druid (Tripo multiview + separate weapon_greataxe on Weapon.R)",
+   "mesh_source": {
+    "tripo_task": "tripo-step5-orc_berserker"
+   }
+  },
+  {
+   "kind": "orc_chief",
+   "file": "game/static/models/orc_chief.glb",
+   "sha256": "f274d5a435904c6f39bedc89053fe60afa58e30f9fd1af1db301b0a704899c0a",
+   "bytes": 1146336,
+   "triangles": 18000,
+   "bones": 21,
+   "clips": [
+    "arrow",
+    "attack",
+    "cast",
+    "death",
+    "guard",
+    "hit",
+    "idle",
+    "run",
+    "slash",
+    "walk"
+   ],
+   "note": "Gemini step5-rogue-druid (Tripo multiview + separate weapon_greataxe on Weapon.R)",
+   "mesh_source": {
+    "tripo_task": "tripo-step5-orc_chief"
+   }
   }
  ]
 }

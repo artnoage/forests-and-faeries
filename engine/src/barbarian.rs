@@ -59,6 +59,7 @@ impl Fight {
         match def.ability {
             AtkAbility::Str => true,
             AtkAbility::Finesse => unit.str_mod() >= crate::content::ability_mod(unit.t.abil[1]),
+            AtkAbility::Dex => false,
             _ => false,
         }
     }

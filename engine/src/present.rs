@@ -32,7 +32,7 @@ use crate::tape::{DrawVal, Ev, Placement};
 use crate::trace::Trace;
 use crate::web_events::{DeathSave, SaveOutcome, WebEv};
 
-pub const CURRENT_WEB_REPLAY_VERSION: u8 = 29;
+pub const CURRENT_WEB_REPLAY_VERSION: u8 = 30;
 
 pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
     match replay_version {
@@ -49,12 +49,14 @@ pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
         26 => 24,
         27 => 25,
         28 => 26,
-        _ => 27,
+        29 => 27,
+        _ => 28,
     }
 }
 
 fn min_web_replay_version_for_rule(min_rule: i32) -> u8 {
     match min_rule {
+        28 => 30,
         27 => 29,
         24 => 26,
         23 => 25,
@@ -119,7 +121,7 @@ pub(crate) struct CustomHeroMeta {
     pub doc: Arc<ContentDoc>,
 }
 
-const ALLOWED_CUSTOM_MODELS: &[&str] = &["guy", "mara", "elion", "curogana", "ilyra", "chruna", "vesper"];
+const ALLOWED_CUSTOM_MODELS: &[&str] = &["guy", "mara", "elion", "curogana", "ilyra", "chruna", "vesper", "naniya"];
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct LevelInput {
@@ -1135,6 +1137,14 @@ impl WebArena {
                 let ally = self.unit_display_name(*target).to_string();
                 self.push_log(&format!("{who} shakes {ally} awake."), "info", round);
             }
+            Act::DashBonus if !was_hidden => self.push_log(&format!("{who} uses Dash (bonus action)."), "info", round),
+            Act::SteadyAim if !was_hidden => self.push_log(&format!("{who} uses Steady Aim (Advantage on next attack; Speed 0)."), "info", round),
+            Act::AdrenalineRush if !was_hidden => self.push_log(&format!("{who} uses Adrenaline Rush (Dash + Temporary HP)."), "info", round),
+            Act::FirstAidBonus { target } if !was_hidden => {
+                let ally = self.unit_display_name(*target).to_string();
+                self.push_log(&format!("{who} uses Fast Hands to stabilize {ally} with a Healer's Kit."), "info", round);
+            }
+            Act::CunningStrikeWithdraw(_) if !was_hidden => self.push_log(&format!("{who} withdraws without provoking Opportunity Attacks."), "info", round),
             Act::InnateSorcery if !was_hidden => self.push_log(&format!("{who} uses Innate Sorcery."), "spell", round),
             Act::ActionSurge if !was_hidden => self.push_log(&format!("{who} uses Action Surge."), "spell", round),
             Act::DragonsBreathExhale if !was_hidden => self.push_log(&format!("{who} uses Dragon's Breath: exhale."), "spell", round),
@@ -2733,6 +2743,9 @@ impl WebArena {
             match act {
                 Act::Dodge => items.push((src, "dodge", "DODGE")),
                 Act::Dash => items.push((src, "dash", "DASH")),
+                Act::DashBonus => items.push((src, "dash_bonus", "DASH")),
+                Act::SteadyAim => items.push((src, "steady_aim", "STEADY AIM")),
+                Act::AdrenalineRush => items.push((src, "adrenaline_rush", "ADRENALINE")),
                 Act::Disengage => items.push((src, "disengage", "DISENGAGE")),
                 Act::DisengageBonus => items.push((src, "disengage_bonus", "DISENGAGE")),
                 Act::HideBonus => items.push((src, "hide_bonus", "HIDE")),
@@ -3024,7 +3037,7 @@ impl WebArena {
                                     && !f.units[t].dead()
                                     && f.units[t].unconscious()
                                     && !f.units[t].has(St::Stable)
-                                    && f.dist(actor, t) == 1
+                                    && (f.dist(actor, t) == 1 || (f.rule_version() >= 28 && f.dist(actor, t) == 0))
                                     && f.can_see(actor, t)
                                 {
                                     non_spell.push(Act::FirstAid { target: t });
@@ -3074,6 +3087,9 @@ impl WebArena {
                     if f.rule_version() >= 27 {
                         f.font_of_inspiration_candidates(actor, &mut non_spell);
                         f.shake_awake_candidates(actor, &mut non_spell);
+                    }
+                    if f.rule_version() >= 28 {
+                        f.push_rule28_candidates(actor, &mut non_spell);
                     }
                 }
                 non_spell.retain(|a| !matches!(a, Act::DragonsBreathExhale));
@@ -3248,7 +3264,53 @@ impl WebArena {
                         "None".into(),
                         "None".into(),
                     ),
+                    Act::TwoWeaponAttack { atk, target, .. } => {
+                        let def = &f.units[actor].t.attacks[*atk];
+                        (
+                            vec![*target],
+                            vec![f.units[*target].id.clone()],
+                            None,
+                            def.name,
+                            None,
+                            None,
+                            "None".into(),
+                            "None".into(),
+                            "None".into(),
+                            py_bool_opt_str(Some(def.thrown)),
+                            "None".into(),
+                        )
+                    }
+                    Act::CunningStrikeAttack { atk, target, strike } => {
+                        let def = &f.units[actor].t.attacks[*atk];
+                        (
+                            vec![*target],
+                            vec![f.units[*target].id.clone()],
+                            None,
+                            def.name,
+                            None,
+                            None,
+                            "None".into(),
+                            "None".into(),
+                            strike.key().into(),
+                            py_bool_opt_str(Some(def.thrown)),
+                            "None".into(),
+                        )
+                    }
+                    Act::CunningStrikeWithdraw(path) => (
+                        Vec::new(),
+                        Vec::new(),
+                        path.last().copied(),
+                        "",
+                        path.last().copied(),
+                        None,
+                        "None".into(),
+                        "None".into(),
+                        "None".into(),
+                        "None".into(),
+                        "None".into(),
+                    ),
                     Act::FirstAid { target }
+                    | Act::FirstAidBonus { target }
                     | Act::EscapeGrapple { target }
                     | Act::BardicInspiration { target }
                     | Act::ShakeAwake { target } => (
@@ -3395,6 +3457,25 @@ impl WebArena {
             Act::ShakeAwake { target } => {
                 let ally = self.unit_display_name(*target);
                 label = format!("Shake Awake ({ally})");
+            }
+            Act::DashBonus => label = "Dash (Cunning Action)".into(),
+            Act::SteadyAim => label = "Steady Aim (Bonus: Advantage, Speed 0)".into(),
+            Act::AdrenalineRush => label = "Adrenaline Rush (Bonus: Dash + Temp HP)".into(),
+            Act::TwoWeaponAttack { nick, .. } => {
+                let w = present_text::title_words(weapon);
+                label = if *nick { format!("{w} (Nick)") } else { format!("{w} (Off-Hand Bonus)") };
+            }
+            Act::CunningStrikeAttack { strike, .. } => {
+                let w = present_text::title_words(weapon);
+                label = format!("{w} — Cunning Strike: {} (-1d6)", strike.label());
+            }
+            Act::CunningStrikeWithdraw(path) => {
+                let dest = path.last().copied().unwrap_or((0, 0));
+                label = format!("Withdraw to {},{} (no OA)", dest.0, dest.1);
+            }
+            Act::FirstAidBonus { target } => {
+                let ally = self.unit_display_name(*target);
+                label = format!("Fast Hands: Healer's Kit ({ally})");
             }
             _ => {}
         }

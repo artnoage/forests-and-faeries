@@ -314,6 +314,8 @@ pub enum AtkAbility {
     Str,
     /// A finesse weapon: the better of STR and DEX.
     Finesse,
+    /// A ranged weapon: DEX.
+    Dex,
 }
 
 #[derive(Clone, Debug)]
@@ -365,6 +367,12 @@ pub struct AttackDef {
     /// Cleave mastery: a melee hit on the wielder's turn opens one free
     /// attack on a second creature (`weapon_mastery.cleave_window_item`).
     pub cleave: bool,
+    /// Rule 28 Weapon Masteries: Vex, Slow, Nick, plus Light property & Homunculus Bite DC.
+    pub vex: bool,
+    pub slow: bool,
+    pub nick: bool,
+    pub light: bool,
+    pub homunculus_bite_dc: Option<i32>,
     /// Hero weapons: the attack ability.
     pub ability: AtkAbility,
     /// Versatile: the two-handed damage die (`damage_2`), used while at most
@@ -607,6 +615,8 @@ pub struct Template {
     /// Footprint width/height in 5-ft squares (1 = Tiny/Small/Medium, 2 = Large, 3 = Huge).
     pub token_size: u8,
     pub pc: bool,
+    /// True when `side == "monsters"` (allows monster-side PC sheets like Orc fighters/chiefs and Orrin).
+    pub monster_side: bool,
     pub ac: i32,
     pub max_hp: i32,
     pub speed: i32,
@@ -750,6 +760,25 @@ pub struct Template {
     pub sear_undead: bool,
     /// Rule 27 Bard L5 Font of Inspiration (1-byte trailing field).
     pub font_of_inspiration: bool,
+    /// Rule 28 Rogue / Orc / Construct trailing fields.
+    pub rogue: bool,
+    pub sneak_attack_dice: u8,
+    pub cunning_action: bool,
+    pub steady_aim: bool,
+    pub fast_hands: bool,
+    pub second_story_work: bool,
+    pub cunning_strike: bool,
+    pub cunning_strike_dc: u8,
+    pub uncanny_dodge: bool,
+    pub has_poisoners_kit: bool,
+    pub healers_kit_uses: u8,
+    pub adrenaline_rush_uses: u8,
+    pub adrenaline_rush_temp_hp: u8,
+    pub relentless_endurance: bool,
+    pub aversion_to_fire: bool,
+    pub berserk: bool,
+    pub immutable_form: bool,
+    pub lightning_absorption: bool,
 }
 
 impl Template {
@@ -798,6 +827,15 @@ pub enum Feature {
     CuttingWords,
     SearUndead,
     FontOfInspiration,
+    SneakAttack,
+    CunningAction,
+    SteadyAim,
+    FastHands,
+    SecondStoryWork,
+    CunningStrike,
+    UncannyDodge,
+    AdrenalineRush,
+    RelentlessEndurance,
     Inert,
 }
 
@@ -831,6 +869,15 @@ impl Feature {
             "cutting_words" => CuttingWords,
             "sear_undead" => SearUndead,
             "font_of_inspiration" => FontOfInspiration,
+            "sneak_attack" => SneakAttack,
+            "cunning_action" => CunningAction,
+            "steady_aim" => SteadyAim,
+            "fast_hands" => FastHands,
+            "second_story_work" => SecondStoryWork,
+            "cunning_strike" => CunningStrike,
+            "uncanny_dodge" => UncannyDodge,
+            "adrenaline_rush" => AdrenalineRush,
+            "relentless_endurance" => RelentlessEndurance,
             "remarkable_athlete" => RemarkableAthlete,
             "potent_cantrip" => PotentCantrip,
             "wizard_subclass" | "evocation_savant" | "martial_archetype" | "weapon_mastery" | "divine_order" | "divine_domain"
@@ -840,7 +887,7 @@ impl Feature {
             | "arcane_recovery" | "scholar" | "unarmored_defense_barbarian" | "primal_path" | "primal_knowledge"
             | "expertise" | "jack_of_all_trades" | "bard_subclass" | "bonus_proficiencies"
             | "fiendish_legacy" | "otherworldly_presence"
-            | "memorize_spell" | "sorcerous_restoration" | "bardic_inspiration_improvement" => Inert,
+            | "memorize_spell" | "sorcerous_restoration" | "bardic_inspiration_improvement" | "thieves_cant" => Inert,
             _ => return None,
         })
     }
@@ -862,6 +909,10 @@ pub enum Trait {
     Abduct,
     VileAppearance,
     DeathBurst,
+    AversionToFire,
+    Berserk,
+    ImmutableForm,
+    LightningAbsorption,
     Inert,
 }
 
@@ -880,9 +931,13 @@ impl Trait {
             "abduct" => Trait::Abduct,
             "vile_appearance" => Trait::VileAppearance,
             "death_burst" => Trait::DeathBurst,
+            "aversion_to_fire" => Trait::AversionToFire,
+            "berserk" => Trait::Berserk,
+            "immutable_form" => Trait::ImmutableForm,
+            "lightning_absorption" => Trait::LightningAbsorption,
             "sunlight_sensitivity" | "sunlight_weakness" | "amorphous"
             | "amphibious" | "coven_magic" | "mimicry" | "ephemeral" | "illumination"
-            | "speak_with_beasts_and_plants" => Trait::Inert,
+            | "speak_with_beasts_and_plants" | "telepathic_bond" => Trait::Inert,
             _ => return None,
         })
     }
@@ -1035,6 +1090,10 @@ pub struct AttackDoc {
     pub drop_to_zero_hp_lte: Option<i32>,
     #[serde(default)]
     pub breaks_invisibility: bool,
+    #[serde(default)]
+    pub light: bool,
+    #[serde(default)]
+    pub homunculus_bite_dc: Option<i32>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -1237,6 +1296,10 @@ pub struct ContentDoc {
     /// Monsters: NPC reactions.
     #[serde(default)]
     pub reactions: Option<Vec<ReactionDoc>>,
+    #[serde(default)]
+    pub has_poisoners_kit: bool,
+    #[serde(default)]
+    pub healers_kit_uses: i32,
 }
 
 // ----------------------------------------------------------------------------
@@ -1307,6 +1370,12 @@ fn static_pc_weapon_name(name: &str) -> Option<&'static str> {
         "war_pick" => "war_pick",
         "warhammer" => "warhammer",
         "whip" => "whip",
+        "shortbow" => "shortbow",
+        "longbow" => "longbow",
+        "light_crossbow" => "light_crossbow",
+        "hand_crossbow" => "hand_crossbow",
+        "dart" => "dart",
+        "sling" => "sling",
         _ => return None,
     })
 }
@@ -1382,7 +1451,7 @@ impl Template {
         if d.schema != 1 {
             return Err(format!("schema {} (expected 1)", d.schema));
         }
-        if d.pc != (d.side == "heroes") || !matches!(d.side.as_str(), "heroes" | "monsters") {
+        if (!d.pc && d.side == "heroes") || !matches!(d.side.as_str(), "heroes" | "monsters") {
             return Err(format!("side {:?} with pc {}", d.side, d.pc));
         }
         let token_size = token_size_for(&d.size).ok_or_else(|| {
@@ -1434,6 +1503,7 @@ impl Template {
             size_rank: srank,
             token_size,
             pc: d.pc,
+            monster_side: d.side == "monsters",
             ac: d.ac,
             max_hp: d.max_hp,
             speed: d.speed,
@@ -1515,6 +1585,24 @@ impl Template {
             fast_movement: false,
             sear_undead: false,
             font_of_inspiration: false,
+            rogue: false,
+            sneak_attack_dice: 0,
+            cunning_action: false,
+            steady_aim: false,
+            fast_hands: false,
+            second_story_work: false,
+            cunning_strike: false,
+            cunning_strike_dc: 0,
+            uncanny_dodge: false,
+            has_poisoners_kit: d.has_poisoners_kit,
+            healers_kit_uses: d.healers_kit_uses.clamp(0, 255) as u8,
+            adrenaline_rush_uses: 0,
+            adrenaline_rush_temp_hp: 0,
+            relentless_endurance: false,
+            aversion_to_fire: false,
+            berserk: false,
+            immutable_form: false,
+            lightning_absorption: false,
             bard: false,
             bardic_inspiration_uses: 0,
             bardic_inspiration_die: Dice::new(0, 0, 0),
@@ -1753,6 +1841,10 @@ impl Template {
                         half_on_success: half,
                     });
                 }
+                Trait::AversionToFire => t.aversion_to_fire = true,
+                Trait::Berserk => t.berserk = true,
+                Trait::ImmutableForm => t.immutable_form = true,
+                Trait::LightningAbsorption => t.lightning_absorption = true,
                 Trait::Inert => {}
             }
         }
@@ -1825,6 +1917,26 @@ impl Template {
                 Feature::CuttingWords => t.cutting_words = true,
                 Feature::SearUndead => t.sear_undead = true,
                 Feature::FontOfInspiration => t.font_of_inspiration = true,
+                Feature::SneakAttack => {
+                    t.rogue = true;
+                    let die_s = f.params.get("dice").and_then(|v| v.as_str()).unwrap_or("1d6");
+                    let n: i32 = die_s.split('d').next().and_then(|s| s.parse().ok()).unwrap_or(1);
+                    t.sneak_attack_dice = n.clamp(1, 10) as u8;
+                }
+                Feature::CunningAction => t.cunning_action = true,
+                Feature::SteadyAim => t.steady_aim = true,
+                Feature::FastHands => t.fast_hands = true,
+                Feature::SecondStoryWork => t.second_story_work = true,
+                Feature::CunningStrike => {
+                    t.cunning_strike = true;
+                    t.cunning_strike_dc = param_i32(f, "dc")?.clamp(0, 30) as u8;
+                }
+                Feature::UncannyDodge => t.uncanny_dodge = true,
+                Feature::AdrenalineRush => {
+                    t.adrenaline_rush_uses = param_i32(f, "uses")?.clamp(0, 10) as u8;
+                    t.adrenaline_rush_temp_hp = param_i32(f, "temp_hp")?.clamp(0, 10) as u8;
+                }
+                Feature::RelentlessEndurance => t.relentless_endurance = true,
                 Feature::FontOfMagic | Feature::Inert => {}
             }
         }
@@ -1956,20 +2068,28 @@ fn attack(
         (false, None) => AtkAbility::Fixed,
         (true, Some("str")) => AtkAbility::Str,
         (true, Some("finesse")) => AtkAbility::Finesse,
+        (true, Some("dex")) => AtkAbility::Dex,
         (_, other) => return Err(format!("attack ability {other:?} is not implemented")),
     };
     let ability_mod = match ability {
         AtkAbility::Finesse => str_mod.max(dex_mod),
+        AtkAbility::Dex => dex_mod,
         _ => str_mod,
     };
     let mut graze = None;
     let mut sap = false;
     let mut cleave = false;
+    let mut vex = false;
+    let mut slow = false;
+    let mut nick = false;
     for m in &a.masteries {
         match m.as_str() {
             "graze" => graze = Some(ability_mod),
             "sap" => sap = true,
             "cleave" => cleave = true,
+            "vex" => vex = true,
+            "slow" => slow = true,
+            "nick" => nick = true,
             other => return Err(format!("weapon mastery {other:?} is not implemented")),
         }
     }
@@ -1991,8 +2111,8 @@ fn attack(
         // Hero weapons: the engine recomputes to-hit and damage from the
         // current Strength (Strength drain lowers them) and the hands in use
         // (versatile); they must equal natural20's numbers at the start.
-        if a.proficient != Some(true) || !melee_type || save_attack.is_some() {
-            return Err("only proficient melee weapons (thrown or not) are implemented for heroes".into());
+        if a.proficient != Some(true) || (!melee_type && a.kind != "ranged_attack") || save_attack.is_some() {
+            return Err("only proficient melee or ranged weapons are implemented for heroes".into());
         }
         if !a.on_hit.is_empty() || !a.additional.is_empty() || a.multiattack_group.is_some() {
             return Err("hero weapon riders are not implemented".into());
@@ -2068,6 +2188,11 @@ fn attack(
         graze,
         sap,
         cleave,
+        vex,
+        slow,
+        nick,
+        light: a.light,
+        homunculus_bite_dc: a.homunculus_bite_dc,
         ability,
         versatile,
         item,
@@ -2630,7 +2755,7 @@ impl ContentPool {
         let (content, n) = uid.rsplit_once('-')?;
         let ok = !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && !n.starts_with('0');
         let t = self.tid(content).filter(|_| ok)?;
-        if self.template(t).pc {
+        if self.template(t).pc && !self.template(t).monster_side {
             return None;
         }
         Some(t)
@@ -2965,13 +3090,14 @@ mod tests {
     #[test]
     fn global_pool_loads() {
         let pool = ContentPool::global();
-        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 27);
+        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 36);
         assert_eq!(pool.tid("guy_l3"), pool.tid("guy"));
         assert_eq!(pool.tid("ilyra_l2"), pool.tid("ilyra"));
         assert_eq!(pool.tid("vesper_l3"), pool.tid("vesper"));
         for id in [
             "guy", "elion", "curogana", "mara", "ilyra", "vesper", "vesper_l1", "vesper_l2",
             "fighter_l5", "barbarian_l5", "cleric_l5", "wizard_l5", "sorcerer_l5", "bard_l5",
+            "rogue_l1", "rogue_l2", "rogue_l3", "rogue_l4", "rogue_l5", "orc_fighter_l2", "orc_barbarian_l3", "orc_chief_l5", "orrin_valecourt", "homunculus", "animated_flying_sword", "flesh_golem",
             "skeleton", "zombie", "ghoul", "ghast", "specter", "shadow", "wight",
             "goblin_minion", "goblin_warrior", "goblin_boss", "mummy", "chruna",
             "violet_fungus", "giant_wasp", "satyr", "steam_mephit", "blink_dog", "sprite",

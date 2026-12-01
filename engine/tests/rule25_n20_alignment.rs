@@ -16,8 +16,8 @@ use ember_rs::tape::{Ev, Tape};
 
 #[test]
 fn rule25_versioning_and_pins() {
-    assert_eq!(CURRENT_RULE_VERSION, 27);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 29);
+    assert_eq!(CURRENT_RULE_VERSION, 28);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 30);
     assert_eq!(natural20_commit_for_rule_version(24), NATURAL20_COMMIT_RULE_24);
     assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);
     assert_ne!(NATURAL20_COMMIT_RULE_24, NATURAL20_COMMIT_RULE_25);

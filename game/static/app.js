@@ -46,7 +46,7 @@
     'zombie', 'skeleton', 'goblin_warrior', 'kobold_warrior', 'goblin_minion'];
 
   const HERO_MODEL_PORTRAIT = {
-    guy: 'fighter', mara: 'fighter', chruna: 'barbarian',
+    guy: 'fighter', mara: 'fighter', chruna: 'barbarian', naniya: 'rogue',
     elion: 'cleric', ilyra: 'mage', curogana: 'sorcerer', vesper: 'bard',
   };
 
@@ -78,6 +78,7 @@
     if (raw.includes('skeleton')) return 'skeleton';
     if (raw.includes('goblin')) return 'goblin';
     if (raw.includes('barbarian') || raw.includes('chruna')) return 'barbarian';
+    if (raw.includes('rogue') || raw.includes('naniya')) return 'rogue';
     if (raw.includes('bard') || raw.includes('vesper')) return 'bard';
     if (raw.includes('cleric') || raw.includes('elion')) return 'cleric';
     if (raw.includes('sorcerer') || raw.includes('curogana')) return 'sorcerer';
@@ -460,6 +461,9 @@
 
   const DAMAGE_DEFENSES = {
     animated_armor: { resistances: [], immunities: ['poison', 'psychic'], vulnerabilities: [] },
+    animated_flying_sword: { resistances: [], immunities: ['poison', 'psychic'], vulnerabilities: [] },
+    flesh_golem: { resistances: [], immunities: ['lightning', 'poison'], vulnerabilities: [] },
+    homunculus: { resistances: [], immunities: ['poison'], vulnerabilities: [] },
     ghast: { resistances: ['necrotic'], immunities: ['poison'], vulnerabilities: [] },
     ghoul: { resistances: [], immunities: ['poison'], vulnerabilities: [] },
     mummy: { resistances: [], immunities: ['necrotic', 'poison'], vulnerabilities: ['fire'] },
@@ -3109,11 +3113,18 @@
       r.divine_order = null;
     }
     r.metamagic = (r.class_id === 'sorcerer' && r.level >= 2) ? ['empowered_spell', 'heightened_spell'] : [];
-    if (r.class_id === 'fighter' || r.class_id === 'barbarian') {
+    if (r.class_id === 'fighter' || r.class_id === 'barbarian' || r.class_id === 'rogue') {
       const needM = masteryCountFor(cls, r.level);
-      const validM = builderOptions.mastery_weapons;
+      const wepById = new Map(builderOptions.shop.filter(i => i.group === 'weapon').map(i => [i.id, i]));
+      const validM = builderOptions.mastery_weapons.filter(w => {
+        if (r.class_id !== 'rogue') return true;
+        const wd = wepById.get(w);
+        return wd && (wd.category === 'simple' || (wd.properties || []).includes('finesse') || (wd.properties || []).includes('light'));
+      });
       const keptM = (r.weapon_masteries || []).filter(w => validM.includes(w));
-      const prefM = r.class_id === 'barbarian' ? ['greataxe', 'halberd', 'greatsword'] : ['greatsword', 'longsword', 'halberd', 'greataxe', 'spear', 'mace'];
+      const prefM = r.class_id === 'rogue'
+        ? ['shortsword', 'dagger', 'shortbow', 'scimitar']
+        : (r.class_id === 'barbarian' ? ['greataxe', 'halberd', 'greatsword'] : ['greatsword', 'longsword', 'halberd', 'greataxe', 'spear', 'mace']);
       for (const m of [...prefM, ...validM]) {
         if (keptM.length >= needM) break;
         if (!keptM.includes(m)) keptM.push(m);
@@ -3166,7 +3177,7 @@
     } else {
       r.primal_knowledge_skill = null;
     }
-    if (r.class_id === 'bard' && r.level >= 2) {
+    if ((r.class_id === 'bard' && r.level >= 2) || r.class_id === 'rogue') {
       const profList = [...taken];
       const kept = (r.expertise || []).filter(s => profList.includes(s));
       for (const s of profList) { if (kept.length >= 2) break; if (!kept.includes(s)) kept.push(s); }
@@ -3202,7 +3213,11 @@
     };
     const canWep = id => {
       const w = wepsById.get(id);
-      return Boolean(w && owned[id] >= 1 && wepProfs.has(w.category) && (!w.properties.includes('heavy') || fin.str >= 13));
+      if (!w || !(owned[id] >= 1)) return false;
+      const prof = wepProfs.has(w.category) || (wepProfs.has('martial_finesse_or_light') && w.category === 'martial' && (w.properties.includes('finesse') || w.properties.includes('light')));
+      if (!prof) return false;
+      const heavyAb = w.ranged ? fin.dex : fin.str;
+      return !w.properties.includes('heavy') || heavyAb >= 13;
     };
     if (resetEquip || (r.equipped_armor && !canArmor(r.equipped_armor))) {
       const bestArmor = [...armorsById.values()].filter(a => canArmor(a.id)).sort((a, b) => b.ac - a.ac)[0];
@@ -3219,7 +3234,7 @@
       const candidates = Object.keys(owned).filter(canWep).sort((a, b) => Number(isVersThrown(wepsById.get(a))) - Number(isVersThrown(wepsById.get(b))));
       for (const id of candidates) {
         const w = wepsById.get(id);
-        if (w.properties.includes('light') && lights >= 1) continue;
+        // Rule 28: dual Light weapons (Two-Weapon Fighting / Nick) are allowed
         if (slots + w.hand_slots > 2.0 + 1e-9) continue;
         if (isVersThrown(w)) {
           const hasNonThrownOffhand = r.equipped_shield || picked.some(pid => !wepsById.get(pid).properties.includes('thrown'));
@@ -3777,12 +3792,17 @@
           }).join('')}</div>
         </div>`);
       }
-      if (r.class_id === 'fighter' || r.class_id === 'barbarian') {
+      if (r.class_id === 'fighter' || r.class_id === 'barbarian' || r.class_id === 'rogue') {
         const needM = masteryCountFor(cls, r.level);
         const shopById = new Map(builderOptions.shop.map(i => [i.id, i]));
+        const allowedM = builderOptions.mastery_weapons.filter(wid => {
+          if (r.class_id !== 'rogue') return true;
+          const w = shopById.get(wid);
+          return w && (w.category === 'simple' || (w.properties || []).includes('finesse') || (w.properties || []).includes('light'));
+        });
         blocks.push(`<div class="builder-field">
-          <div class="builder-field-head"><span class="builder-label">Weapon Masteries (${(r.weapon_masteries || []).length}/${needM})</span><span class="builder-hint">Implemented Practice masteries: Graze, Sap, Cleave</span></div>
-          <div class="builder-pill-row">${builderOptions.mastery_weapons.map(wid => {
+          <div class="builder-field-head"><span class="builder-label">Weapon Masteries (${(r.weapon_masteries || []).length}/${needM})</span><span class="builder-hint">Implemented Practice masteries: Graze, Sap, Cleave, Vex, Slow, Nick</span></div>
+          <div class="builder-pill-row">${allowedM.map(wid => {
             const w = shopById.get(wid);
             const on = (r.weapon_masteries || []).includes(wid);
             return `<button type="button" class="builder-pill ${on ? 'is-selected' : ''}" data-toggle-list="weapon_masteries" data-val="${wid}" data-max="${needM}">${escape(w?.name || niceName(wid))}<span class="builder-badge">${escape(niceName(w?.mastery || ''))}</span></button>`;
@@ -3854,10 +3874,11 @@
         </div>`);
       }
 
-      if (r.class_id === 'bard' && r.level >= 2) {
+      if ((r.class_id === 'bard' && r.level >= 2) || r.class_id === 'rogue') {
         const profs = [...allProfs];
+        const expTitle = r.class_id === 'rogue' ? 'Rogue Expertise' : 'Level 2 Expertise';
         blocks.push(`<div class="builder-field">
-          <div class="builder-field-head"><span class="builder-label">Level 2 Expertise (${(r.expertise || []).length}/2 Proficient Skills)</span><span class="builder-hint">Doubles Proficiency Bonus (+4 at Lv 2–3)</span></div>
+          <div class="builder-field-head"><span class="builder-label">${expTitle} (${(r.expertise || []).length}/2 Proficient Skills)</span><span class="builder-hint">Doubles Proficiency Bonus</span></div>
           <div class="builder-pill-row">${profs.map(s => `<button type="button" class="builder-pill ${(r.expertise || []).includes(s) ? 'is-selected' : ''}" data-toggle-list="expertise" data-val="${s}" data-max="2">${escape(niceName(s))}</button>`).join('')}</div>
         </div>`);
       }

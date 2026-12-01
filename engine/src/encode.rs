@@ -264,7 +264,7 @@ impl Version {
 }
 
 /// The `action_kinds` vocabulary names, in `Act` order of [`act_kind_index`].
-pub const ACTION_KINDS: [&str; 34] = [
+pub const ACTION_KINDS: [&str; 43] = [
     "move",
     "attack",
     "dash",
@@ -303,6 +303,17 @@ pub const ACTION_KINDS: [&str; 34] = [
     "npc_vanish",
     // Bard (vocabulary id 33)
     "bardic_inspiration",
+    // Rule 27 (vocabulary ids 34-35)
+    "font_of_inspiration",
+    "shake_awake",
+    // Rule 28 Rogue / Orc / Mastery (vocabulary ids 36-42)
+    "dash_bonus",
+    "steady_aim",
+    "adrenaline_rush",
+    "two_weapon_attack",
+    "cunning_strike_attack",
+    "cunning_strike_withdraw",
+    "first_aid_bonus",
 ];
 
 // ----------------------------------------------------------------------------
@@ -699,6 +710,13 @@ pub fn act_kind_index(a: &Act) -> usize {
         Act::BardicInspiration { .. } => 33,
         Act::FontOfInspiration { .. } => 34,
         Act::ShakeAwake { .. } => 35,
+        Act::DashBonus => 36,
+        Act::SteadyAim => 37,
+        Act::AdrenalineRush => 38,
+        Act::TwoWeaponAttack { .. } => 39,
+        Act::CunningStrikeAttack { .. } => 40,
+        Act::CunningStrikeWithdraw(_) => 41,
+        Act::FirstAidBonus { .. } => 42,
     }
 }
 
@@ -3206,6 +3224,57 @@ fn encode_cand(cx: &Ctx, a: usize, act: &Act, row: &mut [f32], tg: &mut Targets)
             row[ai!("uses_action")] = 1.0;
             row[ai!("buff")] = 1.0;
             row[ai!("range_div120")] = 5.0 / 120.0;
+            est.p_sum = 1.0;
+            est.p_n = 1.0;
+            est.ally(*target, 0.0);
+        }
+        Act::DashBonus => {
+            row[ai!("uses_bonus_action")] = 1.0;
+            row[ai!("targets_self")] = 1.0;
+        }
+        Act::SteadyAim => {
+            row[ai!("uses_bonus_action")] = 1.0;
+            row[ai!("buff")] = 1.0;
+            row[ai!("targets_self")] = 1.0;
+        }
+        Act::AdrenalineRush => {
+            row[ai!("uses_bonus_action")] = 1.0;
+            row[ai!("buff")] = 1.0;
+            row[ai!("targets_self")] = 1.0;
+        }
+        Act::TwoWeaponAttack { atk, target, nick } => {
+            attack_id = cx.ids.attack[unit.tid as usize][*atk];
+            if *nick {
+                row[ai!("no_cost")] = 1.0;
+            } else {
+                row[ai!("uses_bonus_action")] = 1.0;
+            }
+            weapon_descriptor(f, a, *atk, Some(*target), false, row);
+            attack_estimate(f, a, *atk, *target, false, &mut est);
+            tg.add(*target);
+            if cx.v2 {
+                attack_riders(f, a, *atk, Some((*target, est.p_sum)), cx.version, row);
+            }
+        }
+        Act::CunningStrikeAttack { atk, target, .. } => {
+            attack_id = cx.ids.attack[unit.tid as usize][*atk];
+            row[ai!("uses_action")] = 1.0;
+            weapon_descriptor(f, a, *atk, Some(*target), false, row);
+            attack_estimate(f, a, *atk, *target, false, &mut est);
+            tg.add(*target);
+            if cx.v2 {
+                attack_riders(f, a, *atk, Some((*target, est.p_sum)), cx.version, row);
+            }
+        }
+        Act::CunningStrikeWithdraw(path) => {
+            row[ai!("no_cost")] = 1.0;
+            let dest = *path.last().unwrap_or(&unit.pos);
+            cell = cx.canvas(dest) as i16;
+        }
+        Act::FirstAidBonus { target } => {
+            row[ai!("uses_bonus_action")] = 1.0;
+            row[ai!("heals")] = 1.0;
+            tg.add(*target);
             est.p_sum = 1.0;
             est.p_n = 1.0;
             est.ally(*target, 0.0);

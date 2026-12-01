@@ -1745,7 +1745,16 @@ impl Fight {
     /// Feature actions' `ai_value`.
     pub fn feature_ai_value(&mut self, u: usize, act: &Act) -> f64 {
         match act {
-            Act::CreateSpellSlot { .. } | Act::ConvertSpellSlot { .. } | Act::FontOfInspiration { .. } => POINTLESS,
+            Act::CreateSpellSlot { .. }
+            | Act::ConvertSpellSlot { .. }
+            | Act::FontOfInspiration { .. }
+            | Act::DashBonus
+            | Act::SteadyAim
+            | Act::AdrenalineRush
+            | Act::TwoWeaponAttack { .. }
+            | Act::CunningStrikeAttack { .. }
+            | Act::CunningStrikeWithdraw(_)
+            | Act::FirstAidBonus { .. } => POINTLESS,
             Act::ShakeAwake { target } => {
                 if self.opposing(u, *target) {
                     POINTLESS

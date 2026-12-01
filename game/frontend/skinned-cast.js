@@ -18,6 +18,10 @@ export const CAST_MODELS = Object.freeze({
   chruna:      Object.freeze({ file: 'models/chruna.glb',      height: 1.30, group: 'hero', walkSpeed: 0.975,  runSpeed: 2.0526 }),
   // Vesper (Tiefling College of Lore Bard): dagger swings play `slash`, spells & Bardic Inspiration `cast`
   vesper:      Object.freeze({ file: 'models/vesper.glb',      height: 1.30, group: 'hero', walkSpeed: 0.975,  runSpeed: 2.0526 }),
+  // Naniya (Rogue / Thief): small and quick; separate rigid weapons
+  naniya:      Object.freeze({ file: 'models/naniya.glb',      height: 1.20, group: 'hero', walkSpeed: 0.8996, runSpeed: 1.894 }),
+  // Uncle Orrin Valecourt (Human Wizard, monster-side PC sheet)
+  orrin:       Object.freeze({ file: 'models/orrin.glb',       height: 1.12, group: 'monster', walkSpeed: 0.840, runSpeed: 1.768 }),
   // Undead (all 8 project-original SRD 5.2.1 figures)
   skeleton:    Object.freeze({ file: 'models/skeleton.glb',    height: 1.25, group: 'undead' }),
   zombie:      Object.freeze({ file: 'models/zombie.glb',      height: 1.25, group: 'undead' }),
@@ -48,6 +52,13 @@ export const CAST_MODELS = Object.freeze({
   // Large (2x2) SRD 5.2.1 monsters
   ogre:            Object.freeze({ file: 'models/ogre.glb',            height: 2.05, group: 'monster' }),
   owlbear:         Object.freeze({ file: 'models/owlbear.glb',         height: 1.85, group: 'monster' }),
+  // Rule 28 SRD 5.2.1 Constructs & Orc PC-sheet enemies
+  flesh_golem:           Object.freeze({ file: 'models/flesh_golem.glb',           height: 1.80, group: 'monster' }),
+  homunculus:            Object.freeze({ file: 'models/homunculus.glb',            height: 0.55, group: 'monster' }),
+  animated_flying_sword: Object.freeze({ file: 'models/animated_flying_sword.glb', height: 0.98, group: 'monster' }),
+  orc_warrior:           Object.freeze({ file: 'models/orc_warrior.glb',           height: 1.42, group: 'monster' }),
+  orc_berserker:         Object.freeze({ file: 'models/orc_berserker.glb',         height: 1.44, group: 'monster' }),
+  orc_chief:             Object.freeze({ file: 'models/orc_chief.glb',             height: 1.46, group: 'monster' }),
 });
 
 export const CAST_KEYS = Object.freeze(Object.keys(CAST_MODELS));
@@ -76,18 +87,24 @@ export function resolveCastKey(unit) {
   const idBase = String(unit.id || '').split('-')[0].toLowerCase();
   const content = String(unit.content || '').toLowerCase();
   const kind = String(unit.kind || '').toLowerCase();
-  const stripLevel = s => s.replace(/_l[1-3]$/, '');
+  const stripLevel = s => s.replace(/_l[1-5]$/, '');
   for (const candidate of [baseId, content, idBase, stripLevel(content), stripLevel(idBase), kind]) {
     if (!candidate) continue;
     if (Object.hasOwn(CAST_MODELS, candidate)) return candidate;
     if (candidate === 'goblin_minion' || candidate === 'goblin_warrior' || candidate === 'vault_goblin') return 'goblin';
     if (candidate === 'vault_skeleton') return 'skeleton';
+    if (candidate === 'rogue' || candidate.startsWith('rogue_') || candidate.startsWith('naniya')) return 'naniya';
+    if (candidate === 'orrin_valecourt' || candidate.startsWith('orrin')) return 'orrin';
+    if (candidate === 'orc_fighter' || candidate.startsWith('orc_fighter_')) return 'orc_warrior';
+    if (candidate === 'orc_barbarian' || candidate.startsWith('orc_barbarian_')) return 'orc_berserker';
+    if (candidate === 'orc_chief' || candidate.startsWith('orc_chief_')) return 'orc_chief';
   }
   if (unit.team === 'heroes') {
     const hero = stripLevel(baseId || content || idBase);
     if (Object.hasOwn(CAST_MODELS, hero)) return hero;
+    if (hero === 'rogue' || hero.startsWith('rogue_')) return 'naniya';
     if (kind === 'mage' || unit.model?.base === 'mage') return hero === 'curogana' ? 'curogana' : 'ilyra';
-    return hero === 'guy' ? 'guy' : hero === 'elion' ? 'elion' : hero === 'chruna' ? 'chruna' : hero === 'vesper' ? 'vesper' : 'mara';
+    return hero === 'guy' ? 'guy' : hero === 'elion' ? 'elion' : hero === 'chruna' ? 'chruna' : hero === 'vesper' ? 'vesper' : hero === 'naniya' ? 'naniya' : 'mara';
   }
   if (kind === 'skeleton') return 'skeleton';
   if (kind === 'goblin') return 'goblin';

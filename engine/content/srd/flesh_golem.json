@@ -1,0 +1,139 @@
+{
+ "schema": 1,
+ "id": "flesh_golem",
+ "source": "srd-5.2.1",
+ "licence": "CC-BY-4.0",
+ "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
+ "provenance": {
+  "natural20_commit": "ddcb715090c134ffc9fd7ddc2c1ad81349626b49",
+  "exporter": "validation/export_content.py",
+  "files": {
+   "scenarios/general/campaign/game.yml": "d17569c7b7a99cfdedc84514d8c2bdaf4fafa9e690076e100d4748884d516361",
+   "templates/npcs/flesh_golem.yml": "7d879efe643a9e826e2534b71b3143d3fe2ecb9c82f8c57a939bdd4004c53200",
+   "templates/rulesets/5e-2024/npcs/flesh_golem.yml": "7d879efe643a9e826e2534b71b3143d3fe2ecb9c82f8c57a939bdd4004c53200"
+  }
+ },
+ "side": "monsters",
+ "name": "Flesh Golem",
+ "pc": false,
+ "size": "medium",
+ "tags": {
+  "undead": false,
+  "elf": false,
+  "object": false
+ },
+ "races": [
+  "construct"
+ ],
+ "ac": 9,
+ "max_hp": 127,
+ "speed": 30,
+ "fly": false,
+ "abilities": {
+  "str": 19,
+  "dex": 9,
+  "con": 18,
+  "int": 6,
+  "wis": 10,
+  "cha": 5
+ },
+ "proficiency_bonus": 3,
+ "saves": {
+  "str": 4,
+  "dex": -1,
+  "con": 4,
+  "int": -2,
+  "wis": 0,
+  "cha": -3
+ },
+ "initiative": {
+  "bonus": -1,
+  "advantage": false
+ },
+ "melee_reach": 5,
+ "damage": {
+  "resistances": [],
+  "immunities": [
+   "lightning",
+   "poison"
+  ],
+  "vulnerabilities": []
+ },
+ "condition_immunities": [
+  "charmed",
+  "exhaustion",
+  "frightened",
+  "paralyzed",
+  "petrified",
+  "poisoned"
+ ],
+ "passive_perception": 10,
+ "skills": {
+  "medicine": 0,
+  "athletics": 4,
+  "acrobatics": -1
+ },
+ "darkvision": 60,
+ "attacks": [
+  {
+   "name": "slam",
+   "type": "melee_attack",
+   "range": 5,
+   "range_max": 5,
+   "to_hit": 7,
+   "damage": "2d8+4",
+   "damage_type": "bludgeoning",
+   "ability": null,
+   "proficient": null,
+   "additional": [
+    {
+     "damage": "1d8",
+     "damage_type": "lightning"
+    }
+   ],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": 1,
+   "masteries": [],
+   "riders": []
+  }
+ ],
+ "inventory": {},
+ "reactions": [],
+ "multiattack": [
+  [
+   "slam",
+   "slam"
+  ]
+ ],
+ "expected_round_damage": {
+  "attacks": [
+   [
+    7,
+    17.5
+   ]
+  ],
+  "count": 2
+ },
+ "traits": [
+  {
+   "id": "aversion_to_fire"
+  },
+  {
+   "id": "berserk"
+  },
+  {
+   "id": "immutable_form"
+  },
+  {
+   "id": "lightning_absorption"
+  },
+  {
+   "id": "magic_resistance"
+  }
+ ],
+ "features": [],
+ "loadout": null,
+ "classes": {},
+ "spellcasting": null
+}

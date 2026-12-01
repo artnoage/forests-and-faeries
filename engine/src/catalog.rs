@@ -192,7 +192,7 @@ impl Entry {
         for (i, uid) in units.iter().enumerate() {
             let tid = pool.tid(&contents[i]).ok_or_else(|| format!("unknown content id {:?}", contents[i]))?;
             let tmpl = pool.template(tid);
-            if tmpl.pc != (sides[i] == 0) {
+            if (!tmpl.monster_side) != (sides[i] == 0) {
                 return Err(format!("{uid}: content {:?} is on the wrong side", contents[i]));
             }
             if pool.unit_tid(uid) != Some(tid) {

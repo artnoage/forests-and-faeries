@@ -372,19 +372,28 @@ def test_str_bounds_heavy_weapon_and_heavy_armor():
 
 
 def test_equipment_packs_cp_math_and_twf_cap():
-    # Fighter Package B owns Longbow + Scimitar + Shortsword + Studded Leather;
-    # cannot equip Longbow (sheet item) or two Light weapons (Scimitar + Shortsword)
+    # Rule 28: Fighter Package B owns Longbow + Scimitar + Shortsword + Studded Leather;
+    # both dual Light weapons (Two-Weapon Fighting / Nick) and Longbow are now equippable!
+    twf_res = builder.validate_and_derive(base_fighter(
+        class_equip_choice='B',
+        equipped_armor='studded_leather',
+        equipped_weapons=['scimitar', 'shortsword'],
+    ))
+    assert any(a['name'] == 'scimitar' for a in twf_res['content_doc']['attacks'])
+    assert any(a['name'] == 'shortsword' for a in twf_res['content_doc']['attacks'])
+    bow_res = builder.validate_and_derive(base_fighter(
+        class_equip_choice='B',
+        base_abilities={'str': 14, 'dex': 15, 'con': 13, 'int': 8, 'wis': 10, 'cha': 12},
+        equipped_armor='studded_leather',
+        equipped_weapons=['longbow'],
+    ))
+    assert any(a['name'] == 'longbow' and a['type'] == 'ranged_attack' for a in bow_res['content_doc']['attacks'])
+    # Sheet-only item (Flail) still cannot be equipped
     with pytest.raises(builder.BuilderError):
         builder.validate_and_derive(base_fighter(
-            class_equip_choice='B',
-            equipped_armor='studded_leather',
-            equipped_weapons=['scimitar', 'shortsword'],
-        ))
-    with pytest.raises(builder.BuilderError):
-        builder.validate_and_derive(base_fighter(
-            class_equip_choice='B',
-            equipped_armor='studded_leather',
-            equipped_weapons=['longbow'],
+            class_equip_choice='A',
+            equipped_armor='chain_mail',
+            equipped_weapons=['flail'],
         ))
     # Exact CP math: Fighter A (4 GP) + Soldier A (14 GP) = 18 GP = 1800 CP;
     # Buy Greatclub (2 SP = 20 CP) + 3 Javelins (15 SP = 150 CP) => 1630 CP = 16 GP, 3 SP
@@ -604,7 +613,7 @@ def test_api_builder_options_preview_security_and_story_rejection(ff_app):
     opts = client.get('/api/builder/options')
     assert opts.status_code == 200
     odata = opts.get_json()
-    assert set(odata['classes']) == {'fighter', 'barbarian', 'cleric', 'wizard', 'sorcerer', 'bard'}
+    assert set(odata['classes']) == {'fighter', 'barbarian', 'rogue', 'cleric', 'wizard', 'sorcerer', 'bard'}
 
     # Preview requires CSRF
     no_csrf = post(client, '/api/builder/preview', state, {'recipe': base_bard(level=3)}, token='bad')
@@ -966,7 +975,7 @@ def test_every_offered_origin_class_combination_is_completable_l1_to_l3():
                             if cid == 'barbarian':
                                 primal_sk = next(s for s in cls['skills'] if s not in taken)
                                 taken.append(primal_sk)
-                            expertise = taken[:2] if cid == 'bard' else []
+                            expertise = taken[:2] if cid in ('bard', 'rogue') else []
                             lore_sk = [s for s in builder.ALL_SKILLS if s not in taken][:3] if cid == 'bard' else []
                             scholar_sk = next((s for s in cls['scholar_skills'] if s in taken), None) if cid == 'wizard' else None
 
@@ -1032,7 +1041,7 @@ def test_every_offered_origin_class_combination_is_completable_l1_to_l3():
                                 'fighting_style': 'defense' if cid == 'fighter' else None,
                                 'divine_order': order,
                                 'metamagic': ['empowered_spell', 'heightened_spell'] if cid == 'sorcerer' else [],
-                                'weapon_masteries': list(builder.MASTERY_WEAPONS[:cls['weapon_mastery_count']]) if cid in ('fighter', 'barbarian') else [],
+                                'weapon_masteries': (['shortsword', 'dagger'] if cid == 'rogue' else (list(builder.MASTERY_WEAPONS[:cls['weapon_mastery_count']]) if cid in ('fighter', 'barbarian') else [])),
                                 'class_equip_choice': 'A',
                                 'bg_equip_choice': 'A',
                                 'purchases': [],
@@ -1539,3 +1548,59 @@ def test_step4a_casters_levels_4_and_5_and_l3_spells(ff_app):
         'custom_heroes': [w5],
     })
     assert bad_story.status_code == 400
+
+
+def test_rule28_rogue_thief_l1_to_l5_and_orc_species_and_kits():
+    """Rule 28 (Step 5A): Rogue (Thief) L1-L5, Orc playable species, Vex/Slow/Nick masteries,
+    dual Light weapons, Shortbow, Poisoner's Kit, and 10-use Healer's Kit validate cleanly in Rust."""
+    for lv, exp_dice in [(1, 1), (2, 1), (3, 2), (4, 2), (5, 3)]:
+        rec = {
+            'name': f'Naniya L{lv}',
+            'level': lv,
+            'class_id': 'rogue',
+            'species': 'orc',
+            'lineage': None,
+            'background': 'soldier',
+            'bg_asi_mode': '2_1',
+            'bg_asi': {'dex': 2, 'con': 1} if False else {'str': 1, 'con': 2},
+            'ability_method': 'standard_array',
+            'base_abilities': {'str': 8, 'dex': 15, 'con': 13, 'int': 14, 'wis': 12, 'cha': 10},
+            'class_skills': ['stealth', 'perception', 'acrobatics', 'sleight_of_hand'],
+            'species_skill': None,
+            'versatile_feat': None,
+            'skilled_skills': [],
+            'primal_knowledge_skill': None,
+            'expertise': ['stealth', 'perception'],
+            'lore_skills': [],
+            'scholar_skill': None,
+            'fighting_style': None,
+            'divine_order': None,
+            'metamagic': [],
+            'weapon_masteries': ['shortsword', 'dagger'],
+            'class_equip_choice': 'A',
+            'bg_equip_choice': 'A',
+            'purchases': [{'id': 'healers_kit', 'qty': 1}] + ([{'id': 'poisoners_kit', 'qty': 1}] if lv >= 5 else []),
+            'equipped_armor': 'leather_armor',
+            'equipped_shield': False,
+            'equipped_weapons': ['shortsword', 'dagger'],
+            'l4_asi_mode': '2' if lv >= 4 else None,
+            'l4_asi': {'dex': 2} if lv >= 4 else None,
+        }
+        res = builder.validate_and_derive(rec, validate_rust=True)
+        doc = res['content_doc']
+        assert doc['darkvision'] == 120
+        assert doc['healers_kit_uses'] == 20  # 10 from Soldier A + 10 bought
+        assert doc['has_poisoners_kit'] is (lv >= 5)
+        assert doc['climb_speed'] == (30 if lv >= 3 else 0)
+        fids = {f['id']: f for f in doc['features']}
+        assert fids['sneak_attack']['dice'] == exp_dice
+        assert 'adrenaline_rush' in fids and 'relentless_endurance' in fids
+        if lv >= 2:
+            assert 'cunning_action' in fids
+        if lv >= 3:
+            assert 'steady_aim' in fids and 'fast_hands' in fids and 'second_story_work' in fids
+        if lv >= 5:
+            assert 'cunning_strike' in fids and 'uncanny_dodge' in fids
+        atks = {a['name']: a for a in doc['attacks'] if not a.get('thrown')}
+        assert 'vex' in atks['shortsword']['masteries']
+        assert 'nick' in atks['dagger']['masteries']

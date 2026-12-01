@@ -565,6 +565,15 @@ pub(crate) fn custom_hero_sheet_for_replay(
         if def.cleave {
             detail.push_str(". Mastery: Cleave grants one free attack on an adjacent second foe within reach");
         }
+        if def.vex {
+            detail.push_str(". Mastery: Vex grants Advantage on your next attack roll against the target on a damaging hit");
+        }
+        if def.slow {
+            detail.push_str(". Mastery: Slow reduces the target's Speed by 10 ft until the start of your next turn on a damaging hit");
+        }
+        if def.nick {
+            detail.push_str(". Mastery: Nick moves the extra Light weapon attack into the Attack action (once per turn)");
+        }
         detail.push('.');
         features.push(json!({"name": title_words(def.name), "text": detail}));
     }
@@ -573,6 +582,15 @@ pub(crate) fn custom_hero_sheet_for_replay(
     for f in &doc.features {
         let fid = f.id.as_str();
         let text: String = match fid {
+            "sneak_attack" => format!("Once per turn on a Finesse or Ranged hit with Advantage (or an ally within 5 ft, no Disadvantage), deal an extra {}d6 damage.", t.sneak_attack_dice.max(1)),
+            "cunning_action" => "Bonus Action: Dash, Disengage, or Hide.".into(),
+            "steady_aim" => "Bonus Action (if you haven't moved): gain Advantage on your next attack roll this turn; your Speed becomes 0 until end of turn.".into(),
+            "fast_hands" => "Thief Bonus Action: Utilize an object (including stabilizing with a Healer's Kit).".into(),
+            "second_story_work" => "Thief: Climb Speed equal to your Speed, and jumping distance can use DEX.".into(),
+            "cunning_strike" => format!("Trade 1d6 of Sneak Attack for Trip (DEX DC {} or Prone), Withdraw (move half Speed without OA), or Poison (CON DC {} or Poisoned 1 min; requires Poisoner's Kit).", 8 + t.prof_bonus + crate::content::ability_mod(t.abil[1]), 8 + t.prof_bonus + crate::content::ability_mod(t.abil[1])),
+            "uncanny_dodge" => "Reaction when an attacker you can see hits you with an attack roll: halve the attack's damage.".into(),
+            "adrenaline_rush" => format!("Orc Bonus Action ({} uses): take the Dash action and gain {} Temporary Hit Points.", t.adrenaline_rush_uses.max(2), t.prof_bonus),
+            "relentless_endurance" => "Orc (1/Long Rest): when reduced to 0 HP but not killed outright, drop to 1 HP instead.".into(),
             "second_wind" => format!(
                 "Bonus action: regain {} HP. {} {}.",
                 t.second_wind_die.text(),

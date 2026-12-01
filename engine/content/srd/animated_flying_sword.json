@@ -1,0 +1,115 @@
+{
+ "schema": 1,
+ "id": "animated_flying_sword",
+ "source": "srd-5.2.1",
+ "licence": "CC-BY-4.0",
+ "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
+ "provenance": {
+  "natural20_commit": "ddcb715090c134ffc9fd7ddc2c1ad81349626b49",
+  "exporter": "validation/export_content.py",
+  "files": {
+   "scenarios/general/campaign/game.yml": "d17569c7b7a99cfdedc84514d8c2bdaf4fafa9e690076e100d4748884d516361",
+   "templates/npcs/animated_flying_sword.yml": "54566b3ced73a9ca706e0f15d29df88cf9f2309e3ef684ee4938509c479a70c2",
+   "templates/rulesets/5e-2024/npcs/animated_flying_sword.yml": "54566b3ced73a9ca706e0f15d29df88cf9f2309e3ef684ee4938509c479a70c2"
+  }
+ },
+ "side": "monsters",
+ "name": "Animated Flying Sword",
+ "pc": false,
+ "size": "small",
+ "tags": {
+  "undead": false,
+  "elf": false,
+  "object": false
+ },
+ "races": [
+  "construct"
+ ],
+ "ac": 17,
+ "max_hp": 14,
+ "speed": 50,
+ "fly": true,
+ "abilities": {
+  "str": 12,
+  "dex": 15,
+  "con": 11,
+  "int": 1,
+  "wis": 5,
+  "cha": 1
+ },
+ "proficiency_bonus": 2,
+ "saves": {
+  "str": 1,
+  "dex": 4,
+  "con": 0,
+  "int": -5,
+  "wis": -3,
+  "cha": -5
+ },
+ "initiative": {
+  "bonus": 4,
+  "advantage": false
+ },
+ "melee_reach": 5,
+ "damage": {
+  "resistances": [],
+  "immunities": [
+   "poison",
+   "psychic"
+  ],
+  "vulnerabilities": []
+ },
+ "condition_immunities": [
+  "charmed",
+  "deafened",
+  "exhaustion",
+  "frightened",
+  "paralyzed",
+  "petrified",
+  "poisoned"
+ ],
+ "passive_perception": 7,
+ "skills": {
+  "medicine": -3,
+  "athletics": 1,
+  "acrobatics": 2
+ },
+ "hover": true,
+ "blindsight": 60,
+ "attacks": [
+  {
+   "name": "slash",
+   "type": "melee_attack",
+   "range": 5,
+   "range_max": 5,
+   "to_hit": 4,
+   "damage": "1d8+2",
+   "damage_type": "slashing",
+   "ability": null,
+   "proficient": null,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [],
+   "riders": []
+  }
+ ],
+ "inventory": {},
+ "reactions": [],
+ "multiattack": [],
+ "expected_round_damage": {
+  "attacks": [
+   [
+    4,
+    6.5
+   ]
+  ],
+  "count": 1
+ },
+ "traits": [],
+ "features": [],
+ "loadout": null,
+ "classes": {},
+ "spellcasting": null
+}

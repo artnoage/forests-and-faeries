@@ -68,7 +68,16 @@
    "npc_teleport": 30,
    "luring_song": 31,
    "npc_vanish": 32,
-   "bardic_inspiration": 33
+   "bardic_inspiration": 33,
+   "font_of_inspiration": 34,
+   "shake_awake": 35,
+   "dash_bonus": 36,
+   "steady_aim": 37,
+   "adrenaline_rush": 38,
+   "two_weapon_attack": 39,
+   "cunning_strike_attack": 40,
+   "cunning_strike_withdraw": 41,
+   "first_aid_bonus": 42
   },
   "effects": {
    "bless": 0,
@@ -136,7 +145,15 @@
    "cleric": 36,
    "wizard": 37,
    "sorcerer": 38,
-   "bard": 39
+   "bard": 39,
+   "rogue": 40,
+   "orc_fighter": 41,
+   "orc_barbarian": 42,
+   "orc_chief": 43,
+   "orrin_valecourt": 44,
+   "homunculus": 45,
+   "animated_flying_sword": 46,
+   "flesh_golem": 47
   },
   "classes": {
    "fighter": 0,
@@ -144,7 +161,8 @@
    "sorcerer": 2,
    "wizard": 3,
    "barbarian": 4,
-   "bard": 5
+   "bard": 5,
+   "rogue": 6
   },
   "attacks": {
    "greatsword": 0,
@@ -183,7 +201,8 @@
    "javelin": 33,
    "rend": 34,
    "greataxe": 35,
-   "mace": 36
+   "mace": 36,
+   "slash": 37
   },
   "mechanics": {
    "great_weapon_fighting": 0,
@@ -292,7 +311,24 @@
    "memorize_spell": 103,
    "sorcerous_restoration": 104,
    "bardic_inspiration_improvement": 105,
-   "font_of_inspiration": 106
+   "font_of_inspiration": 106,
+   "sneak_attack": 107,
+   "thieves_cant": 108,
+   "mastery:vex": 109,
+   "mastery:nick": 110,
+   "cunning_action": 111,
+   "steady_aim": 112,
+   "fast_hands": 113,
+   "second_story_work": 114,
+   "cunning_strike": 115,
+   "uncanny_dodge": 116,
+   "adrenaline_rush": 117,
+   "relentless_endurance": 118,
+   "telepathic_bond": 119,
+   "aversion_to_fire": 120,
+   "berserk": 121,
+   "immutable_form": 122,
+   "lightning_absorption": 123
   },
   "spells": {
    "sacred_flame": 0,
@@ -352,7 +388,12 @@
    "cleric": 9,
    "wizard": 10,
    "sorcerer": 11,
-   "bard": 12
+   "bard": 12,
+   "rogue": 13,
+   "orc_fighter": 14,
+   "orc_barbarian": 15,
+   "orc_chief": 16,
+   "orrin_valecourt": 17
   }
  }
 }

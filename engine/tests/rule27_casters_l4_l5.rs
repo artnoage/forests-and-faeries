@@ -2,8 +2,8 @@
 //! Bard (College of Lore) Levels 4-5 + 7 Core Level-3 Combat Spells (SRD 5.2.1).
 
 use ember_rs::batch::{
-    natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_25,
-    NATURAL20_COMMIT_RULE_26,
+    natural20_commit_for_rule_version, NATURAL20_COMMIT_RULE_25,
+    NATURAL20_COMMIT_RULE_26, NATURAL20_COMMIT_RULE_27,
 };
 use ember_rs::content::{ContentPool, Dmg, SpellId};
 use ember_rs::effects::EffKey;
@@ -39,11 +39,11 @@ fn make_fight(units: &[(&str, &str, u8, (i32, i32))], seed: u64, rule_version: i
 
 #[test]
 fn rule27_pins_and_four_l5_caster_templates_load() {
-    assert_eq!(CURRENT_RULE_VERSION, 27);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 29);
+    assert_eq!(CURRENT_RULE_VERSION, 28);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 30);
     assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);
     assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT_RULE_26);
-    assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT_RULE_27);
 
     let pool = ContentPool::global();
     let cl = pool.template(pool.tid("cleric_l5").expect("cleric_l5"));
@@ -339,7 +339,7 @@ fn rule27_casters_l5_fixtures_replay_without_divergence() {
         let name = f.file_name().unwrap().to_string_lossy().into_owned();
         let tape = Tape::load(f).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(tape.header.version, 27, "{name}: expected rule version 27");
-        assert_eq!(tape.header.n20_commit, NATURAL20_COMMIT.trim(), "{name}: expected pinned Rule 27 commit");
+        assert_eq!(tape.header.n20_commit, NATURAL20_COMMIT_RULE_27, "{name}: expected pinned Rule 27 commit");
         check_stats(&tape.header, pool).unwrap_or_else(|e| panic!("{name}: {e}"));
         match replay_file(f) {
             Ok(Outcome::Match { .. }) => {}

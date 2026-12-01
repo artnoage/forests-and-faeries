@@ -10,7 +10,7 @@
 
 use std::path::Path;
 
-use ember_rs::batch::{natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_25, NATURAL20_COMMIT_RULE_26};
+use ember_rs::batch::{natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_25, NATURAL20_COMMIT_RULE_26, NATURAL20_COMMIT_RULE_27};
 use ember_rs::content::ContentPool;
 use ember_rs::replay::{check_stats, install_quiet_hook, replay_file, replay_tape, Outcome};
 use ember_rs::tape::{Ev, Tape};
@@ -19,7 +19,8 @@ use ember_rs::tape::{Ev, Tape};
 fn rule26_pins() {
     assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);
     assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT_RULE_26);
-    assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT_RULE_27);
+    assert_eq!(natural20_commit_for_rule_version(28), NATURAL20_COMMIT.trim());
     assert_ne!(NATURAL20_COMMIT_RULE_25, NATURAL20_COMMIT_RULE_26);
 }
 

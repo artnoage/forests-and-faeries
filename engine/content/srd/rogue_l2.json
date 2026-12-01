@@ -1,0 +1,226 @@
+{
+ "schema": 1,
+ "id": "rogue_l2",
+ "source": "srd-5.2.1",
+ "licence": "CC-BY-4.0",
+ "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
+ "provenance": {
+  "natural20_commit": "ddcb715090c134ffc9fd7ddc2c1ad81349626b49",
+  "exporter": "validation/export_content.py",
+  "files": {
+   "scenarios/general/campaign/characters/rogue_l2.yml": "ca0c0e53fa15a0d7cdb57ac53c7ac3384c3d54580ea900e8887a93775a5977dd",
+   "scenarios/general/campaign/game.yml": "d17569c7b7a99cfdedc84514d8c2bdaf4fafa9e690076e100d4748884d516361",
+   "templates/char_classes/rogue.yml": "ac5f5839613ae73e27499eb7661ec36059b94dc6d56458f20481cd9f792112e9",
+   "templates/feats/alert.yml": "f3d3345e243c49700211a88ebb58ed07fe88c7a0f16d2a8338c18a551b17b8ef",
+   "templates/items/equipment.yml": "3bcbd81adfb5d0990115be4f05ff4070b0f405d6d85485664aba499d96111dcb",
+   "templates/items/magic_items.yml": "c7faf12f92d0074926e8b3fa3efd6016843ce87e915ca223d4dc9f7a0775f949",
+   "templates/items/weapons.yml": "6a9e0007b3e653e3d35a1de93d2abd512217311d4819cdb56140283987718e7b",
+   "templates/rulesets/5e-2024/char_classes/rogue.yml": "d98f1d995f947b36802b17583924e4fe169986ace10771b57c9262b1fb02aad0",
+   "templates/rulesets/5e-2024/items/weapons.yml": "abf8633431ca61f271237dbf6266d2e2a70a57e27b3844d583dbcb88ed4d0602",
+   "templates/rulesets/5e-2024/races/human.yml": "8fb26b79eda7e1ab395db2b3c912e04434d4c180922cf51666f06cc7a0c6c432"
+  }
+ },
+ "side": "heroes",
+ "name": "Naniya",
+ "pc": true,
+ "size": "medium",
+ "tags": {
+  "undead": false,
+  "elf": false,
+  "object": false
+ },
+ "races": [
+  "human"
+ ],
+ "ac": 14,
+ "max_hp": 17,
+ "speed": 30,
+ "fly": false,
+ "abilities": {
+  "str": 8,
+  "dex": 17,
+  "con": 15,
+  "int": 12,
+  "wis": 13,
+  "cha": 10
+ },
+ "proficiency_bonus": 2,
+ "saves": {
+  "str": -1,
+  "dex": 5,
+  "con": 2,
+  "int": 3,
+  "wis": 1,
+  "cha": 0
+ },
+ "initiative": {
+  "bonus": 5,
+  "advantage": false
+ },
+ "melee_reach": 5,
+ "damage": {
+  "resistances": [],
+  "immunities": [],
+  "vulnerabilities": []
+ },
+ "condition_immunities": [],
+ "passive_perception": 13,
+ "skills": {
+  "medicine": 1,
+  "athletics": -1,
+  "acrobatics": 5
+ },
+ "base_id": "rogue",
+ "loadout": {
+  "equipment": [
+   {
+    "id": "leather_armor",
+    "type": "armor",
+    "hand_slots": 0.0
+   },
+   {
+    "id": "shortsword",
+    "type": "melee_attack",
+    "hand_slots": 0.5
+   },
+   {
+    "id": "dagger",
+    "type": "melee_attack",
+    "hand_slots": 0.5
+   }
+  ],
+  "spares": {
+   "dagger": 2
+  },
+  "wearing_armor": true
+ },
+ "classes": {
+  "rogue": 2
+ },
+ "attacks": [
+  {
+   "name": "shortsword",
+   "type": "melee_attack",
+   "range": 5,
+   "range_max": 5,
+   "to_hit": 5,
+   "damage": "1d6+3",
+   "damage_type": "piercing",
+   "ability": "finesse",
+   "proficient": true,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [
+    "vex"
+   ],
+   "riders": [],
+   "thrown": false,
+   "versatile": null,
+   "light": true,
+   "item": "shortsword"
+  },
+  {
+   "name": "dagger",
+   "type": "melee_attack",
+   "range": 5,
+   "range_max": 5,
+   "to_hit": 5,
+   "damage": "1d4+3",
+   "damage_type": "piercing",
+   "ability": "finesse",
+   "proficient": true,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [
+    "nick"
+   ],
+   "riders": [],
+   "thrown": false,
+   "versatile": null,
+   "light": true,
+   "item": "dagger"
+  },
+  {
+   "name": "dagger",
+   "type": "melee_attack",
+   "range": 20,
+   "range_max": 60,
+   "to_hit": 5,
+   "damage": "1d4+3",
+   "damage_type": "piercing",
+   "ability": "finesse",
+   "proficient": true,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [
+    "nick"
+   ],
+   "riders": [],
+   "thrown": true,
+   "versatile": null,
+   "light": true,
+   "item": "dagger"
+  },
+  {
+   "name": "unarmed_attack",
+   "type": "melee_attack",
+   "range": 5,
+   "range_max": 5,
+   "to_hit": 1,
+   "damage": "1-1",
+   "damage_type": "bludgeoning",
+   "ability": "str",
+   "proficient": true,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [],
+   "riders": [],
+   "thrown": false,
+   "versatile": null,
+   "light": false,
+   "item": null
+  }
+ ],
+ "multiattack": [],
+ "features": [
+  {
+   "id": "alert"
+  },
+  {
+   "id": "resourceful"
+  },
+  {
+   "id": "skillful"
+  },
+  {
+   "id": "versatile"
+  },
+  {
+   "id": "expertise"
+  },
+  {
+   "id": "sneak_attack",
+   "dice": "1d6",
+   "level": 2
+  },
+  {
+   "id": "thieves_cant"
+  },
+  {
+   "id": "weapon_mastery"
+  },
+  {
+   "id": "cunning_action"
+  }
+ ],
+ "traits": [],
+ "spellcasting": null
+}

@@ -18,7 +18,7 @@ use crate::tape::{Ev, Placement, StateDigest, UnitDigest};
 use crate::trace::{RollMode, Trace};
 
 pub const MAX_ROUNDS: i32 = 50;
-pub const CURRENT_RULE_VERSION: i32 = 27;
+pub const CURRENT_RULE_VERSION: i32 = 28;
 
 /// Zero-allocation iterator over a creature's `s x s` grid cells in Natural20
 /// `Map.entity_squares_at_pos` order (`ox` outer `0..s`, `oy` inner `0..s`).
@@ -278,6 +278,26 @@ pub struct Unit {
     pub cleave_used: bool,
     /// Insertion order of `entity.effects` keys (`UndeadWebArena._marks`, presentation only).
     pub effect_key_order: Vec<crate::effects::MarkSlot>,
+    // Rule 28: Rogue / Orc / Weapon Masteries / Construct state
+    pub sneak_attack_turn: Option<(i32, usize)>,
+    pub steady_aim_adv: bool,
+    pub steady_aim_zero_speed: bool,
+    pub movement_used_ft: i32,
+    pub cunning_strike_withdraw_ft: i32,
+    pub cunning_strike_poison: Vec<i32>,
+    pub adrenaline_rush_left: i32,
+    pub relentless_endurance_used: bool,
+    pub healers_kit_uses: i32,
+    pub two_weapon_atk: Option<usize>,
+    pub nick_used: bool,
+    pub light_extra_attack_used: bool,
+    pub vex_target: Option<usize>,
+    pub vex_applied_turn: bool,
+    pub mastery_slow_from: Option<usize>,
+    pub aversion_to_fire_turns: u8,
+    pub berserk_active: bool,
+    pub homunculus_sleep: bool,
+    pub homunculus_poison_from: Option<(usize, u8)>,
 }
 
 impl Unit {
@@ -392,7 +412,7 @@ impl Unit {
         self.statuses.retain(|x| *x != s);
     }
     /// `do_prone`.
-    fn do_prone(&mut self) {
+    pub(crate) fn do_prone(&mut self) {
         if !self.t.immune_prone {
             self.add_status(St::Prone);
         }
@@ -478,6 +498,20 @@ pub enum Act {
     FontOfInspiration { level: usize },
     /// Rule 27 Hypnotic Pattern: `ShakeAwake` (Action, 5 ft adjacent ally).
     ShakeAwake { target: usize },
+    /// Rule 28 Rogue Cunning Action: Bonus Action Dash.
+    DashBonus,
+    /// Rule 28 Rogue L3 Steady Aim (Bonus Action; 0 movement used; Advantage + Speed 0).
+    SteadyAim,
+    /// Rule 28 Orc Adrenaline Rush (Bonus Action Dash + PB Temp HP).
+    AdrenalineRush,
+    /// Rule 28 Light weapon extra attack (Bonus Action or Nick free once/turn).
+    TwoWeaponAttack { atk: usize, target: usize, nick: bool },
+    /// Rule 28 Rogue L5 Cunning Strike attack (forgoes 1d6 Sneak Attack before rolling).
+    CunningStrikeAttack { atk: usize, target: usize, strike: crate::rogue::CunningStrike },
+    /// Rule 28 Rogue L5 Cunning Strike Withdraw (OA-free half-Speed move).
+    CunningStrikeWithdraw(Vec<Pos>),
+    /// Rule 28 Thief L3 Fast Hands Bonus Action Healer's Kit stabilization.
+    FirstAidBonus { target: usize },
     /// End the turn: the last row of every external decision (`env.rs`);
     /// never executed as an action.
     EndTurn,
@@ -560,6 +594,13 @@ impl Act {
             Act::BardicInspiration { .. } => "bardic_inspiration",
             Act::FontOfInspiration { .. } => "font_of_inspiration",
             Act::ShakeAwake { .. } => "shake_awake",
+            Act::DashBonus => "dash_bonus",
+            Act::SteadyAim => "steady_aim",
+            Act::AdrenalineRush => "adrenaline_rush",
+            Act::TwoWeaponAttack { .. } => "two_weapon_attack",
+            Act::CunningStrikeAttack { .. } => "cunning_strike",
+            Act::CunningStrikeWithdraw(_) => "cunning_strike_withdraw",
+            Act::FirstAidBonus { .. } => "first_aid",
             Act::EndTurn => "end_turn",
         }
     }
@@ -800,6 +841,8 @@ impl Fight {
         for id in unit_ids {
             let tid = pool.unit_tid(id).ok_or_else(|| format!("unit {id}: no such content"))?;
             let t: TemplateRef = pool.template_ref(tid);
+            let adrenaline_rush_uses = t.adrenaline_rush_uses as i32;
+            let healers_kit_uses = t.healers_kit_uses as i32;
             let p = placements.iter().find(|p| &p.id == id).ok_or_else(|| format!("no placement for {id}"))?;
             for (cx, cy) in UnitCells::new((p.x, p.y), t.token_size) {
                 if g.is_wall(cx, cy) {
@@ -809,7 +852,7 @@ impl Fight {
             if units.iter().any(|u: &Unit| u.id == *id) {
                 return Err(format!("unit {id} twice"));
             }
-            let team = if t.pc { 0 } else { 1 };
+            let team = if t.monster_side { 1 } else { 0 };
             let max_hp = t.max_hp;
             let second_wind_uses = t.second_wind_uses;
             let action_surge_uses = t.action_surge_uses;
@@ -908,6 +951,25 @@ impl Fight {
                 tactical_shift_movement: 0,
                 cleave_used: false,
                 effect_key_order: Vec::new(),
+                sneak_attack_turn: None,
+                steady_aim_adv: false,
+                steady_aim_zero_speed: false,
+                movement_used_ft: 0,
+                cunning_strike_withdraw_ft: 0,
+                cunning_strike_poison: Vec::new(),
+                adrenaline_rush_left: adrenaline_rush_uses,
+                relentless_endurance_used: false,
+                healers_kit_uses,
+                two_weapon_atk: None,
+                nick_used: false,
+                light_extra_attack_used: false,
+                vex_target: None,
+                vex_applied_turn: false,
+                mastery_slow_from: None,
+                aversion_to_fire_turns: 0,
+                berserk_active: false,
+                homunculus_sleep: false,
+                homunculus_poison_from: None,
             });
         }
         let mut occ = vec![None; g.cells()];
@@ -1518,6 +1580,22 @@ impl Fight {
     /// pack require rule version 20+.
     #[inline]
     pub fn min_rule_version_for_template(t: &Template) -> i32 {
+        let needs_r28 = t.sneak_attack_dice > 0
+            || t.cunning_action
+            || t.steady_aim
+            || t.fast_hands
+            || t.cunning_strike
+            || t.uncanny_dodge
+            || t.adrenaline_rush_uses > 0
+            || t.relentless_endurance
+            || t.aversion_to_fire
+            || t.berserk
+            || t.lightning_absorption
+            || t.attacks.iter().any(|a| a.vex || a.slow || a.nick || a.homunculus_bite_dc.is_some())
+            || matches!(&*t.base_id, "homunculus" | "animated_flying_sword" | "flesh_golem" | "orc_fighter_l2" | "orc_barbarian_l3" | "orc_chief_l5" | "orrin_valecourt");
+        if needs_r28 {
+            return 28;
+        }
         let needs_r27 = t.sear_undead
             || t.font_of_inspiration
             || t.caster.as_ref().is_some_and(|c| {
@@ -2488,7 +2566,15 @@ impl Fight {
         unit.cleave_used = false;
         unit.extra_attacks_remaining = 0;
         unit.tactical_shift_movement = 0;
+        unit.movement_used_ft = 0;
+        unit.steady_aim_adv = false;
+        unit.steady_aim_zero_speed = false;
+        unit.cunning_strike_withdraw_ft = 0;
+        unit.two_weapon_atk = None;
+        unit.nick_used = false;
+        unit.light_extra_attack_used = false;
         self.expire_mastery(u);
+        self.check_flesh_golem_berserk(u);
         // the barbarian's hook is its first start-of-turn hook
         self.barbarian_start_of_turn(u);
         self.resolve_trigger(u, HookEv::StartOfTurn);
@@ -2538,6 +2624,9 @@ impl Fight {
                 self.units[o].sap = None;
                 self.notes.sap_expired += 1;
             }
+            if self.rule_version >= 28 && self.units[o].mastery_slow_from == Some(u) {
+                self.units[o].mastery_slow_from = None;
+            }
         }
     }
 
@@ -2559,6 +2648,7 @@ impl Fight {
         // before the end-of-turn effects: a cleric Incapacitated only for its
         // own turn (Command) still ends its turns
         self.expire_timed_conditions();
+        self.end_turn_rule28(current);
         // `current.resolve_trigger('end_of_turn')`: timed conditions end at the
         // end of the bearer's next turn (one skipped if applied on its own turn).
         let u = self.current();
@@ -2688,6 +2778,9 @@ impl Fight {
         if !matches!(act, Act::Cleave { .. }) {
             self.lapse_cleave(src);
         }
+        if !matches!(act, Act::CunningStrikeWithdraw(_)) && self.rule_version >= 28 {
+            self.units[src].cunning_strike_withdraw_ft = 0;
+        }
         match act {
             Act::Move(path) => self.do_move(src, path),
             Act::Attack { atk, target, reaction } => {
@@ -2799,6 +2892,19 @@ impl Fight {
             Act::BardicInspiration { target } => self.do_bardic_inspiration(src, *target),
             Act::FontOfInspiration { level } => self.do_font_of_inspiration(src, *level),
             Act::ShakeAwake { target } => self.do_shake_awake(src, *target),
+            Act::DashBonus => self.do_dash_bonus(src),
+            Act::SteadyAim => self.do_steady_aim(src),
+            Act::AdrenalineRush => self.do_adrenaline_rush(src),
+            Act::TwoWeaponAttack { atk, target, nick } => {
+                self.do_attack_r28(src, *atk, *target, false, false, Some(*nick), None);
+                self.note_noise(src);
+            }
+            Act::CunningStrikeAttack { atk, target, strike } => {
+                self.do_attack_r28(src, *atk, *target, false, false, None, Some(*strike));
+                self.note_noise(src);
+            }
+            Act::CunningStrikeWithdraw(path) => self.do_cunning_strike_withdraw(src, path),
+            Act::FirstAidBonus { target } => self.do_first_aid_bonus(src, *target),
             other => self.do_feature(src, other),
         }
         // the end of `Battle.commit`: pooled Concentration saves (rule 26),
@@ -3075,7 +3181,11 @@ impl Fight {
             self.units[src].tactical_shift_movement = 0;
             moves = self.check_opportunity_attacks(src, moves);
         }
+        let start_pos = self.units[src].pos;
         self.commit_move_segment(src, moves);
+        if self.rule_version >= 28 && self.units[src].pos != start_pos {
+            self.units[src].movement_used_ft += 5;
+        }
     }
 
     /// `Map.move_to`.
@@ -3306,6 +3416,9 @@ impl Fight {
         if self.has_effect(tgt, EffKey::TargetedAdvantageOverride) { adv("Guiding Bolt"); }
         if self.rule_version >= 18 && self.has_effect(tgt, EffKey::FaerieFire) && self.can_see(src, tgt) { adv("Faerie Fire"); }
         if self.rule_version >= 18 && self.has_effect(src, EffKey::ViciousMockery) { dis("Vicious Mockery"); }
+        if self.rule_version >= 28 && s.steady_aim_adv { adv("Steady Aim"); }
+        if self.rule_version >= 28 && s.vex_target == Some(tgt) { adv("Vex"); }
+        if self.rule_version >= 28 && s.aversion_to_fire_turns > 0 { dis("Aversion to Fire"); }
         if wk.spell && self.innate_active(src) { adv("Innate Sorcery"); }
         for obj in self.active_effects(tgt, EffKey::AttackedAdvantageModifier) {
             let o = &self.objs[obj as usize];
@@ -3398,6 +3511,7 @@ impl Fight {
         }
         let m = match def.ability {
             AtkAbility::Finesse => unit.str_mod().max(ability_mod(unit.t.abil[1])),
+            AtkAbility::Dex => ability_mod(unit.t.abil[1]),
             _ => unit.str_mod(),
         };
         let die = match def.versatile {
@@ -3562,7 +3676,20 @@ impl Fight {
     /// attack (`CleaveAttackAction`: free, no positive ability modifier to
     /// damage, opens no window).
     pub(crate) fn do_attack_ex(&mut self, src: usize, atk: usize, tgt: usize, reaction: bool, cleave: bool) {
-        self.do_attack_inner(src, atk, tgt, reaction, cleave, None);
+        self.do_attack_inner(src, atk, tgt, reaction, cleave, None, None, None);
+    }
+
+    pub(crate) fn do_attack_r28(
+        &mut self,
+        src: usize,
+        atk: usize,
+        tgt: usize,
+        reaction: bool,
+        cleave: bool,
+        two_weapon_nick: Option<bool>,
+        cunning_strike: Option<crate::rogue::CunningStrike>,
+    ) {
+        self.do_attack_inner(src, atk, tgt, reaction, cleave, None, two_weapon_nick, cunning_strike);
     }
 
     fn do_attack_inner(
@@ -3573,12 +3700,14 @@ impl Fight {
         reaction: bool,
         cleave: bool,
         blind_occupant: Option<usize>,
+        two_weapon_nick: Option<bool>,
+        cunning_strike: Option<crate::rogue::CunningStrike>,
     ) {
         let mut tgt = tgt;
         let t = self.units[src].t.clone();
         let def = &t.attacks[atk];
         let atk_name = crate::web_events::pc_or_npc_attack_name(t.pc, def.name);
-        let (to_hit, dmg, graze) = self.attack_numbers_ex(src, atk, cleave);
+        let (to_hit, dmg, graze) = self.attack_numbers_ex(src, atk, cleave || two_weapon_nick.is_some());
         let hit;
         let crit;
         let mut base: Vec<i32>;
@@ -3591,6 +3720,10 @@ impl Fight {
         // the roll had Advantage and no Disadvantage (`advantage_mod > 0`):
         // `condition: advantage` riders apply
         let mut had_adv = false;
+        #[allow(unused_assignments)]
+        let mut had_dis = false;
+        let mut sneak_damage: i32 = 0;
+        let mut applied_cunning_strike: Option<crate::rogue::CunningStrike> = None;
         if self.units[src].hidden() {
             self.notes.hidden_attacks += 1;
         }
@@ -3668,10 +3801,19 @@ impl Fight {
             let wk = self.weapon_kind(src, def);
             let ((adv, dis), reasons) = self.attack_roll_modifiers(src, tgt, wk);
             had_adv = adv && !dis;
+            had_dis = dis && !adv;
             // the real attack roll spends a Sap marker (`consume_sap_disadvantage`)
             if self.units[src].sap.is_some() {
                 self.units[src].sap = None;
                 self.notes.sap_spent += 1;
+            }
+            if self.rule_version >= 28 {
+                if self.units[src].steady_aim_adv {
+                    self.units[src].steady_aim_adv = false;
+                }
+                if self.units[src].vex_target == Some(tgt) {
+                    self.units[src].vex_target = None;
+                }
             }
             self.consume_vicious_mockery(src);
             let mode = Fight::mode_of(adv, dis);
@@ -3752,6 +3894,20 @@ impl Fight {
                 c = true;
             }
             crit = c;
+            if self.rule_version >= 28 && self.can_sneak_attack(src, tgt, def, had_adv, had_dis) {
+                let mut dice = self.units[src].t.sneak_attack_dice as i32;
+                if let Some(cs) = cunning_strike {
+                    if self.can_cunning_strike(src, tgt, cs) && dice > 1 {
+                        dice -= 1;
+                        applied_cunning_strike = Some(cs);
+                    }
+                }
+                if dice > 0 {
+                    let n = if crit { dice * 2 } else { dice };
+                    let rolls = self.roll_dice(src, "sneak_attack", n, 6);
+                    sneak_damage = rolls.iter().sum::<i32>();
+                }
+            }
             count = if dmg.sides > 0 && crit { dmg.count * 2 } else { dmg.count };
             base = if dmg.sides > 0 { self.roll_dice(src, "damage", count, dmg.sides) } else { vec![dmg.count] };
             if def.gwf && t.great_weapon_fighting && dmg.sides > 0 {
@@ -3805,7 +3961,38 @@ impl Fight {
                 let tp = self.units[tgt].pos;
                 self.emit_blind_miss(src, atk, tp);
             }
-            self.spend_attack(src, atk, reaction, cleave);
+            if let Some(is_nick) = two_weapon_nick {
+                if def.thrown {
+                    if let Some(i) = def.item {
+                        let unit = &mut self.units[src];
+                        match t.spares.iter().position(|s| s.0 == i) {
+                            Some(k) if unit.spares[k] > 0 => {
+                                unit.spares[k] -= 1;
+                                self.notes.thrown_spare += 1;
+                            }
+                            _ => {
+                                unit.gear_off |= 1 << i;
+                                self.notes.thrown_held += 1;
+                            }
+                        }
+                    }
+                }
+                let u = &mut self.units[src];
+                if is_nick {
+                    u.nick_used = true;
+                } else {
+                    u.bonus = (u.bonus - 1).max(0);
+                }
+                u.two_weapon = false;
+                u.two_weapon_atk = None;
+                u.light_extra_attack_used = true;
+                u.break_stealth();
+            } else {
+                self.spend_attack(src, atk, reaction, cleave);
+                if self.rule_version >= 28 && !reaction && !cleave && def.light {
+                    self.units[src].two_weapon_atk = Some(atk);
+                }
+            }
             if let Some(m) = graze {
                 if m > 0 {
                     // `attack_action.py:404-421`: `take_damage` (Undead Fortitude / dissolve) runs BEFORE `weapon_mastery` (`GRAZE`)!
@@ -3860,6 +4047,10 @@ impl Fight {
                 frenzy = rolls.iter().sum::<i32>();
                 frenzy_rolls = Some(rolls);
             }
+        }
+        // Rule 28: Sneak Attack hit consumes once-per-turn usage
+        if self.rule_version >= 28 && (sneak_damage > 0 || applied_cunning_strike.is_some()) {
+            self.units[src].sneak_attack_turn = Some((self.round, self.turn_idx));
         }
         // Cleave: the window this hit opens (`cleave_window_item`, at resolve)
         let window = if cleave || def.save_attack.is_some() { None } else { self.cleave_window(src, atk, tgt) };
@@ -3930,12 +4121,22 @@ impl Fight {
             }
         }
         // commit: the damage item, then riders and effects in order
-        let mut amount: i32 = base.iter().sum::<i32>() + frenzy + dmg.modifier;
-        if self.rule_version >= 18 && !def.no_damage && dmg.sides > 0 && !cutting_words_used && amount > 0 {
-            if let Some((_bard, _cw_roll, new_amount)) = self.try_cutting_words_damage(src, tgt, amount) {
-                amount = new_amount;
+        let mut weapon_amount: i32 = base.iter().sum::<i32>() + frenzy + dmg.modifier;
+        if self.rule_version >= 18 && !def.no_damage && dmg.sides > 0 && !cutting_words_used && weapon_amount > 0 {
+            if let Some((_bard, _cw_roll, new_amount)) = self.try_cutting_words_damage(src, tgt, weapon_amount) {
+                weapon_amount = new_amount;
             }
         }
+        if self.rule_version >= 28 && !def.no_damage && (weapon_amount + sneak_damage) > 0 && def.save_attack.is_none() {
+            if self.try_uncanny_dodge(src, tgt) {
+                weapon_amount /= 2;
+                sneak_damage /= 2;
+                for r in riders.iter_mut() {
+                    r.0 /= 2;
+                }
+            }
+        }
+        let amount: i32 = weapon_amount + sneak_damage;
         let mut hs = HitState { kill_at_zero: def.kill_at_zero, pool_concentration: self.rule_version >= 26, ..HitState::default() };
         // a `no_damage` action has no damage event (`damage_event` skipped)
         let combined = self.rule_version >= 7 && !def.no_damage && !riders.is_empty();
@@ -4026,7 +4227,54 @@ impl Fight {
         if def.save_attack.is_none() {
             self.note_attack_roll(src, Some(tgt), def, true);
         }
-        self.spend_attack(src, atk, reaction, cleave);
+        if let Some(is_nick) = two_weapon_nick {
+            if def.thrown {
+                if let Some(i) = def.item {
+                    let unit = &mut self.units[src];
+                    match t.spares.iter().position(|s| s.0 == i) {
+                        Some(k) if unit.spares[k] > 0 => {
+                            unit.spares[k] -= 1;
+                            self.notes.thrown_spare += 1;
+                        }
+                        _ => {
+                            unit.gear_off |= 1 << i;
+                            self.notes.thrown_held += 1;
+                        }
+                    }
+                }
+            }
+            let u = &mut self.units[src];
+            if is_nick {
+                u.nick_used = true;
+            } else {
+                u.bonus = (u.bonus - 1).max(0);
+            }
+            u.two_weapon = false;
+            u.two_weapon_atk = None;
+            u.light_extra_attack_used = true;
+            u.break_stealth();
+        } else {
+            self.spend_attack(src, atk, reaction, cleave);
+            if self.rule_version >= 28 && !reaction && !cleave && def.light {
+                self.units[src].two_weapon_atk = Some(atk);
+            }
+        }
+        if self.rule_version >= 28 && !self.units[tgt].dead() {
+            let dealt = applied.unwrap_or(0) > 0;
+            if dealt && def.vex {
+                self.units[src].vex_target = Some(tgt);
+                self.units[src].vex_applied_turn = true;
+            }
+            if dealt && def.slow {
+                self.units[tgt].mastery_slow_from = Some(src);
+            }
+            if let Some(cs) = applied_cunning_strike {
+                self.apply_cunning_strike(src, tgt, cs);
+            }
+            if let Some(dc) = def.homunculus_bite_dc {
+                self.apply_homunculus_bite(src, tgt, dc);
+            }
+        }
         if let Some(cands) = window {
             // `open_cleave_window` (the item's commit)
             self.notes.cleave_windows += 1;
@@ -4183,7 +4431,7 @@ impl Fight {
         let occupant = (0..self.units.len())
             .find(|&o| o != src && self.unit_occupies(o, square) && !self.units[o].dead() && !self.can_see(src, o));
         if let Some(o) = occupant {
-            self.do_attack_inner(src, atk, o, false, false, Some(o));
+            self.do_attack_inner(src, atk, o, false, false, Some(o), None, None);
             return;
         }
         let t = self.units[src].t.clone();
@@ -4428,6 +4676,9 @@ impl Fight {
         hit_state: Option<&mut HitState>,
         attacker: Option<usize>,
     ) -> Option<i32> {
+        if self.rule_version >= 28 && self.try_lightning_absorption(u, dmg, dt) {
+            return Some(0);
+        }
         let total = self.adjusted_damage(u, dmg, dt)?;
         self.apply_adjusted_damage(u, total, dt, critical, hit_state, attacker)
     }
@@ -4477,8 +4728,32 @@ impl Fight {
                 h.overflow = overflow;
             }
         }
+        if self.rule_version >= 28 && total > 0 {
+            if self.units[u].homunculus_sleep {
+                self.units[u].homunculus_sleep = false;
+                if self.units[u].hp > 0 {
+                    self.units[u].remove_status(St::Unconscious);
+                }
+            }
+            if dt == Dmg::Fire && t.aversion_to_fire {
+                let own_turn = self.started && !self.order.is_empty() && self.current() == u;
+                self.units[u].aversion_to_fire_turns = if own_turn { 2 } else { 1 };
+            }
+        }
         if self.units[u].hp <= 0 && total > 0 && !already_down {
             if self.try_undead_fortitude(u, total, dt, critical) {
+                overflow = 0;
+                if let Some(h) = hs.as_deref_mut() {
+                    h.overflow = 0;
+                }
+            } else if self.rule_version >= 28
+                && !kill_at_zero
+                && overflow < self.max_hp_of(u)
+                && t.relentless_endurance
+                && !self.units[u].relentless_endurance_used
+            {
+                self.units[u].hp = 1;
+                self.units[u].relentless_endurance_used = true;
                 overflow = 0;
                 if let Some(h) = hs.as_deref_mut() {
                     h.overflow = 0;
@@ -4746,6 +5021,9 @@ impl Fight {
         // `heal_override` (the curse): nothing is restored
         let amount = if unit.cursed { 0 } else { amount };
         unit.hp = mhp.min(unit.hp + amount);
+        if self.rule_version >= 28 && unit.berserk_active && unit.hp >= mhp {
+            unit.berserk_active = false;
+        }
         if unit.hp > 0 && amount > 0 {
             unit.death_saves = 0;
             unit.death_fails = 0;
@@ -4843,6 +5121,11 @@ impl Fight {
                         }
                         fx.extend(self.effect_counts(i));
                         fx.sort();
+                        if self.rule_version >= 28 && u.aversion_to_fire_turns > 0 {
+                            fx.push("ability_check_advantage_modifier:1".to_string());
+                            fx.push("attack_advantage_modifier:1".to_string());
+                            fx.sort();
+                        }
                         fx
                     },
                     bst,
@@ -4858,16 +5141,21 @@ impl Fight {
                     }),
                     conc: u.concentration.map(|c| self.objs[c as usize].conc_name().to_string()),
                     cd: caster.filter(|_| u.t.channel_divinity).map(|_| u.cd),
-                    pools: caster.filter(|_| u.pools_init).and_then(|c| {
+                    pools: {
                         let mut m = std::collections::BTreeMap::new();
-                        for (s, name) in c.free_casts.iter().zip(c.free_cast_pools.iter()) {
-                            m.insert(name.to_string(), if u.free_casts.contains(s) { 1 } else { 0 });
+                        if let Some(c) = caster.filter(|_| u.pools_init) {
+                            for (s, name) in c.free_casts.iter().zip(c.free_cast_pools.iter()) {
+                                m.insert(name.to_string(), if u.free_casts.contains(s) { 1 } else { 0 });
+                            }
+                            for &(name, val) in &c.inert_pools {
+                                m.insert(name.to_string(), val);
+                            }
                         }
-                        for &(name, val) in &c.inert_pools {
-                            m.insert(name.to_string(), val);
+                        if self.rule_version >= 28 && u.t.adrenaline_rush_uses > 0 {
+                            m.insert("adrenaline_rush".to_string(), u.adrenaline_rush_left);
                         }
                         if m.is_empty() { None } else { Some(m) }
-                    }),
+                    },
                     sp: sorcerer.then_some(u.sorcery_points),
                     isc: sorcerer.then_some(u.innate_sorcery),
                     isu: if sorcerer { u.innate_until } else { None },
@@ -4968,6 +5256,20 @@ impl Fight {
             Act::NpcVanish => "npc_vanish".to_string(),
             Act::BardicInspiration { target } => format!("bardic_inspiration:>{}", self.units[*target].id),
             Act::ShakeAwake { target } => format!("shake_awake:>{}", self.units[*target].id),
+            Act::DashBonus => "dash_bonus".into(),
+            Act::SteadyAim => "steady_aim".into(),
+            Act::AdrenalineRush => "adrenaline_rush".into(),
+            Act::TwoWeaponAttack { target, .. } => {
+                format!("two_weapon_attack:>{}", self.units[*target].id)
+            }
+            Act::CunningStrikeAttack { atk, target, strike } => {
+                format!("cunning_strike:{}:{}>{}", strike.key(), self.units[src].t.attacks[*atk].name, self.units[*target].id)
+            }
+            Act::CunningStrikeWithdraw(path) => {
+                let dest = path.last().copied().unwrap_or(self.units[src].pos);
+                format!("cunning_strike_withdraw:{},{}", dest.0, dest.1)
+            }
+            Act::FirstAidBonus { target } => format!("first_aid:>{}", self.units[*target].id),
             other => other.kind().to_string(),
         }
     }
@@ -5450,7 +5752,7 @@ impl Fight {
         let unit = &self.units[u];
         let mut adv = false;
         let mut dis = false;
-        if unit.poisoned() {
+        if unit.poisoned() || (self.rule_version >= 28 && unit.aversion_to_fire_turns > 0) {
             dis = true;
         }
         if unit.frightened_by.iter().any(|&(f, until, _)| gt < until && !self.units[f].dead() && self.can_see(u, f))
@@ -5475,6 +5777,36 @@ impl Fight {
 
     /// `FirstAidAction`: Medicine DC 10 to stabilize an adjacent unconscious dying creature.
     fn do_first_aid(&mut self, src: usize, tgt: usize) {
+        if self.rule_version >= 28 && self.units[src].healers_kit_uses > 0 {
+            self.units[src].healers_kit_uses -= 1;
+            let success = !self.units[tgt].dead() && self.units[tgt].unconscious() && !self.units[tgt].has(St::Stable);
+            if success {
+                let unit = &mut self.units[tgt];
+                unit.add_status(St::Stable);
+                unit.death_saves = 0;
+                unit.death_fails = 0;
+            }
+            let src_pos = self.units[src].pos;
+            let tgt_pos = self.units[tgt].pos;
+            if let Some(ev) = &mut self.web_events {
+                ev.push(crate::web_events::WebEv::FirstAid {
+                    src,
+                    tgt,
+                    src_pos,
+                    tgt_pos,
+                    roll_fmt: "Healer's Kit".into(),
+                    dc: 0,
+                    success,
+                });
+            }
+            let u = &mut self.units[src];
+            if u.t.fast_hands && u.bonus > 0 {
+                u.bonus = (u.bonus - 1).max(0);
+            } else {
+                u.action = (u.action - 1).max(0);
+            }
+            return;
+        }
         let med_mod = self.units[src].medicine_mod();
         let (mut total, mut roll_fmt) = self.roll_skill_check_fmt(src, "medicine", med_mod, "dice roll for medicine");
         if let Some((bi, boosted)) = self.try_bardic_inspiration(src, total, 10, "Medicine check") {
@@ -6505,7 +6837,7 @@ mod srd_level_tests {
         // Web replay v21 omits token_size/cells/climb_speed (1x1) and rejects Large creatures; v22 includes them
         use crate::present::{LevelInput, WebArena, CURRENT_WEB_REPLAY_VERSION};
         use crate::tape::Placement;
-        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 29);
+        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 30);
         let level_skel = LevelInput {
             encounter_id: "test-skel".into(),
             preset_id: "test-skel".into(),

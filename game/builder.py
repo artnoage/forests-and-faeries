@@ -38,6 +38,7 @@ PROFICIENCY_BONUS_L1_3 = 2
 MAX_LEVEL_BY_CLASS: dict[str, int] = {
     'fighter': 5,
     'barbarian': 5,
+    'rogue': 5,
     'cleric': 5,
     'wizard': 5,
     'sorcerer': 5,
@@ -90,11 +91,12 @@ ALLOWED_MODELS = (
     {'id': 'ilyra', 'label': 'Wizard (Staff & Grimoire)', 'default_class': 'wizard'},
     {'id': 'curogana', 'label': 'Sorcerer (Draconic)', 'default_class': 'sorcerer'},
     {'id': 'vesper', 'label': 'Bard (Lute & Dagger)', 'default_class': 'bard'},
+    {'id': 'naniya', 'label': 'Rogue (Shortsword & Daggers)', 'default_class': 'rogue'},
 )
 ALLOWED_MODEL_IDS = frozenset(m['id'] for m in ALLOWED_MODELS)
 
 CASTER_CLASSES = frozenset({'cleric', 'wizard', 'sorcerer', 'bard'})
-NON_CASTER_CLASSES = frozenset({'fighter', 'barbarian'})
+NON_CASTER_CLASSES = frozenset({'fighter', 'barbarian', 'rogue'})
 
 # Exact SRD 5.2.1 classes (Levels 1-3, zero new combat rules)
 CLASSES: dict[str, dict[str, Any]] = {
@@ -138,6 +140,42 @@ CLASSES: dict[str, dict[str, Any]] = {
                 'label': 'Package C: 155 GP (buy your own gear)',
                 'items': [],
                 'cp': 15500,
+            },
+        },
+    },
+    'rogue': {
+        'id': 'rogue',
+        'name': 'Rogue',
+        'hit_die': 8,
+        'saves': ('dex', 'int'),
+        'armor_training': ('light',),
+        'weapon_proficiencies': ('simple', 'martial_finesse_or_light'),
+        'skill_count': 4,
+        'skills': (
+            'acrobatics', 'athletics', 'deception', 'insight', 'intimidation',
+            'investigation', 'perception', 'persuasion', 'sleight_of_hand', 'stealth',
+        ),
+        'subclass_id': 'thief',
+        'subclass_name': 'Thief',
+        'max_level': 5,
+        'weapon_mastery_count': 2,
+        'weapon_mastery_counts': {1: 2, 2: 2, 3: 2, 4: 2, 5: 2},
+        'default_model': 'naniya',
+        'recommended_array': {'str': 8, 'dex': 15, 'con': 13, 'int': 14, 'wis': 12, 'cha': 10},
+        'starting_equipment': {
+            'A': {
+                'label': "Package A: Leather Armor, 2 Daggers, Shortsword, Shortbow, 20 Arrows, Quiver, Thieves' Tools, Burglar's Pack, 8 GP",
+                'items': [
+                    ('leather_armor', 1), ('dagger', 2), ('shortsword', 1),
+                    ('shortbow', 1), ('arrows', 20), ('quiver', 1),
+                    ('thieves_tools', 1), ('burglars_pack', 1),
+                ],
+                'cp': 800,
+            },
+            'B': {
+                'label': 'Package B: 100 GP (buy your own gear)',
+                'items': [],
+                'cp': 10000,
             },
         },
     },
@@ -336,6 +374,16 @@ SPECIES: dict[str, dict[str, Any]] = {
             },
         },
         'notes': ('Trance is sheet-only in Practice. Drow and Wood Elf are deferred to a later step.',),
+    },
+    'orc': {
+        'id': 'orc',
+        'name': 'Orc',
+        'sizes': ('medium',),
+        'speed': 30,
+        'darkvision': 120,
+        'caster_only': False,
+        'lineages': {},
+        'notes': ('Darkvision 120 ft, Adrenaline Rush (Bonus Action Dash + PB Temp HP, PB uses), and Relentless Endurance (1/Long Rest drop to 1 HP).',),
     },
     'tiefling': {
         'id': 'tiefling',
@@ -597,9 +645,30 @@ WEAPONS: dict[str, dict[str, Any]] = {
         'damage': '1d8', 'damage_2': '1d10', 'damage_type': 'bludgeoning', 'range': 5,
         'properties': ('versatile',), 'hand_slots': 1.0, 'mastery': 'push',
     },
+    # Ranged weapons (SRD 5.2.1 pp. 90-91)
+    'shortbow': {
+        'id': 'shortbow', 'name': 'Shortbow', 'category': 'simple', 'cost_cp': 2500,
+        'damage': '1d6', 'damage_type': 'piercing', 'range': 80, 'range_max': 320,
+        'properties': ('ammunition', 'two_handed'), 'hand_slots': 2.0, 'mastery': 'vex', 'ranged': True,
+    },
+    'light_crossbow': {
+        'id': 'light_crossbow', 'name': 'Light Crossbow', 'category': 'simple', 'cost_cp': 2500,
+        'damage': '1d8', 'damage_type': 'piercing', 'range': 80, 'range_max': 320,
+        'properties': ('ammunition', 'loading', 'two_handed'), 'hand_slots': 2.0, 'mastery': 'slow', 'ranged': True,
+    },
+    'hand_crossbow': {
+        'id': 'hand_crossbow', 'name': 'Hand Crossbow', 'category': 'martial', 'cost_cp': 7500,
+        'damage': '1d6', 'damage_type': 'piercing', 'range': 30, 'range_max': 120,
+        'properties': ('ammunition', 'light', 'loading'), 'hand_slots': 0.5, 'mastery': 'vex', 'ranged': True,
+    },
+    'longbow': {
+        'id': 'longbow', 'name': 'Longbow', 'category': 'martial', 'cost_cp': 5000,
+        'damage': '1d8', 'damage_type': 'piercing', 'range': 150, 'range_max': 600,
+        'properties': ('ammunition', 'heavy', 'two_handed'), 'hand_slots': 2.0, 'mastery': 'slow', 'ranged': True,
+    },
 }
 
-IMPLEMENTED_MASTERIES = frozenset({'graze', 'sap', 'cleave'})
+IMPLEMENTED_MASTERIES = frozenset({'graze', 'sap', 'cleave', 'vex', 'slow', 'nick'})
 MASTERY_WEAPONS = tuple(sorted(wid for wid, w in WEAPONS.items() if w['mastery'] in IMPLEMENTED_MASTERIES))
 
 # Supported SRD 5.2.1 armors affordable within L1 starting wealth (<= 205 GP)
@@ -656,6 +725,18 @@ EXTRA_SHOP_ITEMS: dict[str, dict[str, Any]] = {
         'id': 'diamond_300gp', 'name': 'Diamond (300 GP component)', 'kind': 'component', 'cost_cp': 30000,
         'note': 'Consumed when casting Revivify.',
     },
+    'healers_kit': {
+        'id': 'healers_kit', 'name': "Healer's Kit (10 uses)", 'kind': 'gear', 'cost_cp': 500,
+        'note': '10 uses: stabilize an adjacent 0-HP ally without a Medicine check (Bonus Action with Thief Fast Hands).',
+    },
+    'poisoners_kit': {
+        'id': 'poisoners_kit', 'name': "Poisoner's Kit", 'kind': 'gear', 'cost_cp': 5000,
+        'note': 'Required to use Rogue Level 5 Cunning Strike: Poison.',
+    },
+    'thieves_tools': {
+        'id': 'thieves_tools', 'name': "Thieves' Tools", 'kind': 'gear', 'cost_cp': 2500,
+        'note': 'Rogue tool proficiency.',
+    },
 }
 
 PACK_ITEM_LABELS: dict[str, str] = {
@@ -664,6 +745,7 @@ PACK_ITEM_LABELS: dict[str, str] = {
     'shortbow': 'Shortbow (sheet item; no Practice action)',
     'arrows': 'Arrows',
     'quiver': 'Quiver',
+    'burglars_pack': "Burglar's Pack",
     'dungeoneers_pack': "Dungeoneer's Pack",
     'explorers_pack': "Explorer's Pack",
     'priests_pack': "Priest's Pack",
@@ -855,7 +937,7 @@ def builder_options() -> dict[str, Any]:
             'damage': w['damage'], 'damage_2': w.get('damage_2'), 'damage_type': w['damage_type'],
             'range': w['range'], 'properties': list(w['properties']),
             'thrown_range': list(w['thrown_range']) if 'thrown_range' in w else None,
-            'hand_slots': w['hand_slots'], 'mastery': w['mastery'],
+            'hand_slots': w['hand_slots'], 'mastery': w['mastery'], 'ranged': bool(w.get('ranged')),
             'mastery_implemented': w['mastery'] in IMPLEMENTED_MASTERIES,
         })
     for aid, a in sorted(ARMORS.items(), key=lambda kv: (['light', 'medium', 'heavy'].index(kv[1]['category']), kv[1]['ac'])):
@@ -1192,16 +1274,27 @@ def validate_and_derive(
     elif recipe.get('metamagic') not in (None, []):
         err('metamagic', 'Metamagic is available only to Level 2–3 Sorcerers.')
 
+    def _proficient_with_weapon(wprof_set: set[str], wdef: dict[str, Any]) -> bool:
+        if wdef['category'] in wprof_set:
+            return True
+        if 'martial_finesse_or_light' in wprof_set and wdef['category'] == 'martial':
+            return ('finesse' in wdef['properties']) or ('light' in wdef['properties'])
+        return False
+
     weapon_masteries: list[str] = []
-    if class_id in ('fighter', 'barbarian'):
+    if class_id in ('fighter', 'barbarian', 'rogue'):
         need_m = weapon_mastery_count_for(class_id, level)
+        allowed_masteries = [
+            w for w in MASTERY_WEAPONS
+            if class_id != 'rogue' or _proficient_with_weapon(set(cls['weapon_proficiencies']), WEAPONS[w])
+        ]
         wm_raw = _clean_str_list(recipe.get('weapon_masteries'), 'weapon_masteries', errors, max_len=6)
-        if len(wm_raw) != need_m or len(set(wm_raw)) != need_m or any(w not in MASTERY_WEAPONS for w in wm_raw):
-            err('weapon_masteries', f"{cls['name']} level {level} must choose {need_m} distinct mastery weapons from {', '.join(MASTERY_WEAPONS)}.")
+        if len(wm_raw) != need_m or len(set(wm_raw)) != need_m or any(w not in allowed_masteries for w in wm_raw):
+            err('weapon_masteries', f"{cls['name']} level {level} must choose {need_m} distinct mastery weapons from {', '.join(allowed_masteries)}.")
         else:
             weapon_masteries = wm_raw
     elif recipe.get('weapon_masteries') not in (None, []):
-        err('weapon_masteries', 'Only Fighters and Barbarians choose Weapon Masteries.')
+        err('weapon_masteries', 'Only Fighters, Barbarians, and Rogues choose Weapon Masteries.')
 
     # --- Skills (source-specific, no duplicates, Barbarian L3 reservation) ---
     skills: list[str] = []
@@ -1282,7 +1375,7 @@ def validate_and_derive(
         if level >= 2:
             exp_raw = _clean_str_list(recipe.get('expertise'), 'expertise', errors, max_len=4)
             if len(exp_raw) != 2 or len(set(exp_raw)) != 2:
-                err('expertise', 'Level 2–3 Bard must choose 2 distinct proficient skills for Expertise.')
+                err('expertise', 'Level 2–5 Bard must choose 2 distinct proficient skills for Expertise.')
             else:
                 for s in exp_raw:
                     if s not in skills:
@@ -1306,9 +1399,21 @@ def validate_and_derive(
                         skills.append(s)
         elif recipe.get('lore_skills') not in (None, []):
             err('lore_skills', 'College of Lore Bonus Proficiencies are gained at level 3.')
+    elif class_id == 'rogue':
+        exp_raw = _clean_str_list(recipe.get('expertise'), 'expertise', errors, max_len=4)
+        if len(exp_raw) != 2 or len(set(exp_raw)) != 2:
+            err('expertise', 'Rogue must choose 2 distinct proficient skills for Expertise.')
+        else:
+            for s in exp_raw:
+                if s not in skills:
+                    err('expertise', f'Expertise requires proficiency in {s}.')
+                else:
+                    expertise.append(s)
+        if recipe.get('lore_skills') not in (None, []):
+            err('lore_skills', 'Only Level 3 College of Lore Bards select lore_skills.')
     else:
         if recipe.get('expertise') not in (None, []):
-            err('expertise', 'Only Level 2–3 Bards select Expertise here.')
+            err('expertise', 'Only Rogues and Level 2+ Bards select Expertise here.')
         if recipe.get('lore_skills') not in (None, []):
             err('lore_skills', 'Only Level 3 College of Lore Bards select lore_skills.')
 
@@ -1421,18 +1526,17 @@ def validate_and_derive(
         if owned.get(wid, 0) < 1:
             err('equipped_weapons', f'You do not own a {w["name"]}; choose a package or buy one.')
             continue
-        if w['category'] not in weapon_profs:
+        if not _proficient_with_weapon(weapon_profs, w):
             err('equipped_weapons', f"{cls['name']} is not proficient with {w['name']}.")
             continue
-        if 'heavy' in w['properties'] and final_scores['str'] < 13:
-            err('equipped_weapons', f"{w['name']} is Heavy and requires Strength 13 to equip in Step 1 (you still own it in your pack).")
+        heavy_ab = 'dex' if w.get('ranged') else 'str'
+        if 'heavy' in w['properties'] and final_scores[heavy_ab] < 13:
+            err('equipped_weapons', f"{w['name']} is Heavy and requires {heavy_ab.upper()} 13 to equip (you still own it in your pack).")
             continue
         if 'light' in w['properties']:
             light_count += 1
         hand_slots += w['hand_slots']
         valid_eq_weapons.append(wid)
-    if light_count > 1:
-        err('equipped_weapons', 'Step 1 allows at most 1 Light melee weapon equipped at a time (Two-Weapon Fighting is not yet in Practice).')
     if hand_slots > 2.0 + 1e-9:
         err('equipped_weapons', f'Equipped weapons and shield require {hand_slots:g} hand slots (maximum 2).')
     for wid in valid_eq_weapons:
@@ -1774,7 +1878,8 @@ def validate_and_derive(
     spares_map: dict[str, int] = {}
     for wid in valid_eq_weapons:
         w = WEAPONS[wid]
-        loadout_equipment.append({'id': wid, 'type': 'melee_attack', 'hand_slots': w['hand_slots']})
+        wtype = 'ranged_attack' if w.get('ranged') else 'melee_attack'
+        loadout_equipment.append({'id': wid, 'type': wtype, 'hand_slots': w['hand_slots']})
         if 'thrown' in w['properties'] and owned.get(wid, 0) > 1:
             spares_map[wid] = owned[wid] - 1
     if eq_shield:
@@ -1790,10 +1895,11 @@ def validate_and_derive(
     for wid in valid_eq_weapons:
         w = WEAPONS[wid]
         props = w['properties']
+        is_ranged = bool(w.get('ranged'))
         is_finesse = 'finesse' in props
-        atk_ability = 'finesse' if is_finesse else 'str'
-        atk_mod = max(mods['str'], mods['dex']) if is_finesse else mods['str']
-        two_hand_use = ('two_handed' in props) or ('versatile' in props and hand_slots <= 1.0 + 1e-9)
+        atk_ability = 'dex' if is_ranged else ('finesse' if is_finesse else 'str')
+        atk_mod = mods['dex'] if is_ranged else (max(mods['str'], mods['dex']) if is_finesse else mods['str'])
+        two_hand_use = (not is_ranged) and (('two_handed' in props) or ('versatile' in props and hand_slots <= 1.0 + 1e-9))
         die = w['damage_2'] if ('versatile' in props and hand_slots <= 1.0 + 1e-9) else w['damage']
 
         riders = []
@@ -1803,14 +1909,14 @@ def validate_and_derive(
             riders.append('great_weapon_fighting')
 
         masteries = []
-        if class_id in ('fighter', 'barbarian') and wid in weapon_masteries and w['mastery'] in IMPLEMENTED_MASTERIES:
+        if class_id in ('fighter', 'barbarian', 'rogue') and wid in weapon_masteries and w['mastery'] in IMPLEMENTED_MASTERIES:
             masteries.append(w['mastery'])
 
         row = {
             'name': wid,
-            'type': 'melee_attack',
+            'type': 'ranged_attack' if is_ranged else 'melee_attack',
             'range': w['range'],
-            'range_max': w['range'],
+            'range_max': w.get('range_max', w['range']),
             'to_hit': atk_mod + pb,
             'damage': _fmt_damage(die, atk_mod),
             'damage_type': w['damage_type'],
@@ -1897,6 +2003,22 @@ def validate_and_derive(
         if level >= 5:
             features.append({'id': 'extra_attack', 'attacks': 2})
             features.append({'id': 'tactical_shift'})
+    elif class_id == 'rogue':
+        features.append({'id': 'expertise'})
+        features.append({'id': 'sneak_attack', 'dice': (level + 1) // 2})
+        features.append({'id': 'thieves_cant'})
+        features.append({'id': 'weapon_mastery'})
+        if level >= 2:
+            features.append({'id': 'cunning_action'})
+        if level >= 3:
+            features.append({'id': 'steady_aim'})
+            features.append({'id': 'fast_hands'})
+            features.append({'id': 'second_story_work'})
+        if level >= 4:
+            features.append({'id': 'ability_score_improvement'})
+        if level >= 5:
+            features.append({'id': 'cunning_strike', 'dc': 8 + pb + mods['dex']})
+            features.append({'id': 'uncanny_dodge'})
     elif class_id == 'barbarian':
         features.append({
             'id': 'rage', 'uses': 3 if level >= 3 else 2, 'damage': 2,
@@ -1991,6 +2113,8 @@ def validate_and_derive(
         features.extend([{'id': 'elven_lineage'}, {'id': 'fey_ancestry'}, {'id': 'keen_senses'}, {'id': 'trance'}])
     elif species_id == 'tiefling':
         features.extend([{'id': 'fiendish_legacy'}, {'id': 'otherworldly_presence'}])
+    elif species_id == 'orc':
+        features.extend([{'id': 'adrenaline_rush', 'uses': pb, 'temp_hp': pb}, {'id': 'relentless_endurance'}])
 
     # Spellcasting doc
     spellcasting_doc = None
@@ -2137,7 +2261,7 @@ def validate_and_derive(
         'ac': ac,
         'max_hp': max_hp,
         'speed': speed,
-        'climb_speed': 0,
+        'climb_speed': speed if (class_id == 'rogue' and level >= 3) else 0,
         'fly': False,
         'hover': False,
         'abilities': final_scores,
@@ -2154,7 +2278,7 @@ def validate_and_derive(
         'tags': {'undead': False, 'elf': species_id == 'elf', 'object': False},
         'attacks': attacks,
         'multiattack': [],
-        'melee_reach': max((a['range'] for a in attacks if not a['thrown']), default=5),
+        'melee_reach': max((a['range'] for a in attacks if not a['thrown'] and a['type'] == 'melee_attack'), default=5),
         'loadout': {
             'equipment': loadout_equipment,
             'spares': spares_map,
@@ -2163,6 +2287,8 @@ def validate_and_derive(
         'features': features,
         'traits': [],
         'spellcasting': spellcasting_doc,
+        'has_poisoners_kit': owned.get('poisoners_kit', 0) >= 1,
+        'healers_kit_uses': owned.get('healers_kit', 0) * 10,
     }
 
     if validate_rust:

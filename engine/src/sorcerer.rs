@@ -122,6 +122,9 @@ impl Fight {
         if self.is_restrained(u) || self.has_effect(u, EffKey::HypnoticPattern) {
             return 0;
         }
+        if self.rule_version >= 28 && self.units[u].steady_aim_zero_speed {
+            return 0;
+        }
         let mut s = self.units[u].speed();
         let active = self.active_effects(u, EffKey::SpeedOverride);
         let mut ray_of_frost = false;
@@ -135,6 +138,9 @@ impl Fight {
                     }
                 }
             }
+        }
+        if self.rule_version >= 28 && self.units[u].mastery_slow_from.is_some() {
+            s = (s - 10).max(0);
         }
         s
     }
