@@ -1757,10 +1757,13 @@
       }
       const mine = choices.filter(c => list.some(a => a.id === c.id));
       const heardInvisibleAt = a => (state.units || []).find(u => isInvisibleHeard(u) && hasPosition(a) && atCell(u, a.x, a.y)) || null;
-      const targetActs = mine.length ? mine : cur.filter(a => {
+      const rawTargetActs = mine.length ? mine : cur.filter(a => {
         if (a.square_attack) return Boolean(heardInvisibleAt(a)) || sceneUnavailable;
-        return hasTarget(a) || a.target_ids?.length || !hasPosition(a) || a.cells;
+        return hasTarget(a) || a.target_ids?.length || !hasPosition(a) || a.cells || hasPosition(a);
       });
+      const targetActs = rawTargetActs.length > 16 && rawTargetActs.every(a => hasPosition(a) && !hasTarget(a) && !a.cells)
+        ? [...rawTargetActs].sort((a, b) => nearestFoe(a).dist - nearestFoe(b).dist || (a.y - b.y) || (a.x - b.x)).slice(0, 12)
+        : rawTargetActs;
       for (const a of targetActs) {
         if (seen.has(a.id) || (armed && armed.id === a.id)) continue;
         seen.add(a.id);
