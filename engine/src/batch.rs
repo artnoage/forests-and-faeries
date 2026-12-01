@@ -83,6 +83,9 @@ pub const NATURAL20_COMMIT_RULE_26: &str = "92ac9e92840bfd5f786da30a6da55d1f58d9
 /// The natural20 commit for rule-27 (Batch 4A: L4-L5 Casters + 7 Level-3 Spells) tapes.
 pub const NATURAL20_COMMIT_RULE_27: &str = "b6f9e3137cc6560e11dcf5be742df479471c41eb";
 
+/// The natural20 commit for rule-28 (Step 5A: Rogue Thief L1-L5, Orc, Constructs) tapes.
+pub const NATURAL20_COMMIT_RULE_28: &str = "ddcb715090c134ffc9fd7ddc2c1ad81349626b49";
+
 /// Return the Natural20 reference commit corresponding to `rule_version`.
 pub fn natural20_commit_for_rule_version(version: i32) -> &'static str {
     if version < 18 {
@@ -105,6 +108,8 @@ pub fn natural20_commit_for_rule_version(version: i32) -> &'static str {
         NATURAL20_COMMIT_RULE_26
     } else if version < 28 {
         NATURAL20_COMMIT_RULE_27
+    } else if version < 29 {
+        NATURAL20_COMMIT_RULE_28
     } else {
         NATURAL20_COMMIT.trim()
     }
@@ -994,6 +999,7 @@ mod pin_tests {
             (26, natural20_commit_for_rule_version(26)),
             (27, natural20_commit_for_rule_version(27)),
             (28, natural20_commit_for_rule_version(28)),
+            (29, natural20_commit_for_rule_version(29)),
         ];
         for (rv, sha) in pins {
             assert_eq!(sha.len(), 40, "rule {rv} pin must be 40 hex chars: {sha}");
@@ -1010,7 +1016,8 @@ mod pin_tests {
         assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);
         assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT_RULE_26);
         assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT_RULE_27);
-        assert_eq!(natural20_commit_for_rule_version(28), ref_pin);
+        assert_eq!(natural20_commit_for_rule_version(28), NATURAL20_COMMIT_RULE_28);
+        assert_eq!(natural20_commit_for_rule_version(29), ref_pin);
         assert_ne!(NATURAL20_COMMIT_RULE_24, NATURAL20_COMMIT_RULE_25, "rule 25 re-pins Natural20 (escape-grapple estimate)");
         assert_ne!(NATURAL20_COMMIT_RULE_25, ref_pin, "rule 26 re-pins Natural20 (upstream catch-up)");
 
@@ -1027,7 +1034,8 @@ mod pin_tests {
         assert_eq!(NATURAL20_COMMIT_RULE_23, read_prov("fighter_l5.json"));
         assert_eq!(NATURAL20_COMMIT_RULE_24, read_prov("barbarian_l5.json"));
         assert_eq!(NATURAL20_COMMIT_RULE_27, read_prov("cleric_l5.json"));
-        assert_eq!(ref_pin, read_prov("rogue_l5.json"));
+        assert_eq!(NATURAL20_COMMIT_RULE_28, read_prov("rogue_l5.json"));
+        assert_eq!(ref_pin, read_prov("druid_l5.json"));
 
         // If git metadata is available, every historical pin (17, 18/19, 20, 21, 22, 23, 24, 25) must exist in
         // engine/reference/NATURAL20_COMMIT's commit history (preventing typos or invented hashes).

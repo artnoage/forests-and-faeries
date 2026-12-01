@@ -334,6 +334,9 @@ impl Fight {
     pub fn dismiss_effect(&mut self, u: usize, obj: u32) {
         if self.units[u].concentration == Some(obj) {
             self.units[u].concentration = None;
+            if self.rule_version >= 29 {
+                self.r29_clear_concentration(u);
+            }
         }
         if matches!(
             self.objs[obj as usize].kind,
@@ -745,6 +748,9 @@ impl Fight {
         let mut ac = t.ac;
         if t.pc && !self.units[u].effects.is_empty() && self.has_effect(u, EffKey::AcOverride) {
             ac = crate::spells::mage_armor_ac(t);
+        }
+        if self.rule_version >= 29 && self.has_barkskin(u) {
+            ac = ac.max(17);
         }
         let active = self.active_effects(u, EffKey::AcBonus);
         if active.iter().any(|&o| self.objs[o as usize].spell == SpellId::Shield) {

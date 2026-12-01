@@ -13,6 +13,7 @@ pub fn spell_display_name(key: &str) -> String {
         "ray_of_sickness" => "Ray of Sickness".to_string(),
         "shield_of_faith" => "Shield of Faith".to_string(),
         "spare_the_dying" => "Spare the Dying".to_string(),
+        "protection_from_poison" => "Protection from Poison".to_string(),
         _ => title_words(key),
     }
 }
@@ -39,6 +40,7 @@ pub fn default_hero_name(content: &str) -> &'static str {
         "curogana" => "Curogana",
         "chruna" => "Chruna",
         "vesper" => "Vesper",
+        "iak" | "druid" | "druid_l1" | "druid_l2" | "druid_l3" | "druid_l4" | "druid_l5" => "Iak",
         _ => "Hero",
     }
 }
@@ -52,6 +54,11 @@ pub fn hero_class_meta(content: &str) -> Option<(i32, &'static str, Option<&'sta
         "curogana" => Some((3, "sorcerer", Some("draconic"))),
         "chruna" => Some((3, "barbarian", Some("path_of_the_berserker"))),
         "vesper" => Some((3, "bard", Some("college_of_lore"))),
+        "iak" | "druid" | "druid_l5" => Some((5, "druid", Some("circle_of_the_land"))),
+        "druid_l4" => Some((4, "druid", Some("circle_of_the_land"))),
+        "druid_l3" => Some((3, "druid", Some("circle_of_the_land"))),
+        "druid_l2" => Some((2, "druid", None)),
+        "druid_l1" => Some((1, "druid", None)),
         _ => None,
     }
 }
@@ -80,6 +87,13 @@ pub fn creature_description(content: &str) -> &'static str {
         "zombie" => "A rotting corpse animated by necromancy that lurches toward the living.",
         "ogre" => "A towering, hulking giant wielding an iron-banded greatclub and heavy javelins.",
         "owlbear" => "A ferocious, feathered woodland predator with an owl's beak and a bear's claws.",
+        "iak" | "druid" => "A human Circle of the Land druid carrying a gnarled oak quarterstaff and wooden shield.",
+        "wolf" => "A swift pack hunter whose bite can knock prey prone.",
+        "panther" => "A stealthy big cat that pounces from the shadows.",
+        "boar" => "A bristling tusked beast that charges with reckless fury.",
+        "giant_badger" => "A burrowing woodland beast resistant to poison.",
+        "black_bear" => "A sturdy forest bear that strikes with rending claws.",
+        "ape" => "A powerful primate that batters foes with heavy fists or hurled rocks.",
         _ => "",
     }
 }
@@ -92,6 +106,7 @@ pub fn creature_type_label(content: &str) -> &'static str {
         "kobold_warrior" => "Dragon",
         "ogre" => "Giant",
         "owlbear" => "Monstrosity",
+        "wolf" | "panther" | "boar" | "giant_badger" | "black_bear" | "ape" => "Beast",
         _ => "Monster",
     }
 }
@@ -103,6 +118,13 @@ pub fn model_recipe(content: &str) -> Value {
         "curogana" => json!({"base": "mage", "tint": "#d8a0a0", "scale": 1.0, "accent": "#e0603a"}),
         "chruna" => json!({"base": "fighter", "tint": "#ffffff", "scale": 1.0}),
         "vesper" => json!({"base": "vesper", "tint": "#ffffff", "scale": 1.0}),
+        "iak" | "druid" => json!({"base": "mage", "tint": "#6f9a64", "scale": 1.0}),
+        "wolf" => json!({"base": "goblin", "tint": "#7c828a", "scale": 0.9}),
+        "panther" => json!({"base": "goblin", "tint": "#2c2e35", "scale": 0.88}),
+        "boar" => json!({"base": "goblin", "tint": "#6c4e3d", "scale": 0.86}),
+        "giant_badger" => json!({"base": "goblin", "tint": "#585652", "scale": 0.85}),
+        "black_bear" => json!({"base": "fighter", "tint": "#322b26", "scale": 1.08}),
+        "ape" => json!({"base": "fighter", "tint": "#4f4339", "scale": 1.12}),
         "skeleton" => json!({"base": "skeleton", "tint": "#ffffff", "scale": 1.0}),
         "zombie" => json!({"base": "goblin", "tint": "#8fa07a", "scale": 1.2}),
         "ghoul" => json!({"base": "goblin", "tint": "#a7a28a", "scale": 1.12}),

@@ -59,6 +59,14 @@ export const CAST_MODELS = Object.freeze({
   orc_warrior:           Object.freeze({ file: 'models/orc_warrior.glb',           height: 1.42, group: 'monster' }),
   orc_berserker:         Object.freeze({ file: 'models/orc_berserker.glb',         height: 1.44, group: 'monster' }),
   orc_chief:             Object.freeze({ file: 'models/orc_chief.glb',             height: 1.46, group: 'monster' }),
+  // Rule 29 SRD 5.2.1 Druid hero (Iak) & 6 Medium Wild Shape Beasts
+  iak:                   Object.freeze({ file: 'models/iak.glb',                   height: 1.34, group: 'hero', walkSpeed: 1.005, runSpeed: 2.1158 }),
+  wolf:                  Object.freeze({ file: 'models/wolf.glb',                  height: 0.90, group: 'monster' }),
+  panther:               Object.freeze({ file: 'models/panther.glb',               height: 0.88, group: 'monster' }),
+  boar:                  Object.freeze({ file: 'models/boar.glb',                  height: 0.86, group: 'monster' }),
+  giant_badger:          Object.freeze({ file: 'models/giant_badger.glb',          height: 0.85, group: 'monster' }),
+  black_bear:            Object.freeze({ file: 'models/black_bear.glb',            height: 1.08, group: 'monster' }),
+  ape:                   Object.freeze({ file: 'models/ape.glb',                   height: 1.12, group: 'monster' }),
 });
 
 export const CAST_KEYS = Object.freeze(Object.keys(CAST_MODELS));
@@ -83,6 +91,8 @@ const LOAD_TIMEOUT_MS = 20000;
 
 export function resolveCastKey(unit) {
   if (!unit) return null;
+  const wsForm = String(unit.wild_shape_form || '').toLowerCase();
+  if (wsForm && Object.hasOwn(CAST_MODELS, wsForm)) return wsForm;
   const baseId = String(unit.base_id || '').toLowerCase();
   const idBase = String(unit.id || '').split('-')[0].toLowerCase();
   const content = String(unit.content || '').toLowerCase();
@@ -94,6 +104,7 @@ export function resolveCastKey(unit) {
     if (candidate === 'goblin_minion' || candidate === 'goblin_warrior' || candidate === 'vault_goblin') return 'goblin';
     if (candidate === 'vault_skeleton') return 'skeleton';
     if (candidate === 'rogue' || candidate.startsWith('rogue_') || candidate.startsWith('naniya')) return 'naniya';
+    if (candidate === 'druid' || candidate.startsWith('druid_') || candidate.startsWith('iak')) return 'iak';
     if (candidate === 'orrin_valecourt' || candidate.startsWith('orrin')) return 'orrin';
     if (candidate === 'orc_fighter' || candidate.startsWith('orc_fighter_')) return 'orc_warrior';
     if (candidate === 'orc_barbarian' || candidate.startsWith('orc_barbarian_')) return 'orc_berserker';
@@ -103,8 +114,9 @@ export function resolveCastKey(unit) {
     const hero = stripLevel(baseId || content || idBase);
     if (Object.hasOwn(CAST_MODELS, hero)) return hero;
     if (hero === 'rogue' || hero.startsWith('rogue_')) return 'naniya';
+    if (hero === 'druid' || hero.startsWith('druid_') || hero === 'iak') return 'iak';
     if (kind === 'mage' || unit.model?.base === 'mage') return hero === 'curogana' ? 'curogana' : 'ilyra';
-    return hero === 'guy' ? 'guy' : hero === 'elion' ? 'elion' : hero === 'chruna' ? 'chruna' : hero === 'vesper' ? 'vesper' : hero === 'naniya' ? 'naniya' : 'mara';
+    return hero === 'guy' ? 'guy' : hero === 'elion' ? 'elion' : hero === 'chruna' ? 'chruna' : hero === 'vesper' ? 'vesper' : hero === 'naniya' ? 'naniya' : hero === 'iak' ? 'iak' : 'mara';
   }
   if (kind === 'skeleton') return 'skeleton';
   if (kind === 'goblin') return 'goblin';

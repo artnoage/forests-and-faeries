@@ -738,7 +738,8 @@ impl Env {
                     | Act::ShakeAwake { target }
                     | Act::TwoWeaponAttack { target, .. }
                     | Act::CunningStrikeAttack { target, .. }
-                    | Act::FirstAidBonus { target } => *target = m(*target),
+                    | Act::FirstAidBonus { target }
+                    | Act::ProduceFlameThrow { target } => *target = m(*target),
                     Act::Spell(c) => {
                         for t in c.targets.iter_mut() {
                             *t = m(*t);

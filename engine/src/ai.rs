@@ -131,6 +131,7 @@ impl Fight {
             }
             Act::FirstAid { target }
             | Act::FirstAidBonus { target }
+            | Act::ProduceFlameThrow { target }
             | Act::EscapeGrapple { target }
             | Act::BreakFree { target }
             | Act::DropGrapple { target }
@@ -637,6 +638,9 @@ impl Fight {
             if self.rule_version >= 28 {
                 self.push_rule28_candidates(u, &mut acts);
             }
+            if self.rule_version >= 29 {
+                self.add_druid_actions(u, &mut acts);
+            }
             self.feature_candidates(u, &mut acts);
             self.barbarian_candidates(u, &mut acts);
             acts.extend(self.bardic_inspiration_candidates(u));
@@ -818,6 +822,12 @@ impl Fight {
                     let t = &self.units[tgt];
                     if !t.t.immune_charmed && !self.is_charmed_by(tgt, src) && !t.has(crate::engine::St::Charmed) {
                         value += hit_chance * *ai_value;
+                    }
+                }
+                crate::content::OnHit::Prone { .. } => {
+                    let t = &self.units[tgt];
+                    if !t.t.immune_prone && !t.prone() {
+                        value += hit_chance * 8.0;
                     }
                 }
                 _ => {}
@@ -1318,6 +1328,12 @@ impl Fight {
                     if self.rule_version >= 4 && self.throws_last_melee_weapon(u, *atk) => SKIP_NATIVE,
                 Act::TwoWeaponAttack { atk, target, .. } => self.ai_attack_value_ex(u, *atk, *target, true),
                 Act::CunningStrikeAttack { atk, target, .. } => self.ai_attack_value(u, *atk, *target),
+                Act::WildShape { .. } => if self.is_wild_shaped(u) { -1.0 } else { 2.5 },
+                Act::RevertWildShape => -1.0,
+                Act::LandsAid { .. } => 6.0,
+                Act::WildResurgence { .. } => 0.2,
+                Act::ProduceFlameThrow { .. } => 5.5,
+                Act::CallLightningBolt { .. } => 11.0,
                 // `DisengageBonusAction` has no `ai_value`: 0 (the action
                 // versions get 0.1); `HideBonusAction.ai_value` (N20-040)
                 Act::Disengage | Act::DisengageBonus => 0.0,

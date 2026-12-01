@@ -18,7 +18,7 @@ use crate::tape::{Ev, Placement, StateDigest, UnitDigest};
 use crate::trace::{RollMode, Trace};
 
 pub const MAX_ROUNDS: i32 = 50;
-pub const CURRENT_RULE_VERSION: i32 = 28;
+pub const CURRENT_RULE_VERSION: i32 = 29;
 
 /// Zero-allocation iterator over a creature's `s x s` grid cells in Natural20
 /// `Map.entity_squares_at_pos` order (`ox` outer `0..s`, `oy` inner `0..s`).
@@ -298,6 +298,9 @@ pub struct Unit {
     pub berserk_active: bool,
     pub homunculus_sleep: bool,
     pub homunculus_poison_from: Option<(usize, u8)>,
+    pub turn_start_pos: Pos,
+    /// Rule 29 boxed Druid / Wild Shape / Spell state (8 bytes inline; None for all non-Druid units).
+    pub druid_state: Option<Box<crate::druid::DruidUnitState>>,
 }
 
 impl Unit {
@@ -512,6 +515,18 @@ pub enum Act {
     CunningStrikeWithdraw(Vec<Pos>),
     /// Rule 28 Thief L3 Fast Hands Bonus Action Healer's Kit stabilization.
     FirstAidBonus { target: usize },
+    /// Rule 29 Druid L2+ 2024 Wild Shape (Bonus Action, form index into wild_shape_forms).
+    WildShape { form_idx: usize },
+    /// Rule 29 Druid L2+ Revert Wild Shape (Bonus Action).
+    RevertWildShape,
+    /// Rule 29 Druid (Circle of the Land L3) Land's Aid (Action + 1 WS use, 10-ft sphere).
+    LandsAid { center: Pos },
+    /// Rule 29 Druid L5 Wild Resurgence (no action: slot <-> WS use).
+    WildResurgence { to_spell_slot: bool, slot_level: i32 },
+    /// Rule 29 Produce Flame follow-up Magic Action ranged spell attack.
+    ProduceFlameThrow { target: usize },
+    /// Rule 29 Call Lightning follow-up Magic Action bolt.
+    CallLightningBolt { center: Pos },
     /// End the turn: the last row of every external decision (`env.rs`);
     /// never executed as an action.
     EndTurn,
@@ -601,6 +616,12 @@ impl Act {
             Act::CunningStrikeAttack { .. } => "cunning_strike",
             Act::CunningStrikeWithdraw(_) => "cunning_strike_withdraw",
             Act::FirstAidBonus { .. } => "first_aid",
+            Act::WildShape { .. } => "wild_shape",
+            Act::RevertWildShape => "revert_wild_shape",
+            Act::LandsAid { .. } => "lands_aid",
+            Act::WildResurgence { .. } => "wild_resurgence",
+            Act::ProduceFlameThrow { .. } => "produce_flame_throw",
+            Act::CallLightningBolt { .. } => "call_lightning_bolt",
             Act::EndTurn => "end_turn",
         }
     }
@@ -618,6 +639,7 @@ enum HitEffect {
     Grapple { escape_dc: Option<i32> },
     Charm { duration: Option<&'static str>, save_dc: Option<(Ability, i32)>, repeat_save_when_harmed: bool },
     ConsumeLife { heal_die: Dice },
+    AutoProne,
 }
 
 /// Damage context for `take_damage` (the result item natural20 passes).
@@ -774,6 +796,7 @@ pub struct Fight {
     pub prefer: Vec<String>,
     /// Effect objects (spell instances and effect objects), by id.
     pub objs: Vec<EffObj>,
+    pub fog_clouds: Vec<crate::druid::FogCloudZone>,
     /// `metamagic._ACTIVE_HEIGHTENED`: (caster, used) while a Heightened spell resolves.
     pub heightened: Option<(usize, bool)>,
     pub(crate) scorching_rays: Option<crate::spells::ScorchingRays>,
@@ -868,6 +891,7 @@ impl Fight {
             let spares = t.spares.iter().map(|s| s.1).collect();
             let items = t.inventory.iter().map(|i| i.1).collect();
             let rage_uses = t.rage_uses;
+            let druid_state = crate::druid::DruidUnitState::for_template(&t);
             units.push(Unit {
                 id: id.clone(),
                 tid,
@@ -970,6 +994,8 @@ impl Fight {
                 berserk_active: false,
                 homunculus_sleep: false,
                 homunculus_poison_from: None,
+                turn_start_pos: (p.x, p.y),
+                druid_state,
             });
         }
         let mut occ = vec![None; g.cells()];
@@ -1006,6 +1032,7 @@ impl Fight {
             pending: None,
             prefer: Vec::new(),
             objs: Vec::new(),
+            fog_clouds: Vec::new(),
             heightened: None,
             scorching_rays: None,
             move_cache: Default::default(),
@@ -1305,6 +1332,12 @@ impl Fight {
         if a == b {
             return true;
         }
+        if !self.fog_clouds.is_empty() && (self.in_fog_cloud(self.units[a].pos) || self.in_fog_cloud(self.units[b].pos)) {
+            let sense = self.units[a].t.blindsight.max(self.units[a].t.truesight);
+            if !(sense > 0 && self.square_distance(self.units[a].pos, self.units[b].pos) * 5 <= sense && self.clear_sight(self.units[a].pos, self.units[b].pos)) {
+                return false;
+            }
+        }
         if !self.any_large {
             if self.units[b].invisible() {
                 let negated = self.rule_version >= 18
@@ -1580,6 +1613,20 @@ impl Fight {
     /// pack require rule version 20+.
     #[inline]
     pub fn min_rule_version_for_template(t: &Template) -> i32 {
+        let needs_r29 = t.druid_level > 0
+            || t.bloodied_fury
+            || t.attacks.iter().any(|a| a.charge.is_some() || a.on_hit.iter().any(|o| matches!(o, crate::content::OnHit::Prone { .. })))
+            || t.caster.as_ref().is_some_and(|c| c.spells.iter().any(|s| matches!(
+                s,
+                SpellId::Shillelagh | SpellId::ProduceFlame | SpellId::IceKnife | SpellId::Longstrider
+                    | SpellId::Barkskin | SpellId::HoldPerson | SpellId::ProtectionFromPoison
+                    | SpellId::CallLightning | SpellId::MistyStep | SpellId::ShockingGrasp
+                    | SpellId::Sleep | SpellId::FogCloud
+            )))
+            || matches!(&*t.base_id, "wolf" | "panther" | "boar" | "giant_badger" | "black_bear" | "ape" | "druid_l1" | "druid_l2" | "druid_l3" | "druid_l4" | "druid_l5");
+        if needs_r29 {
+            return 29;
+        }
         let needs_r28 = t.sneak_attack_dice > 0
             || t.cunning_action
             || t.steady_aim
@@ -2458,6 +2505,8 @@ impl Fight {
         let u = self.current();
         // the observation's trail of this turn (no rule reads it)
         let here = self.units[u].pos;
+        self.units[u].turn_start_pos = here;
+        if self.rule_version >= 29 { self.r29_start_of_turn(u); }
         self.units[u].trail.clear();
         self.units[u].trail.push(here);
         if self.trace.on() {
@@ -2615,6 +2664,30 @@ impl Fight {
         }
     }
 
+    /// Populate multiattack state for unit `u` from its current template
+    /// (used both at start of turn and mid-turn after Wild Shape into a
+    /// beast with Multiattack such as Black Bear or Ape).
+    pub(crate) fn populate_multiattack_state(&mut self, u: usize) {
+        let unit = &mut self.units[u];
+        unit.ma_groups.clear();
+        unit.ma_combos.clear();
+        unit.ma_started = false;
+        if !unit.t.multiattack.is_empty() {
+            let mut groups: Vec<(i32, Vec<&'static str>)> = Vec::new();
+            for a in &unit.t.attacks {
+                if let Some(g) = a.multiattack_group {
+                    match groups.iter_mut().find(|(k, _)| *k == g) {
+                        Some(e) => e.1.push(a.name),
+                        None => groups.push((g, vec![a.name])),
+                    }
+                }
+            }
+            unit.ma_combos = unit.t.multiattack.clone();
+            unit.ma_groups = groups;
+            self.narrow_multiattack(u, None);
+        }
+    }
+
     /// `weapon_mastery.expire_mastery_start_of_turn`: the Sap markers this
     /// creature applied end ("before the start of your next turn"), whatever
     /// the creature hit (every creature in the battle, dead or alive).
@@ -2634,6 +2707,7 @@ impl Fight {
     fn battle_end_turn(&mut self) {
         self.scorching_rays = None;
         let current = self.current();
+        if self.rule_version >= 29 { self.r29_end_of_turn(current); }
         self.units[current].champion_movement = 0;
         // `extra_attacks_remaining` resets in `reset_turn` (Natural20 `battle.py:846`), not `end_turn`.
         self.units[current].tactical_shift_movement = 0;
@@ -2891,7 +2965,7 @@ impl Fight {
             Act::NpcVanish => self.do_npc_vanish(src),
             Act::BardicInspiration { target } => self.do_bardic_inspiration(src, *target),
             Act::FontOfInspiration { level } => self.do_font_of_inspiration(src, *level),
-            Act::ShakeAwake { target } => self.do_shake_awake(src, *target),
+            Act::ShakeAwake { target } => { if self.rule_version >= 29 { self.r29_wake_sleep(*target); } self.do_shake_awake(src, *target); }
             Act::DashBonus => self.do_dash_bonus(src),
             Act::SteadyAim => self.do_steady_aim(src),
             Act::AdrenalineRush => self.do_adrenaline_rush(src),
@@ -2905,11 +2979,18 @@ impl Fight {
             }
             Act::CunningStrikeWithdraw(path) => self.do_cunning_strike_withdraw(src, path),
             Act::FirstAidBonus { target } => self.do_first_aid_bonus(src, *target),
+            Act::WildShape { form_idx } => self.do_wild_shape(src, *form_idx),
+            Act::RevertWildShape => self.do_revert_wild_shape(src, true),
+            Act::LandsAid { center } => self.do_lands_aid(src, *center),
+            Act::WildResurgence { to_spell_slot, slot_level } => self.do_wild_resurgence(src, *to_spell_slot, *slot_level),
+            Act::ProduceFlameThrow { target } => self.do_produce_flame_throw(src, *target),
+            Act::CallLightningBolt { center } => self.do_call_lightning_bolt(src, *center),
             other => self.do_feature(src, other),
         }
         // the end of `Battle.commit`: pooled Concentration saves (rule 26),
         // then conditions whose source dropped or lapsed end
         self.flush_pending_concentration();
+        if self.rule_version >= 29 { self.check_wild_shape_incapacitated_reverts(); }
         self.expire_timed_conditions();
     }
 
@@ -3281,7 +3362,7 @@ impl Fight {
         let mut left = Vec::new();
         for (index, &p) in path.iter().enumerate() {
             for e in 0..self.units.len() {
-                if self.units[e].dead() || !self.opposing(e, mover) {
+                if self.units[e].dead() || !self.opposing(e, mover) || (self.rule_version >= 29 && self.cant_opportunity_attack(e)) {
                     continue;
                 }
                 if self.rule_version >= 16 && self.units[mover].grappling.contains(&e) {
@@ -3312,6 +3393,7 @@ impl Fight {
         self.note_noise(reactor);
         // the opportunity attack's own `Battle.commit`
         self.flush_pending_concentration();
+        if self.rule_version >= 29 { self.check_wild_shape_incapacitated_reverts(); }
         self.expire_timed_conditions();
     }
 
@@ -3409,6 +3491,9 @@ impl Fight {
         let s = &self.units[src];
         let t = &self.units[tgt];
         let current = self.rule_version >= 6;
+        if self.rule_version >= 29 && s.t.bloodied_fury && s.hp <= (s.max_hp() / 2) {
+            adv("Bloodied Fury");
+        }
         if s.t.pack_tactics && self.units.iter().enumerate().any(|(i, ally)|
             i != src && self.allies(src, i) && !ally.incapacitated() && self.dist(i, tgt) <= 1) {
             adv("Pack Tactics");
@@ -3506,17 +3591,30 @@ impl Fight {
     pub fn attack_numbers_ex(&self, u: usize, atk: usize, no_ability_mod: bool) -> (i32, Dice, Option<i32>) {
         let unit = &self.units[u];
         let def = &unit.t.attacks[atk];
-        if !unit.t.pc {
+        if !unit.t.pc || (self.rule_version >= 29 && self.is_wild_shaped(u)) {
             return (def.to_hit, def.damage, def.graze);
         }
-        let m = match def.ability {
-            AtkAbility::Finesse => unit.str_mod().max(ability_mod(unit.t.abil[1])),
-            AtkAbility::Dex => ability_mod(unit.t.abil[1]),
-            _ => unit.str_mod(),
+        let is_shillelagh = self.rule_version >= 29
+            && self.has_shillelagh(u)
+            && def.melee_type
+            && matches!(def.name, "club" | "quarterstaff" | "Club" | "Quarterstaff");
+        let m = if is_shillelagh {
+            self.spell_mod(u)
+        } else {
+            match def.ability {
+                AtkAbility::Finesse => unit.str_mod().max(ability_mod(unit.t.abil[1])),
+                AtkAbility::Dex => ability_mod(unit.t.abil[1]),
+                _ => unit.str_mod(),
+            }
         };
-        let die = match def.versatile {
-            Some(v) if self.used_hand_slots(u) <= 1.0 => v,
-            _ => def.damage,
+        let die = if is_shillelagh {
+            let sides = if unit.t.level >= 5 { 10 } else { 8 };
+            Dice::new(1, sides, 0)
+        } else {
+            match def.versatile {
+                Some(v) if self.used_hand_slots(u) <= 1.0 => v,
+                _ => def.damage,
+            }
         };
         let mut dm = if no_ability_mod { m.min(0) } else { m };
         if unit.t.barbarian && self.is_raging(u) && def.melee_type && m == unit.str_mod() {
@@ -4084,6 +4182,30 @@ impl Fight {
         }
         // `on_hit` effects: saves are rolled now, effects applied at commit
         let mut effects: Vec<HitEffect> = Vec::new();
+        // Rule 29 Boar Charge: if moved >= charge.distance_ft straight toward target
+        // (Chebyshev closing from turn_start_pos >= distance_ft), deal extra charge
+        // damage (1d6 piercing) and knock Medium-or-smaller target Prone (no save).
+        if self.rule_version >= 29 && !reaction {
+            if let Some(ch) = def.charge {
+                let sp0 = self.units[src].turn_start_pos;
+                let sp1 = self.units[src].pos;
+                let tp = self.units[tgt].pos;
+                let dist_moved_ft = (sp0.0.abs_diff(sp1.0).max(sp0.1.abs_diff(sp1.1)) as i32) * 5;
+                let d0 = (sp0.0.abs_diff(tp.0).max(sp0.1.abs_diff(tp.1)) as i32) * 5;
+                let d1 = (sp1.0.abs_diff(tp.0).max(sp1.1.abs_diff(tp.1)) as i32) * 5;
+                if dist_moved_ft >= ch.distance_ft && (d0 - d1) >= ch.distance_ft {
+                    let n = if crit { ch.damage_die.count * 2 } else { ch.damage_die.count };
+                    let rolls = self.roll_dice(src, "charge_damage", n, ch.damage_die.sides);
+                    let value = rolls.iter().sum::<i32>() + ch.damage_die.modifier;
+                    let detail = (self.rule_version >= 10 && self.web_events.is_some()).then(||
+                        crate::web_events::fmt_dice_roll(ch.damage_die.sides, &rolls, ch.damage_die.modifier, false, value));
+                    riders.push((value, ch.damage_type, detail));
+                    if ch.prone && self.units[tgt].t.size_rank <= ch.max_size_rank {
+                        effects.push(HitEffect::AutoProne);
+                    }
+                }
+            }
+        }
         for oh in &def.on_hit {
             match *oh {
                 OnHit::SaveCondition { ability, dc, condition, not_undead, not_elf } => {
@@ -4118,6 +4240,11 @@ impl Fight {
                 OnHit::ConsumeLife { heal_die } => {
                     effects.push(HitEffect::ConsumeLife { heal_die });
                 }
+                OnHit::Prone { max_size_rank } => {
+                    if self.units[tgt].t.size_rank <= max_size_rank {
+                        effects.push(HitEffect::AutoProne);
+                    }
+                }
             }
         }
         // commit: the damage item, then riders and effects in order
@@ -4139,6 +4266,15 @@ impl Fight {
         let amount: i32 = weapon_amount + sneak_damage;
         let mut hs = HitState { kill_at_zero: def.kill_at_zero, pool_concentration: self.rule_version >= 26, ..HitState::default() };
         // a `no_damage` action has no damage event (`damage_event` skipped)
+        let effective_damage_type = if self.rule_version >= 29
+            && self.has_shillelagh(src)
+            && def.melee_type
+            && matches!(def.name, "club" | "quarterstaff" | "Club" | "Quarterstaff")
+        {
+            Dmg::Force
+        } else {
+            def.damage_type
+        };
         let combined = self.rule_version >= 7 && !def.no_damage && !riders.is_empty();
         let mut rider_applied = Vec::new();
         let mut rider_offset = self.web_events.as_ref().map(|events| events.len() + usize::from(!def.no_damage));
@@ -4172,7 +4308,7 @@ impl Fight {
                 crit,
                 reaction,
                 save: def.save_attack.map(|_| SaveOutcome::Failed),
-                dt: Some(def.damage_type),
+                dt: Some(effective_damage_type),
                 raw_damage: amount,
                 applied_damage: 0,
                 atk_roll_fmt,
@@ -4180,11 +4316,11 @@ impl Fight {
             });
             let app = if combined {
                 // Apply resistance to each damage type once, before the hit changes the target.
-                let base = self.adjusted_damage(tgt, amount, def.damage_type).unwrap_or(0);
-                let mut raw = vec![(def.damage_type, amount.max(0))];
+                let base = self.adjusted_damage(tgt, amount, effective_damage_type).unwrap_or(0);
+                let mut raw = vec![(effective_damage_type, amount.max(0))];
                 let mut total = base;
                 let mut temp = (self.units[tgt].temp_hp - base).max(0);
-                let mut fortitude_type = def.damage_type;
+                let mut fortitude_type = effective_damage_type;
                 for &(value, dt, _) in &riders {
                     let before = raw.iter().find(|(d, _)| *d == dt).map_or(0, |(_, n)| *n);
                     let after = before + value.max(0);
@@ -4204,7 +4340,7 @@ impl Fight {
                 if total > 0 { self.apply_adjusted_damage(tgt, total, fortitude_type, crit, Some(&mut hs), Some(src)); }
                 Some(base_applied)
             } else {
-                self.damage_event(src, tgt, amount, def.damage_type, crit, &mut hs)
+                self.damage_event(src, tgt, amount, effective_damage_type, crit, &mut hs)
             };
             if let (Some(idx), Some(buf)) = (ev_idx, &mut self.web_events) {
                 if let crate::web_events::WebEv::AttackOutcome { applied_damage, .. } = &mut buf[idx] {
@@ -4350,6 +4486,11 @@ impl Fight {
                 }
                 HitEffect::Charm { duration, save_dc, repeat_save_when_harmed } => {
                     self.apply_charm(tgt, src, save_dc, duration, repeat_save_when_harmed, false, None);
+                }
+                HitEffect::AutoProne => {
+                    if !self.units[tgt].dead() && !self.units[tgt].t.immune_prone && !self.units[tgt].has(St::Prone) {
+                        self.units[tgt].statuses.push(St::Prone);
+                    }
                 }
                 HitEffect::ConsumeLife { heal_die } => {
                     if !self.units[tgt].dead() {
@@ -4727,6 +4868,9 @@ impl Fight {
                 overflow += h.overflow;
                 h.overflow = overflow;
             }
+        }
+        if self.rule_version >= 29 && taken > 0 {
+            self.r29_wake_sleep(u);
         }
         if self.rule_version >= 28 && total > 0 {
             if self.units[u].homunculus_sleep {
@@ -5126,6 +5270,47 @@ impl Fight {
                             fx.push("attack_advantage_modifier:1".to_string());
                             fx.sort();
                         }
+                        if self.rule_version >= 29 {
+                            let mut changed = false;
+                            if let Some(ds) = u.druid_state.as_deref() {
+                                if ds.shillelagh { fx.push("shillelagh:1".to_string()); changed = true; }
+                                if ds.produce_flame { fx.push("produce_flame:1".to_string()); changed = true; }
+                                if ds.longstrider {
+                                    fx.push("longstrider:1".to_string());
+                                    fx.push("speed_override:1".to_string());
+                                    changed = true;
+                                }
+                                if ds.barkskin {
+                                    fx.push("ac_override:1".to_string());
+                                    fx.push("barkskin:1".to_string());
+                                    changed = true;
+                                }
+                                if ds.protection_from_poison {
+                                    fx.push("protection_from_poison:1".to_string());
+                                    fx.push("resistance_override:1".to_string());
+                                    changed = true;
+                                }
+                                if ds.cant_opportunity_attack {
+                                    fx.push("cant_opportunity_attack:1".to_string());
+                                    changed = true;
+                                }
+                                if ds.call_lightning.is_some() {
+                                    fx.push("call_lightning:1".to_string());
+                                    changed = true;
+                                }
+                                if ds.sleep_src.is_some() {
+                                    fx.push("sleep:1".to_string());
+                                    changed = true;
+                                }
+                            }
+                            if self.fog_clouds.iter().any(|z| z.caster == i) {
+                                fx.push("fog_cloud:1".to_string());
+                                changed = true;
+                            }
+                            if changed {
+                                fx.sort();
+                            }
+                        }
                         fx
                     },
                     bst,
@@ -5141,6 +5326,11 @@ impl Fight {
                     }),
                     conc: u.concentration.map(|c| self.objs[c as usize].conc_name().to_string()),
                     cd: caster.filter(|_| u.t.channel_divinity).map(|_| u.cd),
+                    ws: if self.rule_version >= 29 && u.t.druid_level >= 2 {
+                        let left = u.druid_state.as_deref().map_or(u.t.wild_shape_uses, |s| s.wild_shape_uses_left);
+                        let form = u.druid_state.as_deref().and_then(|s| s.wild_shape.as_ref()).map_or(String::new(), |o| o.form.clone());
+                        Some((left, form))
+                    } else { None },
                     pools: {
                         let mut m = std::collections::BTreeMap::new();
                         if let Some(c) = caster.filter(|_| u.pools_init) {
@@ -5270,6 +5460,18 @@ impl Fight {
                 format!("cunning_strike_withdraw:{},{}", dest.0, dest.1)
             }
             Act::FirstAidBonus { target } => format!("first_aid:>{}", self.units[*target].id),
+            Act::WildShape { form_idx } => {
+                let form = self.units[src].t.wild_shape_forms.get(*form_idx).map(|s| s.as_str()).unwrap_or("wolf");
+                format!("wild_shape:{form}")
+            }
+            Act::RevertWildShape => "revert_wild_shape".to_string(),
+            Act::LandsAid { center } => format!("lands_aid:@{},{}", center.0, center.1),
+            Act::WildResurgence { to_spell_slot, slot_level } => {
+                if *to_spell_slot { "wild_resurgence:mode=to_spell_slot".to_string() }
+                else { format!("wild_resurgence:L{slot_level}:mode=to_wild_shape") }
+            }
+            Act::ProduceFlameThrow { target } => format!("produce_flame_throw:>{}", self.units[*target].id),
+            Act::CallLightningBolt { center } => format!("call_lightning_bolt:@{},{}", center.0, center.1),
             other => other.kind().to_string(),
         }
     }
@@ -6837,7 +7039,7 @@ mod srd_level_tests {
         // Web replay v21 omits token_size/cells/climb_speed (1x1) and rejects Large creatures; v22 includes them
         use crate::present::{LevelInput, WebArena, CURRENT_WEB_REPLAY_VERSION};
         use crate::tape::Placement;
-        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 30);
+        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 31);
         let level_skel = LevelInput {
             encounter_id: "test-skel".into(),
             preset_id: "test-skel".into(),

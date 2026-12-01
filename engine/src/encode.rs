@@ -264,7 +264,7 @@ impl Version {
 }
 
 /// The `action_kinds` vocabulary names, in `Act` order of [`act_kind_index`].
-pub const ACTION_KINDS: [&str; 43] = [
+pub const ACTION_KINDS: [&str; 49] = [
     "move",
     "attack",
     "dash",
@@ -314,6 +314,12 @@ pub const ACTION_KINDS: [&str; 43] = [
     "cunning_strike_attack",
     "cunning_strike_withdraw",
     "first_aid_bonus",
+    "wild_shape",
+    "revert_wild_shape",
+    "lands_aid",
+    "wild_resurgence",
+    "produce_flame_throw",
+    "call_lightning_bolt",
 ];
 
 // ----------------------------------------------------------------------------
@@ -717,6 +723,12 @@ pub fn act_kind_index(a: &Act) -> usize {
         Act::CunningStrikeAttack { .. } => 40,
         Act::CunningStrikeWithdraw(_) => 41,
         Act::FirstAidBonus { .. } => 42,
+        Act::WildShape { .. } => 43,
+        Act::RevertWildShape => 44,
+        Act::LandsAid { .. } => 45,
+        Act::WildResurgence { .. } => 46,
+        Act::ProduceFlameThrow { .. } => 47,
+        Act::CallLightningBolt { .. } => 48,
     }
 }
 
@@ -2420,7 +2432,7 @@ fn creature_row_v2(cx: &Ctx, i: usize, row: &mut [f32]) {
                 OnHit::StrengthDrain => ci!("atk_strength_drain"),
                 OnHit::Curse => ci!("atk_curse"),
                 OnHit::Frighten => ci!("atk_frighten"),
-                OnHit::Push { .. } | OnHit::Grapple { .. } | OnHit::Charm { .. } | OnHit::ConsumeLife { .. } => continue,
+                OnHit::Push { .. } | OnHit::Grapple { .. } | OnHit::Charm { .. } | OnHit::ConsumeLife { .. } | OnHit::Prone { .. } => continue,
             };
             row[slot] = 1.0;
         }
@@ -3279,6 +3291,22 @@ fn encode_cand(cx: &Ctx, a: usize, act: &Act, row: &mut [f32], tg: &mut Targets)
             est.p_n = 1.0;
             est.ally(*target, 0.0);
         }
+        Act::WildShape { .. } | Act::RevertWildShape => {
+            row[ai!("uses_bonus_action")] = 1.0;
+            row[ai!("targets_self")] = 1.0;
+        }
+        Act::LandsAid { center } | Act::CallLightningBolt { center } => {
+            row[ai!("uses_action")] = 1.0;
+            cell = cx.canvas(*center) as i16;
+        }
+        Act::WildResurgence { .. } => {
+            row[ai!("no_cost")] = 1.0;
+            row[ai!("targets_self")] = 1.0;
+        }
+        Act::ProduceFlameThrow { target } => {
+            row[ai!("uses_action")] = 1.0;
+            tg.add(*target);
+        }
         Act::CreateSpellSlot { level } => {
             row[ai!("uses_bonus_action")] = 1.0;
             row[ai!("targets_self")] = 1.0;
@@ -3550,7 +3578,8 @@ fn weapon_descriptor(f: &Fight, a: usize, atk: usize, target: Option<usize>, cle
             | OnHit::Push { .. }
             | OnHit::Grapple { .. }
             | OnHit::Charm { .. }
-            | OnHit::ConsumeLife { .. } => {}
+            | OnHit::ConsumeLife { .. }
+            | OnHit::Prone { .. } => {}
         }
     }
     row[ai!("rider_sap")] = b(def.sap);
@@ -3736,7 +3765,7 @@ fn spell_row(cx: &Ctx, a: usize, c: &Cast, row: &mut [f32], tg: &mut Targets, es
             }
         }
         GuidingBolt | Firebolt | RayOfFrost | RayOfSickness | ChromaticOrb | SorcerousBurst | SpiritualWeapon
-        | StarryWisp | PoisonSpray => {
+        | StarryWisp | PoisonSpray | IceKnife | ShockingGrasp => {
             row[ai!("spell_attack_roll")] = 1.0;
             if cx.version == Version::V5 {
                 if s == StarryWisp {
@@ -3754,6 +3783,8 @@ fn spell_row(cx: &Ctx, a: usize, c: &Cast, row: &mut [f32], tg: &mut Targets, es
                 SorcerousBurst => (ranged(120), 1, 8, 0, c.dt.unwrap_or(Dmg::Acid)),
                 StarryWisp => (ranged(60), 1, 8, 0, Dmg::Radiant),
                 PoisonSpray => (ranged(30), 1, 12, 0, Dmg::Poison),
+                IceKnife => (ranged(60), 1, 10, 0, Dmg::Piercing),
+                ShockingGrasp => (WeaponKind::melee(), if f.units[a].t.level >= 5 { 2 } else { 1 }, 8, 0, Dmg::Lightning),
                 _ => (WeaponKind::melee(), 1 + (at - 2).max(0), 8, f.spell_mod(a), Dmg::Force),
             };
             if s == SpiritualWeapon {
@@ -3796,6 +3827,15 @@ fn spell_row(cx: &Ctx, a: usize, c: &Cast, row: &mut [f32], tg: &mut Targets, es
             for &(t, m) in &tg.list[..tg.len] {
                 spell_attack_damage(f, unit.pos, a, t, f.kind_for_spell(a, s, ranged(120)), 2, 6, 0, Dmg::Fire, m as f64, row, est);
             }
+        }
+        Shillelagh | ProduceFlame | Longstrider | Barkskin | ProtectionFromPoison | MistyStep | FogCloud => {
+            if let Some(t) = t0 { tg.add(t); }
+        }
+        HoldPerson | Sleep => {
+            if let Some(t) = t0 { tg.add(t); }
+        }
+        CallLightning => {
+            dmg_desc(row, Dice::new(3 + (at - 3).max(0), 10, 0), Dmg::Lightning);
         }
         MagicMissile => {
             let darts = 3 + (at - 1).max(0);

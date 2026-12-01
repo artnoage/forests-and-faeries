@@ -126,6 +126,9 @@ impl Fight {
             return 0;
         }
         let mut s = self.units[u].speed();
+        if self.rule_version >= 29 && self.has_longstrider(u) && s > 0 {
+            s += 10;
+        }
         let active = self.active_effects(u, EffKey::SpeedOverride);
         let mut ray_of_frost = false;
         for o in active {
@@ -522,7 +525,7 @@ impl Fight {
 
     /// `select_radius` (range, require_los from the caster) with
     /// `_optimize_radius_targets` (the sphere scored without line of sight).
-    fn radius_target(&mut self, u: usize, range_ft: i32, radius_ft: i32, require_los: bool) -> Option<Pos> {
+    pub(crate) fn radius_target(&mut self, u: usize, range_ft: i32, radius_ft: i32, require_los: bool) -> Option<Pos> {
         let cur = self.units[u].pos;
         let max_sq = (range_ft / 5).max(0);
         let mut positions = Vec::new();

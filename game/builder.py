@@ -43,6 +43,7 @@ MAX_LEVEL_BY_CLASS: dict[str, int] = {
     'wizard': 5,
     'sorcerer': 5,
     'bard': 5,
+    'druid': 5,
 }
 # SRD 5.2.1 p. 24 "Starting Equipment at Higher Levels": Level 5 adds +625 GP (500 + 5*25 GP); L2-L4 add +0 GP.
 HIGHER_LEVEL_BONUS_CP: dict[int, int] = {1: 0, 2: 0, 3: 0, 4: 0, 5: 62500}
@@ -92,10 +93,11 @@ ALLOWED_MODELS = (
     {'id': 'curogana', 'label': 'Sorcerer (Draconic)', 'default_class': 'sorcerer'},
     {'id': 'vesper', 'label': 'Bard (Lute & Dagger)', 'default_class': 'bard'},
     {'id': 'naniya', 'label': 'Rogue (Shortsword & Daggers)', 'default_class': 'rogue'},
+    {'id': 'iak', 'label': 'Druid (Oak Staff & Wooden Shield)', 'default_class': 'druid'},
 )
 ALLOWED_MODEL_IDS = frozenset(m['id'] for m in ALLOWED_MODELS)
 
-CASTER_CLASSES = frozenset({'cleric', 'wizard', 'sorcerer', 'bard'})
+CASTER_CLASSES = frozenset({'cleric', 'wizard', 'sorcerer', 'bard', 'druid'})
 NON_CASTER_CLASSES = frozenset({'fighter', 'barbarian', 'rogue'})
 
 # Exact SRD 5.2.1 classes (Levels 1-3, zero new combat rules)
@@ -344,6 +346,39 @@ CLASSES: dict[str, dict[str, Any]] = {
             },
         },
     },
+    'druid': {
+        'id': 'druid',
+        'name': 'Druid',
+        'hit_die': 8,
+        'saves': ('int', 'wis'),
+        'armor_training': ('light', 'shield'),
+        'weapon_proficiencies': ('simple',),
+        'skill_count': 2,
+        'skills': ('animal_handling', 'arcana', 'insight', 'medicine', 'nature', 'perception', 'religion', 'survival'),
+        'subclass_id': 'circle_of_the_land',
+        'subclass_name': 'Circle of the Land',
+        'max_level': 5,
+        'casting_ability': 'wis',
+        'cantrip_counts': {1: 2, 2: 2, 3: 2, 4: 3, 5: 3},
+        'prepared_counts': {1: 4, 2: 5, 3: 6, 4: 7, 5: 9},
+        'default_model': 'iak',
+        'recommended_array': {'str': 8, 'dex': 14, 'con': 13, 'int': 10, 'wis': 15, 'cha': 12},
+        'starting_equipment': {
+            'A': {
+                'label': "Package A: Leather Armor, Shield, Sickle, Quarterstaff (Druidic Focus), Explorer's Pack, Herbalism Kit, 9 GP",
+                'items': [
+                    ('leather_armor', 1), ('shield', 1), ('sickle', 1),
+                    ('quarterstaff', 1), ('explorers_pack', 1), ('herbalism_kit', 1),
+                ],
+                'cp': 900,
+            },
+            'B': {
+                'label': 'Package B: 50 GP (buy your own gear)',
+                'items': [],
+                'cp': 5000,
+            },
+        },
+    },
 }
 
 SPECIES: dict[str, dict[str, Any]] = {
@@ -546,6 +581,59 @@ DIVINE_ORDERS = {
     },
 }
 
+PRIMAL_ORDERS = {
+    'magician': {
+        'id': 'magician',
+        'name': 'Magician',
+        'summary': '+1 Druid cantrip and +WIS modifier to Arcana and Nature checks (sheet bonus).',
+    },
+    'warden': {
+        'id': 'warden',
+        'name': 'Warden',
+        'summary': 'Medium armor training and Martial weapon proficiency.',
+    },
+}
+
+LAND_TERRAINS = {
+    'temperate': {
+        'id': 'temperate',
+        'name': 'Temperate Land',
+        'summary': 'L3: Misty Step, Shocking Grasp, Sleep; L5: Lightning Bolt.',
+        'l3': ('misty_step', 'shocking_grasp', 'sleep'),
+        'l5': ('lightning_bolt',),
+    },
+    'arid': {
+        'id': 'arid',
+        'name': 'Arid Land',
+        'summary': 'L3: Blur, Burning Hands, Fire Bolt; L5: Fireball.',
+        'l3': ('blur', 'burning_hands', 'firebolt'),
+        'l5': ('fireball',),
+    },
+    'polar': {
+        'id': 'polar',
+        'name': 'Polar Land',
+        'summary': 'L3: Fog Cloud, Hold Person, Ray of Frost; L5: Sleet Storm (sheet-only).',
+        'l3': ('fog_cloud', 'hold_person', 'ray_of_frost'),
+        'l5': ('sleet_storm',),
+    },
+    'tropical': {
+        'id': 'tropical',
+        'name': 'Tropical Land',
+        'summary': 'L3: Acid Splash, Ray of Sickness, Web (sheet-only); L5: Stinking Cloud (sheet-only).',
+        'l3': ('acid_splash', 'ray_of_sickness', 'web'),
+        'l5': ('stinking_cloud',),
+    },
+}
+
+WILD_SHAPE_BEASTS = {
+    'wolf': {'id': 'wolf', 'name': 'Wolf', 'cr': 0.25, 'min_level': 2, 'summary': 'CR 1/4 · AC 12 · Speed 40 ft · Pack Tactics · Bite (knocks Prone).'},
+    'panther': {'id': 'panther', 'name': 'Panther', 'cr': 0.25, 'min_level': 2, 'summary': 'CR 1/4 · AC 13 · Speed 50 ft · Nimble Escape · Rend.'},
+    'boar': {'id': 'boar', 'name': 'Boar', 'cr': 0.25, 'min_level': 2, 'summary': 'CR 1/4 · AC 11 · Speed 40 ft · Bloodied Fury · Gore.'},
+    'giant_badger': {'id': 'giant_badger', 'name': 'Giant Badger', 'cr': 0.25, 'min_level': 2, 'summary': 'CR 1/4 · AC 13 · Speed 30 ft · Poison Resistance · Bite.'},
+    'black_bear': {'id': 'black_bear', 'name': 'Black Bear', 'cr': 0.5, 'min_level': 4, 'summary': 'CR 1/2 · AC 11 · Speed 30 ft · Multiattack (2x Rend).'},
+    'ape': {'id': 'ape', 'name': 'Ape', 'cr': 0.5, 'min_level': 4, 'summary': 'CR 1/2 · AC 12 · Speed 30 ft · Multiattack (2x Fist) · Rock.'},
+}
+
 METAMAGIC_OPTIONS = {
     'empowered_spell': {'id': 'empowered_spell', 'name': 'Empowered Spell', 'summary': '1 SP: reroll low spell damage dice.'},
     'heightened_spell': {'id': 'heightened_spell', 'name': 'Heightened Spell', 'summary': '2 SP: impose Disadvantage on one target\'s save.'},
@@ -592,6 +680,11 @@ WEAPONS: dict[str, dict[str, Any]] = {
         'id': 'quarterstaff', 'name': 'Quarterstaff', 'category': 'simple', 'cost_cp': 20,
         'damage': '1d6', 'damage_2': '1d8', 'damage_type': 'bludgeoning', 'range': 5,
         'properties': ('versatile',), 'hand_slots': 1.0, 'mastery': 'topple',
+    },
+    'sickle': {
+        'id': 'sickle', 'name': 'Sickle', 'category': 'simple', 'cost_cp': 100,
+        'damage': '1d4', 'damage_type': 'slashing', 'range': 5,
+        'properties': ('light',), 'hand_slots': 0.5, 'mastery': 'nick',
     },
     'spear': {
         'id': 'spear', 'name': 'Spear', 'category': 'simple', 'cost_cp': 100,
@@ -766,6 +859,7 @@ PACK_ITEM_LABELS: dict[str, str] = {
     'travelers_clothes': "Traveler's Clothes",
     'gaming_set': 'Gaming Set',
     'healers_kit': "Healer's Kit",
+    'herbalism_kit': 'Herbalism Kit',
 }
 
 # Exact SRD 5.2.1 spells supported in Step 1 (combat-active + inert utility).
@@ -774,19 +868,19 @@ PACK_ITEM_LABELS: dict[str, str] = {
 SPELLS: dict[str, dict[str, Any]] = {
     # Cantrips (combat-active)
     'sacred_flame': {'name': 'Sacred Flame', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric',), 'combat': True, 'attack_roll': False},
-    'spare_the_dying': {'name': 'Spare the Dying', 'level': 0, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric',), 'combat': True, 'attack_roll': False},
+    'spare_the_dying': {'name': 'Spare the Dying', 'level': 0, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'druid'), 'combat': True, 'attack_roll': False},
     'acid_splash': {'name': 'Acid Splash', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
     'firebolt': {'name': 'Fire Bolt', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': True, 'native_abilities': ('int', 'cha')},
-    'poison_spray': {'name': 'Poison Spray', 'level': 0, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': True, 'native_abilities': ('int', 'wis', 'cha')},
+    'poison_spray': {'name': 'Poison Spray', 'level': 0, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'druid'), 'combat': True, 'attack_roll': True, 'native_abilities': ('int', 'wis', 'cha')},
     'ray_of_frost': {'name': 'Ray of Frost', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': True, 'native_abilities': ('int', 'cha')},
     'sorcerous_burst': {'name': 'Sorcerous Burst', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('sorcerer',), 'combat': True, 'attack_roll': True, 'native_abilities': ('cha',)},
-    'starry_wisp': {'name': 'Starry Wisp', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('bard',), 'combat': True, 'attack_roll': True, 'native_abilities': ('cha', 'wis')},
+    'starry_wisp': {'name': 'Starry Wisp', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('bard', 'druid'), 'combat': True, 'attack_roll': True, 'native_abilities': ('cha', 'wis')},
     'vicious_mockery': {'name': 'Vicious Mockery', 'level': 0, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': False, 'lists': ('bard',), 'combat': True, 'attack_roll': False},
     # Cantrips (sheet-only / inert)
-    'guidance': {'name': 'Guidance', 'level': 0, 'school': 'divination', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric',), 'combat': False, 'attack_roll': False},
+    'guidance': {'name': 'Guidance', 'level': 0, 'school': 'divination', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'druid'), 'combat': False, 'attack_roll': False},
     'thaumaturgy': {'name': 'Thaumaturgy', 'level': 0, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric',), 'combat': False, 'attack_roll': False},
-    'resistance': {'name': 'Resistance', 'level': 0, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric',), 'combat': False, 'attack_roll': False},
-    'mending': {'name': 'Mending', 'level': 0, 'school': 'transmutation', 'casting_time': '1:minute', 'concentration': False, 'lists': ('cleric', 'wizard', 'sorcerer', 'bard'), 'combat': False, 'attack_roll': False},
+    'resistance': {'name': 'Resistance', 'level': 0, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'druid'), 'combat': False, 'attack_roll': False},
+    'mending': {'name': 'Mending', 'level': 0, 'school': 'transmutation', 'casting_time': '1:minute', 'concentration': False, 'lists': ('cleric', 'wizard', 'sorcerer', 'bard', 'druid'), 'combat': False, 'attack_roll': False},
     'mage_hand': {'name': 'Mage Hand', 'level': 0, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard'), 'combat': False, 'attack_roll': False},
     'minor_illusion': {'name': 'Minor Illusion', 'level': 0, 'school': 'illusion', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard'), 'combat': False, 'attack_roll': False},
     'elementalism': {'name': 'Elementalism', 'level': 0, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': False, 'attack_roll': False},
@@ -794,9 +888,9 @@ SPELLS: dict[str, dict[str, Any]] = {
     # Level 1 (combat-active)
     'bless': {'name': 'Bless', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric',), 'combat': True, 'attack_roll': False},
     'command': {'name': 'Command', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'bard'), 'combat': True, 'attack_roll': False},
-    'cure_wounds': {'name': 'Cure Wounds', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'bard'), 'combat': True, 'attack_roll': False},
+    'cure_wounds': {'name': 'Cure Wounds', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid'), 'combat': True, 'attack_roll': False},
     'guiding_bolt': {'name': 'Guiding Bolt', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric',), 'combat': True, 'attack_roll': True, 'native_abilities': ('wis',)},
-    'healing_word': {'name': 'Healing Word', 'level': 1, 'school': 'evocation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('cleric', 'bard'), 'combat': True, 'attack_roll': False},
+    'healing_word': {'name': 'Healing Word', 'level': 1, 'school': 'evocation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid'), 'combat': True, 'attack_roll': False},
     'protection_from_evil_and_good': {'name': 'Protection from Evil and Good', 'level': 1, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'wizard'), 'combat': True, 'attack_roll': False},
     'sanctuary': {'name': 'Sanctuary', 'level': 1, 'school': 'abjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('cleric',), 'combat': True, 'attack_roll': False},
     'shield_of_faith': {'name': 'Shield of Faith', 'level': 1, 'school': 'abjuration', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('cleric',), 'combat': True, 'attack_roll': False},
@@ -806,15 +900,15 @@ SPELLS: dict[str, dict[str, Any]] = {
     'magic_missile': {'name': 'Magic Missile', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
     'ray_of_sickness': {'name': 'Ray of Sickness', 'level': 1, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': True, 'native_abilities': ('int', 'cha')},
     'shield': {'name': 'Shield', 'level': 1, 'school': 'abjuration', 'casting_time': '1:reaction', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'reaction': True, 'attack_roll': False},
-    'thunderwave': {'name': 'Thunderwave', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard'), 'combat': True, 'attack_roll': False},
-    'faerie_fire': {'name': 'Faerie Fire', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': True, 'lists': ('bard',), 'combat': True, 'attack_roll': False},
+    'thunderwave': {'name': 'Thunderwave', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard', 'druid'), 'combat': True, 'attack_roll': False},
+    'faerie_fire': {'name': 'Faerie Fire', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': True, 'lists': ('bard', 'druid'), 'combat': True, 'attack_roll': False},
     # Level 1 (sheet-only / inert)
     'detect_magic': {'name': 'Detect Magic', 'level': 1, 'school': 'divination', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'wizard', 'bard'), 'combat': False, 'attack_roll': False},
     'disguise_self': {'name': 'Disguise Self', 'level': 1, 'school': 'illusion', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard'), 'combat': False, 'attack_roll': False},
     'animal_friendship': {'name': 'Animal Friendship', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': False, 'lists': ('bard',), 'combat': False, 'attack_roll': False},
     # Level 2 (combat-active)
-    'aid': {'name': 'Aid', 'level': 2, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'bard'), 'combat': True, 'attack_roll': False},
-    'lesser_restoration': {'name': 'Lesser Restoration', 'level': 2, 'school': 'abjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('cleric', 'bard'), 'combat': True, 'attack_roll': False},
+    'aid': {'name': 'Aid', 'level': 2, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid'), 'combat': True, 'attack_roll': False},
+    'lesser_restoration': {'name': 'Lesser Restoration', 'level': 2, 'school': 'abjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid'), 'combat': True, 'attack_roll': False},
     'spiritual_weapon': {'name': 'Spiritual Weapon', 'level': 2, 'school': 'evocation', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('cleric',), 'combat': True, 'attack_roll': True, 'native_abilities': ('wis',)},
     'blur': {'name': 'Blur', 'level': 2, 'school': 'illusion', 'casting_time': '1:action', 'concentration': True, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
     'dragons_breath': {'name': "Dragon's Breath", 'level': 2, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
@@ -828,13 +922,31 @@ SPELLS: dict[str, dict[str, Any]] = {
     'fireball': {'name': 'Fireball', 'level': 3, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
     'lightning_bolt': {'name': 'Lightning Bolt', 'level': 3, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
     'mass_healing_word': {'name': 'Mass Healing Word', 'level': 3, 'school': 'abjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('cleric', 'bard'), 'combat': True, 'attack_roll': False},
-    'revivify': {'name': 'Revivify', 'level': 3, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric',), 'combat': True, 'attack_roll': False, 'requires_diamond_300gp': True},
+    'revivify': {'name': 'Revivify', 'level': 3, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'druid'), 'combat': True, 'attack_roll': False, 'requires_diamond_300gp': True},
     'hypnotic_pattern': {'name': 'Hypnotic Pattern', 'level': 3, 'school': 'illusion', 'casting_time': '1:action', 'concentration': True, 'lists': ('bard', 'sorcerer', 'wizard'), 'combat': True, 'attack_roll': False},
     'beacon_of_hope': {'name': 'Beacon of Hope', 'level': 3, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric',), 'combat': True, 'attack_roll': False},
-    'protection_from_energy': {'name': 'Protection from Energy', 'level': 3, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'sorcerer', 'wizard'), 'combat': True, 'attack_roll': False},
+    'protection_from_energy': {'name': 'Protection from Energy', 'level': 3, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'sorcerer', 'wizard', 'druid'), 'combat': True, 'attack_roll': False},
     # Level 3 (sheet-only / inert for now)
     'fear': {'name': 'Fear', 'level': 3, 'school': 'illusion', 'casting_time': '1:action', 'concentration': True, 'lists': ('bard', 'sorcerer', 'wizard'), 'combat': False, 'attack_roll': False},
     'fly': {'name': 'Fly', 'level': 3, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': True, 'lists': ('sorcerer', 'wizard'), 'combat': False, 'attack_roll': False},
+    # Rule 29 Druid & Circle of the Land spells (SRD 5.2.1)
+    'shillelagh': {'name': 'Shillelagh', 'level': 0, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('druid',), 'combat': True, 'attack_roll': False},
+    'produce_flame': {'name': 'Produce Flame', 'level': 0, 'school': 'conjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('druid',), 'combat': True, 'attack_roll': True, 'native_abilities': ('wis',)},
+    'shocking_grasp': {'name': 'Shocking Grasp', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': True, 'native_abilities': ('int', 'cha')},
+    'druidcraft': {'name': 'Druidcraft', 'level': 0, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': False, 'lists': ('druid',), 'combat': False, 'attack_roll': False},
+    'entangle': {'name': 'Entangle', 'level': 1, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid',), 'combat': True, 'attack_roll': False},
+    'fog_cloud': {'name': 'Fog Cloud', 'level': 1, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid', 'wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
+    'ice_knife': {'name': 'Ice Knife', 'level': 1, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('druid', 'wizard', 'sorcerer'), 'combat': True, 'attack_roll': True, 'native_abilities': ('int', 'wis', 'cha')},
+    'longstrider': {'name': 'Longstrider', 'level': 1, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': False, 'lists': ('druid', 'wizard', 'bard'), 'combat': True, 'attack_roll': False},
+    'sleep': {'name': 'Sleep', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': True, 'lists': ('wizard', 'sorcerer', 'bard'), 'combat': True, 'attack_roll': False},
+    'barkskin': {'name': 'Barkskin', 'level': 2, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('druid',), 'combat': True, 'attack_roll': False},
+    'hold_person': {'name': 'Hold Person', 'level': 2, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid', 'cleric', 'wizard', 'sorcerer', 'bard'), 'combat': True, 'attack_roll': False},
+    'misty_step': {'name': 'Misty Step', 'level': 2, 'school': 'conjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
+    'protection_from_poison': {'name': 'Protection from Poison', 'level': 2, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('druid', 'cleric'), 'combat': True, 'attack_roll': False},
+    'web': {'name': 'Web', 'level': 2, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('wizard', 'sorcerer'), 'combat': False, 'attack_roll': False},
+    'call_lightning': {'name': 'Call Lightning', 'level': 3, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid',), 'combat': True, 'attack_roll': False},
+    'sleet_storm': {'name': 'Sleet Storm', 'level': 3, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid', 'wizard', 'sorcerer'), 'combat': False, 'attack_roll': False},
+    'stinking_cloud': {'name': 'Stinking Cloud', 'level': 3, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('wizard', 'sorcerer', 'bard'), 'combat': False, 'attack_roll': False},
 }
 
 RECIPE_ALLOWED_KEYS = frozenset({
@@ -842,7 +954,7 @@ RECIPE_ALLOWED_KEYS = frozenset({
     'background', 'bg_asi_mode', 'bg_asi', 'l4_asi_mode', 'l4_asi', 'ability_method', 'base_abilities',
     'class_skills', 'species_skill', 'versatile_feat', 'skilled_skills',
     'primal_knowledge_skill', 'lore_skills', 'expertise', 'scholar_skill',
-    'fighting_style', 'divine_order', 'metamagic', 'weapon_masteries',
+    'fighting_style', 'divine_order', 'primal_order', 'land_terrain', 'wild_shape_forms', 'metamagic', 'weapon_masteries',
     'class_equip_choice', 'bg_equip_choice', 'purchases',
     'equipped_armor', 'equipped_shield', 'equipped_weapons',
     'class_cantrips', 'class_prepared', 'wizard_spellbook', 'prior_spellbook', 'evocation_savant',
@@ -1012,6 +1124,9 @@ def builder_options() -> dict[str, Any]:
         'origin_feats': ORIGIN_FEATS,
         'fighting_styles': FIGHTING_STYLES,
         'divine_orders': DIVINE_ORDERS,
+        'primal_orders': PRIMAL_ORDERS,
+        'land_terrains': LAND_TERRAINS,
+        'wild_shape_beasts': WILD_SHAPE_BEASTS,
         'metamagic': METAMAGIC_OPTIONS,
         'mastery_weapons': list(MASTERY_WEAPONS),
         'higher_level_bonus_cp': {str(k): v for k, v in HIGHER_LEVEL_BONUS_CP.items()},
@@ -1262,6 +1377,41 @@ def validate_and_derive(
     elif divine_order not in (None, ''):
         err('divine_order', 'Only Clerics choose a Divine Order.')
 
+    primal_order = recipe.get('primal_order')
+    if class_id == 'druid':
+        if not isinstance(primal_order, str) or primal_order not in PRIMAL_ORDERS:
+            err('primal_order', 'Druid must choose Magician or Warden.')
+    elif primal_order not in (None, ''):
+        err('primal_order', 'Only Druids choose a Primal Order.')
+
+    land_terrain = recipe.get('land_terrain')
+    if class_id == 'druid' and level >= 3:
+        if land_terrain in (None, ''):
+            land_terrain = 'temperate'
+        if not isinstance(land_terrain, str) or land_terrain not in LAND_TERRAINS:
+            err('land_terrain', 'Circle of the Land Druid (Level 3+) must choose Arid, Polar, Temperate, or Tropical.')
+    elif land_terrain not in (None, ''):
+        err('land_terrain', 'Circle of the Land terrain is available only to Level 3+ Druids.')
+
+    wild_shape_forms: list[str] = []
+    if class_id == 'druid' and level >= 2:
+        max_forms = 6 if level >= 4 else 4
+        max_cr = 0.5 if level >= 4 else 0.25
+        allowed_beasts = [bid for bid, b in WILD_SHAPE_BEASTS.items() if b['cr'] <= max_cr]
+        ws_raw = recipe.get('wild_shape_forms')
+        if ws_raw in (None, []):
+            wild_shape_forms = list(allowed_beasts[:max_forms])
+        else:
+            ws_clean = _clean_str_list(ws_raw, 'wild_shape_forms', errors, max_len=6)
+            if not (1 <= len(ws_clean) <= max_forms) or len(set(ws_clean)) != len(ws_clean):
+                err('wild_shape_forms', f'Level {level} Druid may prepare 1–{max_forms} distinct Wild Shape forms.')
+            elif any(b not in allowed_beasts for b in ws_clean):
+                err('wild_shape_forms', f'Wild Shape forms at Level {level} must be CR <= {max_cr} beasts from {", ".join(allowed_beasts)}.')
+            else:
+                wild_shape_forms = ws_clean
+    elif recipe.get('wild_shape_forms') not in (None, []):
+        err('wild_shape_forms', 'Wild Shape forms are available only to Level 2+ Druids.')
+
     metamagic: list[str] = []
     if class_id == 'sorcerer' and level >= 2:
         mm_raw = _clean_str_list(recipe.get('metamagic'), 'metamagic', errors, max_len=4)
@@ -1483,6 +1633,9 @@ def validate_and_derive(
     if class_id == 'cleric' and divine_order == 'protector':
         armor_profs.add('heavy')
         weapon_profs.add('martial')
+    if class_id == 'druid' and primal_order == 'warden':
+        armor_profs.add('medium')
+        weapon_profs.add('martial')
 
     eq_armor = recipe.get('equipped_armor')
     if eq_armor == '':
@@ -1661,7 +1814,7 @@ def validate_and_derive(
                 err('mi_wizard_spell', 'mi_wizard_spell requires Magic Initiate (Wizard).')
 
         # Class Cantrips
-        need_cantrips = cls['cantrip_counts'][level] + (1 if class_id == 'cleric' and divine_order == 'thaumaturge' else 0)
+        need_cantrips = cls['cantrip_counts'][level] + (1 if class_id == 'cleric' and divine_order == 'thaumaturge' else 0) + (1 if class_id == 'druid' and primal_order == 'magician' else 0)
         class_cantrips = _clean_str_list(recipe.get('class_cantrips'), 'class_cantrips', errors, max_len=10)
         valid_cls_c0 = set(_spells_for_class(class_id, 0))
         if len(class_cantrips) != need_cantrips or len(set(class_cantrips)) != need_cantrips:
@@ -1679,6 +1832,14 @@ def validate_and_derive(
             for s in cls.get('always_prepared_l5', ()):
                 if s not in always_prepared:
                     always_prepared.append(s)
+        if class_id == 'druid' and level >= 3 and land_terrain in LAND_TERRAINS:
+            for s in LAND_TERRAINS[land_terrain]['l3']:
+                if s not in always_prepared:
+                    always_prepared.append(s)
+            if level >= 5:
+                for s in LAND_TERRAINS[land_terrain]['l5']:
+                    if s not in always_prepared:
+                        always_prepared.append(s)
         for s in always_prepared:
             if s in origin_spell_ids:
                 err('mi_wizard_spell' if has_mi_wizard else 'mi_cleric_spell',
@@ -2081,6 +2242,22 @@ def validate_and_derive(
             features.append({'id': 'ability_score_improvement'})
         if level >= 5:
             features.append({'id': 'sorcerous_restoration'})
+    elif class_id == 'druid':
+        features.append({'id': 'spellcasting'})
+        features.append({'id': 'druidic'})
+        features.append({'id': 'primal_order', 'order': primal_order})
+        if level >= 2:
+            features.append({'id': 'wild_shape', 'uses': 2, 'forms': list(wild_shape_forms), 'druid_level': level})
+            features.append({'id': 'wild_companion'})
+        if level >= 3:
+            features.append({'id': 'druid_subclass'})
+        if level >= 4:
+            features.append({'id': 'ability_score_improvement'})
+        if level >= 5:
+            features.append({'id': 'wild_resurgence'})
+        if level >= 3:
+            features.append({'id': 'circle_of_the_land_spells'})
+            features.append({'id': 'lands_aid', 'dice': '2d6'})
     elif class_id == 'bard':
         bi_uses = max(1, mods['cha'])
         bi_die = '1d8' if level >= 5 else '1d6'
@@ -2134,6 +2311,11 @@ def validate_and_derive(
         notes.append('Draconic Spells Fear and Fly are kept on your sheet as inert for now.')
     if level >= 5:
         notes.append('Starting Equipment at Higher Levels (SRD 5.2.1 p. 24): +625 GP starting gold bonus applied.')
+    if class_id == 'druid' and primal_order == 'magician':
+        wis_bonus = max(1, mods['wis'])
+        skills_map['arcana'] = skills_map.get('arcana', mods['int']) + wis_bonus
+        skills_map['nature'] = skills_map.get('nature', mods['int']) + wis_bonus
+        notes.append(f'Primal Order (Magician): +{wis_bonus} Wisdom bonus applied to Arcana and Nature on your sheet.')
 
     all_sheet_spells: list[str] = []
     if is_caster:
@@ -2394,6 +2576,17 @@ def validate_and_derive(
                 gained.append('Proficiency Bonus +3, Cantrips scale (2 dice), +625 GP starting gold')
                 gained.append('5 Sorcery Points (Font of Magic L3 slot = 5 SP), Draconic Resilience +5 HP, Sorcerous Restoration (sheet-only)')
                 gained.append('+2 L3 slots, +2 prepared spells (9), Draconic L5 spells: Fear, Fly (inert)')
+        elif class_id == 'druid':
+            if nxt == 2:
+                gained.append('Wild Shape (2 uses, 4 CR 1/4 Beast forms: Wolf, Panther, Boar, Giant Badger), Wild Companion, +1 L1 slot (3), +1 prepared spell (5)')
+            elif nxt == 3:
+                gained.append("Circle of the Land: Land's Aid (2d6 radiant/necrotic + heal, 10-ft sphere), Circle Spells, +1 L1 slot (4), +2 L2 slots, +1 prepared spell (6)")
+            elif nxt == 4:
+                gained.append('Ability Score Improvement (+2 to one ability or +1/+1, cap 20)')
+                gained.append('Wild Shape expands to CR 1/2 (6 forms: +Black Bear, Ape), +1 cantrip (3), +1 L2 slot (3), +1 prepared spell (7)')
+            elif nxt == 5:
+                gained.append('Proficiency Bonus +3, Cantrips scale (2 dice, Shillelagh d10), +625 GP starting gold')
+                gained.append('Wild Resurgence (convert Spell Slot <-> Wild Shape), +2 L3 slots, +2 prepared spells (9), L5 Circle of the Land spell')
         elif class_id == 'bard':
             if nxt == 2:
                 gained.append('Expertise (2 skills), Jack of All Trades (+1 non-proficient checks), +1 L1 slot (3), +1 prepared spell (5)')
@@ -2476,6 +2669,9 @@ def validate_and_derive(
         } if spellcasting_doc else None,
         'warnings': warnings,
         'notes': notes,
+        'primal_order': primal_order if class_id == 'druid' else None,
+        'land_terrain': land_terrain if (class_id == 'druid' and level >= 3) else None,
+        'wild_shape_forms': list(wild_shape_forms) if (class_id == 'druid' and level >= 2) else [],
         'next_level_preview': next_level_preview,
     }
 

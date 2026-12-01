@@ -11,6 +11,7 @@ pub mod ai;
 pub mod balance;
 pub mod barbarian;
 pub mod bard;
+pub mod druid;
 pub mod rogue;
 pub mod batch;
 pub mod catalog;

@@ -120,6 +120,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
   const units = new Map();
   const torchFlames = [];
   const stepPuffs = [];
+  const wildShapeFx = [];
   const motes = [];
   const boardTrees = [];
   let activeThemeId = 'forged_hall';
@@ -1425,6 +1426,31 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     stepPuffs.push({ mesh: s, mat: m, born: performance.now() });
   }
 
+  function spawnWildShapeVfx(x, z, entering) {
+    if (reducedMotion) return;
+    const now = performance.now();
+    const ringColor = entering ? '#38d97c' : '#9be66a';
+    const leafColor = entering ? '#5ef29a' : '#d2f58c';
+    const ringGeo = geometry('ws-ring', () => new THREE.TorusGeometry(0.45, 0.036, 8, 36));
+    const ringMat = new THREE.MeshBasicMaterial({ color: ringColor, transparent: true, opacity: 0.9, depthWrite: false });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, 0.08, z);
+    dustGroup.add(ring);
+    const leaves = [];
+    const leafGeo = geometry('ws-leaf', () => new THREE.OctahedronGeometry(0.065));
+    for (let i = 0; i < 14; i++) {
+      const lm = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? leafColor : ringColor, transparent: true, opacity: 0.92, depthWrite: false });
+      const leaf = new THREE.Mesh(leafGeo, lm);
+      const angle = (i / 14) * Math.PI * 2;
+      leaf.position.set(x + Math.cos(angle) * 0.32, 0.14 + (i % 3) * 0.12, z + Math.sin(angle) * 0.32);
+      dustGroup.add(leaf);
+      leaves.push({ mesh: leaf, mat: lm, angle, phase: (i % 5) * 0.18, radius: 0.28 + (i % 3) * 0.11 });
+    }
+    wildShapeFx.push({ x, z, ring, ringMat, leaves, born: now, duration: 550 });
+    requestRender();
+  }
+
   const unitSize = u => Math.max(1, Number(u?.token_size) || 1);
   const unitCells = (u, x = u?.x, y = u?.y) => {
     if (u && x === u.x && y === u.y && Array.isArray(u.cells) && u.cells.length) {
@@ -1628,6 +1654,46 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       const g = new THREE.Group(); g.name = 'mark-bless'; root.add(g);
       mesh(g, geometry('mark-ring', () => new THREE.TorusGeometry(0.46, 0.028, 6, 36)), glow('#ffe27a', 0.85), 0, 0.12, 0).rotation.x = -Math.PI / 2;
       mesh(g, geometry('mark-halo', () => new THREE.TorusGeometry(0.2, 0.02, 6, 28)), glow('#fff0a8', 0.9), 0, 1.22 * (unit.model?.scale || 1) + 0.28, 0).rotation.x = -Math.PI / 2;
+      return g;
+    },
+    wild_shape: root => {
+      const g = new THREE.Group(); g.name = 'mark-wild_shape'; root.add(g);
+      mesh(g, geometry('mark-ring', () => new THREE.TorusGeometry(0.46, 0.028, 6, 36)), glow('#38d97c', 0.9), 0, 0.11, 0).rotation.x = -Math.PI / 2;
+      return g;
+    },
+    barkskin: (root, unit) => {
+      const g = new THREE.Group(); g.name = 'mark-barkskin'; root.add(g);
+      mesh(g, sphere, glow('#7a5b3a', 0.2), 0, 0.58 * (unit.model?.scale || 1), 0, 0.5, 0.68, 0.5);
+      return g;
+    },
+    shillelagh: root => {
+      const g = new THREE.Group(); g.name = 'mark-shillelagh'; root.add(g);
+      mesh(g, geometry('mark-ring', () => new THREE.TorusGeometry(0.46, 0.028, 6, 36)), glow('#6ae67e', 0.8), 0, 0.12, 0).rotation.x = -Math.PI / 2;
+      return g;
+    },
+    produce_flame: (root, unit) => {
+      const g = new THREE.Group(); g.name = 'mark-produce_flame'; root.add(g);
+      mesh(g, sphere, glow('#ff9438', 0.9), 0.24, 0.82 * (unit.model?.scale || 1), 0.16, 0.09, 0.12, 0.09);
+      return g;
+    },
+    longstrider: root => {
+      const g = new THREE.Group(); g.name = 'mark-longstrider'; root.add(g);
+      mesh(g, geometry('mark-ring', () => new THREE.TorusGeometry(0.46, 0.028, 6, 36)), glow('#7ee0ff', 0.8), 0, 0.10, 0).rotation.x = -Math.PI / 2;
+      return g;
+    },
+    protection_from_poison: root => {
+      const g = new THREE.Group(); g.name = 'mark-protection_from_poison'; root.add(g);
+      mesh(g, geometry('mark-ring', () => new THREE.TorusGeometry(0.46, 0.028, 6, 36)), glow('#6bf0b8', 0.85), 0, 0.12, 0).rotation.x = -Math.PI / 2;
+      return g;
+    },
+    call_lightning: (root, unit) => {
+      const g = new THREE.Group(); g.name = 'mark-call_lightning'; root.add(g);
+      mesh(g, geometry('mark-halo', () => new THREE.TorusGeometry(0.24, 0.024, 6, 28)), glow('#a5d8ff', 0.92), 0, 1.32 * (unit.model?.scale || 1) + 0.34, 0).rotation.x = -Math.PI / 2;
+      return g;
+    },
+    sleep: (root, unit) => {
+      const g = new THREE.Group(); g.name = 'mark-sleep'; root.add(g);
+      mesh(g, geometry('mark-halo', () => new THREE.TorusGeometry(0.2, 0.02, 6, 28)), glow('#c4a7ff', 0.88), 0, 1.15 * (unit.model?.scale || 1) + 0.25, 0).rotation.x = -Math.PI / 2;
       return g;
     },
     aid: root => {
@@ -2217,8 +2283,31 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     for (const data of nextState.units || []) {
       aliveIds.add(data.id);
       let entry = units.get(data.id);
+      const prevForm = entry?.data?.wild_shape_form || null;
+      const nextForm = data.wild_shape_form || null;
+      const formChanged = Boolean(entry && prevForm !== nextForm);
       if (entry && (entry.data.kind !== data.kind || entry.data.team !== data.team)) {
         removeUnit(entry); units.delete(data.id); entry = null;
+      } else if (formChanged) {
+        const nextCk = resolveCastKey(data);
+        if (nextCk) requestCastModel(nextCk);
+        spawnWildShapeVfx(entry.root.position.x, entry.root.position.z, Boolean(nextForm));
+        if (nextCk && castReadyFor(data)) {
+          const prevPos = entry.root.position.clone();
+          const prevYaw = entry.body.rotation.y;
+          const prevTargetYaw = entry.targetYaw;
+          removeUnit(entry);
+          entry = makeUnit(data);
+          entry.root.position.copy(prevPos);
+          entry.body.rotation.y = prevYaw;
+          entry.targetYaw = prevTargetYaw;
+          entry.wildShapePulseStart = now;
+          units.set(data.id, entry);
+          renderer.shadowMap.needsUpdate = true;
+        } else {
+          upgradePending = true;
+          entry.wildShapePulseStart = now;
+        }
       }
       if (!entry) { entry = makeUnit(data); units.set(data.id, entry); }
       const fromC = unitCenter(entry.data), toC = unitCenter(data);
@@ -3227,6 +3316,44 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       }
     }
 
+    // Wild Shape emerald leaf swirl & ring burst VFX
+    for (let i = wildShapeFx.length - 1; i >= 0; i--) {
+      const fx = wildShapeFx[i];
+      const q = (now - fx.born) / fx.duration;
+      if (q >= 1) {
+        fx.ring.removeFromParent(); fx.ringMat.dispose();
+        for (const lf of fx.leaves) { lf.mesh.removeFromParent(); lf.mat.dispose(); }
+        wildShapeFx.splice(i, 1);
+      } else {
+        const s = 0.65 + q * 1.45;
+        fx.ring.scale.set(s, s, 1);
+        fx.ring.position.y = 0.08 + q * 0.28;
+        fx.ringMat.opacity = 0.9 * (1 - q);
+        for (const lf of fx.leaves) {
+          const ang = lf.angle + q * Math.PI * 2.4;
+          const r = lf.radius * (1 + q * 0.55);
+          lf.mesh.position.set(fx.x + Math.cos(ang) * r, 0.16 + q * 1.35 + lf.phase * 0.4, fx.z + Math.sin(ang) * r);
+          lf.mesh.rotation.y = ang * 1.5;
+          lf.mesh.rotation.z = q * Math.PI * 2;
+          lf.mat.opacity = 0.92 * (1 - q * q);
+        }
+        animate = true;
+      }
+    }
+    for (const entry of units.values()) {
+      if (entry.wildShapePulseStart) {
+        const pq = (now - entry.wildShapePulseStart) / 450;
+        if (pq >= 1) {
+          entry.body.scale.setScalar(1);
+          entry.wildShapePulseStart = 0;
+        } else {
+          const sc = pq < 0.45 ? (0.72 + (pq / 0.45) * 0.40) : (1.12 - ((pq - 0.45) / 0.55) * 0.12);
+          entry.body.scale.setScalar(sc);
+          animate = true;
+        }
+      }
+    }
+
     // Conjured Spiritual Weapon gentle hover & ambient dungeon motes
     if (idleLoop || playback) {
       for (const fw of forceWeapons.values()) {
@@ -3422,6 +3549,8 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     media?.removeEventListener?.('change', motionChanged);
     for (const pf of stepPuffs) { pf.mesh.removeFromParent(); pf.mat.dispose(); }
     stepPuffs.length = 0;
+    for (const fx of wildShapeFx) { fx.ring.removeFromParent(); fx.ringMat.dispose(); for (const lf of fx.leaves) { lf.mesh.removeFromParent(); lf.mat.dispose(); } }
+    wildShapeFx.length = 0;
     clearMotes();
     clearBoardTrees();
     for (const entry of units.values()) removeUnit(entry);

@@ -3,7 +3,7 @@
 //! (Homunculus, Animated Flying Sword, Flesh Golem) — SRD 5.2.1.
 
 use ember_rs::batch::{
-    natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_27,
+    natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_27, NATURAL20_COMMIT_RULE_28,
 };
 use ember_rs::content::{ContentPool, Dmg};
 use ember_rs::engine::{Act, Fight, St, CURRENT_RULE_VERSION};
@@ -42,10 +42,10 @@ fn find_unit(f: &Fight, id: &str) -> usize {
 
 #[test]
 fn rule28_pins_and_all_12_templates_load() {
-    assert_eq!(CURRENT_RULE_VERSION, 28);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 30);
+    assert_eq!(CURRENT_RULE_VERSION, 29);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 31);
     assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT_RULE_27);
-    assert_eq!(natural20_commit_for_rule_version(28), NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(29), NATURAL20_COMMIT.trim());
 
     let pool = ContentPool::global();
     // 5 Rogue levels
@@ -335,7 +335,7 @@ fn rule28_bidirectional_fixtures_replay_without_divergence() {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         let tape = ember_rs::tape::Tape::load(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(tape.header.version, 28, "{name}: expected rule_version 28");
-        assert_eq!(tape.header.n20_commit, NATURAL20_COMMIT.trim(), "{name}: expected pinned Rule 28 commit");
+        assert_eq!(tape.header.n20_commit, NATURAL20_COMMIT_RULE_28, "{name}: expected pinned Rule 28 commit");
         match ember_rs::replay::replay_tape(&tape) {
             ember_rs::replay::Outcome::Match { .. } => {}
             ember_rs::replay::Outcome::Diverged(d) => panic!("{name} diverged at event #{}: {}", d.index, d.detail),

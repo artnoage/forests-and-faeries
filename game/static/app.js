@@ -28,6 +28,10 @@
     lesser_restoration: 'Lesser Restoration', protection_from_evil_and_good: 'Prot. Evil & Good',
     faerie_fire: 'Faerie Fire', see_invisibility: 'See Invisibility', vicious_mockery: 'Vicious Mockery',
     starry_wisp: 'Starry Wisp', poison_spray: 'Poison Spray', ray_of_sickness: 'Ray of Sickness',
+    shillelagh: 'Shillelagh', produce_flame: 'Produce Flame', ice_knife: 'Ice Knife', longstrider: 'Longstrider',
+    barkskin: 'Barkskin', hold_person: 'Hold Person', protection_from_poison: 'Prot. from Poison', call_lightning: 'Call Lightning',
+    misty_step: 'Misty Step', shocking_grasp: 'Shocking Grasp', fog_cloud: 'Fog Cloud', entangle: 'Entangle',
+    wild_shape: 'Wild Shape', lands_aid: "Land's Aid", wild_resurgence: 'Wild Resurgence', giant_badger: 'Giant Badger', black_bear: 'Black Bear',
     invisibility: 'Invisibility', detect_magic: 'Detect Magic', disguise_self: 'Disguise Self',
     animal_friendship: 'Animal Friendship', alter_self: 'Alter Self',
     guidance: 'Guidance', resistance: 'Resistance', thaumaturgy: 'Thaumaturgy', mending: 'Mending',
@@ -47,7 +51,7 @@
 
   const HERO_MODEL_PORTRAIT = {
     guy: 'fighter', mara: 'fighter', chruna: 'barbarian', naniya: 'rogue',
-    elion: 'cleric', ilyra: 'mage', curogana: 'sorcerer', vesper: 'bard',
+    elion: 'cleric', ilyra: 'mage', curogana: 'sorcerer', vesper: 'bard', iak: 'dryad',
   };
 
   function portraitSymbol(unit) {
@@ -79,6 +83,9 @@
     if (raw.includes('goblin')) return 'goblin';
     if (raw.includes('barbarian') || raw.includes('chruna')) return 'barbarian';
     if (raw.includes('rogue') || raw.includes('naniya')) return 'rogue';
+    if (raw.includes('druid') || raw.includes('iak')) return 'dryad';
+    if (raw.includes('wolf') || raw.includes('panther') || raw.includes('boar') || raw.includes('giant_badger')) return 'blink_dog';
+    if (raw.includes('black_bear') || raw.includes('ape')) return 'owlbear';
     if (raw.includes('bard') || raw.includes('vesper')) return 'bard';
     if (raw.includes('cleric') || raw.includes('elion')) return 'cleric';
     if (raw.includes('sorcerer') || raw.includes('curogana')) return 'sorcerer';
@@ -464,6 +471,7 @@
     animated_flying_sword: { resistances: [], immunities: ['poison', 'psychic'], vulnerabilities: [] },
     flesh_golem: { resistances: [], immunities: ['lightning', 'poison'], vulnerabilities: [] },
     homunculus: { resistances: [], immunities: ['poison'], vulnerabilities: [] },
+    giant_badger: { resistances: ['poison'], immunities: [], vulnerabilities: [] },
     ghast: { resistances: ['necrotic'], immunities: ['poison'], vulnerabilities: [] },
     ghoul: { resistances: [], immunities: ['poison'], vulnerabilities: [] },
     mummy: { resistances: [], immunities: ['necrotic', 'poison'], vulnerabilities: ['fire'] },
@@ -669,7 +677,11 @@
   function conditionLabels(unit) {
     const conditions = (unit.conditions || []).filter(c => !['dead', 'unconscious'].includes(c));
     const prettyMark = m => NICE_NAMES[m] || String(m || '').replace(/_/g, ' ');
-    const list = [...new Set([...conditions, ...(unit.marks || []).map(prettyMark)].filter(Boolean))];
+    const extra = [];
+    if (unit.wild_shape_form) extra.push(`Wild Shape: ${niceName(unit.wild_shape_form)}`);
+    if (Number(unit.temp_hp) > 0) extra.push(`+${unit.temp_hp} Temp HP`);
+    const rawMarks = (unit.marks || []).filter(m => !(m === 'wild_shape' && unit.wild_shape_form)).map(prettyMark);
+    const list = [...new Set([...extra, ...conditions, ...rawMarks].filter(Boolean))];
     if (isInvisibleHeard(unit)) {
       return ['Invisible — heard here', ...list.filter(c => c !== 'invisible')];
     }
@@ -2875,13 +2887,13 @@
     ability_method: 'abilities', base_abilities: 'abilities', l4_asi_mode: 'abilities', l4_asi: 'abilities',
     class_skills: 'class', species_skill: 'class', skilled_skills: 'class',
     primal_knowledge_skill: 'class', expertise: 'class', lore_skills: 'class',
-    scholar_skill: 'class', fighting_style: 'class', divine_order: 'class',
+    scholar_skill: 'class', fighting_style: 'class', divine_order: 'class', primal_order: 'class', land_terrain: 'class', wild_shape_forms: 'class',
     metamagic: 'class', weapon_masteries: 'class',
     class_equip_choice: 'equipment', bg_equip_choice: 'equipment', purchases: 'equipment',
     equipped_armor: 'equipment', equipped_shield: 'equipment', equipped_weapons: 'equipment',
     class_cantrips: 'spells', class_prepared: 'spells', wizard_spellbook: 'spells', prior_spellbook: 'spells', evocation_savant: 'spells',
   };
-  const CASTER_SET = new Set(['cleric', 'wizard', 'sorcerer', 'bard']);
+  const CASTER_SET = new Set(['cleric', 'wizard', 'sorcerer', 'bard', 'druid']);
   const ABIL_IDS = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   const PB_COSTS = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
 
@@ -2961,6 +2973,9 @@
       scholar_skill: null,
       fighting_style: classId === 'fighter' ? 'defense' : null,
       divine_order: classId === 'cleric' ? 'protector' : null,
+      primal_order: classId === 'druid' ? 'magician' : null,
+      land_terrain: classId === 'druid' && level >= 3 ? 'temperate' : null,
+      wild_shape_forms: [],
       metamagic: [],
       weapon_masteries: [],
       class_equip_choice: 'A',
@@ -3112,6 +3127,27 @@
     } else {
       r.divine_order = null;
     }
+    if (r.class_id === 'druid') {
+      r.primal_order = builderOptions.primal_orders?.[r.primal_order] ? r.primal_order : 'magician';
+      if (r.level >= 3) {
+        r.land_terrain = builderOptions.land_terrains?.[r.land_terrain] ? r.land_terrain : 'temperate';
+      } else {
+        r.land_terrain = null;
+      }
+      if (r.level >= 2) {
+        const maxCr = r.level >= 4 ? 0.5 : 0.25;
+        const maxF = r.level >= 4 ? 6 : 4;
+        const allowed = Object.values(builderOptions.wild_shape_beasts || {}).filter(b => b.cr <= maxCr).map(b => b.id);
+        const cur = (r.wild_shape_forms || []).filter(id => allowed.includes(id));
+        r.wild_shape_forms = cur.length ? cur.slice(0, maxF) : allowed.slice(0, maxF);
+      } else {
+        r.wild_shape_forms = [];
+      }
+    } else {
+      r.primal_order = null;
+      r.land_terrain = null;
+      r.wild_shape_forms = [];
+    }
     r.metamagic = (r.class_id === 'sorcerer' && r.level >= 2) ? ['empowered_spell', 'heightened_spell'] : [];
     if (r.class_id === 'fighter' || r.class_id === 'barbarian' || r.class_id === 'rogue') {
       const needM = masteryCountFor(cls, r.level);
@@ -3205,6 +3241,7 @@
     const armorProfs = new Set(cls.armor_training);
     const wepProfs = new Set(cls.weapon_proficiencies);
     if (r.class_id === 'cleric' && r.divine_order === 'protector') { armorProfs.add('heavy'); wepProfs.add('martial'); }
+    if (r.class_id === 'druid' && r.primal_order === 'warden') { armorProfs.add('medium'); wepProfs.add('martial'); }
     const armorsById = new Map(builderOptions.shop.filter(i => i.group === 'armor').map(i => [i.id, i]));
     const wepsById = new Map(builderOptions.shop.filter(i => i.group === 'weapon').map(i => [i.id, i]));
     const canArmor = id => {
@@ -3285,9 +3322,12 @@
       originUsed.add('poison_spray'); originUsed.add('thaumaturgy');
       if (r.level >= 3) originUsed.add('ray_of_sickness');
     }
+    const landInfoRec = (r.class_id === 'druid' && r.level >= 3) ? builderOptions.land_terrains?.[r.land_terrain || 'temperate'] : null;
     const alwaysPrep = new Set([
       ...(r.level >= 3 ? (cls.always_prepared_l3 || []) : []),
       ...(r.level >= 5 ? (cls.always_prepared_l5 || []) : []),
+      ...(landInfoRec ? (landInfoRec.l3 || []) : []),
+      ...(landInfoRec && r.level >= 5 ? (landInfoRec.l5 || []) : []),
     ]);
     if (feats.includes('magic_initiate_cleric')) {
       const c0 = spellsFor('cleric', 0), c1 = spellsFor('cleric', 1);
@@ -3314,7 +3354,7 @@
       r.mi_wizard_cantrips = []; r.mi_wizard_spell = null;
     }
 
-    const needC0 = cls.cantrip_counts[String(r.level)] + (r.class_id === 'cleric' && r.divine_order === 'thaumaturge' ? 1 : 0);
+    const needC0 = cls.cantrip_counts[String(r.level)] + (r.class_id === 'cleric' && r.divine_order === 'thaumaturge' ? 1 : 0) + (r.class_id === 'druid' && r.primal_order === 'magician' ? 1 : 0);
     r.class_cantrips = pickFrom(r.class_cantrips, spellsFor(r.class_id, 0), needC0, originUsed);
 
     const maxSpLv = r.level >= 5 ? 3 : (r.level >= 3 ? 2 : 1);
@@ -3792,6 +3832,30 @@
           }).join('')}</div>
         </div>`);
       }
+      if (r.class_id === 'druid') {
+        blocks.push(`<div class="builder-field">
+          <div class="builder-field-head"><span class="builder-label">Primal Order</span><span class="builder-hint">Level 1 Druid specialization</span></div>
+          <div class="builder-grid two-col">${Object.values(builderOptions.primal_orders || {}).map(p => `<button type="button" class="builder-card ${r.primal_order === p.id ? 'is-selected' : ''}" data-set-primal="${p.id}"><strong>${escape(p.name)}</strong><small>${escape(p.summary)}</small></button>`).join('')}</div>
+        </div>`);
+        if (r.level >= 3) {
+          blocks.push(`<div class="builder-field">
+            <div class="builder-field-head"><span class="builder-label">Circle of the Land Terrain</span><span class="builder-hint">Always-prepared Circle spells</span></div>
+            <div class="builder-grid two-col">${Object.values(builderOptions.land_terrains || {}).map(t => `<button type="button" class="builder-card ${r.land_terrain === t.id ? 'is-selected' : ''}" data-set-terrain="${t.id}"><strong>${escape(t.name)}</strong><small>${escape(t.summary)}</small></button>`).join('')}</div>
+          </div>`);
+        }
+        if (r.level >= 2) {
+          const maxCr = r.level >= 4 ? 0.5 : 0.25;
+          const maxF = r.level >= 4 ? 6 : 4;
+          const beasts = Object.values(builderOptions.wild_shape_beasts || {}).filter(b => b.cr <= maxCr);
+          blocks.push(`<div class="builder-field">
+            <div class="builder-field-head"><span class="builder-label">Wild Shape Known Forms (${(r.wild_shape_forms || []).length}/${maxF})</span><span class="builder-hint">SRD 5.2.1 Beasts (CR &le; ${maxCr === 0.5 ? '1/2' : '1/4'})</span></div>
+            <div class="builder-pill-row">${beasts.map(b => {
+              const on = (r.wild_shape_forms || []).includes(b.id);
+              return `<button type="button" class="builder-pill ${on ? 'is-selected' : ''}" data-toggle-list="wild_shape_forms" data-val="${b.id}" data-max="${maxF}">${escape(b.name)}<span class="builder-badge">${b.cr === 0.5 ? 'CR 1/2' : 'CR 1/4'}</span></button>`;
+            }).join('')}</div>
+          </div>`);
+        }
+      }
       if (r.class_id === 'fighter' || r.class_id === 'barbarian' || r.class_id === 'rogue') {
         const needM = masteryCountFor(cls, r.level);
         const shopById = new Map(builderOptions.shop.map(i => [i.id, i]));
@@ -3912,6 +3976,8 @@
       const armorProfs = new Set(cls.armor_training);
       const wepProfs = new Set(cls.weapon_proficiencies);
       if (r.class_id === 'cleric' && r.divine_order === 'protector') { armorProfs.add('heavy'); wepProfs.add('martial'); }
+      if (r.class_id === 'druid' && r.primal_order === 'warden') { armorProfs.add('medium'); wepProfs.add('martial'); }
+    if (r.class_id === 'druid' && r.primal_order === 'warden') { armorProfs.add('medium'); wepProfs.add('martial'); }
       const purchaseMap = new Map((r.purchases || []).map(p => [p.id, p.qty]));
       const shopArmors = builderOptions.shop.filter(i => i.group === 'armor');
       const shopWeps = builderOptions.shop.filter(i => i.group === 'weapon');
@@ -3988,7 +4054,7 @@
     }
 
     if (builderState.tab === 'spells' && isCaster) {
-      const needC0 = cls.cantrip_counts[String(r.level)] + (r.class_id === 'cleric' && r.divine_order === 'thaumaturge' ? 1 : 0);
+      const needC0 = cls.cantrip_counts[String(r.level)] + (r.class_id === 'cleric' && r.divine_order === 'thaumaturge' ? 1 : 0) + (r.class_id === 'druid' && r.primal_order === 'magician' ? 1 : 0);
       const needPrep = cls.prepared_counts[String(r.level)];
       const maxSpLv = r.level >= 5 ? 3 : (r.level >= 3 ? 2 : 1);
       const originIds = new Set([
@@ -3998,9 +4064,12 @@
         ...(r.mi_cleric_cantrips || []), ...(r.mi_cleric_spell ? [r.mi_cleric_spell] : []),
         ...(r.mi_wizard_cantrips || []), ...(r.mi_wizard_spell ? [r.mi_wizard_spell] : []),
       ]);
+      const landInfoUi = (r.class_id === 'druid' && r.level >= 3) ? builderOptions.land_terrains?.[r.land_terrain || 'temperate'] : null;
       const alwaysPrep = [
         ...(r.level >= 3 ? (cls.always_prepared_l3 || []) : []),
         ...(r.level >= 5 ? (cls.always_prepared_l5 || []) : []),
+        ...(landInfoUi ? (landInfoUi.l3 || []) : []),
+        ...(landInfoUi && r.level >= 5 ? (landInfoUi.l5 || []) : []),
       ];
       const alwaysSet = new Set(alwaysPrep);
       const blocks = [];
@@ -4368,6 +4437,10 @@
       updateBuilderRecipe(r => { r.high_elf_cantrip = b.dataset.setHeCantrip; }, { reconcile: true });
     } else if (b.dataset.setDivine) {
       updateBuilderRecipe(r => { r.divine_order = b.dataset.setDivine; }, { reconcile: true });
+    } else if (b.dataset.setPrimal) {
+      updateBuilderRecipe(r => { r.primal_order = b.dataset.setPrimal; }, { reconcile: true });
+    } else if (b.dataset.setTerrain) {
+      updateBuilderRecipe(r => { r.land_terrain = b.dataset.setTerrain; }, { reconcile: true });
     } else if (b.dataset.setAbMethod) {
       const m = b.dataset.setAbMethod;
       updateBuilderRecipe(r => {

@@ -613,7 +613,7 @@ def test_api_builder_options_preview_security_and_story_rejection(ff_app):
     opts = client.get('/api/builder/options')
     assert opts.status_code == 200
     odata = opts.get_json()
-    assert set(odata['classes']) == {'fighter', 'barbarian', 'rogue', 'cleric', 'wizard', 'sorcerer', 'bard'}
+    assert set(odata['classes']) == {'fighter', 'barbarian', 'rogue', 'cleric', 'wizard', 'sorcerer', 'bard', 'druid'}
 
     # Preview requires CSRF
     no_csrf = post(client, '/api/builder/preview', state, {'recipe': base_bard(level=3)}, token='bad')
@@ -742,7 +742,7 @@ def test_unhashable_and_wrong_type_fields_return_400_and_preserve_session(ff_app
                 if key in ('purchases', 'class_skills', 'skilled_skills', 'lore_skills',
                            'expertise', 'metamagic', 'weapon_masteries', 'equipped_weapons',
                            'class_cantrips', 'class_prepared', 'wizard_spellbook', 'prior_spellbook',
-                           'evocation_savant', 'mi_cleric_cantrips', 'mi_wizard_cantrips') and bad == []:
+                           'evocation_savant', 'mi_cleric_cantrips', 'mi_wizard_cantrips', 'wild_shape_forms') and bad == []:
                     continue
                 rec = copy.deepcopy(base)
                 rec[key] = bad
@@ -987,7 +987,7 @@ def test_every_offered_origin_class_combination_is_completable_l1_to_l3():
                                 origin_ids.update(('prestidigitation', 'detect_magic'))
                             elif sid == 'tiefling' and lin == 'abyssal':
                                 origin_ids.update(('poison_spray', 'thaumaturgy', 'ray_of_sickness'))
-                            always_p = set(cls.get('always_prepared_l3', ()))
+                            always_p = set(cls.get('always_prepared_l3', ())) | (set(builder.LAND_TERRAINS['temperate']['l3']) if cid == 'druid' else set())
                             mic_c, mic_s = [], None
                             if 'magic_initiate_cleric' in feats:
                                 c0 = [s for s in builder._spells_for_class('cleric', 0) if s not in origin_ids]
@@ -1040,6 +1040,8 @@ def test_every_offered_origin_class_combination_is_completable_l1_to_l3():
                                 'scholar_skill': scholar_sk,
                                 'fighting_style': 'defense' if cid == 'fighter' else None,
                                 'divine_order': order,
+                                'primal_order': 'warden' if cid == 'druid' else None,
+                                'land_terrain': 'temperate' if cid == 'druid' else None,
                                 'metamagic': ['empowered_spell', 'heightened_spell'] if cid == 'sorcerer' else [],
                                 'weapon_masteries': (['shortsword', 'dagger'] if cid == 'rogue' else (list(builder.MASTERY_WEAPONS[:cls['weapon_mastery_count']]) if cid in ('fighter', 'barbarian') else [])),
                                 'class_equip_choice': 'A',
@@ -1604,3 +1606,80 @@ def test_rule28_rogue_thief_l1_to_l5_and_orc_species_and_kits():
         atks = {a['name']: a for a in doc['attacks'] if not a.get('thrown')}
         assert 'vex' in atks['shortsword']['masteries']
         assert 'nick' in atks['dagger']['masteries']
+
+
+def test_druid_l1_to_l5_sheet_parity_and_rust():
+    from pathlib import Path
+    import json
+
+    srd = Path(__file__).resolve().parents[2] / 'engine' / 'content' / 'srd'
+    cantrips_by_lvl = {
+        1: ['shillelagh', 'produce_flame', 'starry_wisp'],
+        2: ['shillelagh', 'produce_flame', 'starry_wisp'],
+        3: ['shillelagh', 'produce_flame', 'starry_wisp'],
+        4: ['shillelagh', 'produce_flame', 'starry_wisp', 'poison_spray'],
+        5: ['shillelagh', 'produce_flame', 'starry_wisp', 'poison_spray'],
+    }
+    prepared_by_lvl = {
+        1: ['ice_knife', 'longstrider', 'cure_wounds', 'fog_cloud'],
+        2: ['ice_knife', 'longstrider', 'cure_wounds', 'fog_cloud', 'entangle'],
+        3: ['ice_knife', 'longstrider', 'cure_wounds', 'fog_cloud', 'entangle', 'barkskin'],
+        4: ['ice_knife', 'longstrider', 'cure_wounds', 'fog_cloud', 'entangle', 'barkskin', 'hold_person'],
+        5: ['ice_knife', 'longstrider', 'cure_wounds', 'fog_cloud', 'entangle', 'barkskin', 'hold_person', 'call_lightning', 'protection_from_poison'],
+    }
+    for lv in range(1, 6):
+        n20 = json.loads((srd / f'druid_l{lv}.json').read_text(encoding='utf-8'))
+        rec = {
+            'version': 1,
+            'id': f'druid_test_l{lv}',
+            'name': 'Iak',
+            'model_key': 'iak',
+            'level': lv,
+            'class_id': 'druid',
+            'species': 'human',
+            'size': 'medium',
+            'background': 'sage',
+            'bg_asi_mode': '2_1',
+            'bg_asi': {'wis': 2, 'con': 1},
+            'ability_method': 'point_buy',
+            'base_abilities': {'str': 8, 'dex': 14, 'con': 14, 'int': 10, 'wis': 15, 'cha': 10},
+            'class_skills': ['perception', 'nature'],
+            'species_skill': 'insight',
+            'versatile_feat': 'alert',
+            'primal_order': 'magician',
+            'class_equip_choice': 'A',
+            'bg_equip_choice': 'B',
+            'purchases': [],
+            'equipped_armor': 'leather_armor',
+            'equipped_shield': True,
+            'equipped_weapons': ['quarterstaff'],
+            'class_cantrips': cantrips_by_lvl[lv],
+            'class_prepared': prepared_by_lvl[lv],
+            'mi_wizard_cantrips': ['mage_hand', 'minor_illusion'],
+            'mi_wizard_spell': 'detect_magic',
+        }
+        if lv >= 3:
+            rec['land_terrain'] = 'temperate'
+        if lv >= 4:
+            rec['l4_asi_mode'] = '1_1'
+            rec['l4_asi'] = {'wis': 1, 'con': 1}
+        res = builder.validate_and_derive(rec, validate_rust=True)
+        doc = res['content_doc']
+        assert doc['max_hp'] == n20['max_hp']
+        assert doc['ac'] == n20['ac']
+        assert doc['proficiency_bonus'] == n20['proficiency_bonus']
+        assert doc['initiative'] == n20['initiative']
+        assert doc['saves']['wis'] == n20['saves']['wis']
+        assert doc['saves']['int'] == n20['saves']['int']
+        assert doc['spellcasting']['slots'] == n20['spellcasting']['slots']
+        assert doc['spellcasting']['dc'] == n20['spellcasting']['dc']
+        assert set(doc['spellcasting']['spells']) == set(n20['spellcasting']['spells'])
+        fids = {f['id']: f for f in doc['features']}
+        assert fids['primal_order']['order'] == 'magician'
+        if lv >= 2:
+            assert fids['wild_shape']['uses'] == 2
+            assert len(fids['wild_shape']['forms']) == (6 if lv >= 4 else 4)
+        if lv >= 3:
+            assert 'lands_aid' in fids and 'circle_of_the_land_spells' in fids
+        if lv >= 5:
+            assert 'wild_resurgence' in fids

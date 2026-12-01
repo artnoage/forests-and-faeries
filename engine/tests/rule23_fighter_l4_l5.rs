@@ -178,8 +178,8 @@ fn build_fight_with_custom(doc_val: &Value, units: &[(&str, i32, i32)], seed: u6
 
 #[test]
 fn rule23_template_gate_and_replay_version_isolation() {
-    assert_eq!(CURRENT_RULE_VERSION, 28);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 30);
+    assert_eq!(CURRENT_RULE_VERSION, 29);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 31);
 
     let l4_val = make_fighter_doc_value("custom_f4", 4, true, "greatsword");
     let l5_val = make_fighter_doc_value("custom_f5", 5, true, "greatsword");

@@ -77,7 +77,13 @@
    "two_weapon_attack": 39,
    "cunning_strike_attack": 40,
    "cunning_strike_withdraw": 41,
-   "first_aid_bonus": 42
+   "first_aid_bonus": 42,
+   "wild_shape": 43,
+   "revert_wild_shape": 44,
+   "lands_aid": 45,
+   "wild_resurgence": 46,
+   "produce_flame_throw": 47,
+   "call_lightning_bolt": 48
   },
   "effects": {
    "bless": 0,
@@ -153,7 +159,14 @@
    "orrin_valecourt": 44,
    "homunculus": 45,
    "animated_flying_sword": 46,
-   "flesh_golem": 47
+   "flesh_golem": 47,
+   "druid": 48,
+   "wolf": 49,
+   "panther": 50,
+   "boar": 51,
+   "giant_badger": 52,
+   "black_bear": 53,
+   "ape": 54
   },
   "classes": {
    "fighter": 0,
@@ -162,7 +175,8 @@
    "wizard": 3,
    "barbarian": 4,
    "bard": 5,
-   "rogue": 6
+   "rogue": 6,
+   "druid": 7
   },
   "attacks": {
    "greatsword": 0,
@@ -202,7 +216,13 @@
    "rend": 34,
    "greataxe": 35,
    "mace": 36,
-   "slash": 37
+   "slash": 37,
+   "sickle": 38,
+   "Bite": 39,
+   "Rend": 40,
+   "Gore": 41,
+   "Fist": 42,
+   "Rock": 43
   },
   "mechanics": {
    "great_weapon_fighting": 0,
@@ -328,7 +348,17 @@
    "aversion_to_fire": 120,
    "berserk": 121,
    "immutable_form": 122,
-   "lightning_absorption": 123
+   "lightning_absorption": 123,
+   "druidic": 124,
+   "primal_order": 125,
+   "wild_shape": 126,
+   "wild_companion": 127,
+   "druid_subclass": 128,
+   "circle_of_the_land_spells": 129,
+   "lands_aid": 130,
+   "wild_resurgence": 131,
+   "prone": 132,
+   "bloodied_fury": 133
   },
   "spells": {
    "sacred_flame": 0,
@@ -373,7 +403,19 @@
    "revivify": 39,
    "fireball": 40,
    "lightning_bolt": 41,
-   "hypnotic_pattern": 42
+   "hypnotic_pattern": 42,
+   "shillelagh": 43,
+   "produce_flame": 44,
+   "ice_knife": 45,
+   "longstrider": 46,
+   "fog_cloud": 47,
+   "barkskin": 48,
+   "misty_step": 49,
+   "shocking_grasp": 50,
+   "sleep": 51,
+   "hold_person": 52,
+   "call_lightning": 53,
+   "protection_from_poison": 54
   },
   "characters": {
    "guy": 0,
@@ -393,7 +435,8 @@
    "orc_fighter": 14,
    "orc_barbarian": 15,
    "orc_chief": 16,
-   "orrin_valecourt": 17
+   "orrin_valecourt": 17,
+   "druid": 18
   }
  }
 }

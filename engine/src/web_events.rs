@@ -128,6 +128,7 @@ pub enum WebEv {
     MassiveDamage { target: usize, excess: i32, maximum: i32 },
     ConcentrationEnded { target: usize, spell: SpellId },
     ConcentrationReplaced { caster: usize, prior: SpellId },
+    ConcentrationLost { caster: usize, spell: SpellId, reason: &'static str },
     HealingBlocked { target: usize },
     ThunderwavePush { target: usize, from: Pos, to: Pos },
     ConcentrationSave { target: usize, spell: SpellId, roll: String, dc: i32, passed: bool },
@@ -147,6 +148,16 @@ pub enum WebEv {
         pos: Pos,
         roll_fmt: String,
         healed: i32,
+    },
+    WildShape {
+        u: usize,
+        pos: Pos,
+        form: String,
+        temp_hp: i32,
+    },
+    WildShapeRevert {
+        u: usize,
+        pos: Pos,
     },
     FirstAid {
         src: usize,

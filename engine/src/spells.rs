@@ -195,6 +195,18 @@ impl SpellId {
             HypnoticPattern => "hypnotic_pattern",
             BeaconOfHope => "beacon_of_hope",
             ProtectionFromEnergy => "protection_from_energy",
+            Shillelagh => "shillelagh",
+            ProduceFlame => "produce_flame",
+            IceKnife => "ice_knife",
+            Longstrider => "longstrider",
+            Barkskin => "barkskin",
+            HoldPerson => "hold_person",
+            ProtectionFromPoison => "protection_from_poison",
+            CallLightning => "call_lightning",
+            MistyStep => "misty_step",
+            ShockingGrasp => "shocking_grasp",
+            Sleep => "sleep",
+            FogCloud => "fog_cloud",
         }
     }
 
@@ -225,6 +237,18 @@ impl SpellId {
             HypnoticPattern => "Hypnotic Pattern",
             BeaconOfHope => "Beacon of Hope",
             ProtectionFromEnergy => "Protection from Energy",
+            Shillelagh => "Shillelagh",
+            ProduceFlame => "Produce Flame",
+            IceKnife => "Ice Knife",
+            Longstrider => "Longstrider",
+            Barkskin => "Barkskin",
+            HoldPerson => "Hold Person",
+            ProtectionFromPoison => "Protection from Poison",
+            CallLightning => "Call Lightning",
+            MistyStep => "Misty Step",
+            ShockingGrasp => "Shocking Grasp",
+            Sleep => "Sleep",
+            FogCloud => "Fog Cloud",
             _ => self.key(),
         }
     }
@@ -233,11 +257,11 @@ impl SpellId {
         use SpellId::*;
         match self {
             SacredFlame | SpareTheDying | SorcerousBurst | Firebolt | RayOfFrost | AcidSplash
-                | ViciousMockery | StarryWisp | PoisonSpray => 0,
+                | ViciousMockery | StarryWisp | PoisonSpray | Shillelagh | ProduceFlame | ShockingGrasp => 0,
             SpiritualWeapon | Aid | LesserRestoration | Shatter | ScorchingRay | DragonsBreath
-                | Blur | Invisibility | SeeInvisibility => 2,
+                | Blur | Invisibility | SeeInvisibility | Barkskin | HoldPerson | ProtectionFromPoison | MistyStep => 2,
             Fireball | LightningBolt | MassHealingWord | Revivify | HypnoticPattern | BeaconOfHope
-                | ProtectionFromEnergy => 3,
+                | ProtectionFromEnergy | CallLightning => 3,
             CharmMonster => 4,
             _ => 1,
         }
@@ -248,7 +272,7 @@ impl SpellId {
         matches!(
             self,
             SpiritualWeapon | ShieldOfFaith | HealingWord | Sanctuary | LesserRestoration | DragonsBreath
-                | MassHealingWord
+                | MassHealingWord | Shillelagh | ProduceFlame | Barkskin | MistyStep
         )
     }
 
@@ -258,7 +282,7 @@ impl SpellId {
             self,
             SpiritualWeapon | Bless | ShieldOfFaith | ProtectionFromEvilAndGood | DragonsBreath
                 | Blur | Invisibility | Entangle | FaerieFire | HypnoticPattern | BeaconOfHope
-                | ProtectionFromEnergy
+                | ProtectionFromEnergy | HoldPerson | CallLightning | Sleep | FogCloud
         )
     }
 
@@ -391,6 +415,7 @@ impl Fight {
     pub fn resists(&self, t: usize, dt: Dmg) -> bool {
         self.units[t].t.resist & dt.bit() != 0
             || (crate::barbarian::rage_resists(dt) && self.is_raging(t))
+            || (self.rule_version >= 29 && dt == Dmg::Poison && self.has_protection_from_poison(t))
             || self.active_effects(t, EffKey::ProtectionFromEnergy).iter().any(|&o| {
                 matches!(self.objs[o as usize].kind, ObjKind::ProtectionFromEnergy { dt: d, .. } if d == dt)
             })
@@ -937,7 +962,7 @@ impl Fight {
     }
 
     fn spell_candidates_inner(&mut self, u: usize, auto_target: bool, out: &mut Vec<Act>) {
-        if self.units[u].t.caster.is_none() {
+        if self.units[u].t.caster.is_none() || (self.rule_version >= 29 && self.is_wild_shaped(u)) {
             return;
         }
         let spells = self.effective_spells(u);
@@ -946,7 +971,11 @@ impl Fight {
                 continue;
             }
             for (at_level, free) in self.cast_payments(u, spell) {
-                self.build_casts(u, spell, at_level, free, auto_target, out);
+                if crate::druid::is_rule29_spell(spell) {
+                    self.build_rule29_casts(u, spell, at_level, free, out);
+                } else {
+                    self.build_casts(u, spell, at_level, free, auto_target, out);
+                }
             }
         }
     }
@@ -1194,6 +1223,9 @@ impl Fight {
 
     /// `Spell.ai_value(battle)` of a candidate.
     pub fn spell_ai_value(&self, u: usize, c: &Cast) -> f64 {
+        if crate::druid::is_rule29_spell(c.spell) {
+            return self.rule29_spell_ai_value(u, c);
+        }
         use SpellId::*;
         let base = match c.spell {
             SorcerousBurst | Firebolt | RayOfFrost | AcidSplash | ChromaticOrb | MagicMissile | BurningHands
@@ -1754,7 +1786,13 @@ impl Fight {
             | Act::TwoWeaponAttack { .. }
             | Act::CunningStrikeAttack { .. }
             | Act::CunningStrikeWithdraw(_)
-            | Act::FirstAidBonus { .. } => POINTLESS,
+            | Act::FirstAidBonus { .. }
+            | Act::WildShape { .. }
+            | Act::RevertWildShape
+            | Act::LandsAid { .. }
+            | Act::WildResurgence { .. }
+            | Act::ProduceFlameThrow { .. }
+            | Act::CallLightningBolt { .. } => POINTLESS,
             Act::ShakeAwake { target } => {
                 if self.opposing(u, *target) {
                     POINTLESS
@@ -1955,7 +1993,15 @@ impl Fight {
             // SRD 5.2.1 p. 179 (N20-130): gaining Incapacitated ends Concentration.
             if self.rule_version >= 27 {
                 if let Some(conc) = self.units[t].concentration {
+                    let prior_spell = self.objs[conc as usize].spell;
                     self.dismiss_effect(t, conc);
+                    if self.rule_version >= 29 {
+                        self.emit_web(crate::web_events::WebEv::ConcentrationLost {
+                            caster: t,
+                            spell: prior_spell,
+                            reason: "Incapacitated",
+                        });
+                    }
                 }
             }
             a
@@ -2302,6 +2348,10 @@ impl Fight {
 
     pub fn do_spell(&mut self, u: usize, c: &Cast) {
         use SpellId::*;
+        if crate::druid::is_rule29_spell(c.spell) {
+            self.do_rule29_spell(u, c);
+            return;
+        }
         if c.spell == ScorchingRay {
             if let Some(rays) = self.pending_rays(u) {
                 self.resolve_ray(u, c, rays);
@@ -3536,5 +3586,59 @@ pub(crate) fn combinations(pool: &[usize], n: usize, out: &mut Vec<Vec<usize>>) 
         for j in i + 1..n {
             idx[j] = idx[j - 1] + 1;
         }
+    }
+}
+
+#[cfg(test)]
+mod r29_turn_undead_tests {
+    use std::sync::Arc;
+    use crate::content::{ContentPool, PoolRef, SpellId};
+    use crate::engine::Fight;
+    use crate::map::Grid;
+    use crate::spells::Cast;
+    use crate::tape::Placement;
+    use crate::trace::Trace;
+    use crate::web_events::WebEv;
+
+    #[test]
+    fn rule29_turn_undead_emits_concentration_lost_web_ev() {
+        let pool = PoolRef::from_static(ContentPool::global());
+        let rows: Vec<&str> = (0..10).map(|_| "............").collect();
+        let grid = Arc::new(Grid::from_rows(&rows).unwrap());
+        let ids = vec!["elion".to_string(), "wight-1".to_string()];
+        let placements = vec![
+            Placement { id: "elion".into(), x: 2, y: 2 },
+            Placement { id: "wight-1".into(), x: 3, y: 2 },
+        ];
+        let mut f = Fight::on_map_pool(pool, grid, &ids, &placements, 20, Trace::free(42)).unwrap();
+        f.rule_version = 29; f.web_events = Some(Vec::new());
+        let elion = f.units.iter().position(|u| u.id == "elion").unwrap();
+        let wight = f.units.iter().position(|u| u.id == "wight-1").unwrap();
+        f.do_rule29_spell(
+            wight,
+            &Cast {
+                spell: SpellId::FogCloud,
+                at_level: 1,
+                free: false,
+                targets: vec![],
+                point: Some((5, 5)),
+                dt: None,
+                mm: None,
+                multi: false,
+            },
+        );
+        assert!(f.units[wight].concentration.is_some());
+        let _ = f.take_web_events();
+        f.apply_turn(wight, elion);
+        assert!(f.units[wight].concentration.is_none());
+        let evs = f.take_web_events();
+        assert!(
+            evs.iter().any(|ev| matches!(
+                ev,
+                WebEv::ConcentrationLost { caster, spell: SpellId::FogCloud, reason: "Incapacitated" }
+                if *caster == wight
+            )),
+            "expected WebEv::ConcentrationLost(Incapacitated), got {evs:?}"
+        );
     }
 }

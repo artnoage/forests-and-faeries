@@ -256,6 +256,16 @@ impl TargetCond {
     }
 }
 
+/// Rule 29 SRD 5.2.1 Boar Gore Charge rider.
+#[derive(Clone, Copy, Debug)]
+pub struct ChargeSpec {
+    pub distance_ft: i32,
+    pub damage_die: Dice,
+    pub damage_type: Dmg,
+    pub max_size_rank: u8,
+    pub prone: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AdvCond {
     TargetGrappledBySource,
@@ -285,6 +295,8 @@ pub enum OnHit {
     Grapple { escape_dc: i32, max_size_rank: Option<u8> },
     /// `fail: status:charmed` (Sprite Enchanting Bow).
     Charm { start_of_source_next_turn: bool, repeat_save_when_harmed: bool, ai_value: f64 },
+    /// SRD 5.2.1 Wolf Bite: automatic Prone on hit (Medium or smaller, no save).
+    Prone { max_size_rank: u8 },
     /// `fail: effect:consume_life` (Will-o'-Wisp Consume Life).
     ConsumeLife { heal_die: Dice },
 }
@@ -302,6 +314,7 @@ impl OnHit {
             OnHit::Grapple { escape_dc, .. } => format!("grapple:{escape_dc}"),
             OnHit::Charm { .. } => "status:charmed".to_string(),
             OnHit::ConsumeLife { .. } => "effect:consume_life".to_string(),
+            OnHit::Prone { .. } => "status:prone".to_string(),
         }
     }
 }
@@ -373,6 +386,8 @@ pub struct AttackDef {
     pub nick: bool,
     pub light: bool,
     pub homunculus_bite_dc: Option<i32>,
+    /// Rule 29 SRD 5.2.1 Boar Gore Charge.
+    pub charge: Option<ChargeSpec>,
     /// Hero weapons: the attack ability.
     pub ability: AtkAbility,
     /// Versatile: the two-handed damage die (`damage_2`), used while at most
@@ -530,10 +545,23 @@ pub enum SpellId {
     HypnoticPattern,
     BeaconOfHope,
     ProtectionFromEnergy,
+    // Rule 29 (Step 5B): 12 curated Druid / Circle of the Land spells (SRD 5.2.1)
+    Shillelagh,
+    ProduceFlame,
+    IceKnife,
+    Longstrider,
+    Barkskin,
+    HoldPerson,
+    ProtectionFromPoison,
+    CallLightning,
+    MistyStep,
+    ShockingGrasp,
+    Sleep,
+    FogCloud,
 }
 
 impl SpellId {
-    pub const ALL: [SpellId; 43] = {
+    pub const ALL: [SpellId; 55] = {
         use SpellId::*;
         [
             SacredFlame, GuidingBolt, SpiritualWeapon, Bless, ShieldOfFaith, CureWounds, HealingWord, Aid, Command,
@@ -542,6 +570,8 @@ impl SpellId {
             DragonsBreath, Blur, Shield, MageArmor, Invisibility, RayOfSickness, CharmMonster, Entangle,
             FaerieFire, SeeInvisibility, ViciousMockery, StarryWisp, PoisonSpray,
             Fireball, LightningBolt, MassHealingWord, Revivify, HypnoticPattern, BeaconOfHope, ProtectionFromEnergy,
+            Shillelagh, ProduceFlame, IceKnife, Longstrider, Barkskin, HoldPerson, ProtectionFromPoison,
+            CallLightning, MistyStep, ShockingGrasp, Sleep, FogCloud,
         ]
     };
 
@@ -779,6 +809,15 @@ pub struct Template {
     pub berserk: bool,
     pub immutable_form: bool,
     pub lightning_absorption: bool,
+    /// Rule 29 Druid (Circle of the Land) & SRD 5.2.1 Medium Beast fields.
+    pub bloodied_fury: bool,
+    pub druid_level: i32,
+    pub wild_shape_uses: i32,
+    pub wild_shape_forms: Vec<String>,
+    pub lands_aid: bool,
+    pub lands_aid_dice: Option<Dice>,
+    pub wild_resurgence: bool,
+    pub primal_order: Option<String>,
 }
 
 impl Template {
@@ -836,6 +875,10 @@ pub enum Feature {
     UncannyDodge,
     AdrenalineRush,
     RelentlessEndurance,
+    PrimalOrder,
+    WildShape,
+    LandsAid,
+    WildResurgence,
     Inert,
 }
 
@@ -878,6 +921,10 @@ impl Feature {
             "uncanny_dodge" => UncannyDodge,
             "adrenaline_rush" => AdrenalineRush,
             "relentless_endurance" => RelentlessEndurance,
+            "primal_order" => PrimalOrder,
+            "wild_shape" => WildShape,
+            "lands_aid" => LandsAid,
+            "wild_resurgence" => WildResurgence,
             "remarkable_athlete" => RemarkableAthlete,
             "potent_cantrip" => PotentCantrip,
             "wizard_subclass" | "evocation_savant" | "martial_archetype" | "weapon_mastery" | "divine_order" | "divine_domain"
@@ -887,7 +934,7 @@ impl Feature {
             | "arcane_recovery" | "scholar" | "unarmored_defense_barbarian" | "primal_path" | "primal_knowledge"
             | "expertise" | "jack_of_all_trades" | "bard_subclass" | "bonus_proficiencies"
             | "fiendish_legacy" | "otherworldly_presence"
-            | "memorize_spell" | "sorcerous_restoration" | "bardic_inspiration_improvement" | "thieves_cant" => Inert,
+            | "memorize_spell" | "sorcerous_restoration" | "bardic_inspiration_improvement" | "thieves_cant" | "druidic" | "wild_companion" | "druid_subclass" | "circle_of_the_land_spells" => Inert,
             _ => return None,
         })
     }
@@ -913,6 +960,7 @@ pub enum Trait {
     Berserk,
     ImmutableForm,
     LightningAbsorption,
+    BloodiedFury,
     Inert,
 }
 
@@ -935,6 +983,7 @@ impl Trait {
             "berserk" => Trait::Berserk,
             "immutable_form" => Trait::ImmutableForm,
             "lightning_absorption" => Trait::LightningAbsorption,
+            "bloodied_fury" => Trait::BloodiedFury,
             "sunlight_sensitivity" | "sunlight_weakness" | "amorphous"
             | "amphibious" | "coven_magic" | "mimicry" | "ephemeral" | "illumination"
             | "speak_with_beasts_and_plants" | "telepathic_bond" => Trait::Inert,
@@ -1094,7 +1143,21 @@ pub struct AttackDoc {
     pub light: bool,
     #[serde(default)]
     pub homunculus_bite_dc: Option<i32>,
+    #[serde(default)]
+    pub charge: Option<ChargeDoc>,
 }
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct ChargeDoc {
+    pub distance_ft: i32,
+    pub damage_die: String,
+    pub damage_type: String,
+    pub max_size: String,
+    #[serde(default = "default_true")]
+    pub prone: bool,
+}
+fn default_true() -> bool { true }
 
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
@@ -1603,6 +1666,14 @@ impl Template {
             berserk: false,
             immutable_form: false,
             lightning_absorption: false,
+            bloodied_fury: false,
+            druid_level: d.classes.get("druid").copied().unwrap_or(0),
+            wild_shape_uses: 0,
+            wild_shape_forms: Vec::new(),
+            lands_aid: false,
+            lands_aid_dice: None,
+            wild_resurgence: false,
+            primal_order: None,
             bard: false,
             bardic_inspiration_uses: 0,
             bardic_inspiration_die: Dice::new(0, 0, 0),
@@ -1845,6 +1916,7 @@ impl Template {
                 Trait::Berserk => t.berserk = true,
                 Trait::ImmutableForm => t.immutable_form = true,
                 Trait::LightningAbsorption => t.lightning_absorption = true,
+                Trait::BloodiedFury => t.bloodied_fury = true,
                 Trait::Inert => {}
             }
         }
@@ -1937,6 +2009,23 @@ impl Template {
                     t.adrenaline_rush_temp_hp = param_i32(f, "temp_hp")?.clamp(0, 10) as u8;
                 }
                 Feature::RelentlessEndurance => t.relentless_endurance = true,
+                Feature::PrimalOrder => {
+                    t.primal_order = f.params.get("order").and_then(|v| v.as_str()).map(|s| s.to_string());
+                }
+                Feature::WildShape => {
+                    t.wild_shape_uses = f.params.get("uses").and_then(|v| v.as_i64()).unwrap_or(2) as i32;
+                    t.druid_level = f.params.get("druid_level").and_then(|v| v.as_i64()).unwrap_or(2) as i32;
+                    if let Some(arr) = f.params.get("forms").and_then(|v| v.as_array()) {
+                        t.wild_shape_forms = arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect();
+                    }
+                }
+                Feature::LandsAid => {
+                    t.lands_aid = true;
+                    if let Some(ds) = f.params.get("dice").and_then(|v| v.as_str()) {
+                        t.lands_aid_dice = Dice::parse(ds).ok();
+                    }
+                }
+                Feature::WildResurgence => t.wild_resurgence = true,
                 Feature::FontOfMagic | Feature::Inert => {}
             }
         }
@@ -2052,6 +2141,9 @@ fn attack(
             "consume_life" if !has_save && !not_undead && !not_elf && save_attack.is_some() && a.no_damage => OnHit::ConsumeLife {
                 heal_die: Dice::parse(oh.heal_die.as_deref().unwrap_or("3d6"))?,
             },
+            "prone" if !has_save && !not_undead && !not_elf => OnHit::Prone {
+                max_size_rank: max_size_rank.unwrap_or(2),
+            },
             other => return Err(format!("on_hit {other:?} (with these options) is not implemented")),
         });
     }
@@ -2068,7 +2160,7 @@ fn attack(
         (false, None) => AtkAbility::Fixed,
         (true, Some("str")) => AtkAbility::Str,
         (true, Some("finesse")) => AtkAbility::Finesse,
-        (true, Some("dex")) => AtkAbility::Dex,
+        (true, Some("dex")) if a.kind == "ranged_attack" => AtkAbility::Dex,
         (_, other) => return Err(format!("attack ability {other:?} is not implemented")),
     };
     let ability_mod = match ability {
@@ -2193,6 +2285,16 @@ fn attack(
         nick,
         light: a.light,
         homunculus_bite_dc: a.homunculus_bite_dc,
+        charge: match &a.charge {
+            Some(c) => Some(ChargeSpec {
+                distance_ft: c.distance_ft,
+                damage_die: Dice::parse(&c.damage_die)?,
+                damage_type: Dmg::from_name(&c.damage_type).ok_or_else(|| format!("unknown charge damage_type {}", c.damage_type))?,
+                max_size_rank: match c.max_size.as_str() { "tiny" => 0, "small" => 1, "medium" => 2, "large" => 3, "huge" => 4, _ => 2 },
+                prone: c.prone,
+            }),
+            None => None,
+        },
         ability,
         versatile,
         item,
@@ -3090,7 +3192,7 @@ mod tests {
     #[test]
     fn global_pool_loads() {
         let pool = ContentPool::global();
-        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 36);
+        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 41);
         assert_eq!(pool.tid("guy_l3"), pool.tid("guy"));
         assert_eq!(pool.tid("ilyra_l2"), pool.tid("ilyra"));
         assert_eq!(pool.tid("vesper_l3"), pool.tid("vesper"));
@@ -3102,6 +3204,8 @@ mod tests {
             "goblin_minion", "goblin_warrior", "goblin_boss", "mummy", "chruna",
             "violet_fungus", "giant_wasp", "satyr", "steam_mephit", "blink_dog", "sprite",
             "green_hag", "bugbear_warrior", "dryad", "harpy", "sea_hag", "will_o_wisp",
+            "druid_l1", "druid_l2", "druid_l3", "druid_l4", "druid_l5",
+            "wolf", "panther", "boar", "giant_badger", "black_bear", "ape",
         ] {
             assert!(pool.tid(id).is_some(), "{id}");
         }

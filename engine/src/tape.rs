@@ -144,6 +144,8 @@ pub struct UnitDigest {
     /// Channel Divinity uses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cd: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ws: Option<(i32, String)>,
     /// Resource pools (`entity.resources`) that exist.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pools: Option<std::collections::BTreeMap<String, i32>>,

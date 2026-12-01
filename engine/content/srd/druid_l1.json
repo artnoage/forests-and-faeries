@@ -1,0 +1,271 @@
+{
+ "schema": 1,
+ "id": "druid_l1",
+ "source": "srd-5.2.1",
+ "licence": "CC-BY-4.0",
+ "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
+ "provenance": {
+  "natural20_commit": "65e62b12aec7467477ec8b4812d9c866a9e2c523",
+  "exporter": "validation/export_content.py",
+  "files": {
+   "scenarios/general/campaign/characters/druid_l1.yml": "180f71f1666d70610f723213137aa838a8bb41ca5d498cc1e86d8d42430a2a52",
+   "scenarios/general/campaign/game.yml": "d17569c7b7a99cfdedc84514d8c2bdaf4fafa9e690076e100d4748884d516361",
+   "templates/char_classes/druid.yml": "7c707307ed226d09395d82a0533280a00406011b1f493f79bd280a18653b4057",
+   "templates/feats/alert.yml": "f3d3345e243c49700211a88ebb58ed07fe88c7a0f16d2a8338c18a551b17b8ef",
+   "templates/items/equipment.yml": "3bcbd81adfb5d0990115be4f05ff4070b0f405d6d85485664aba499d96111dcb",
+   "templates/items/magic_items.yml": "c7faf12f92d0074926e8b3fa3efd6016843ce87e915ca223d4dc9f7a0775f949",
+   "templates/items/spells.yml": "ad5006ede85962df2e3df2f869529d4a2920ec55b07038ec14e264badae4f722",
+   "templates/items/weapons.yml": "6a9e0007b3e653e3d35a1de93d2abd512217311d4819cdb56140283987718e7b",
+   "templates/rulesets/5e-2024/char_classes/druid.yml": "301682fe55022990786b276c7b29c09d974a6dc7e421c3a4b7011aaee5ff8b9a",
+   "templates/rulesets/5e-2024/items/spells.yml": "1082c10d53a090bae9243ccaae7fbef431c57a28691b802e6c83b4a3c8b3832a",
+   "templates/rulesets/5e-2024/items/weapons.yml": "abf8633431ca61f271237dbf6266d2e2a70a57e27b3844d583dbcb88ed4d0602",
+   "templates/rulesets/5e-2024/races/human.yml": "8fb26b79eda7e1ab395db2b3c912e04434d4c180922cf51666f06cc7a0c6c432"
+  }
+ },
+ "side": "heroes",
+ "name": "Iak",
+ "pc": true,
+ "size": "medium",
+ "tags": {
+  "undead": false,
+  "elf": false,
+  "object": false
+ },
+ "races": [
+  "human"
+ ],
+ "ac": 15,
+ "max_hp": 10,
+ "speed": 30,
+ "fly": false,
+ "abilities": {
+  "str": 8,
+  "dex": 14,
+  "con": 15,
+  "int": 10,
+  "wis": 17,
+  "cha": 12
+ },
+ "proficiency_bonus": 2,
+ "saves": {
+  "str": -1,
+  "dex": 2,
+  "con": 2,
+  "int": 2,
+  "wis": 5,
+  "cha": 1
+ },
+ "initiative": {
+  "bonus": 4,
+  "advantage": false
+ },
+ "melee_reach": 5,
+ "damage": {
+  "resistances": [],
+  "immunities": [],
+  "vulnerabilities": []
+ },
+ "condition_immunities": [],
+ "passive_perception": 15,
+ "skills": {
+  "medicine": 3,
+  "athletics": -1,
+  "acrobatics": 2
+ },
+ "base_id": "druid",
+ "loadout": {
+  "equipment": [
+   {
+    "id": "leather_armor",
+    "type": "armor",
+    "hand_slots": 0.0
+   },
+   {
+    "id": "shield",
+    "type": "shield",
+    "hand_slots": 1.0
+   },
+   {
+    "id": "quarterstaff",
+    "type": "melee_attack",
+    "hand_slots": 1.0
+   },
+   {
+    "id": "sickle",
+    "type": "melee_attack",
+    "hand_slots": 0.5
+   }
+  ],
+  "spares": {},
+  "wearing_armor": true
+ },
+ "classes": {
+  "druid": 1
+ },
+ "attacks": [
+  {
+   "name": "quarterstaff",
+   "type": "melee_attack",
+   "range": 5,
+   "range_max": 5,
+   "to_hit": 1,
+   "damage": "1d6-1",
+   "damage_type": "bludgeoning",
+   "ability": "str",
+   "proficient": true,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [],
+   "riders": [],
+   "thrown": false,
+   "versatile": "1d8",
+   "light": false,
+   "item": "quarterstaff"
+  },
+  {
+   "name": "sickle",
+   "type": "melee_attack",
+   "range": 5,
+   "range_max": 5,
+   "to_hit": 1,
+   "damage": "1d4-1",
+   "damage_type": "slashing",
+   "ability": "str",
+   "proficient": true,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [],
+   "riders": [],
+   "thrown": false,
+   "versatile": null,
+   "light": true,
+   "item": "sickle"
+  },
+  {
+   "name": "unarmed_attack",
+   "type": "melee_attack",
+   "range": 5,
+   "range_max": 5,
+   "to_hit": 1,
+   "damage": "1-1",
+   "damage_type": "bludgeoning",
+   "ability": "str",
+   "proficient": true,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [],
+   "riders": [],
+   "thrown": false,
+   "versatile": null,
+   "light": false,
+   "item": null
+  }
+ ],
+ "multiattack": [],
+ "features": [
+  {
+   "id": "alert"
+  },
+  {
+   "id": "resourceful"
+  },
+  {
+   "id": "skillful"
+  },
+  {
+   "id": "versatile"
+  },
+  {
+   "id": "spellcasting"
+  },
+  {
+   "id": "druidic"
+  },
+  {
+   "id": "primal_order",
+   "order": "magician"
+  }
+ ],
+ "traits": [],
+ "spellcasting": {
+  "class": "druid",
+  "level": 1,
+  "ability": "wis",
+  "attack": 5,
+  "dc": 13,
+  "slots": [
+   2,
+   2
+  ],
+  "spells": [
+   "shillelagh",
+   "produce_flame",
+   "starry_wisp",
+   "ice_knife",
+   "longstrider",
+   "cure_wounds",
+   "fog_cloud"
+  ],
+  "reaction_spells": [],
+  "inert_spells": [],
+  "spell_info": [
+   {
+    "id": "shillelagh",
+    "name": "Shillelagh",
+    "level": 0,
+    "casting_time": "1:bonus_action",
+    "concentration": false
+   },
+   {
+    "id": "produce_flame",
+    "name": "Produce Flame",
+    "level": 0,
+    "casting_time": "1:bonus_action",
+    "concentration": false
+   },
+   {
+    "id": "starry_wisp",
+    "name": "Starry Wisp",
+    "level": 0,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "ice_knife",
+    "name": "Ice Knife",
+    "level": 1,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "longstrider",
+    "name": "Longstrider",
+    "level": 1,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "cure_wounds",
+    "name": "Cure Wounds",
+    "level": 1,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "fog_cloud",
+    "name": "Fog Cloud",
+    "level": 1,
+    "casting_time": "1:action",
+    "concentration": true
+   }
+  ],
+  "free_casts": [],
+  "resources": {}
+ }
+}

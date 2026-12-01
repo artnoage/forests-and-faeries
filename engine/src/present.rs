@@ -32,7 +32,7 @@ use crate::tape::{DrawVal, Ev, Placement};
 use crate::trace::Trace;
 use crate::web_events::{DeathSave, SaveOutcome, WebEv};
 
-pub const CURRENT_WEB_REPLAY_VERSION: u8 = 30;
+pub const CURRENT_WEB_REPLAY_VERSION: u8 = 31;
 
 pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
     match replay_version {
@@ -50,12 +50,14 @@ pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
         27 => 25,
         28 => 26,
         29 => 27,
-        _ => 28,
+        30 => 28,
+        _ => 29,
     }
 }
 
 fn min_web_replay_version_for_rule(min_rule: i32) -> u8 {
     match min_rule {
+        29 => 31,
         28 => 30,
         27 => 29,
         24 => 26,
@@ -121,7 +123,7 @@ pub(crate) struct CustomHeroMeta {
     pub doc: Arc<ContentDoc>,
 }
 
-const ALLOWED_CUSTOM_MODELS: &[&str] = &["guy", "mara", "elion", "curogana", "ilyra", "chruna", "vesper", "naniya"];
+const ALLOWED_CUSTOM_MODELS: &[&str] = &["guy", "mara", "elion", "curogana", "ilyra", "chruna", "vesper", "naniya", "iak"];
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct LevelInput {
@@ -1145,6 +1147,18 @@ impl WebArena {
                 self.push_log(&format!("{who} uses Fast Hands to stabilize {ally} with a Healer's Kit."), "info", round);
             }
             Act::CunningStrikeWithdraw(_) if !was_hidden => self.push_log(&format!("{who} withdraws without provoking Opportunity Attacks."), "info", round),
+            Act::WildShape { form_idx } if !was_hidden => {
+                let form = self.fight.as_ref().unwrap().units[src].t.wild_shape_forms.get(*form_idx).map(|s| s.as_str()).unwrap_or("beast").to_string();
+                self.push_log(&format!("{who} uses Wild Shape to transform into a {form}."), "spell", round);
+            }
+            Act::RevertWildShape if !was_hidden => self.push_log(&format!("{who} reverts from Wild Shape."), "spell", round),
+            Act::LandsAid { .. } if !was_hidden => self.push_log(&format!("{who} invokes Land's Aid."), "spell", round),
+            Act::WildResurgence { to_spell_slot, .. } if !was_hidden => {
+                if *to_spell_slot { self.push_log(&format!("{who} uses Wild Resurgence (Wild Shape -> Level 1 Spell Slot)."), "spell", round); }
+                else { self.push_log(&format!("{who} uses Wild Resurgence (Spell Slot -> Wild Shape)."), "spell", round); }
+            }
+            Act::ProduceFlameThrow { .. } if !was_hidden => self.push_log(&format!("{who} hurls fire from Produce Flame."), "spell", round),
+            Act::CallLightningBolt { .. } if !was_hidden => self.push_log(&format!("{who} calls down a bolt of lightning!"), "spell", round),
             Act::InnateSorcery if !was_hidden => self.push_log(&format!("{who} uses Innate Sorcery."), "spell", round),
             Act::ActionSurge if !was_hidden => self.push_log(&format!("{who} uses Action Surge."), "spell", round),
             Act::DragonsBreathExhale if !was_hidden => self.push_log(&format!("{who} uses Dragon's Breath: exhale."), "spell", round),
@@ -1697,6 +1711,28 @@ impl WebArena {
                     let name = self.unit_display_name(target);
                     self.push_log(&format!("{caster}'s next Scorching Ray strikes {name}, who is already dead."), "info", round);
                 }
+                WebEv::WildShape { u, pos, form, temp_hp } => {
+                    let uid = self.fight.as_ref().unwrap().units[u].id.clone();
+                    let mut m = Map::new();
+                    m.insert("kind".into(), json!("wild_shape"));
+                    m.insert("source_id".into(), json!(uid.clone()));
+                    m.insert("unit".into(), json!(uid));
+                    m.insert("form".into(), json!(form));
+                    m.insert("x".into(), json!(pos.0));
+                    m.insert("y".into(), json!(pos.1));
+                    m.insert("temp_hp".into(), json!(temp_hp));
+                    self.push_effect(m);
+                }
+                WebEv::WildShapeRevert { u, pos } => {
+                    let uid = self.fight.as_ref().unwrap().units[u].id.clone();
+                    let mut m = Map::new();
+                    m.insert("kind".into(), json!("wild_shape_revert"));
+                    m.insert("source_id".into(), json!(uid.clone()));
+                    m.insert("unit".into(), json!(uid));
+                    m.insert("x".into(), json!(pos.0));
+                    m.insert("y".into(), json!(pos.1));
+                    self.push_effect(m);
+                }
                 WebEv::FirstAid { src, tgt, src_pos, tgt_pos, roll_fmt, dc, success } => {
                     let who = self.unit_display_name(src).to_string();
                     let ally = self.unit_display_name(tgt).to_string();
@@ -1973,6 +2009,10 @@ impl WebArena {
                 WebEv::MassiveDamage { target, excess, maximum } if self.replay_version >= 7 => {
                     let name = self.unit_display_name(target);
                     self.push_log(&format!("{name} suffers massive damage ({excess} damage beyond 0 HP, maximum {maximum} HP)."), "damage", round);
+                }
+                WebEv::ConcentrationLost { caster, spell, reason } => {
+                    let who = self.unit_display_name(caster);
+                    self.push_log(&format!("{who} loses concentration on {} ({reason}).", spell.name()), "status", round);
                 }
                 WebEv::ConcentrationReplaced { caster, prior } => {
                     if !self.concealed_from_heroes(caster) {
@@ -3091,6 +3131,9 @@ impl WebArena {
                     if f.rule_version() >= 28 {
                         f.push_rule28_candidates(actor, &mut non_spell);
                     }
+                    if f.rule_version() >= 29 {
+                        f.add_druid_actions(actor, &mut non_spell);
+                    }
                 }
                 non_spell.retain(|a| !matches!(a, Act::DragonsBreathExhale));
             }
@@ -3296,6 +3339,84 @@ impl WebArena {
                             "None".into(),
                         )
                     }
+                    Act::WildShape { form_idx } => (
+                        Vec::new(),
+                        Vec::new(),
+                        None,
+                        "",
+                        None,
+                        None,
+                        "None".into(),
+                        "None".into(),
+                        format!("ws_{form_idx}"),
+                        "None".into(),
+                        "None".into(),
+                    ),
+                    Act::RevertWildShape => (
+                        Vec::new(),
+                        Vec::new(),
+                        None,
+                        "",
+                        None,
+                        None,
+                        "None".into(),
+                        "None".into(),
+                        "revert_ws".into(),
+                        "None".into(),
+                        "None".into(),
+                    ),
+                    Act::LandsAid { center } => (
+                        Vec::new(),
+                        Vec::new(),
+                        None,
+                        "",
+                        Some(*center),
+                        None,
+                        "None".into(),
+                        "None".into(),
+                        "lands_aid".into(),
+                        "None".into(),
+                        "None".into(),
+                    ),
+                    Act::WildResurgence { to_spell_slot, slot_level } => (
+                        Vec::new(),
+                        Vec::new(),
+                        None,
+                        "",
+                        None,
+                        None,
+                        slot_level.to_string(),
+                        "None".into(),
+                        if *to_spell_slot { "ws_to_slot".into() } else { "slot_to_ws".into() },
+                        "None".into(),
+                        "None".into(),
+                    ),
+                    Act::ProduceFlameThrow { target } => (
+                        vec![*target],
+                        vec![f.units[*target].id.clone()],
+                        None,
+                        "",
+                        None,
+                        None,
+                        "None".into(),
+                        "None".into(),
+                        "produce_flame_throw".into(),
+                        "None".into(),
+                        "None".into(),
+                    ),
+                    Act::CallLightningBolt { center } => (
+                        Vec::new(),
+                        Vec::new(),
+                        None,
+                        "",
+                        Some(*center),
+                        None,
+                        "None".into(),
+                        "None".into(),
+                        "call_lightning_bolt".into(),
+                        "None".into(),
+                        "None".into(),
+                    ),
                     Act::CunningStrikeWithdraw(path) => (
                         Vec::new(),
                         Vec::new(),
@@ -3477,6 +3598,21 @@ impl WebArena {
                 let ally = self.unit_display_name(*target);
                 label = format!("Fast Hands: Healer's Kit ({ally})");
             }
+            Act::WildShape { form_idx } => {
+                let form = self.fight.as_ref().unwrap().units[actor].t.wild_shape_forms.get(*form_idx).map(|s| s.as_str()).unwrap_or("beast").to_string();
+                label = format!("Wild Shape: {}", present_text::title_words(&form));
+            }
+            Act::RevertWildShape => label = "Revert Wild Shape".to_string(),
+            Act::LandsAid { center } => label = format!("Land's Aid at {},{}", center.0, center.1),
+            Act::WildResurgence { to_spell_slot, slot_level } => {
+                label = if *to_spell_slot { "Wild Resurgence (WS -> L1 Slot)".to_string() }
+                        else { format!("Wild Resurgence (L{slot_level} Slot -> WS)") };
+            }
+            Act::ProduceFlameThrow { target } => {
+                let foe = self.unit_display_name(*target);
+                label = format!("Produce Flame: Hurl ({foe})");
+            }
+            Act::CallLightningBolt { center } => label = format!("Call Lightning Bolt at {},{}", center.0, center.1),
             _ => {}
         }
 
@@ -3834,6 +3970,18 @@ impl WebArena {
         if unit.t.sorcerer && f.innate_active(u) {
             marks.push("innate_sorcery");
         }
+        if self.replay_version >= 31 {
+            if let Some(ds) = f.druid_state(u) {
+                if ds.wild_shape.is_some() { marks.push("wild_shape"); }
+                if ds.barkskin { marks.push("barkskin"); }
+                if ds.shillelagh { marks.push("shillelagh"); }
+                if ds.produce_flame { marks.push("produce_flame"); }
+                if ds.longstrider { marks.push("longstrider"); }
+                if ds.protection_from_poison { marks.push("protection_from_poison"); }
+                if ds.call_lightning.is_some() { marks.push("call_lightning"); }
+                if ds.sleep_stage > 0 { marks.push("sleep"); }
+            }
+        }
         marks
     }
 
@@ -3933,6 +4081,30 @@ impl WebArena {
                 "max": unit.t.bardic_inspiration_uses,
             }));
         }
+        if self.replay_version >= 31 {
+            if unit.t.druid_level > 0 && unit.t.wild_shape_uses > 0 {
+                let left = f.druid_state(u).map_or(unit.t.wild_shape_uses, |d| d.wild_shape_uses_left);
+                pools.push(json!({
+                    "label": "Wild Shape",
+                    "value": left,
+                    "max": unit.t.wild_shape_uses,
+                }));
+            }
+            if let Some(form) = f.wild_shape_form(u) {
+                pools.push(json!({
+                    "label": "Wild Shape Form",
+                    "value": present_text::title_words(form),
+                    "max": null,
+                }));
+            }
+            if unit.temp_hp > 0 {
+                pools.push(json!({
+                    "label": "Temp HP",
+                    "value": unit.temp_hp,
+                    "max": null,
+                }));
+            }
+        }
         let mut resources = json!({
             "action": unit.action,
             "bonus_action": unit.bonus,
@@ -3986,6 +4158,11 @@ impl WebArena {
             });
             if self.replay_version >= 19 {
                 uobj["invisible_to_heroes"] = json!(self.invisible_unseen_by_heroes(u));
+            }
+            if self.replay_version >= 31 {
+                if let Some(form) = f.wild_shape_form(u) {
+                    uobj["wild_shape_form"] = json!(form);
+                }
             }
             units.push(uobj);
         }
@@ -4197,6 +4374,14 @@ impl WebArena {
         m.insert("model".into(), present_text::model_recipe(model_id));
         m.insert("marks".into(), json!(self.unit_marks(u)));
         m.insert("str_loss".into(), json!(unit.str_drain.unwrap_or(0)));
+        if self.replay_version >= 31 {
+            if let Some(form) = f.wild_shape_form(u) {
+                m.insert("wild_shape_form".into(), json!(form));
+            }
+            if unit.temp_hp > 0 {
+                m.insert("temp_hp".into(), json!(unit.temp_hp));
+            }
+        }
         let sheet_opt = if let Some(ref cm) = ru.custom {
             Some(present_text::custom_hero_sheet_for_replay(cm, &ru.t, hp, ac, self.replay_version))
         } else {

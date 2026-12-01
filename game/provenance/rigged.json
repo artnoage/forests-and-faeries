@@ -1550,6 +1550,168 @@
    "mesh_source": {
     "tripo_task": "tripo-step5-orc_chief"
    }
+  },
+  {
+   "kind": "iak",
+   "file": "game/static/models/iak.glb",
+   "sha256": "d0fd5513aa6347d2ecbf95dc73c3f5fe3db0e0724bd9e1da4c912c75d563e290",
+   "bytes": 1298048,
+   "triangles": 18000,
+   "bones": 21,
+   "clips": [
+    "arrow",
+    "attack",
+    "cast",
+    "death",
+    "guard",
+    "hit",
+    "idle",
+    "run",
+    "slash",
+    "walk"
+   ],
+   "note": "Gemini step5-rogue-druid (human Druid hero rigged original)",
+   "mesh_source": {
+    "tripo_task": "tripo-step5-iak"
+   }
+  },
+  {
+   "kind": "wolf",
+   "file": "game/static/models/wolf.glb",
+   "sha256": "0a7c1cea8e6bd73b38c0fe5af6dcd9164970d0c8017fc84b1c2eb973c7fd2dfa",
+   "bytes": 889280,
+   "triangles": 18000,
+   "bones": 19,
+   "clips": [
+    "attack",
+    "cast",
+    "death",
+    "guard",
+    "hit",
+    "idle",
+    "run",
+    "slash",
+    "walk"
+   ],
+   "note": "Gemini step5-rogue-druid (Tripo multiview SRD 5.2.1 Wolf)",
+   "mesh_source": {
+    "tripo_task": "tripo-step5-wolf"
+   }
+  },
+  {
+   "kind": "panther",
+   "file": "game/static/models/panther.glb",
+   "sha256": "4c95a4edb852026be08650b3fc6ddc2a02d0c86668510db2751f96ea6e732eb0",
+   "bytes": 836360,
+   "triangles": 18000,
+   "bones": 19,
+   "clips": [
+    "attack",
+    "cast",
+    "death",
+    "guard",
+    "hit",
+    "idle",
+    "run",
+    "slash",
+    "walk"
+   ],
+   "note": "Gemini step5-rogue-druid (Tripo multiview SRD 5.2.1 Panther)",
+   "mesh_source": {
+    "tripo_task": "tripo-step5-panther"
+   }
+  },
+  {
+   "kind": "boar",
+   "file": "game/static/models/boar.glb",
+   "sha256": "2aaf8c0b2a31ec1eb2e5ffa097d81879336639eb2156ef473c4df8c1be435d26",
+   "bytes": 926768,
+   "triangles": 18000,
+   "bones": 19,
+   "clips": [
+    "attack",
+    "cast",
+    "death",
+    "guard",
+    "hit",
+    "idle",
+    "run",
+    "slash",
+    "walk"
+   ],
+   "note": "Gemini step5-rogue-druid (Tripo multiview SRD 5.2.1 Boar)",
+   "mesh_source": {
+    "tripo_task": "tripo-step5-boar"
+   }
+  },
+  {
+   "kind": "giant_badger",
+   "file": "game/static/models/giant_badger.glb",
+   "sha256": "bca1c07c4dc555046c29b5c48ccec77dd0e269deeff1ea7f72c859a2f7a6b498",
+   "bytes": 888316,
+   "triangles": 18000,
+   "bones": 19,
+   "clips": [
+    "attack",
+    "cast",
+    "death",
+    "guard",
+    "hit",
+    "idle",
+    "run",
+    "slash",
+    "walk"
+   ],
+   "note": "Gemini step5-rogue-druid (Tripo multiview SRD 5.2.1 Giant Badger)",
+   "mesh_source": {
+    "tripo_task": "tripo-step5-giant_badger"
+   }
+  },
+  {
+   "kind": "black_bear",
+   "file": "game/static/models/black_bear.glb",
+   "sha256": "18f86b26240481002054c21859c5d2495ed5e3494748a9d26b77ff89aebede98",
+   "bytes": 885292,
+   "triangles": 18000,
+   "bones": 19,
+   "clips": [
+    "attack",
+    "cast",
+    "death",
+    "guard",
+    "hit",
+    "idle",
+    "run",
+    "slash",
+    "walk"
+   ],
+   "note": "Gemini step5-rogue-druid (Tripo multiview SRD 5.2.1 Black Bear)",
+   "mesh_source": {
+    "tripo_task": "tripo-step5-black_bear"
+   }
+  },
+  {
+   "kind": "ape",
+   "file": "game/static/models/ape.glb",
+   "sha256": "97ca84d5d0a979bda9890c8c487ae67a17b091ca83ae3fdd33dd36130e509686",
+   "bytes": 973424,
+   "triangles": 18000,
+   "bones": 21,
+   "clips": [
+    "attack",
+    "cast",
+    "death",
+    "guard",
+    "hit",
+    "idle",
+    "run",
+    "slash",
+    "walk"
+   ],
+   "note": "Gemini step5-rogue-druid (Tripo multiview SRD 5.2.1 Ape)",
+   "mesh_source": {
+    "tripo_task": "tripo-step5-ape"
+   }
   }
  ]
 }
