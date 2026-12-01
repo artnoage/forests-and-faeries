@@ -1318,7 +1318,6 @@ impl Fight {
                     if self.rule_version >= 4 && self.throws_last_melee_weapon(u, *atk) => SKIP_NATIVE,
                 Act::TwoWeaponAttack { atk, target, .. } => self.ai_attack_value_ex(u, *atk, *target, true),
                 Act::CunningStrikeAttack { atk, target, .. } => self.ai_attack_value(u, *atk, *target),
-                Act::FirstAidBonus { .. } => 0.0,
                 // `DisengageBonusAction` has no `ai_value`: 0 (the action
                 // versions get 0.1); `HideBonusAction.ai_value` (N20-040)
                 Act::Disengage | Act::DisengageBonus => 0.0,
@@ -1334,7 +1333,7 @@ impl Fight {
                 Act::ExtendRage => crate::barbarian::EXTEND_RAGE_AI_VALUE,
                 Act::RecklessAttack => self.reckless_value(u),
                 Act::Cleave { atk, target } => self.ai_attack_value_ex(u, *atk, *target, true),
-                Act::FirstAid { target } => {
+                Act::FirstAid { target } | Act::FirstAidBonus { target } => {
                     if !self.allies(u, *target) {
                         -2.0
                     } else if !self.units[*target].dead()

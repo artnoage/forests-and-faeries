@@ -386,7 +386,7 @@ impl Fight {
         // Thief Fast Hands Bonus Action Healer's Kit stabilization (emitted alongside Action FirstAid)
         if unit.t.fast_hands && unit.bonus > 0 && unit.healers_kit_uses > 0 {
             for (i, other) in self.units.iter().enumerate() {
-                if i != u && other.team == unit.team && !other.dead() && other.unconscious()
+                if i != u && !other.dead() && other.unconscious()
                     && !other.has(St::Stable) && (self.dist(u, i) * 5) <= 5 && self.can_see(u, i)
                 {
                     out.push(Act::FirstAidBonus { target: i });
