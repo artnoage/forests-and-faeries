@@ -12,12 +12,16 @@
 (() => {
   'use strict';
 
+  // The stories on the start screen. A label is the card's eyebrow (the kind of tale), never
+  // who made it. A story directory that is not listed here (a retired one) is never offered,
+  // and an old fight or saved progress that names it falls back to the mode picker.
   const STORIES = [
-    { id: 'claude', label: 'Story — Claude' },
-    { id: 'gemini', label: 'Story — Gemini' },
-    { id: 'claude-faery', label: 'Faery tale — Claude' },
-    { id: 'claude-tall-country', label: 'Giant tale — Claude' },
+    { id: 'claude', label: 'Story' },
+    { id: 'bell', label: 'Bell tale' },
+    { id: 'claude-faery', label: 'Faery tale' },
+    { id: 'claude-tall-country', label: 'Giant tale' },
   ];
+  const listed = id => STORIES.some(s => s.id === id);
   // A story has MIN_CHAPTERS..MAX_CHAPTERS chapters (its manifest says how many); 8 until it has loaded.
   const MIN_CHAPTERS = 3, MAX_CHAPTERS = 12;
   const chapterCounts = new Map();   // id -> number of chapters in the loaded manifest
@@ -155,7 +159,7 @@
 
   async function enterStory(id) {
     const story = STORIES.find(s => s.id === id);
-    if (!story) return;
+    if (!story) { window.FFGame?.openStartScreen('mode'); return; }   // retired or unknown: stay on the picker
     stopScene();
     await unmountModule();
     openLayer(id);
@@ -269,6 +273,7 @@
     const storyId = id || active?.id || window.FFGame?.storyRun()?.story;
     if (!storyId) return;
     window.FFGame?.openStartScreen('mode');
+    if (!listed(storyId)) { closeLayer(); return; }   // a retired or unknown story: back to the mode picker
     if (!active || active.id !== storyId) {
       const manifest = await loadManifest(storyId);
       if (!manifest) return;
@@ -291,7 +296,7 @@
   // A won story fight counts at once (a reload before "Continue" keeps it).
   document.addEventListener('ff:finished', e => {
     const run = e.detail?.story;
-    if (run && e.detail.outcome === 'win' && Number.isInteger(run.chapter)) progressAPI(run.story).complete(run.chapter);
+    if (run && listed(run.story) && e.detail.outcome === 'win' && Number.isInteger(run.chapter)) progressAPI(run.story).complete(run.chapter);
   });
   $('story-continue-button').addEventListener('click', () => {
     const b = window.FFGame?.battle();
@@ -319,7 +324,7 @@
     layer.innerHTML = `<div class="story-card story-soon">
       <span class="eyebrow">${escape(story.label.toUpperCase())}</span>
       <h1>Coming soon</h1>
-      <p>This story is still being written. Practice is open, and the other story may be ready.</p>
+      <p>This story is still being written. Practice is open, and the other stories may be ready.</p>
       <button type="button" class="button primary" data-act="exit">← Back to the modes</button></div>`;
     layer.querySelector('[data-act="exit"]').focus();
   }

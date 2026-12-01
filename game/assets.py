@@ -32,6 +32,10 @@ STORY_TYPES = {
 }
 STORY_ID = re.compile(r'^[a-z][a-z0-9_-]{0,31}$')
 STORY_PART = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$')
+# Story directories kept in the repository for experiments but never served or released
+# (docs/STORY_MODE.md, "Retired stories"): story_path refuses them, so the server answers 404
+# and story_files (the release) leaves them out.
+RETIRED_STORIES = frozenset({'gemini'})
 
 
 def story_path(name):
@@ -41,7 +45,7 @@ def story_path(name):
     no separators), the suffix is allowlisted, and the resolved file stays inside its
     story directory (symbolic links that leave it are refused)."""
     parts = str(name).split('/')
-    if len(parts) < 2 or len(parts) > 6 or not STORY_ID.match(parts[0]):
+    if len(parts) < 2 or len(parts) > 6 or not STORY_ID.match(parts[0]) or parts[0] in RETIRED_STORIES:
         return None
     if not all(STORY_PART.match(p) and '..' not in p for p in parts[1:]):
         return None

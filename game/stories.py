@@ -16,7 +16,7 @@ from pathlib import Path
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from game.assets import STORY_ROOT, STORY_ID, story_files, story_path  # noqa: E402
+from game.assets import RETIRED_STORIES, STORY_ROOT, STORY_ID, story_files, story_path  # noqa: E402
 
 MIN_CHAPTERS, MAX_CHAPTERS = 3, 12   # static/story.js accepts the same range
 MAX_STORY_BYTES = 40 * 1024 * 1024
@@ -29,10 +29,11 @@ SHOT_KEYS = {'image', 'video', 'poster', 'title', 'speaker', 'text', 'audio', 'd
 
 
 def story_ids():
-    """Every story directory (with or without a manifest)."""
+    """Every public story directory (with or without a manifest); retired ones are not checked."""
     if not STORY_ROOT.is_dir():
         return []
-    return sorted(p.name for p in STORY_ROOT.iterdir() if p.is_dir() and STORY_ID.match(p.name))
+    return sorted(p.name for p in STORY_ROOT.iterdir()
+                  if p.is_dir() and STORY_ID.match(p.name) and p.name not in RETIRED_STORIES)
 
 
 def load(story_id):

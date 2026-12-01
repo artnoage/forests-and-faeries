@@ -152,16 +152,52 @@ def test_every_committed_story_manifest_passes():
     assert stories.check_all() == []
 
 
-def test_the_page_offers_practice_and_both_stories():
+def test_the_page_offers_practice_and_the_stories():
     html = (STATIC / 'index.html').read_text(encoding='utf-8')
-    for marker in ('id="mode-step"', 'data-mode="practice"', 'data-story="claude"', 'data-story="gemini"', 'data-story="claude-faery"',
+    for marker in ('id="mode-step"', 'data-mode="practice"', 'data-story="claude"', 'data-story="bell"', 'data-story="claude-faery"',
                    'data-story="claude-tall-country"',
                    'id="story-layer"', 'id="story-result-actions"', 'id="practice-result-actions"', 'src="./story.js?v='):
         assert marker in html, marker
+    assert 'data-story="gemini"' not in html
     assert html.index('src="./app.js') < html.index('src="./story.js')
     shell = (STATIC / 'story.js').read_text(encoding='utf-8')
-    assert "{ id: 'claude', label: 'Story — Claude' }" in shell and "{ id: 'gemini', label: 'Story — Gemini' }" in shell
-    assert "{ id: 'claude-faery', label: 'Faery tale — Claude' }" in shell
-    assert "{ id: 'claude-tall-country', label: 'Giant tale — Claude' }" in shell
+    assert "{ id: 'claude', label: 'Story' }" in shell and "{ id: 'bell', label: 'Bell tale' }" in shell
+    assert "{ id: 'claude-faery', label: 'Faery tale' }" in shell
+    assert "{ id: 'claude-tall-country', label: 'Giant tale' }" in shell
+    assert "id: 'gemini'" not in shell
     assert 'localStorage' in shell and 'try {' in shell
     assert 'story.js' in assets.PAGE_FILES
+
+
+def test_no_card_or_label_names_who_made_a_story():
+    """Cards and labels show each story's title and kind of tale, never its maker."""
+    import re
+    html = (STATIC / 'index.html').read_text(encoding='utf-8')
+    grid = html[html.index('id="mode-grid"'):html.index('id="difficulty-step"')]
+    shell = (STATIC / 'story.js').read_text(encoding='utf-8')
+    labels = ' '.join(re.findall(r"label: '([^']*)'", shell))
+    visible = re.sub(r'<[^>]+>', ' ', grid) + ' ' + labels
+    for maker in ('claude', 'gemini', 'codex', 'anthropic', 'google', 'openai'):
+        assert maker not in visible.lower(), maker
+    for story_id in ('claude', 'claude-faery', 'claude-tall-country'):
+        manifest = stories.load(story_id)
+        shown = ' '.join(str(manifest.get(k, '')) for k in ('title', 'subtitle', 'tagline', 'ending_note'))
+        assert 'claude' not in shown.lower() and 'gemini' not in shown.lower(), story_id
+
+
+def test_a_retired_story_stays_in_the_repository_but_off_the_site(ff_app, tmp_path):
+    assert 'gemini' in assets.RETIRED_STORIES
+    assert (assets.STORY_ROOT / 'gemini' / 'manifest.json').is_file()        # kept for experiments
+    assert assets.story_path('gemini/manifest.json') is None
+    assert not any(n.startswith('story/gemini/') for n in assets.story_files())
+    assert 'gemini' not in stories.story_ids()
+    assert ff_app.test_client().get('/story/gemini/manifest.json').status_code == 404
+    shell = (STATIC / 'story.js').read_text(encoding='utf-8')
+    # An old fight or saved progress naming an unlisted story goes back to the mode picker.
+    assert "if (!listed(storyId)) { closeLayer(); return; }" in shell
+
+
+def test_the_bell_story_is_wired_in_and_coming_soon():
+    assert 'bell' in stories.story_ids() and 'bell' not in assets.RETIRED_STORIES
+    assert stories.check('bell') == []                                       # no manifest yet: "Coming soon"
+    assert assets.story_path('bell/PROVENANCE.md') is None
