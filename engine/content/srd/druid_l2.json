@@ -5,7 +5,7 @@
  "licence": "CC-BY-4.0",
  "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
  "provenance": {
-  "natural20_commit": "c65ebd332414dbd81f6c963ef8649832e9d156db",
+  "natural20_commit": "e6af870c5c641c7da0cfe718a8fb4f8b5bc317d7",
   "exporter": "validation/export_content.py",
   "files": {
    "scenarios/general/campaign/characters/druid_l2.yml": "9e80c4a3e4c31516c62c2ebcb1ed27f8f0b38ed1d376558b63eae45c9658eac7",

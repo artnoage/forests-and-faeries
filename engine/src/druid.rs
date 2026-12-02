@@ -398,6 +398,14 @@ impl Fight {
         let dice = self.units[src].t.lands_aid_dice.unwrap_or(Dice::new(2, 6, 0));
         let dc = self.units[src].t.caster.as_ref().map_or(13, |sp| sp.dc);
 
+        // Capture heal eligibility BEFORE damage is applied so draw order matches
+        // Natural20 pure resolve(); skip applying heal/event if damage kills target.
+        let heal_at_cast = heal_target.filter(|&ht| {
+            ht < self.units.len()
+                && !self.units[ht].dead()
+                && (self.units[ht].pos.0 - center.0).abs().max((self.units[ht].pos.1 - center.1).abs()) <= 2
+        });
+
         let mut dmg_list: Vec<usize> = Vec::new();
         for &e in damage_targets {
             if e < self.units.len() && !self.units[e].dead() {
@@ -420,20 +428,15 @@ impl Fight {
             }
         }
 
-        if let Some(heal_t) = heal_target {
-            if heal_t < self.units.len() && !self.units[heal_t].dead() {
-                let d = (self.units[heal_t].pos.0 - center.0).abs().max((self.units[heal_t].pos.1 - center.1).abs());
-                if d <= 2 {
-                    let raw_heal = self.r29_roll_dice(src, "lands_aid_heal", dice, false);
-                    let heal_amt = if self.has_effect(heal_t, crate::effects::EffKey::BeaconOfHope) {
-                        dice.count * dice.sides + dice.modifier
-                    } else {
-                        raw_heal
-                    };
-                    if heal_amt > 0 {
-                        self.r29_heal_unit(heal_t, heal_amt);
-                    }
-                }
+        if let Some(heal_t) = heal_at_cast {
+            let raw_heal = self.r29_roll_dice(src, "lands_aid_heal", dice, false);
+            let heal_amt = if self.has_effect(heal_t, crate::effects::EffKey::BeaconOfHope) {
+                dice.count * dice.sides + dice.modifier
+            } else {
+                raw_heal
+            };
+            if heal_amt > 0 && !self.units[heal_t].dead() {
+                self.r29_heal_unit(heal_t, heal_amt);
             }
         }
     }

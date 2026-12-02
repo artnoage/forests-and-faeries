@@ -409,3 +409,68 @@ fn rule29_lands_aid_player_choices_and_wild_shape() {
     assert!(f.units[gob2].hp < gob2_before, "Wild Shaped Land's Aid must damage chosen gob2");
     assert!(f.units[low_ally].hp > 3, "Wild Shaped Land's Aid must heal chosen low_ally");
 }
+
+
+#[test]
+fn rule29_lands_aid_lethal_overlap_aligns_draws_and_skips_dead_heal() {
+    use ember_rs::tape::Ev;
+    use ember_rs::web_events::WebEv;
+
+    // Reproduce exact lethal-overlap case: 1-HP goblin selected for BOTH damage and heal.
+    // Verify:
+    //   1) Exact draw sequence matches Natural20 pure resolve():
+    //      2×d6 (lands_aid_damage) -> 1×d20 (CON save) -> 2×d6 (lands_aid_heal) = 5 draws!
+    //   2) Replaying those exact 5 draws via Trace::web_replay_draws consumes 100% of draws
+    //   3) Goblin dies from Necrotic damage and stays dead at 0 HP
+    //   4) ZERO SpellHeal / HealingBlocked event is emitted for the dead goblin!
+    let mut f = make_fight(
+        &[("druid_l5", 0, (2, 2)), ("goblin_warrior", 1, (3, 2))],
+        303,
+        29,
+    );
+    f.trace = Trace::web_free(303);
+    let d = find_unit(&f, "druid_l5");
+    let gob = find_unit(&f, "goblin_warrior");
+    f.units[gob].hp = 1;
+    f.web_events = Some(Vec::new());
+
+    f.do_lands_aid(d, (3, 2), &[gob], Some(gob));
+
+    let draws = f.trace.take_captured();
+    let tags_sides: Vec<(String, i32)> = draws.iter().map(|ev| match ev {
+        Ev::Draw { tag, sides, .. } => (tag.clone(), *sides),
+        other => panic!("unexpected trace event: {other:?}"),
+    }).collect();
+    assert_eq!(
+        tags_sides.len(),
+        5,
+        "Expected 5 draws (2d6 dmg + 1d20 CON save + 2d6 heal), got: {tags_sides:?}"
+    );
+    assert_eq!(tags_sides[0], ("lands_aid_damage".to_string(), 6));
+    assert_eq!(tags_sides[1], ("lands_aid_damage".to_string(), 6));
+    assert_eq!(tags_sides[2].1, 20);
+    assert_eq!(tags_sides[3], ("lands_aid_heal".to_string(), 6));
+    assert_eq!(tags_sides[4], ("lands_aid_heal".to_string(), 6));
+
+    assert!(f.units[gob].dead(), "1-HP goblin must die from 2d6 Necrotic (even on halved save >= 1)");
+    assert_eq!(f.units[gob].hp, 0, "Dead goblin must stay at 0 HP");
+    let evs = f.web_events.as_ref().unwrap();
+    let any_heal = evs.iter().any(|e| matches!(e, WebEv::SpellHeal { .. } | WebEv::HealingBlocked { .. }));
+    assert!(!any_heal, "Dead target must NOT emit any heal event: {evs:?}");
+
+    // Replay those exact 5 draws on a fresh fight via Trace::web_replay_draws -> 100% consumed, identical dead state!
+    let mut f2 = make_fight(
+        &[("druid_l5", 0, (2, 2)), ("goblin_warrior", 1, (3, 2))],
+        999,
+        29,
+    );
+    f2.trace = Trace::web_replay_draws(draws.clone());
+    let d2 = find_unit(&f2, "druid_l5");
+    let gob2 = find_unit(&f2, "goblin_warrior");
+    f2.units[gob2].hp = 1;
+    f2.web_events = Some(Vec::new());
+    f2.do_lands_aid(d2, (3, 2), &[gob2], Some(gob2));
+    assert_eq!(f2.trace.draws, 5, "Replay must consume all 5 draws (dmg + save + heal)");
+    assert!(f2.units[gob2].dead() && f2.units[gob2].hp == 0);
+    assert!(!f2.web_events.as_ref().unwrap().iter().any(|e| matches!(e, WebEv::SpellHeal { .. } | WebEv::HealingBlocked { .. })));
+}
