@@ -3196,7 +3196,7 @@ mod tests {
     #[test]
     fn global_pool_loads() {
         let pool = ContentPool::global();
-        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 41);
+        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 43);
         assert_eq!(pool.tid("guy_l3"), pool.tid("guy"));
         assert_eq!(pool.tid("ilyra_l2"), pool.tid("ilyra"));
         assert_eq!(pool.tid("vesper_l3"), pool.tid("vesper"));

@@ -1,0 +1,191 @@
+{
+ "schema": 1,
+ "id": "chruna_l4",
+ "source": "srd-5.2.1",
+ "licence": "CC-BY-4.0",
+ "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
+ "provenance": {
+  "natural20_commit": "92ac9e92840bfd5f786da30a6da55d1f58d9fd03",
+  "exporter": "validation/export_content.py",
+  "files": {
+   "scenarios/general/campaign/characters/chruna_l4.yml": "f57c6d54fdbd25c390f490b1289522b380e27ffca451394df53b8f01f3bcd8b1",
+   "scenarios/general/campaign/game.yml": "d17569c7b7a99cfdedc84514d8c2bdaf4fafa9e690076e100d4748884d516361",
+   "templates/char_classes/barbarian.yml": "fa608a2984c22d3f911e58a62225d47b206f65b488ef01555df6acf90e4fc33b",
+   "templates/feats/alert.yml": "f3d3345e243c49700211a88ebb58ed07fe88c7a0f16d2a8338c18a551b17b8ef",
+   "templates/feats/savage_attacker.yml": "b6a8f1e0becc7beef65bf135d2821336c824b1ccb1a91e644244ed8da5126b99",
+   "templates/items/equipment.yml": "3bcbd81adfb5d0990115be4f05ff4070b0f405d6d85485664aba499d96111dcb",
+   "templates/items/magic_items.yml": "c7faf12f92d0074926e8b3fa3efd6016843ce87e915ca223d4dc9f7a0775f949",
+   "templates/items/weapons.yml": "6a9e0007b3e653e3d35a1de93d2abd512217311d4819cdb56140283987718e7b",
+   "templates/rulesets/5e-2024/char_classes/barbarian.yml": "55ee5b599feadfe62f8fd0a8be807764ee57c4c9db64d9d26e441578cc8e4ae0",
+   "templates/rulesets/5e-2024/items/weapons.yml": "abf8633431ca61f271237dbf6266d2e2a70a57e27b3844d583dbcb88ed4d0602",
+   "templates/rulesets/5e-2024/races/human.yml": "8fb26b79eda7e1ab395db2b3c912e04434d4c180922cf51666f06cc7a0c6c432"
+  }
+ },
+ "side": "heroes",
+ "name": "Chruna",
+ "pc": true,
+ "size": "medium",
+ "tags": {
+  "undead": false,
+  "elf": false,
+  "object": false
+ },
+ "races": [
+  "human"
+ ],
+ "ac": 16,
+ "max_hp": 41,
+ "speed": 30,
+ "fly": false,
+ "abilities": {
+  "str": 18,
+  "dex": 14,
+  "con": 15,
+  "int": 10,
+  "wis": 12,
+  "cha": 8
+ },
+ "proficiency_bonus": 2,
+ "saves": {
+  "str": 6,
+  "dex": 2,
+  "con": 4,
+  "int": 0,
+  "wis": 1,
+  "cha": -1
+ },
+ "initiative": {
+  "bonus": 4,
+  "advantage": false
+ },
+ "melee_reach": 10,
+ "damage": {
+  "resistances": [],
+  "immunities": [],
+  "vulnerabilities": []
+ },
+ "condition_immunities": [],
+ "passive_perception": 13,
+ "skills": {
+  "medicine": 1,
+  "athletics": 6,
+  "acrobatics": 2
+ },
+ "base_id": "chruna",
+ "loadout": {
+  "equipment": [
+   {
+    "id": "halberd",
+    "type": "melee_attack",
+    "hand_slots": 2.0
+   },
+   {
+    "id": "scale_mail",
+    "type": "armor",
+    "hand_slots": 0.0
+   }
+  ],
+  "spares": {},
+  "wearing_armor": true
+ },
+ "classes": {
+  "barbarian": 4
+ },
+ "attacks": [
+  {
+   "name": "halberd",
+   "type": "melee_attack",
+   "range": 10,
+   "range_max": 10,
+   "to_hit": 6,
+   "damage": "1d10+4",
+   "damage_type": "slashing",
+   "ability": "str",
+   "proficient": true,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [
+    "cleave"
+   ],
+   "riders": [
+    "savage_attacker"
+   ],
+   "thrown": false,
+   "versatile": null,
+   "item": "halberd"
+  },
+  {
+   "name": "unarmed_attack",
+   "type": "melee_attack",
+   "range": 5,
+   "range_max": 5,
+   "to_hit": 6,
+   "damage": "1+4",
+   "damage_type": "bludgeoning",
+   "ability": "str",
+   "proficient": true,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [],
+   "riders": [],
+   "thrown": false,
+   "versatile": null,
+   "item": null
+  }
+ ],
+ "multiattack": [],
+ "features": [
+  {
+   "id": "savage_attacker"
+  },
+  {
+   "id": "alert"
+  },
+  {
+   "id": "resourceful"
+  },
+  {
+   "id": "skillful"
+  },
+  {
+   "id": "versatile"
+  },
+  {
+   "id": "rage",
+   "uses": 3,
+   "damage": 2,
+   "model": "2024",
+   "heavy_armor": false
+  },
+  {
+   "id": "unarmored_defense_barbarian"
+  },
+  {
+   "id": "weapon_mastery"
+  },
+  {
+   "id": "reckless_attack"
+  },
+  {
+   "id": "danger_sense"
+  },
+  {
+   "id": "primal_path"
+  },
+  {
+   "id": "primal_knowledge"
+  },
+  {
+   "id": "ability_score_improvement"
+  },
+  {
+   "id": "frenzy"
+  }
+ ],
+ "traits": [],
+ "spellcasting": null
+}
