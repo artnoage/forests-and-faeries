@@ -5,6 +5,7 @@ The start screen offers Practice and the stories:
 - **Practice**: the graded fights one at a time, exactly as before (difficulty, then level);
 - **Off the Map** (eyebrow "Story") and **The Unrung Bell** ("Bell tale"): eight chapters each on a world map, with scenes between the fights;
 - **The Unsung Wood** ("Faery tale", eight chapters) and **The Tall Country** ("Giant tale", five chapters with the 2×2 Ogre and Owlbear and parties of four or five), built the same way.
+- **Her Own Colours** ("Hearth tale", seven chapters): Chruna sets out alone at level 1 and companions join one per chapter, up to seven heroes with Chruna at level 5 (the built-in sheets `chruna_l4` and `chruna_l5`).
 
 The cards name each story by its title and the kind of tale, never by who made it.
 
@@ -24,7 +25,7 @@ This note is the contract between the shared shell and the stories.
 | `game/stories.py` | shared | Manifest checks: `python -m game.stories --check` |
 | `game/story/<id>/` | the story's author | Everything else: `manifest.json`, media, an optional module and stylesheet, `PROVENANCE.md` |
 
-A story never edits a shared file, and never another story's directory. The stories are `claude`, `bell`, `claude-faery` and `claude-tall-country` (the `STORIES` list at the top of `story.js`, each with a `label`: the card's eyebrow, the kind of tale). The ids are internal and never shown. A story with no `manifest.json` (or one that fails to load) shows a "Coming soon" card.
+A story never edits a shared file, and never another story's directory. The stories are `claude`, `bell`, `claude-faery`, `claude-tall-country` and `colours` (the `STORIES` list at the top of `story.js`, each with a `label`: the card's eyebrow, the kind of tale). The ids are internal and never shown. A story with no `manifest.json` (or one that fails to load) shows a "Coming soon" card.
 
 ### Retired stories
 
@@ -87,7 +88,7 @@ Only files in the release can be served, and the release contains only the files
 }
 ```
 
-- `chapters`: **three to twelve**, in order (Off the Map, The Unrung Bell and The Unsung Wood have eight, The Tall Country five). `encounter` and `preset` name a public catalogue level (`game/encounters/<encounter>.json`). Optional: `hero_level` (1–3, overrides the preset's party level), `seed` (a fixed fight), `place`, `blurb`, `before` and `after` (scene ids).
+- `chapters`: **three to twelve**, in order (Off the Map, The Unrung Bell and The Unsung Wood have eight, Her Own Colours seven, The Tall Country five). `encounter` and `preset` name a public catalogue level (`game/encounters/<encounter>.json`). Optional: `hero_level` (1–3, overrides the preset's party level), `seed` (a fixed fight), `place`, `blurb`, `before` and `after` (scene ids).
 - `node`: the chapter's point on the map, as `[x, y]` fractions of the map image (0 = left/top, 1 = right/bottom). `map.route` optionally draws the path through extra points; without it the path joins the nodes.
 - `scenes`: by id. A shot has an `image` (WebP or AVIF) or a `video` (MP4 or WebM, with an optional `poster`), and may carry a `title` (a title card), `speaker`, `text`, narration `audio`, a `duration` in seconds (otherwise the narration's length, or a reading time from the text) and a `motion` for stills (`zoom-in`, the default, `zoom-out`, `pan-left`, `pan-right`, `pan-up`, `pan-down`, `none`). A narrated shot must carry its `text`: every scene has to work with sound off. A video shot may carry narration too; the shot moves on when both have ended. For audio, MP3 plays in every current browser, including open-source Chromium builds without AAC; for video, H.264 MP4 is the widest choice, and a browser that cannot play it shows the `poster` with the caption and narration.
 - `prologue` plays the first time a player opens the story; `epilogue` after the last chapter's `after` scene. Both can be replayed from the map.

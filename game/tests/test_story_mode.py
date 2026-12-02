@@ -148,6 +148,27 @@ def test_the_tall_country_is_five_story_only_chapters():
     assert not any(c['preset'] == p for c in manifest['chapters'] for _, p in practice)
 
 
+def test_her_own_colours_is_seven_story_only_chapters():
+    from game import catalogue
+    manifest = stories.load('colours')
+    assert manifest is not None and manifest['title'] == 'Her Own Colours' and len(manifest['chapters']) == 7
+    levels = catalogue.load(include_private=False)
+    for chapter in manifest['chapters']:
+        level = levels[(chapter['encounter'], chapter['preset'])]
+        assert level.preset['story'] == 'colours'
+        assert level.preset['balance']['story_measure']['games'] == 200
+        assert level.preset['balance']['story_measure']['no_winner_at_round_cap'] == 0
+    finale = levels[(manifest['chapters'][-1]['encounter'], manifest['chapters'][-1]['preset'])]
+    assert finale.preset['party'][0] == 'chruna_l5' and len(finale.preset['party']) == 7
+    practice = {(g['id'], p['id']) for g in catalogue.catalogue_view() for p in g['presets']}
+    assert not any(c['preset'] == p for c in manifest['chapters'] for _, p in practice)
+    html = (STATIC / 'index.html').read_text(encoding='utf-8')
+    assert 'data-story="colours"' in html
+    assert "{ id: 'colours', label: 'Hearth tale' }" in (STATIC / 'story.js').read_text(encoding='utf-8')
+    shown = ' '.join(str(manifest.get(k, '')) for k in ('title', 'subtitle', 'tagline', 'ending_note'))
+    assert 'claude' not in shown.lower() and 'gemini' not in shown.lower()
+
+
 def test_every_committed_story_manifest_passes():
     assert stories.check_all() == []
 

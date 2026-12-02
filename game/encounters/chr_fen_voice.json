@@ -1,0 +1,101 @@
+{
+ "id": "chr_fen_voice",
+ "name": "Hushwater Fen",
+ "order": 44,
+ "map": "mire_crossing",
+ "map_name": "Hushwater Fen",
+ "theme": "woodland",
+ "blurb": "Twin crossings over a dim marsh, and a voice in the reeds that knows your name.",
+ "presets": [
+  {
+   "id": "hc5_the_borrowed_voice",
+   "name": "The Borrowed Voice",
+   "difficulty": "Medium",
+   "blurb": "Something in the reeds speaks with Chruna's mother's voice and asks her to come home.",
+   "party": [
+    "chruna_l4",
+    "guy",
+    "vesper",
+    "curogana",
+    "ilyra_l3"
+   ],
+   "roster": [
+    "green_hag",
+    "will_o_wisp",
+    "will_o_wisp",
+    "will_o_wisp",
+    "will_o_wisp",
+    "will_o_wisp",
+    "will_o_wisp"
+   ],
+   "placements": {
+    "chruna_l4": [
+     5,
+     5
+    ],
+    "guy": [
+     4,
+     3
+    ],
+    "vesper": [
+     4,
+     7
+    ],
+    "curogana": [
+     2,
+     3
+    ],
+    "ilyra_l3": [
+     2,
+     7
+    ],
+    "green_hag-1": [
+     12,
+     5
+    ],
+    "will_o_wisp-1": [
+     13,
+     2
+    ],
+    "will_o_wisp-2": [
+     13,
+     8
+    ],
+    "will_o_wisp-3": [
+     11,
+     3
+    ],
+    "will_o_wisp-4": [
+     11,
+     7
+    ],
+    "will_o_wisp-5": [
+     14,
+     5
+    ],
+    "will_o_wisp-6": [
+     14,
+     1
+    ]
+   },
+   "story": "colours",
+   "balance": {
+    "story_measure": {
+     "games": 200,
+     "native_hero_win_rate": 0.53,
+     "native_wins": 106,
+     "monster_wins": 94,
+     "no_winner_at_round_cap": 0,
+     "no_winner_both_sides_down": 0,
+     "errors": 0,
+     "mean_rounds": 6.46,
+     "max_round_seen": 18,
+     "mean_heroes_down": 3.17,
+     "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
+     "engine": "ember-rs a1de830 with the chruna_l4/l5 sheets (rule 26, web replay v28, Natural20 92ac9e92)",
+     "measured": "2026-12-01"
+    }
+   }
+  }
+ ]
+}

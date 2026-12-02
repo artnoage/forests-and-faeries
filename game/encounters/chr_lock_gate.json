@@ -1,0 +1,76 @@
+{
+ "id": "chr_lock_gate",
+ "name": "Lockford Lock",
+ "order": 42,
+ "map": "reed_lock",
+ "map_name": "Lockford Lock",
+ "theme": "catacombs",
+ "blurb": "The stone lock outside the walls of Lockford, where the gate shuts at dusk.",
+ "presets": [
+  {
+   "id": "hc3_outside_the_walls",
+   "name": "Outside the Walls",
+   "difficulty": "Medium",
+   "blurb": "The gate shuts at dusk, the bard is left outside it, and something climbs out of the lock.",
+   "party": [
+    "chruna",
+    "guy_l2",
+    "vesper_l2"
+   ],
+   "roster": [
+    "ghast",
+    "ghoul",
+    "ghoul",
+    "ghoul"
+   ],
+   "placements": {
+    "chruna": [
+     4,
+     5
+    ],
+    "guy_l2": [
+     4,
+     4
+    ],
+    "vesper_l2": [
+     2,
+     5
+    ],
+    "ghast-1": [
+     13,
+     6
+    ],
+    "ghoul-1": [
+     13,
+     7
+    ],
+    "ghoul-2": [
+     14,
+     5
+    ],
+    "ghoul-3": [
+     11,
+     3
+    ]
+   },
+   "story": "colours",
+   "balance": {
+    "story_measure": {
+     "games": 200,
+     "native_hero_win_rate": 0.67,
+     "native_wins": 134,
+     "monster_wins": 66,
+     "no_winner_at_round_cap": 0,
+     "no_winner_both_sides_down": 0,
+     "errors": 0,
+     "mean_rounds": 4.11,
+     "max_round_seen": 8,
+     "mean_heroes_down": 1.32,
+     "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
+     "engine": "ember-rs a1de830 with the chruna_l4/l5 sheets (rule 26, web replay v28, Natural20 92ac9e92)",
+     "measured": "2026-12-01"
+    }
+   }
+  }
+ ]
+}

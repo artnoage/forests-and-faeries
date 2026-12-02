@@ -20,6 +20,7 @@
     { id: 'bell', label: 'Bell tale' },
     { id: 'claude-faery', label: 'Faery tale' },
     { id: 'claude-tall-country', label: 'Giant tale' },
+    { id: 'colours', label: 'Hearth tale' },
   ];
   const listed = id => STORIES.some(s => s.id === id);
   // A story has MIN_CHAPTERS..MAX_CHAPTERS chapters (its manifest says how many); 8 until it has loaded.

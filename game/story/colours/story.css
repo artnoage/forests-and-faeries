@@ -1,0 +1,32 @@
+/* Her Own Colours (Story mode, the hearth tale): peat, hearth red and one pale sky-blue over the shared story shell. */
+.story-layer[data-story="colours"] {
+  background: radial-gradient(circle at 50% 18%, #2e2a2c 0%, #141214 72%);
+}
+.story-layer[data-story="colours"] .story-head { border-bottom-color: rgba(150, 190, 220, 0.25); }
+.story-layer[data-story="colours"] .story-head h1 { color: #f2e8d8; letter-spacing: 0.03em; }
+.story-layer[data-story="colours"] .story-head p { color: #c4cfd8; font-style: italic; }
+.story-layer[data-story="colours"] .story-map { border: 2px solid #5a4a44; box-shadow: 0 22px 60px rgba(0, 0, 0, 0.75), inset 0 0 40px rgba(60, 40, 30, 0.35); background: #e2d6bc; }
+.story-layer[data-story="colours"] .story-route polyline { stroke: rgba(150, 40, 30, 0.75); stroke-width: 3; stroke-dasharray: 2 9; }
+.story-layer[data-story="colours"] .story-node { font-family: var(--font-display); background: #efe8d6; border-color: #4a3a36; color: #2e2422; }
+.story-layer[data-story="colours"] .story-node.is-open { background: #a9cbe6; border-color: #8a2a1c; }
+.story-layer[data-story="colours"] .story-node.is-done { background: #d9b0a4; border-color: #7a2a1c; }
+.story-layer[data-story="colours"] .story-node.is-locked { background: #bdb6a6; border-color: #6a6258; color: #4e4840; }
+.story-layer[data-story="colours"] .story-node-label { color: #2e2422; text-shadow: 0 0 3px #f3ecd8, 0 0 6px #f3ecd8, 0 0 9px #f3ecd8; }
+.story-layer[data-story="colours"] .story-marker { background: #8fbcdf; box-shadow: 0 0 10px rgba(170, 210, 240, 0.95); }
+.story-layer[data-story="colours"] .story-panel {
+  background: linear-gradient(180deg, #f0ead8, #e0d6bc); color: #2e2422; border: 1px solid #7a5a50;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+}
+.story-layer[data-story="colours"] .story-panel .eyebrow { color: #8a2a1c; }
+.story-layer[data-story="colours"] .story-panel h2 { color: #2e2422; }
+.story-layer[data-story="colours"] .story-place { color: #6a4434; }
+.story-layer[data-story="colours"] .story-blurb { color: #3e322e; }
+.story-layer[data-story="colours"] .story-party { color: #2f4a62; }
+.story-layer[data-story="colours"] .story-the-end { color: #8a2a1c; }
+.story-layer[data-story="colours"] .story-panel-foot { border-top-color: rgba(74, 58, 54, 0.3); }
+.story-layer[data-story="colours"] .story-panel .button.quiet { background: rgba(255, 252, 240, 0.55); color: #2e2422; border-color: rgba(74, 58, 54, 0.45); }
+.story-layer[data-story="colours"] .story-panel .button.danger { color: #8a2b1b; }
+.story-layer[data-story="colours"] .scene-caption { background: linear-gradient(180deg, rgba(14, 12, 14, 0) 0%, rgba(14, 12, 14, 0.74) 40%, rgba(10, 9, 10, 0.9) 100%); }
+.story-layer[data-story="colours"] .scene-title { color: #f2e8d8; letter-spacing: 0.04em; }
+.story-layer[data-story="colours"] .scene-label { color: #a9cbe6; }
+.story-layer[data-story="colours"] .scene-text { color: #f6f1e6; font-size: clamp(16px, 1.8vw, 20px); }
