@@ -1390,6 +1390,7 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
 #battlefield .cell-tree { fill: #25402a; }
 #battlefield .cell-floor { fill: #405056; }
 #battlefield .cell-dim { fill: #2b3842; }
+#battlefield .cell-entangle { fill: rgba(84, 176, 86, 0.34); stroke: rgba(140, 232, 132, 0.72); stroke-width: 0.04; stroke-dasharray: 0.12 0.08; }
 #battlefield .tile { cursor: pointer; }
 #battlefield .tile-face { fill: transparent; stroke: #d0c6a0; stroke-opacity: 0.14; stroke-width: 0.02; }
 #battlefield .tile.is-legal .tile-face { fill: rgba(94, 199, 178, 0.32); }

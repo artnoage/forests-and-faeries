@@ -2421,6 +2421,18 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         if (ok) destinations.add(`${x},${y}`);
       }
     }
+    for (const z of nextState.zones || []) {
+      if (z?.kind !== 'entangle') continue;
+      for (const cell of z.cells || []) {
+        const [zx, zy] = cell;
+        const tile = mesh(overlays, planeGeometry, glow('#4ea854', 0.24), zx, 0.046, zy, 0.92, 0.92, 1);
+        tile.rotation.x = -Math.PI / 2;
+        const rim = new THREE.LineLoop(squareLoop, new THREE.LineBasicMaterial({ color: '#7ce678', transparent: true, opacity: 0.72 }));
+        rim.position.set(zx, 0.049, zy);
+        rim.scale.set(0.92, 1, 0.92);
+        overlays.add(rim);
+      }
+    }
     const drawDestSet = (set, fillHex, rimHex, fillAlpha = 0.25, rimAlpha = 0.88) => {
       for (const key of set) {
         const [x, y] = key.split(',').map(Number);

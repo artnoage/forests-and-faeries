@@ -1849,9 +1849,11 @@ impl Fight {
         if self.rule_version >= 10 {
             if let Some(text) = roll {
                 let cover = ac - self.armor_class(target);
+                let effective = ac + if shield { 5 } else { 0 };
                 if cover > 0 {
-                    let effective = ac + if shield { 5 } else { 0 };
                     text.push_str(&format!(" vs AC {effective} including cover +{cover}"));
+                } else if self.rule_version >= 27 {
+                    text.push_str(&format!(" vs AC {effective}"));
                 }
             }
         }
@@ -2267,22 +2269,24 @@ impl Fight {
         // Rage: Advantage on Strength saves; Danger Sense: on Dexterity saves
         // unless Incapacitated (2024); Magic Resistance: on saves vs spells &
         // magical effects; Fey Ancestry: on saves vs Charmed.
-        let adv = (ab == Ability::Str && self.is_raging(u))
-            || (ab == Ability::Dex
-                && (self.units[u].t.danger_sense && !self.units[u].incapacitated()
-                    || self.rule_version >= 6 && self.benefits_from_dodge(u)))
-            || (is_magical && self.units[u].t.magic_resistance)
-            || (is_charmed && self.units[u].t.fey_ancestry)
-            || (ab == Ability::Wis && self.has_effect(u, EffKey::BeaconOfHope))
-            || extra_adv;
+        let adv_rage = ab == Ability::Str && self.is_raging(u);
+        let adv_danger = ab == Ability::Dex && self.units[u].t.danger_sense && !self.units[u].incapacitated();
+        let adv_dodge = ab == Ability::Dex && self.rule_version >= 6 && self.benefits_from_dodge(u);
+        let adv_mr = is_magical && self.units[u].t.magic_resistance;
+        let adv_fey = is_charmed && self.units[u].t.fey_ancestry;
+        let adv_beacon = ab == Ability::Wis && self.has_effect(u, EffKey::BeaconOfHope);
+        let adv = adv_rage || adv_danger || adv_dodge || adv_mr || adv_fey || adv_beacon || extra_adv;
         // Heightened Spell: the first opponent of the caster to save rolls
         // with Disadvantage (`metamagic.heightened_disadvantage`).
         // Restrained: Disadvantage on Dexterity saving throws.
-        let mut dis = disadvantage || (ab == Ability::Dex && self.is_restrained(u));
+        let dis_restrained = ab == Ability::Dex && self.is_restrained(u);
+        let mut dis_heightened = false;
+        let mut dis = disadvantage || dis_restrained;
         if let Some((caster, used)) = self.heightened {
             if !used && caster != u && self.opposing(caster, u) {
                 self.heightened = Some((caster, true));
                 dis = true;
+                dis_heightened = true;
             }
         }
         let mode = Fight::mode_of(adv, dis);
@@ -2296,7 +2300,35 @@ impl Fight {
             None
         };
         let fmt = if self.web_events.is_some() {
-            crate::web_events::fmt_d20_roll(dv, mode, m, bless)
+            let mut s = crate::web_events::fmt_d20_roll(dv, mode, m, bless);
+            if self.rule_version >= 27 && (adv || dis) {
+                let mut adv_reasons: Vec<&'static str> = Vec::new();
+                if adv_mr { adv_reasons.push("Magic Resistance"); }
+                if adv_fey { adv_reasons.push("Fey Ancestry"); }
+                if adv_rage { adv_reasons.push("Rage"); }
+                if adv_danger { adv_reasons.push("Danger Sense"); }
+                if adv_dodge { adv_reasons.push("Dodge"); }
+                if adv_beacon { adv_reasons.push("Beacon of Hope"); }
+                if extra_adv { adv_reasons.push("in combat"); }
+                let mut dis_reasons: Vec<&'static str> = Vec::new();
+                if dis_heightened { dis_reasons.push("Heightened Spell"); }
+                if dis_restrained { dis_reasons.push("Restrained"); }
+                if disadvantage { dis_reasons.push("trait"); }
+                let mut parts: Vec<String> = Vec::new();
+                if !adv_reasons.is_empty() {
+                    parts.push(format!("Advantage from {}", adv_reasons.join(", ")));
+                }
+                if !dis_reasons.is_empty() {
+                    parts.push(format!("Disadvantage from {}", dis_reasons.join(", ")));
+                }
+                if !parts.is_empty() {
+                    if adv && dis {
+                        parts.push("the two cancel".to_string());
+                    }
+                    s.push_str(&format!(" [{}]", parts.join("; ")));
+                }
+            }
+            s
         } else {
             String::new()
         };
@@ -3467,7 +3499,7 @@ impl Fight {
     /// Emit `WebEv::BlindMiss` from one shared function for both empty-square
     /// misses and missed attacks against an unseen occupant, guaranteeing the
     /// same weapon display name without leaking occupancy or roll details.
-    fn emit_blind_miss(&mut self, src: usize, atk: usize, square: Pos) {
+    fn emit_blind_miss(&mut self, src: usize, atk: usize, square: Pos, atk_roll_fmt: Option<String>) {
         if self.web_events.is_none() {
             return;
         }
@@ -3483,7 +3515,7 @@ impl Fight {
             square,
             attack_name,
             ranged_weapon,
-            atk_roll_fmt: None,
+            atk_roll_fmt,
         });
     }
 
@@ -3842,6 +3874,8 @@ impl Fight {
                 }
             }
         }
+        let mut save_attack_info: Option<String> = None;
+        let mut blind_roll_fmt: Option<String> = None;
         if let Some((ab, dc)) = def.save_attack {
             // `_resolve_save_attack`: the target saves; a failure is a hit
             // (no attack roll, so no critical hit).
@@ -3849,7 +3883,8 @@ impl Fight {
                 self.resolve_trigger(src, HookEv::AttackResolved);
             }
             let cover = self.save_cover_from_unit(src, tgt, ab);
-            let total = self.save_with_dc(tgt, ab, dc, false, cover, false, false, false).0;
+            let (total, rfmt) = self.save_with_dc(tgt, ab, dc, false, cover, false, false, false);
+            save_attack_info = self.web_events.is_some().then(|| crate::web_events::fmt_save_info(ab, Some(&rfmt), dc));
             if total >= dc {
                 if def.save_immune {
                     // `grant_save_immunity` (the miss item's `save_immunity`)
@@ -3875,9 +3910,13 @@ impl Fight {
                         crit: false,
                         reaction,
                         save: Some(SaveOutcome::Made),
+                        save_info: save_attack_info,
                         dt: None,
                         raw_damage: 0,
                         applied_damage: 0,
+                        resisted: false,
+                        immune: false,
+                        rage_bonus: 0,
                         atk_roll_fmt: None,
                         dmg_roll_fmt: None,
                     });
@@ -3886,9 +3925,38 @@ impl Fight {
                 return;
             }
             if def.drop_to_zero_hp_lte.is_some_and(|lte| !self.units[tgt].dead() && self.units[tgt].hp <= lte) {
+                let sp = self.units[src].pos;
+                let tp = self.units[tgt].pos;
+                self.emit_web(crate::web_events::WebEv::AttackOutcome {
+                    src,
+                    tgt: Some(tgt),
+                    src_pos: sp,
+                    tgt_pos: tp,
+                    attack_name: atk_name,
+                    spell_style: None,
+                    ranged_weapon: def.ranged,
+                    hit: true,
+                    crit: false,
+                    reaction,
+                    save: Some(SaveOutcome::Failed),
+                    save_info: save_attack_info,
+                    dt: None,
+                    raw_damage: 0,
+                    applied_damage: 0,
+                    resisted: false,
+                    immune: false,
+                    rage_bonus: 0,
+                    atk_roll_fmt: None,
+                    dmg_roll_fmt: None,
+                });
+                self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
+                    src,
+                    tgt,
+                    message: "drops to 0 HP".to_string(),
+                });
                 self.units[tgt].hp = 0;
                 if !self.units[tgt].t.pc {
-                    self.make_dead(tgt);
+                    self.make_dead_with_reason(tgt, Some("Death Glare"));
                 } else {
                     self.make_unconscious(tgt);
                 }
@@ -3984,6 +4052,9 @@ impl Fight {
                     }
                 }
             }
+            if blind_occupant == Some(tgt) {
+                blind_roll_fmt = atk_roll_fmt.clone();
+            }
             self.describe_attack_cover(&mut atk_roll_fmt, tgt, ac, shield_cast.is_some());
             let mut c = critical_roll;
             // `weapon.get('type') == 'melee_attack'`: a thrown dagger too;
@@ -4053,15 +4124,19 @@ impl Fight {
                     crit: false,
                     reaction,
                     save: None,
+                    save_info: None,
                     dt: None,
                     raw_damage: 0,
                     applied_damage: 0,
+                    resisted: false,
+                    immune: false,
+                    rage_bonus: 0,
                     atk_roll_fmt,
                     dmg_roll_fmt: None,
                 });
             } else {
                 let tp = self.units[tgt].pos;
-                self.emit_blind_miss(src, atk, tp);
+                self.emit_blind_miss(src, atk, tp, blind_roll_fmt);
             }
             if let Some(is_nick) = two_weapon_nick {
                 if def.thrown {
@@ -4210,6 +4285,7 @@ impl Fight {
                 }
             }
         }
+        let mut on_hit_saves: Vec<(Ability, i32, bool, String, &'static str)> = Vec::new();
         for oh in &def.on_hit {
             match *oh {
                 OnHit::SaveCondition { ability, dc, condition, not_undead, not_elf } => {
@@ -4218,7 +4294,13 @@ impl Fight {
                         continue;
                     }
                     let cover = self.save_cover_from_unit(src, tgt, ability);
-                    let total = self.save_with_dc(tgt, ability, dc, false, cover, false, false, false).0;
+                    let (total, rfmt) = self.save_with_dc(tgt, ability, dc, false, cover, false, false, false);
+                    let cond_label = match condition {
+                        Condition::Paralyzed => "Paralyzed",
+                    };
+                    if self.web_events.is_some() {
+                        on_hit_saves.push((ability, dc, total >= dc, rfmt, cond_label));
+                    }
                     if total < dc {
                         effects.push(HitEffect::Condition(condition));
                     }
@@ -4283,11 +4365,56 @@ impl Fight {
         let mut rider_applied = Vec::new();
         let mut rider_offset = self.web_events.as_ref().map(|events| events.len() + usize::from(!def.no_damage));
         let mut mastery_damage_dealt = 0i32;
+        let rider_mods: Vec<(bool, bool)> = if self.web_events.is_some() {
+            riders.iter().map(|&(_, dt, _)| (self.damage_resisted(tgt, dt), self.damage_immune(tgt, dt))).collect()
+        } else {
+            Vec::new()
+        };
         let applied = if def.no_damage {
+            if def.save_attack.is_some() {
+                let sp = self.units[src].pos;
+                let tp = self.units[tgt].pos;
+                self.emit_web(crate::web_events::WebEv::AttackOutcome {
+                    src,
+                    tgt: Some(tgt),
+                    src_pos: sp,
+                    tgt_pos: tp,
+                    attack_name: atk_name,
+                    spell_style: None,
+                    ranged_weapon: def.ranged,
+                    hit: true,
+                    crit: false,
+                    reaction,
+                    save: Some(SaveOutcome::Failed),
+                    save_info: save_attack_info,
+                    dt: None,
+                    raw_damage: 0,
+                    applied_damage: 0,
+                    resisted: false,
+                    immune: false,
+                    rage_bonus: 0,
+                    atk_roll_fmt: None,
+                    dmg_roll_fmt: None,
+                });
+            }
             None
         } else {
             let sp = self.units[src].pos;
             let tp = self.units[tgt].pos;
+            let base_resisted = self.damage_resisted(tgt, def.damage_type);
+            let base_immune = self.damage_immune(tgt, def.damage_type);
+            let rage_bonus = {
+                let unit = &self.units[src];
+                if unit.t.pc && unit.t.barbarian && self.is_raging(src) && def.melee_type {
+                    let m = match def.ability {
+                        AtkAbility::Finesse => unit.str_mod().max(ability_mod(unit.t.abil[1])),
+                        _ => unit.str_mod(),
+                    };
+                    if m == unit.str_mod() { unit.t.rage_damage } else { 0 }
+                } else {
+                    0
+                }
+            };
             let dmg_roll_fmt = if self.web_events.is_some() {
                 Some(crate::web_events::fmt_weapon_damage_roll(
                     dmg.sides,
@@ -4313,9 +4440,13 @@ impl Fight {
                 crit,
                 reaction,
                 save: def.save_attack.map(|_| SaveOutcome::Failed),
+                save_info: save_attack_info,
                 dt: Some(effective_damage_type),
                 raw_damage: amount,
                 applied_damage: 0,
+                resisted: base_resisted,
+                immune: base_immune,
+                rage_bonus,
                 atk_roll_fmt,
                 dmg_roll_fmt,
             });
@@ -4431,8 +4562,9 @@ impl Fight {
             let applied = if combined { Some(rider_applied[index]) } else { self.take_damage(tgt, amount, dt, crit, Some(&mut hs), Some(src)) };
             if let (Some(before), Some(amount), Some(events)) = (before, applied, &mut self.web_events) {
                 let (plain_roll, advantage_roll) = if index < def.additional.len() { (roll, None) } else { (None, roll) };
+                let (resisted, immune) = rider_mods.get(index).copied().unwrap_or((false, false));
                 let event = crate::web_events::WebEv::RiderDamage {
-                    tgt, applied_damage: amount.max(0), dt, plain_roll, advantage_roll,
+                    tgt, applied_damage: amount.max(0), dt, plain_roll, advantage_roll, resisted, immune,
                 };
                 if self.rule_version >= 6 {
                     let next = rider_offset.as_mut().unwrap();
@@ -4444,6 +4576,18 @@ impl Fight {
                     events.push(event);
                 }
             }
+        }
+        for (ability, dc, passed, roll_fmt, condition) in on_hit_saves {
+            self.emit_web(crate::web_events::WebEv::OnHitSave {
+                src,
+                tgt,
+                attack_name: atk_name,
+                ability,
+                dc,
+                passed,
+                roll_fmt,
+                condition,
+            });
         }
         for e in effects {
             match e {
@@ -4471,28 +4615,62 @@ impl Fight {
                             unit.effect_key_order.push(crate::effects::MarkSlot::HealOverride);
                         }
                         self.notes.curses += 1;
+                        self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
+                            src,
+                            tgt,
+                            message: "is cursed and cannot regain HP".to_string(),
+                        });
                     }
                 }
                 HitEffect::Frighten => {
                     self.notes.glare_fail += 1;
+                    let was_immune = self.units[tgt].dead() || self.units[tgt].t.immune_frightened || self.pfeg_wards(tgt, src);
                     self.apply_source_fear(tgt, src);
+                    if !was_immune {
+                        self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
+                            src,
+                            tgt,
+                            message: "is Frightened".to_string(),
+                        });
+                    }
                 }
                 HitEffect::Push { distance } => {
                     if !self.units[tgt].dead() {
+                        let old_pos = self.units[tgt].pos;
                         let dest = self.push_square_dist(tgt, self.units[src].pos, &[], distance);
-                        if dest != self.units[tgt].pos && self.placeable(tgt, dest) {
+                        if dest != old_pos && self.placeable(tgt, dest) {
                             self.move_to(tgt, dest);
                             self.prune_grapples_around(tgt);
+                            self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
+                                src,
+                                tgt,
+                                message: format!("is pushed from [{}, {}] to [{}, {}]", old_pos.0, old_pos.1, dest.0, dest.1),
+                            });
                         }
                     }
                 }
                 HitEffect::Grapple { escape_dc } => {
                     if !self.units[tgt].dead() && !self.units[tgt].t.immune_grappled {
                         self.apply_grapple(src, tgt, escape_dc);
+                        let msg = match escape_dc {
+                            Some(dc) => format!("is Grappled by {{src}} (escape DC {dc})"),
+                            None => "is Grappled by {src}".to_string(),
+                        };
+                        self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
+                            src,
+                            tgt,
+                            message: msg,
+                        });
                     }
                 }
                 HitEffect::Charm { duration, save_dc, repeat_save_when_harmed } => {
-                    self.apply_charm(tgt, src, save_dc, duration, repeat_save_when_harmed, false, None);
+                    if self.apply_charm(tgt, src, save_dc, duration, repeat_save_when_harmed, false, None) {
+                        self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
+                            src,
+                            tgt,
+                            message: "is Charmed by {src}".to_string(),
+                        });
+                    }
                 }
                 HitEffect::AutoProne => {
                     if !self.units[tgt].dead() && !self.units[tgt].t.immune_prone && !self.units[tgt].has(St::Prone) {
@@ -4501,12 +4679,22 @@ impl Fight {
                 }
                 HitEffect::ConsumeLife { heal_die } => {
                     if !self.units[tgt].dead() {
-                        self.make_dead(tgt);
+                        self.make_dead_with_reason(tgt, Some("Consume Life"));
                     }
                     if !self.units[src].dead() {
                         let rolls = self.roll_dice(src, "heal", heal_die.count, heal_die.sides);
-                        let healed: i32 = rolls.iter().sum::<i32>() + heal_die.modifier;
-                        self.heal(src, healed);
+                        let healed_amt: i32 = rolls.iter().sum::<i32>() + heal_die.modifier;
+                        let hp_before = self.units[src].hp;
+                        self.heal(src, healed_amt);
+                        if self.web_events.is_some() {
+                            let actual = (self.units[src].hp - hp_before).max(0);
+                            let roll_fmt = crate::web_events::fmt_dice_roll(heal_die.sides, &rolls, heal_die.modifier, false, healed_amt);
+                            self.emit_web(crate::web_events::WebEv::ConsumeLifeHeal {
+                                src,
+                                roll_fmt,
+                                healed: actual,
+                            });
+                        }
                     }
                 }
                 HitEffect::StrengthDrain => {
@@ -4516,7 +4704,7 @@ impl Fight {
                     let strength_before = self.units[tgt].strength();
                     let event_index = self.web_events.as_ref().map(Vec::len);
                     if strength_before - v < 1 {
-                        self.make_dead(tgt);
+                        self.make_dead_with_reason(tgt, Some("Strength drained to 0"));
                     } else {
                         let unit = &mut self.units[tgt];
                         unit.str_drain = Some(unit.str_drain.unwrap_or(0) + v);
@@ -4555,7 +4743,7 @@ impl Fight {
         }
         if mhp <= 0 {
             self.units[u].hp = 0;
-            self.make_dead(u);
+            self.make_dead_with_reason(u, Some("HP maximum reduced to 0"));
             return;
         }
         if self.units[u].hp > mhp {
@@ -4591,12 +4779,18 @@ impl Fight {
             }
             self.consume_vicious_mockery(src);
         }
-        let (_face, _dv) = self.roll_d20_raw(src, "attack", RollMode::Disadvantage);
+        let (_face, dv) = self.roll_d20_raw(src, "attack", RollMode::Disadvantage);
+        let blind_fmt = if self.web_events.is_some() {
+            let (to_hit, _, _) = self.attack_numbers_ex(src, atk, false);
+            Some(crate::web_events::fmt_d20_roll(dv, RollMode::Disadvantage, to_hit, None))
+        } else {
+            None
+        };
         if self.web_human_blind_attack {
             self.resolve_trigger(src, HookEv::AttackResolved);
         }
         // the `blind_miss` item has the attack roll and no target
-        self.emit_blind_miss(src, atk, square);
+        self.emit_blind_miss(src, atk, square, blind_fmt);
         self.note_attack_roll(src, None, def, false);
         self.consume_attack(src, atk, false);
     }
@@ -4831,6 +5025,15 @@ impl Fight {
         self.apply_adjusted_damage(u, total, dt, critical, hit_state, attacker)
     }
 
+    pub(crate) fn damage_resisted(&self, u: usize, dt: Dmg) -> bool {
+        let t = &self.units[u].t;
+        (t.immune & dt.bit() == 0) && self.resists(u, dt) && (t.vulnerable & dt.bit() == 0)
+    }
+
+    pub(crate) fn damage_immune(&self, u: usize, dt: Dmg) -> bool {
+        self.units[u].t.immune & dt.bit() != 0
+    }
+
     fn adjusted_damage(&self, u: usize, dmg: i32, dt: Dmg) -> Option<i32> {
         let t = &self.units[u].t;
         if t.immune & dt.bit() != 0 { return None; }
@@ -4923,7 +5126,7 @@ impl Fight {
             self.units[u].death_fails += failures;
             self.emit_web(crate::web_events::WebEv::DeathSave { u, outcome: DeathSave::Damage { failures }, round: self.round });
             if self.units[u].death_fails >= 3 {
-                self.make_dead(u);
+                self.make_dead_with_reason(u, Some("3 failed death saves"));
                 self.units[u].death_saves = 0;
                 self.units[u].death_fails = 0;
             }
@@ -4931,8 +5134,10 @@ impl Fight {
         let hp = self.units[u].hp;
         if self.rule_version >= 7 && hp <= 0 {
             if let Some(c) = self.units[u].concentration {
-                let spell = self.objs[c as usize].spell;
-                self.emit_web(crate::web_events::WebEv::ConcentrationEnded { target: u, spell });
+                let obj = &self.objs[c as usize];
+                let spell = obj.spell;
+                let label = obj.conc_label();
+                self.emit_web(crate::web_events::WebEv::ConcentrationEnded { target: u, spell, label });
             }
         }
         // massive damage compares with the current maximum (N20-014)
@@ -4940,12 +5145,12 @@ impl Fight {
         if self.units[u].dead() {
         } else if hp <= 0 && kill_at_zero {
             self.notes.kill_at_zero += 1;
-            self.make_dead(u);
+            self.make_dead_with_reason(u, Some("Rotting Fist"));
         } else if hp < 0 && overflow >= max_now {
             if self.rule_version < 13 || t.pc {
                 self.emit_web(crate::web_events::WebEv::MassiveDamage { target: u, excess: overflow, maximum: max_now });
             }
-            self.make_dead(u);
+            self.make_dead_with_reason(u, if t.pc { Some("massive damage") } else { None });
         } else if hp <= 0 {
             if already_down {
             } else if !t.pc {
@@ -4977,8 +5182,10 @@ impl Fight {
             // concentration check: DC max(10, half the damage taken)
             let dc = 10.max(total.div_euclid(2));
             let (save, roll) = self.save_with_dc(u, Ability::Con, dc, false, 0, false, false, false);
-            let spell = self.objs[c as usize].spell;
-            self.emit_web(crate::web_events::WebEv::ConcentrationSave { target: u, spell, roll, dc, passed: save >= dc });
+            let obj = &self.objs[c as usize];
+            let spell = obj.spell;
+            let label = obj.conc_label();
+            self.emit_web(crate::web_events::WebEv::ConcentrationSave { target: u, spell, label, roll, dc, passed: save >= dc });
             if save < dc {
                 self.dismiss_effect(u, c);
             }
@@ -5013,8 +5220,10 @@ impl Fight {
         }
         let dc = 10.max(damage.div_euclid(2));
         let (save, roll) = self.save_with_dc(u, Ability::Con, dc, false, 0, false, false, false);
-        let spell = self.objs[c as usize].spell;
-        self.emit_web(crate::web_events::WebEv::ConcentrationSave { target: u, spell, roll, dc, passed: save >= dc });
+        let obj = &self.objs[c as usize];
+        let spell = obj.spell;
+        let label = obj.conc_label();
+        self.emit_web(crate::web_events::WebEv::ConcentrationSave { target: u, spell, label, roll, dc, passed: save >= dc });
         if save < dc {
             self.dismiss_effect(u, c);
         }
@@ -5075,6 +5284,10 @@ impl Fight {
     }
 
     fn make_dead(&mut self, u: usize) {
+        self.make_dead_with_reason(u, None);
+    }
+
+    fn make_dead_with_reason(&mut self, u: usize, reason: Option<&'static str>) {
         if self.units[u].dead() {
             return;
         }
@@ -5131,7 +5344,7 @@ impl Fight {
                 }
             }
         }
-        self.emit_web(crate::web_events::WebEv::Died { u, pos, monster });
+        self.emit_web(crate::web_events::WebEv::Died { u, pos, monster, reason });
     }
 
     /// `Entity.make_unconscious`.
@@ -5192,16 +5405,18 @@ impl Fight {
         let bless = (self.rule_version >= 13 && self.has_effect(u, EffKey::Bless))
             .then(|| self.roll_dice(u, "bless", 1, 4)[0]);
         let passed = face != 1 && face + bless.unwrap_or(0) >= 10;
+        let regained_hp = face == 20 && !self.units[u].cursed;
+        let stabilized = !regained_hp && passed && (self.units[u].death_saves + 1) >= 3;
         if self.web_events.is_some() {
             let mut description = crate::web_events::fmt_d20_roll(draw, mode, 0, bless);
             if self.rule_version >= 13 && face == 1 {
                 description.push_str(" (2 failures)");
             }
-            let outcome = DeathSave::Roll { passed, description };
+            let outcome = DeathSave::Roll { passed, description, stabilized, regained_hp };
             self.emit_web(crate::web_events::WebEv::DeathSave { u, outcome, round: self.round });
         }
         // a cursed creature can't regain the Hit Point: a plain success (N20-044)
-        if face == 20 && !self.units[u].cursed {
+        if regained_hp {
             let unit = &mut self.units[u];
             unit.remove_status(St::Unconscious);
             unit.remove_status(St::Stable);
@@ -5218,7 +5433,7 @@ impl Fight {
             let unit = &mut self.units[u];
             unit.death_fails += if face == 1 { 2 } else { 1 };
             if unit.death_fails >= 3 {
-                self.make_dead(u);
+                self.make_dead_with_reason(u, Some("3 failed death saves"));
                 self.units[u].death_saves = 0;
                 self.units[u].death_fails = 0;
             }
@@ -5590,8 +5805,9 @@ impl Fight {
             if self.pfeg_wards(u, src) {
                 continue;
             }
-            let total = self.save_with_dc(u, Ability::Wis, va.dc, false, 0, false, false, false).0;
-            if total >= va.dc {
+            let (total, roll_fmt) = self.save_with_dc(u, Ability::Wis, va.dc, false, 0, false, false, false);
+            let passed = total >= va.dc;
+            if passed {
                 let until = gt + 24 * 3600;
                 match self.units[u].vile_immune.iter_mut().find(|e| e.0 == src) {
                     Some(e) => e.1 = until,
@@ -5601,6 +5817,13 @@ impl Fight {
                 // Frightened until start of target's next turn (6s), does NOT end on damage.
                 self.apply_timed_fear(u, src, 6, false);
             }
+            self.emit_web(crate::web_events::WebEv::VileAppearanceSave {
+                source: src,
+                victim: u,
+                dc: va.dc,
+                passed,
+                roll_fmt,
+            });
         }
     }
 
@@ -5754,8 +5977,11 @@ impl Fight {
     pub fn end_charm(&mut self, tgt: usize, charmer: usize) {
         let before = self.units[tgt].charmed_by.len();
         self.units[tgt].charmed_by.retain(|c| c.source != charmer);
-        if self.units[tgt].charmed_by.len() != before && self.units[tgt].charmed_by.is_empty() {
-            self.units[tgt].remove_status(St::Charmed);
+        if self.units[tgt].charmed_by.len() != before {
+            if self.units[tgt].charmed_by.is_empty() {
+                self.units[tgt].remove_status(St::Charmed);
+            }
+            self.emit_web(crate::web_events::WebEv::CharmEnded { target: tgt, source: charmer });
         }
     }
 
@@ -5765,13 +5991,22 @@ impl Fight {
             return;
         }
         let gt = self.gt();
-        let before = self.units[tgt].charmed_by.len();
         let dead: Vec<bool> = self.units.iter().map(|u| u.dead()).collect();
-        self.units[tgt]
-            .charmed_by
-            .retain(|c| c.until.map_or(true, |x| gt < x) && !dead[c.source]);
-        if self.units[tgt].charmed_by.len() != before && self.units[tgt].charmed_by.is_empty() {
-            self.units[tgt].remove_status(St::Charmed);
+        let mut ended_sources: Vec<usize> = Vec::new();
+        self.units[tgt].charmed_by.retain(|c| {
+            let keep = c.until.map_or(true, |x| gt < x) && !dead[c.source];
+            if !keep {
+                ended_sources.push(c.source);
+            }
+            keep
+        });
+        if !ended_sources.is_empty() {
+            if self.units[tgt].charmed_by.is_empty() {
+                self.units[tgt].remove_status(St::Charmed);
+            }
+            for src in ended_sources {
+                self.emit_web(crate::web_events::WebEv::CharmEnded { target: tgt, source: src });
+            }
         }
     }
 
@@ -5865,8 +6100,9 @@ impl Fight {
         if !self.is_lured(tgt) || self.units[tgt].dead() {
             return;
         }
-        let total = self.save_with_dc(tgt, Ability::Wis, dc, false, 0, true, true, false).0;
-        if total >= dc {
+        let (total, roll_fmt) = self.save_with_dc(tgt, Ability::Wis, dc, false, 0, true, true, false);
+        let passed = total >= dc;
+        if passed {
             self.end_lure(tgt);
             let until = self.gt() + 24 * 3600;
             match self.units[tgt].luring_song_immune.iter_mut().find(|e| e.0 == harpy) {
@@ -5874,6 +6110,13 @@ impl Fight {
                 None => self.units[tgt].luring_song_immune.push((harpy, until)),
             }
         }
+        self.emit_web(crate::web_events::WebEv::LuringSongRepeatSave {
+            tgt,
+            harpy,
+            dc,
+            passed,
+            roll_fmt,
+        });
     }
 
     /// `luring_song.on_damaged`: repeat WIS save on damage from any source other than the harpy.
@@ -5949,13 +6192,54 @@ impl Fight {
         }
         let rolls = self.roll_dice(src, "death_burst", db.damage.count, db.damage.sides);
         let full: i32 = rolls.iter().sum::<i32>() + db.damage.modifier;
+        self.emit_web(crate::web_events::WebEv::DeathBurstUse { src });
         for t in targets {
-            let (passed, _) = self.save_check_ex(None, t, db.save, db.dc, false, true, false);
+            let (passed, rolled, rfmt) = self.save_check_ex_fmt(None, t, db.save, db.dc, false, true, false);
+            let save_outcome = SaveOutcome::from_check(passed, rolled);
+            let save_info = self.web_events.is_some().then(|| crate::web_events::fmt_save_info(db.save, rfmt.as_deref(), db.dc));
+            let tp = self.units[t].pos;
             if passed && !db.half_on_success {
+                self.emit_web(crate::web_events::WebEv::DeathBurstTarget {
+                    src,
+                    tgt: t,
+                    src_pos: origin,
+                    tgt_pos: tp,
+                    save: save_outcome,
+                    save_info,
+                    dt: None,
+                    dmg_roll_fmt: None,
+                    applied_damage: 0,
+                    resisted: false,
+                    immune: false,
+                });
                 continue;
             }
             let amount = if passed { full.div_euclid(2) } else { full };
-            self.take_damage(t, amount, db.damage_type, false, None, Some(src));
+            let resisted = self.damage_resisted(t, db.damage_type);
+            let immune = self.damage_immune(t, db.damage_type);
+            let dmg_roll_fmt = self.web_events.is_some().then(|| {
+                crate::web_events::fmt_dice_roll(db.damage.sides, &rolls, db.damage.modifier, passed, amount)
+            });
+            let ev_idx = self.web_events.as_ref().map(|b| b.len());
+            self.emit_web(crate::web_events::WebEv::DeathBurstTarget {
+                src,
+                tgt: t,
+                src_pos: origin,
+                tgt_pos: tp,
+                save: save_outcome,
+                save_info,
+                dt: Some(db.damage_type),
+                dmg_roll_fmt,
+                applied_damage: 0,
+                resisted,
+                immune,
+            });
+            let app = self.take_damage(t, amount, db.damage_type, false, None, Some(src));
+            if let (Some(idx), Some(buf)) = (ev_idx, &mut self.web_events) {
+                if let crate::web_events::WebEv::DeathBurstTarget { applied_damage, .. } = &mut buf[idx] {
+                    *applied_damage = app.unwrap_or(0).max(0);
+                }
+            }
         }
     }
 
@@ -6170,9 +6454,11 @@ impl Fight {
         let targets = self.creatures_in_squares(&squares, Some(src));
         let rolls = self.roll_dice(src, def.name, def.damage.count, def.damage.sides);
         let full: i32 = rolls.iter().sum::<i32>() + def.damage.modifier;
-        let mut outcomes: Vec<(usize, bool, Option<i32>)> = Vec::with_capacity(targets.len());
+        let mut outcomes: Vec<(usize, bool, SaveOutcome, Option<String>, Option<i32>)> = Vec::with_capacity(targets.len());
         for t in targets {
-            let (passed, _) = self.save_check_ex(None, t, def.save, def.dc, false, false, false);
+            let (passed, rolled, rfmt) = self.save_check_ex_fmt(None, t, def.save, def.dc, false, false, false);
+            let save_outcome = SaveOutcome::from_check(passed, rolled);
+            let save_info = self.web_events.is_some().then(|| crate::web_events::fmt_save_info(def.save, rfmt.as_deref(), def.dc));
             let dmg = if passed && !def.half_on_success {
                 None
             } else if passed {
@@ -6180,7 +6466,7 @@ impl Fight {
             } else {
                 Some(full)
             };
-            outcomes.push((t, passed, dmg));
+            outcomes.push((t, passed, save_outcome, save_info, dmg));
         }
         // Commit: consume cost & mark recharge spent, then damage + on_fail riders.
         if def.bonus_action {
@@ -6191,10 +6477,54 @@ impl Fight {
         if def.recharge.is_some() && !self.units[src].recharge_spent.contains(&def.name) {
             self.units[src].recharge_spent.push(def.name);
         }
-        for (t, passed, dmg) in outcomes {
+        self.emit_web(crate::web_events::WebEv::NpcAreaAbilityUse { src, label: def.label });
+        for (t, passed, save_outcome, save_info, dmg) in outcomes {
+            let tp = self.units[t].pos;
             if let Some(amount) = dmg {
+                let resisted = self.damage_resisted(t, def.damage_type);
+                let immune = self.damage_immune(t, def.damage_type);
+                let dmg_roll_fmt = self.web_events.is_some().then(|| {
+                    crate::web_events::fmt_dice_roll(def.damage.sides, &rolls, def.damage.modifier, passed, amount)
+                });
+                let ev_idx = self.web_events.as_ref().map(|b| b.len());
+                self.emit_web(crate::web_events::WebEv::NpcAreaAbilityTarget {
+                    src,
+                    tgt: t,
+                    src_pos: origin,
+                    tgt_pos: tp,
+                    label: def.label,
+                    save: save_outcome,
+                    save_info,
+                    dt: Some(def.damage_type),
+                    dmg_roll_fmt,
+                    applied_damage: 0,
+                    resisted,
+                    immune,
+                    speed_penalty: if !passed { def.speed_penalty } else { None },
+                });
                 let mut hs = HitState::default();
-                self.damage_event(src, t, amount, def.damage_type, false, &mut hs);
+                let app = self.damage_event(src, t, amount, def.damage_type, false, &mut hs);
+                if let (Some(idx), Some(buf)) = (ev_idx, &mut self.web_events) {
+                    if let crate::web_events::WebEv::NpcAreaAbilityTarget { applied_damage, .. } = &mut buf[idx] {
+                        *applied_damage = app.unwrap_or(0).max(0);
+                    }
+                }
+            } else {
+                self.emit_web(crate::web_events::WebEv::NpcAreaAbilityTarget {
+                    src,
+                    tgt: t,
+                    src_pos: origin,
+                    tgt_pos: tp,
+                    label: def.label,
+                    save: save_outcome,
+                    save_info,
+                    dt: None,
+                    dmg_roll_fmt: None,
+                    applied_damage: 0,
+                    resisted: false,
+                    immune: false,
+                    speed_penalty: None,
+                });
             }
             if !passed && !self.units[t].dead() {
                 if let Some(pen) = def.speed_penalty {
@@ -6287,9 +6617,9 @@ impl Fight {
 
     /// `NpcTeleportAction` execution.
     fn do_npc_teleport(&mut self, src: usize, idx: usize, dest: Pos) {
-        let (bonus_action, has_recharge, name) = {
+        let (bonus_action, has_recharge, name, label) = {
             let def = &self.units[src].t.teleports[idx];
-            (def.bonus_action, def.recharge.is_some(), def.name)
+            (def.bonus_action, def.recharge.is_some(), def.name, def.label)
         };
         if bonus_action {
             self.units[src].bonus = (self.units[src].bonus - 1).max(0);
@@ -6300,8 +6630,10 @@ impl Fight {
             self.units[src].recharge_spent.push(name);
         }
         if self.placeable(src, dest) {
+            let from = self.units[src].pos;
             self.move_to(src, dest);
             self.prune_grapples_around(src);
+            self.emit_web(crate::web_events::WebEv::NpcTeleport { src, label, from, to: dest });
         }
     }
 
@@ -6347,14 +6679,15 @@ impl Fight {
     fn do_luring_song(&mut self, src: usize) {
         let Some(cfg) = self.units[src].t.luring_song else { return };
         let targets = self.luring_song_targets(src);
-        let mut saves: Vec<(usize, bool)> = Vec::with_capacity(targets.len());
+        let mut saves: Vec<(usize, bool, Option<String>, bool)> = Vec::with_capacity(targets.len());
         for t in targets {
             if self.units[t].t.immune_charmed {
-                saves.push((t, true));
+                saves.push((t, true, None, true));
                 continue;
             }
-            let total = self.save_with_dc(t, Ability::Wis, cfg.dc, false, 0, true, true, false).0;
-            saves.push((t, total >= cfg.dc));
+            let (total, rfmt) = self.save_with_dc(t, Ability::Wis, cfg.dc, false, 0, true, true, false);
+            let save_info = self.web_events.is_some().then(|| crate::web_events::fmt_save_info(Ability::Wis, Some(&rfmt), cfg.dc));
+            saves.push((t, total >= cfg.dc, save_info, false));
         }
         self.units[src].action = (self.units[src].action - 1).max(0);
         if let Some(prior) = self.units[src].concentration {
@@ -6369,7 +6702,8 @@ impl Fight {
         );
         self.concentration_on(src, obj);
         let until = self.gt() + 24 * 3600;
-        for (t, passed) in saves {
+        let mut web_outcomes = Vec::with_capacity(saves.len());
+        for (t, passed, save_info, immune) in saves {
             if passed {
                 match self.units[t].luring_song_immune.iter_mut().find(|e| e.0 == src) {
                     Some(e) => e.1 = until,
@@ -6378,7 +6712,9 @@ impl Fight {
             } else {
                 self.apply_lure(t, src, cfg.dc);
             }
+            web_outcomes.push((t, if passed { SaveOutcome::Made } else { SaveOutcome::Failed }, save_info, immune));
         }
+        self.emit_web(crate::web_events::WebEv::LuringSong { src, dc: cfg.dc, outcomes: web_outcomes });
     }
 
     /// `NpcVanishAction` execution (Will-o'-Wisp).

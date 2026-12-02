@@ -65,6 +65,7 @@ pub struct DmgRef {
     pub dmg: usize,
     pub droll: usize,
     pub save: Option<SaveOutcome>,
+    pub save_info: Option<String>,
     pub atk_roll_fmt: Option<String>,
 }
 
@@ -769,7 +770,29 @@ impl Fight {
         best
     }
 
+    /// `SaveCheck.make(creature, ability, dc)` returning `(passed, rolled, formatted_roll)`.
+    /// Identical RNG draws to `save_check_ex`.
+    pub(crate) fn save_check_ex_fmt(
+        &mut self,
+        origin: Option<Pos>,
+        c: usize,
+        ab: Ability,
+        dc: i32,
+        disadvantage: bool,
+        is_magical: bool,
+        is_charmed: bool,
+    ) -> (bool, bool, Option<String>) {
+        if matches!(ab, Ability::Str | Ability::Dex) && (self.units[c].has(St::Paralyzed) || !self.units[c].conscious()) {
+            return (false, false, None);
+        }
+        let cover = origin.map_or(0, |o| self.point_save_cover(o, c, ab));
+        let (total, fmt) = self.save_with_dc(c, ab, dc, disadvantage, cover, is_magical, is_charmed, false);
+        let fmt_opt = if fmt.is_empty() { None } else { Some(fmt) };
+        (total >= dc, true, fmt_opt)
+    }
+
     /// `SaveCheck.make(creature, ability, dc)` for magical spells (respects Magic Resistance & Fey Ancestry).
+    #[allow(dead_code)]
     pub(crate) fn save_check_ex(
         &mut self,
         origin: Option<Pos>,
@@ -780,11 +803,8 @@ impl Fight {
         is_magical: bool,
         is_charmed: bool,
     ) -> (bool, bool) {
-        if matches!(ab, Ability::Str | Ability::Dex) && (self.units[c].has(St::Paralyzed) || !self.units[c].conscious()) {
-            return (false, false);
-        }
-        let cover = origin.map_or(0, |o| self.point_save_cover(o, c, ab));
-        (self.save_with_dc(c, ab, dc, disadvantage, cover, is_magical, is_charmed, false).0 >= dc, true)
+        let (passed, rolled, _) = self.save_check_ex_fmt(origin, c, ab, dc, disadvantage, is_magical, is_charmed);
+        (passed, rolled)
     }
 
     // ------------------------------------------------------------------
@@ -1969,8 +1989,8 @@ impl Fight {
 
     /// `SaveCheck.make(creature, ability, dc)`: Paralyzed (STR/DEX) and
     /// downed (STR/DEX) creatures fail without rolling (`roll=None` -> `rolled=false`).
-    fn save_check(&mut self, origin: Pos, c: usize, ab: Ability, dc: i32, disadvantage: bool) -> (bool, bool) {
-        self.save_check_ex(Some(origin), c, ab, dc, disadvantage, true, false)
+    fn save_check_fmt(&mut self, origin: Pos, c: usize, ab: Ability, dc: i32, disadvantage: bool) -> (bool, bool, Option<String>) {
+        self.save_check_ex_fmt(Some(origin), c, ab, dc, disadvantage, true, false)
     }
 
     /// `push_from(map, x, y, distance=10, reserved=...)` for a 1x1 creature:
@@ -2109,24 +2129,24 @@ impl Fight {
                             }
                             rolls.push(RollObj { sides: 8, rolls: faces, modifier: 0, penalty: 0, halved: false, source: None });
                             let i = rolls.len() - 1;
-                            items.push(Item::RDamage(DmgRef { t, dt, crit: nat20, dmg: if hit { i } else { Fight::half_of(rolls, i) }, droll: i, save: None, atk_roll_fmt: atk_fmt }));
+                            items.push(Item::RDamage(DmgRef { t, dt, crit: nat20, dmg: if hit { i } else { Fight::half_of(rolls, i) }, droll: i, save: None, save_info: None, atk_roll_fmt: atk_fmt }));
                         }
                         Firebolt => {
                             let base_n = self.cantrip_dice(u);
                             let i = self.new_roll(u, "spells.generic_damage", if nat20 { base_n * 2 } else { base_n }, 10, 0, rolls);
-                            items.push(Item::RDamage(DmgRef { t, dt: Dmg::Fire, crit: nat20, dmg: if hit { i } else { Fight::half_of(rolls, i) }, droll: i, save: None, atk_roll_fmt: atk_fmt }));
+                            items.push(Item::RDamage(DmgRef { t, dt: Dmg::Fire, crit: nat20, dmg: if hit { i } else { Fight::half_of(rolls, i) }, droll: i, save: None, save_info: None, atk_roll_fmt: atk_fmt }));
                         }
                         _ => {
                             let base_n = self.cantrip_dice(u);
                             let i = self.new_roll(u, "spells.ray_of_frost", if nat20 { base_n * 2 } else { base_n }, 8, 0, rolls);
-                            items.push(Item::RDamage(DmgRef { t, dt: Dmg::Cold, crit: nat20, dmg: if hit { i } else { Fight::half_of(rolls, i) }, droll: i, save: None, atk_roll_fmt: atk_fmt }));
+                            items.push(Item::RDamage(DmgRef { t, dt: Dmg::Cold, crit: nat20, dmg: if hit { i } else { Fight::half_of(rolls, i) }, droll: i, save: None, save_info: None, atk_roll_fmt: atk_fmt }));
                             if hit {
                                 items.push(Item::RayOfFrost { t, action_t });
                             }
                         }
                     }
                 } else {
-                    items.push(Item::SpellMiss { t, save: None, atk_roll_fmt: atk_fmt });
+                    items.push(Item::SpellMiss { t, save: None, save_info: None, atk_roll_fmt: atk_fmt });
                 }
             }
             ChromaticOrb => {
@@ -2150,11 +2170,11 @@ impl Fight {
                         items.push(Item::Dismiss(d.0, d.1));
                     }
                     if !hit {
-                        items.push(Item::SpellMiss { t: target, save: None, atk_roll_fmt: atk_fmt });
+                        items.push(Item::SpellMiss { t: target, save: None, save_info: None, atk_roll_fmt: atk_fmt });
                         break;
                     }
                     let i = self.new_roll(u, "spells.chromatic_orb", if nat20 { 2 * n } else { n }, 8, 0, rolls);
-                    let damage = DmgRef { t: target, dt, crit: nat20, dmg: i, droll: i, save: None, atk_roll_fmt: atk_fmt };
+                    let damage = DmgRef { t: target, dt, crit: nat20, dmg: i, droll: i, save: None, save_info: None, atk_roll_fmt: atk_fmt };
                     if rerolls_left > 0 {
                         let count = self.empower(u, std::slice::from_ref(&damage), rolls, rerolls_left);
                         rerolls_left -= count;
@@ -2192,11 +2212,11 @@ impl Fight {
                         self.units[t].pools_init = true;
                     }
                     if self.has_spell_effect(t, EffKey::AcBonus, SpellId::Shield) {
-                        items.push(Item::SpellMiss { t, save: None, atk_roll_fmt: None });
+                        items.push(Item::SpellMiss { t, save: None, save_info: None, atk_roll_fmt: None });
                         continue;
                     }
                     let i = self.new_roll(u, "spells.magic_missile", 1, 4, 1, rolls);
-                    items.push(Item::RDamage(DmgRef { t, dt: Dmg::Force, crit: false, dmg: i, droll: i, save: None, atk_roll_fmt: None }));
+                    items.push(Item::RDamage(DmgRef { t, dt: Dmg::Force, crit: false, dmg: i, droll: i, save: None, save_info: None, atk_roll_fmt: None }));
                 }
             }
             ScorchingRay => {
@@ -2208,9 +2228,9 @@ impl Fight {
                     }
                     if hit {
                         let i = self.new_roll(u, "spells.scorching_ray", if nat20 { 4 } else { 2 }, 6, 0, rolls);
-                        items.push(Item::RDamage(DmgRef { t, dt: Dmg::Fire, crit: nat20, dmg: i, droll: i, save: None, atk_roll_fmt: atk_fmt }));
+                        items.push(Item::RDamage(DmgRef { t, dt: Dmg::Fire, crit: nat20, dmg: i, droll: i, save: None, save_info: None, atk_roll_fmt: atk_fmt }));
                     } else {
-                        items.push(Item::SpellMiss { t, save: None, atk_roll_fmt: atk_fmt });
+                        items.push(Item::SpellMiss { t, save: None, save_info: None, atk_roll_fmt: atk_fmt });
                     }
                 }
             }
@@ -2230,7 +2250,8 @@ impl Fight {
                     let dc = self.spell_dc_for(u, c.spell);
                     let roll = self.new_roll(u, tag, n, 6, 0, rolls);
                     for t in targets {
-                        let (passed, rolled) = self.save_check(origin, t, Ability::Dex, dc, false);
+                        let (passed, rolled, rfmt) = self.save_check_fmt(origin, t, Ability::Dex, dc, false);
+                        let save_info = self.web_events.is_some().then(|| crate::web_events::fmt_save_info(Ability::Dex, rfmt.as_deref(), dc));
                         let dmg = if passed { Fight::half_of(rolls, roll) } else { roll };
                         items.push(Item::RDamage(DmgRef {
                             t,
@@ -2239,6 +2260,7 @@ impl Fight {
                             dmg,
                             droll: roll,
                             save: Some(SaveOutcome::from_check(passed, rolled)),
+                            save_info,
                             atk_roll_fmt: None,
                         }));
                     }
@@ -2250,19 +2272,22 @@ impl Fight {
                 let targets = self.creatures_in_squares(&squares, None);
                 let dc = self.spell_dc_for(u, c.spell);
                 let mut afflicted = Vec::new();
+                let mut afflicted_saves = Vec::new();
                 for t in targets {
                     if self.units[t].dead() || self.units[t].t.immune_charmed || self.units[t].has(St::Blinded) {
                         continue;
                     }
-                    let (total, _) = self.save_with_dc(t, Ability::Wis, dc, false, 0, true, true, false);
+                    let (total, rfmt) = self.save_with_dc(t, Ability::Wis, dc, false, 0, true, true, false);
+                    let save_info = self.web_events.is_some().then(|| crate::web_events::fmt_save_info(Ability::Wis, Some(&rfmt), dc));
                     if total < dc {
                         afflicted.push(t);
+                        afflicted_saves.push((t, save_info));
                     } else {
-                        items.push(Item::SpellMiss { t, save: Some(SaveOutcome::Made), atk_roll_fmt: None });
+                        items.push(Item::SpellMiss { t, save: Some(SaveOutcome::Made), save_info, atk_roll_fmt: None });
                     }
                 }
                 if !afflicted.is_empty() {
-                    items.push(Item::HypnoticPattern { targets: afflicted });
+                    items.push(Item::HypnoticPattern { targets: afflicted, saves: afflicted_saves });
                 }
             }
             MassHealingWord => {
@@ -2313,13 +2338,14 @@ impl Fight {
                 let dc = self.spell_dc_for(u, c.spell);
                 let roll = self.new_roll(u, tag, n, sides, 0, rolls);
                 for t in self.creatures_in_squares(&squares, None) {
-                    let (passed, rolled) = self.save_check(p, t, ab, dc, c.spell == Shatter && self.units[t].t.construct);
+                    let (passed, rolled, rfmt) = self.save_check_fmt(p, t, ab, dc, c.spell == Shatter && self.units[t].t.construct);
+                    let save_info = self.web_events.is_some().then(|| crate::web_events::fmt_save_info(ab, rfmt.as_deref(), dc));
                     if passed && !half {
-                        items.push(Item::SpellMiss { t, save: Some(SaveOutcome::from_check(passed, rolled)), atk_roll_fmt: None });
+                        items.push(Item::SpellMiss { t, save: Some(SaveOutcome::from_check(passed, rolled)), save_info, atk_roll_fmt: None });
                         continue;
                     }
                     let dmg = if passed { Fight::half_of(rolls, roll) } else { roll };
-                    items.push(Item::RDamage(DmgRef { t, dt, crit: false, dmg, droll: roll, save: Some(SaveOutcome::from_check(passed, rolled)), atk_roll_fmt: None }));
+                    items.push(Item::RDamage(DmgRef { t, dt, crit: false, dmg, droll: roll, save: Some(SaveOutcome::from_check(passed, rolled)), save_info, atk_roll_fmt: None }));
                 }
             }
             BurningHands => {
@@ -2331,9 +2357,10 @@ impl Fight {
                 let n = 3 + (c.at_level - 1).max(0);
                 let roll = self.new_roll(u, "spells.burning_hands", n, 6, 0, rolls);
                 for t in targets {
-                    let (passed, rolled) = self.save_check(self.units[u].pos, t, Ability::Dex, dc, false);
+                    let (passed, rolled, rfmt) = self.save_check_fmt(self.units[u].pos, t, Ability::Dex, dc, false);
+                    let save_info = self.web_events.is_some().then(|| crate::web_events::fmt_save_info(Ability::Dex, rfmt.as_deref(), dc));
                     let dmg = if passed { Fight::half_of(rolls, roll) } else { roll };
-                    items.push(Item::RDamage(DmgRef { t, dt: Dmg::Fire, crit: false, dmg, droll: roll, save: Some(SaveOutcome::from_check(passed, rolled)), atk_roll_fmt: None }));
+                    items.push(Item::RDamage(DmgRef { t, dt: Dmg::Fire, crit: false, dmg, droll: roll, save: Some(SaveOutcome::from_check(passed, rolled)), save_info, atk_roll_fmt: None }));
                 }
             }
             Thunderwave => {
@@ -2348,9 +2375,10 @@ impl Fight {
                 let mut claimed: Vec<Pos> = Vec::new();
                 let mut pushes = Vec::new();
                 for t in targets {
-                    let (passed, rolled) = self.save_check(self.units[u].pos, t, Ability::Con, dc, false);
+                    let (passed, rolled, rfmt) = self.save_check_fmt(self.units[u].pos, t, Ability::Con, dc, false);
+                    let save_info = self.web_events.is_some().then(|| crate::web_events::fmt_save_info(Ability::Con, rfmt.as_deref(), dc));
                     let dmg = if passed { Fight::half_of(rolls, roll) } else { roll };
-                    items.push(Item::RDamage(DmgRef { t, dt: Dmg::Thunder, crit: false, dmg, droll: roll, save: Some(SaveOutcome::from_check(passed, rolled)), atk_roll_fmt: None }));
+                    items.push(Item::RDamage(DmgRef { t, dt: Dmg::Thunder, crit: false, dmg, droll: roll, save: Some(SaveOutcome::from_check(passed, rolled)), save_info, atk_roll_fmt: None }));
                     if !passed && self.rule_version >= 7 {
                         pushes.push(t);
                     } else if !passed {
@@ -2447,6 +2475,13 @@ impl Fight {
                 self.register_effect(t, EffKey::SpeedOverride, obj, None);
                 self.lose_dodge_if_ineligible(t);
                 self.register_hook(u, HookEv::StartOfTurn, HookKind::RayOfFrostStart, obj, None);
+                if !self.units[t].dead() {
+                    self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
+                        src: u,
+                        tgt: t,
+                        message: "loses 10 ft of speed until the start of {src}'s next turn".to_string(),
+                    });
+                }
             }
             &Item::Push { t, to } => self.push_to(t, to),
             &Item::PushFrom { t, origin } => {
@@ -2524,22 +2559,23 @@ impl Fight {
         let roll = self.new_roll(u, "spells.dragons_breath", dice, 6, 0, &mut rolls);
         let mut hits = Vec::new();
         for t in creatures {
-            let (passed, rolled) = self.save_check(self.units[u].pos, t, Ability::Dex, dc, false);
+            let (passed, rolled, rfmt) = self.save_check_fmt(self.units[u].pos, t, Ability::Dex, dc, false);
+            let save_info = self.web_events.is_some().then(|| crate::web_events::fmt_save_info(Ability::Dex, rfmt.as_deref(), dc));
             let dmg = if passed { Fight::half_of(&mut rolls, roll) } else { roll };
-            hits.push((t, dmg, SaveOutcome::from_check(passed, rolled)));
+            hits.push((t, dmg, SaveOutcome::from_check(passed, rolled), save_info));
         }
         // commit: the action, Cutting Words once on the shared roll, then each damage item
         self.units[u].action = (self.units[u].action - 1).max(0);
-        let cw_targets: Vec<(usize, bool)> = hits.iter().map(|&(t, dmg, _)| (t, rolls[dmg].halved)).collect();
+        let cw_targets: Vec<(usize, bool)> = hits.iter().map(|&(t, dmg, _, _)| (t, rolls[dmg].halved)).collect();
         self.apply_roll_cutting_words(u, roll, &cw_targets, &mut rolls);
-        for (t, dmg, save) in hits {
+        for (t, dmg, save, save_info) in hits {
             let r = &rolls[dmg];
             let amount = r.amount();
             let dmg_fmt = self.web_events.is_some().then(|| {
                 crate::web_events::fmt_dice_roll(r.sides, &r.rolls, r.modifier - r.penalty, r.halved, amount)
             });
             let mut hs = crate::engine::HitState::default();
-            self.spell_damage_with_web(u, t, amount, false, false, dt, false, true, Some(save), "dragons_breath", "dragons_breath", None, dmg_fmt, &mut hs);
+            self.spell_damage_with_web(u, t, amount, false, false, dt, false, true, Some(save), save_info, "dragons_breath", "dragons_breath", None, dmg_fmt, &mut hs);
         }
     }
 

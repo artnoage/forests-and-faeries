@@ -2,7 +2,7 @@
 //! (used by `present::WebArena`; `None` in headless RL `BatchEnv`), plus exact
 //! `DieRoll.describe()` / `Arena._roll()` formatting helpers.
 
-use crate::content::{Dmg, SpellId};
+use crate::content::{Ability, Dmg, SpellId};
 use crate::map::Pos;
 use crate::tape::DrawVal;
 use crate::trace::RollMode;
@@ -22,7 +22,7 @@ impl SaveOutcome {
 
 #[derive(Clone, Debug)]
 pub enum DeathSave {
-    Roll { passed: bool, description: String },
+    Roll { passed: bool, description: String, stabilized: bool, regained_hp: bool },
     Damage { failures: i32 },
 }
 
@@ -73,9 +73,13 @@ pub enum WebEv {
         crit: bool,
         reaction: bool,
         save: Option<SaveOutcome>,
+        save_info: Option<String>,
         dt: Option<Dmg>,
         raw_damage: i32,
         applied_damage: i32,
+        resisted: bool,
+        immune: bool,
+        rage_bonus: i32,
         atk_roll_fmt: Option<String>,
         dmg_roll_fmt: Option<String>,
     },
@@ -101,6 +105,8 @@ pub enum WebEv {
         tgt: usize,
         applied_damage: i32,
         dt: Dmg,
+        resisted: bool,
+        immune: bool,
     },
     IncorporealDamage { target: usize, roll: i32, applied: i32, round: i32 },
     ShieldCast {
@@ -126,12 +132,12 @@ pub enum WebEv {
     },
     RageEnded { target: usize },
     MassiveDamage { target: usize, excess: i32, maximum: i32 },
-    ConcentrationEnded { target: usize, spell: SpellId },
-    ConcentrationReplaced { caster: usize, prior: SpellId },
+    ConcentrationEnded { target: usize, spell: SpellId, label: Option<&'static str> },
+    ConcentrationReplaced { caster: usize, prior: SpellId, label: Option<&'static str> },
     ConcentrationLost { caster: usize, spell: SpellId, reason: &'static str },
     HealingBlocked { target: usize },
     ThunderwavePush { target: usize, from: Pos, to: Pos },
-    ConcentrationSave { target: usize, spell: SpellId, roll: String, dc: i32, passed: bool },
+    ConcentrationSave { target: usize, spell: SpellId, label: Option<&'static str>, roll: String, dc: i32, passed: bool },
     OrbLeap { from: usize, to: usize },
     RayAtCorpse { src: usize, target: usize },
     Graze {
@@ -204,11 +210,13 @@ pub enum WebEv {
         tgt_pos: Pos,
         passed: bool,
         destroyed: bool,
+        immune_frightened: bool,
         roll_fmt: String,
         dc: i32,
     },
     Turned {
         target: usize,
+        immune_frightened: bool,
     },
     TurnEnded {
         u: usize,
@@ -234,6 +242,7 @@ pub enum WebEv {
         u: usize,
         pos: Pos,
         monster: bool,
+        reason: Option<&'static str>,
     },
     Unconscious {
         u: usize,
@@ -307,7 +316,116 @@ pub enum WebEv {
         caster: usize,
         pos: Pos,
     },
+    NpcAreaAbilityUse {
+        src: usize,
+        label: &'static str,
+    },
+    NpcAreaAbilityTarget {
+        src: usize,
+        tgt: usize,
+        src_pos: Pos,
+        tgt_pos: Pos,
+        label: &'static str,
+        save: SaveOutcome,
+        save_info: Option<String>,
+        dt: Option<Dmg>,
+        dmg_roll_fmt: Option<String>,
+        applied_damage: i32,
+        resisted: bool,
+        immune: bool,
+        speed_penalty: Option<i32>,
+    },
+    DeathBurstUse {
+        src: usize,
+    },
+    DeathBurstTarget {
+        src: usize,
+        tgt: usize,
+        src_pos: Pos,
+        tgt_pos: Pos,
+        save: SaveOutcome,
+        save_info: Option<String>,
+        dt: Option<Dmg>,
+        dmg_roll_fmt: Option<String>,
+        applied_damage: i32,
+        resisted: bool,
+        immune: bool,
+    },
+    NpcTeleport {
+        src: usize,
+        label: &'static str,
+        from: Pos,
+        to: Pos,
+    },
+    LuringSong {
+        src: usize,
+        dc: i32,
+        outcomes: Vec<(usize, SaveOutcome, Option<String>, bool)>,
+    },
+    LuringSongRepeatSave {
+        tgt: usize,
+        harpy: usize,
+        dc: i32,
+        passed: bool,
+        roll_fmt: String,
+    },
+    VileAppearanceSave {
+        source: usize,
+        victim: usize,
+        dc: i32,
+        passed: bool,
+        roll_fmt: String,
+    },
+    ConsumeLifeHeal {
+        src: usize,
+        roll_fmt: String,
+        healed: i32,
+    },
+    OnHitSave {
+        src: usize,
+        tgt: usize,
+        attack_name: &'static str,
+        ability: Ability,
+        dc: i32,
+        passed: bool,
+        roll_fmt: String,
+        condition: &'static str,
+    },
+    StatusEffectApplied {
+        src: usize,
+        tgt: usize,
+        message: String,
+    },
+    SpellConditionSave {
+        src: usize,
+        tgt: usize,
+        spell: &'static str,
+        save: SaveOutcome,
+        save_info: Option<String>,
+        immune: bool,
+        afflicted: bool,
+        effect: &'static str,
+    },
+    CharmEnded {
+        target: usize,
+        source: usize,
+    },
+    SanctuaryEnded {
+        target: usize,
+    },
+    Stabilized {
+        src: usize,
+        tgt: usize,
+    },
     ActionLimitReached,
+}
+
+/// Format save roll and DC for combat log lines (`"WIS save d20(8) + 1 = 9 vs DC 13"`).
+pub fn fmt_save_info(ab: Ability, roll_fmt: Option<&str>, dc: i32) -> String {
+    match roll_fmt.filter(|s| !s.is_empty()) {
+        Some(r) => format!("{} save {r} vs DC {dc}", ab.label()),
+        None => format!("{} save vs DC {dc}", ab.label()),
+    }
 }
 
 /// Exact `attack_name` emitted by natural20 for PC/NPC weapons.

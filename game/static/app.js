@@ -758,7 +758,7 @@
           : kind === 'spell' ? `${name} cast a spell`
             : /attack|cleave/.test(kind) ? `${name} made an attack roll`
               : `${name} dealt damage`;
-        out.push({ id: `ward-end-${rec.id}-${u.id}`, after: Number(rec.after.log_id) || 0, unit: u.id, why: why ? why.slice(name.length + 1) : '',
+        out.push({ id: `ward-end-${rec.id}-${u.id}`, before: Number(rec.before.log_id) || 0, after: Number(rec.after.log_id) || 0, unit: u.id, name, why: why ? why.slice(name.length + 1) : '',
           text: why ? `Sanctuary on ${name} ends: ${why}.` : `Sanctuary on ${name} ends.` });
       }
     }
@@ -1110,6 +1110,10 @@
     const board = $('battlefield');
     const cells = [], base = [];
     previewSet = new Set(previewCells().map(c => c.join(',')));
+    const entangleSet = new Set();
+    for (const z of state.zones || []) {
+      if (z?.kind === 'entangle') for (const c of z.cells || []) entangleSet.add(`${c[0]},${c[1]}`);
+    }
     const setup = state.phase === 'setup';
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
@@ -1118,6 +1122,7 @@
         const cls = ch === 'T' ? 'cell-wall cell-tree' : wall ? 'cell-wall' : (ch === 'd' || ch === 'D') ? 'cell-floor cell-dim' : 'cell-floor';
         base.push(`<rect class="${cls}" x="${x}" y="${y}" width="1" height="1"/>`);
         if (wall) continue;
+        if (entangleSet.has(`${x},${y}`)) base.push(`<rect class="cell-entangle" x="${x}" y="${y}" width="1" height="1"/>`);
         let isLeg = legal.some(a => isTargeted(a, x, y));
         if (setup && setupFigure && placementFits(setupFigure, x, y)) isLeg = true;
         const isAtk = !setup && isLeg && legal[0]?.kind !== 'move';
@@ -1125,7 +1130,8 @@
         const unit = targets().find(u => atCell(u, x, y) && u.alive !== false);
         const move = !setup && isLeg && !isAtk ? cheapestMove(movesTo(x, y)) : null;
         const oaTag = move && moveProvokers(move).length ? ', provokes opportunity attack' : '';
-        const label = `${cellName(x, y)}${unit ? ', ' + unit.name : ''}${move ? `, move here (${move.cost || ''}${oaTag})` : isLeg ? (setup ? ', place here' : ', target') : ''}`;
+        const entTag = entangleSet.has(`${x},${y}`) ? ', difficult terrain (Entangle)' : '';
+        const label = `${cellName(x, y)}${unit ? ', ' + unit.name : ''}${entTag}${move ? `, move here (${move.cost || ''}${oaTag})` : isLeg ? (setup ? ', place here' : ', target') : ''}`;
         cells.push(`<g class="tile${isLeg ? ' is-legal' : ''}${isAtk ? ' target-tile' : ''}${previewSet.has(x + ',' + y) ? ' is-preview' : ''}" data-x="${x}" data-y="${y}" role="button" tabindex="${tab}" aria-label="${escape(label)}"><rect class="tile-face" x="${x}" y="${y}" width="1" height="1"/><rect class="focus-ring" x="${x + 0.05}" y="${y + 0.05}" width=".9" height=".9"/></g>`);
       }
     }
@@ -1830,7 +1836,12 @@
     if (!logs.length) return logs;
     const first = logs[0].id, last = logs[logs.length - 1].id;
     const { notes } = vitals();
-    const ends = [...derived.wardEnds.values()].filter(w => w.after >= first && w.after <= last);
+    const ends = [...derived.wardEnds.values()].filter(w => {
+      if (w.after < first || w.after > last) return false;
+      const needle = w.name ? `${w.name}'s Sanctuary ends` : 'Sanctuary ends';
+      const lo = Number.isFinite(w.before) ? w.before : (w.after - 1);
+      return !logs.some(e => e.id > lo && e.id <= w.after && String(e.text || '').includes(needle));
+    });
     const out = [];
     for (const entry of logs) {
       const text = String(entry.text || '');

@@ -751,3 +751,14 @@ test('Step 4A Casters Levels 4-5 UI: L3 slots preview, +625 GP Lv5 purse bonus, 
   }
   assert.ok(appSrc.includes("l.startsWith('Bardic Inspiration')"), 'poolsFor matches both 1d6 and 1d8 Bardic Inspiration pools');
 });
+
+test("Sanctuary: derived ward-end line is suppressed when engine logs it and kept as fallback on older replays", () => {
+  const app = read("static/app.js");
+  assert.ok(app.includes("before: Number(rec.before.log_id) || 0"), "wardEndNotes records before log_id");
+  assert.ok(app.includes("`${w.name}'s Sanctuary ends`"), "displayLog checks engine-logged Sanctuary end line");
+  assert.ok(app.includes("cell-entangle"), "2D board renders Entangle difficult-terrain overlay");
+  const css = read("static/style.css");
+  assert.ok(css.includes("#battlefield .cell-entangle"), "style.css styles 2D Entangle overlay");
+  const s3d = read("frontend/scene3d.js");
+  assert.ok(s3d.includes("nextState.zones"), "3D scene renders active Entangle zone overlays");
+});

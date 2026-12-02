@@ -218,6 +218,15 @@ pub struct EffObj {
 
 impl EffObj {
     /// Concentration string written into `UnitDigest.conc` (mirrors `n20_record.py`).
+    /// Human-readable label override for non-spell concentration effects (e.g. Luring Song, Vanish).
+    pub fn conc_label(&self) -> Option<&'static str> {
+        match self.kind {
+            ObjKind::LuringSong { .. } => Some("Luring Song"),
+            ObjKind::Vanish => Some("Vanish"),
+            _ => None,
+        }
+    }
+
     pub fn conc_name(&self) -> &'static str {
         match &self.kind {
             ObjKind::Vanish => "vanish",
@@ -394,6 +403,7 @@ impl Fight {
                 if target != entity {
                     self.remove_effect(target, obj);
                 }
+                self.emit_web(crate::web_events::WebEv::SanctuaryEnded { target });
             }
             ObjKind::Force { .. } => {
                 self.objs[obj as usize].ended = true;

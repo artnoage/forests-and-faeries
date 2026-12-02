@@ -1639,6 +1639,10 @@ impl Fight {
                 self.prefer.iter().any(|p| p.split_once(':') == Some((kind, "move_oa")))
                     && !self.opportunity_attacks(u, path).is_empty()
             }
+            Act::WildShape { form_idx } => {
+                let form = self.units[u].t.wild_shape_forms.get(*form_idx).map(String::as_str).unwrap_or("");
+                self.prefer.iter().any(|p| p == &format!("{kind}:wild_shape") || p == &format!("{kind}:wild_shape:{form}"))
+            }
             other => self.prefer.iter().any(|p| p.split_once(':') == Some((kind, other.kind()))),
         }
     }

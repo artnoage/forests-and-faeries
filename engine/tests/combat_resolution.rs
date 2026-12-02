@@ -249,7 +249,7 @@ fn replacing_bless_removes_the_bonus_before_spiritual_weapon_attacks() {
     let mut force = cast(SpellId::SpiritualWeapon, 2);
     force.targets = vec![1];
     f.do_spell(0, &force);
-    assert!(f.web_events.as_ref().unwrap().iter().any(|e| matches!(e, WebEv::ConcentrationReplaced { caster: 0, prior: SpellId::Bless })));
+    assert!(f.web_events.as_ref().unwrap().iter().any(|e| matches!(e, WebEv::ConcentrationReplaced { caster: 0, prior: SpellId::Bless, .. })));
     assert!(!f.trace.recorded().iter().any(|e| matches!(e, ember_rs::tape::Ev::Draw { tag, .. } if tag == "bless")));
 }
 

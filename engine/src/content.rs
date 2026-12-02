@@ -112,6 +112,10 @@ impl Ability {
     pub fn short(self) -> &'static str {
         ["str", "dex", "con", "int", "wis", "cha"][self as usize]
     }
+    /// Uppercase 3-letter label for combat logs ("STR", "DEX", ...).
+    pub fn label(self) -> &'static str {
+        ["STR", "DEX", "CON", "INT", "WIS", "CHA"][self as usize]
+    }
     pub fn from_short(s: &str) -> Option<Ability> {
         Ability::ALL.iter().copied().find(|a| a.short() == s)
     }

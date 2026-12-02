@@ -102,44 +102,41 @@ pub fn creature_description(content: &str) -> &'static str {
         "orc_warrior" | "orc_fighter" => "An orc champion fighter wielding a heavy greatsword.",
         "orc_berserker" | "orc_barbarian" => "A raging orc berserker swinging a brutal greataxe.",
         "orc_chief" => "A fierce orc war-chief fighting with a greataxe and relentless grit.",
-        "blink_dog" => "A fey hound that teleports in short bursts across the battlefield.",
-        "bugbear_warrior" => "A hulking goblinoid ambusher wielding a heavy warhammer.",
-        "dryad" => "A woodland fey spirit bound to ancient trees who charms intruders.",
-        "giant_wasp" => "A swift flying insect armed with a paralytic stinger.",
-        "green_hag" => "A wicked fey crone who weaves illusions and claws at trespassers.",
-        "harpy" => "A winged monstrosity whose luring song draws prey toward danger.",
-        "satyr" => "A mirthful fey skirmisher armed with curved blade and horns.",
-        "sea_hag" => "A hideous aquatic fey whose horrific glare strikes terror into foes.",
-        "sprite" => "A tiny invisible-capable fey archer firing sleep-tipped arrows.",
-        "steam_mephit" => "A mischievous elemental sprite that exhales scalding steam.",
-        "violet_fungus" => "A slow-moving subterranean fungus with necrotic rotting tendrils.",
-        "will_o_wisp" => "A flickering spectral orb that shocks the living and consumes dying souls.",
         "fighter" => "A disciplined human fighter trained in martial weapons and armor.",
         "barbarian" => "A fierce human berserker fueled by primal rage.",
         "cleric" => "A devoted Life Domain cleric channeling radiant healing.",
         "wizard" => "A scholarly evocation wizard wielding arcane spells.",
         "sorcerer" => "A draconic sorcerer channeling innate elemental magic.",
         "bard" => "A College of Lore bard inspiring allies and cutting foes with wit.",
+        "blink_dog" => "A sleek fey hound that blinks through space to flank its quarry.",
+        "bugbear_warrior" => "A hulking, stealthy goblinoid with long arms built for grabbing prey.",
+        "dryad" => "A woodland fey spirit bound to living trees, wielding thorns and enchanting magic.",
+        "giant_wasp" => "A swift winged insect that darts in and out with a venomous stinger.",
+        "green_hag" => "A spiteful fey crone cloaked in illusion, poison, and jagged claws.",
+        "harpy" => "A winged monstrosity whose haunting song lures travellers into its claws.",
+        "satyr" => "A swift fey reveler that kicks foes back and mocks them with psychic barbs.",
+        "sea_hag" => "A hideous aquatic crone whose very sight terrifies and whose glare can fell the frightened.",
+        "sprite" => "A tiny winged fey scout armed with a needle sword and an enchanting bow.",
+        "steam_mephit" => "A boiling elemental imp of scalding steam that bursts into fire when slain.",
+        "violet_fungus" => "A slow-creeping subterranean fungus that lashes out with rotting tentacles.",
+        "will_o_wisp" => "A flickering undead lantern-spirit that shocks the living and drinks their dying breath.",
         _ => "",
     }
 }
 
 pub fn creature_type_label(content: &str) -> &'static str {
     match content {
-        "skeleton" | "zombie" | "ghoul" | "ghast" | "specter" | "shadow" | "wight" | "mummy" => "Undead",
-        "goblin_minion" | "goblin_warrior" | "goblin_boss" => "Fey (goblinoid)",
+        "skeleton" | "zombie" | "ghoul" | "ghast" | "specter" | "shadow" | "wight" | "mummy" | "will_o_wisp" => "Undead",
+        "goblin_minion" | "goblin_warrior" | "goblin_boss" | "bugbear_warrior" => "Fey (goblinoid)",
+        "blink_dog" | "dryad" | "green_hag" | "satyr" | "sea_hag" | "sprite" => "Fey",
         "animated_armor" => "Construct",
         "kobold_warrior" => "Dragon",
         "ogre" => "Giant",
-        "owlbear" => "Monstrosity",
-        "wolf" | "panther" | "boar" | "giant_badger" | "black_bear" | "ape" => "Beast",
+        "owlbear" | "harpy" => "Monstrosity",
+        "wolf" | "panther" | "boar" | "giant_badger" | "black_bear" | "ape" | "giant_wasp" => "Beast",
         "flesh_golem" | "homunculus" | "animated_flying_sword" => "Construct",
-        "blink_dog" | "bugbear_warrior" | "dryad" | "green_hag" | "satyr" | "sea_hag" | "sprite" => "Fey",
-        "giant_wasp" => "Beast",
-        "harpy" => "Monstrosity",
         "steam_mephit" => "Elemental",
         "violet_fungus" => "Plant",
-        "will_o_wisp" => "Undead",
         "orc_warrior" | "orc_fighter" | "orc_berserker" | "orc_barbarian" | "orc_chief" | "orrin" | "orrin_valecourt" => "Humanoid",
         _ => "Monster",
     }
@@ -191,50 +188,140 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
     if pc && content.contains("_l") {
         let pool = crate::content::ContentPool::global();
         let doc = &pool.docs[pool.tid(content)? as usize];
-        let mut features: Vec<_> = doc.attacks.iter().filter(|a| !a.thrown).map(|a| json!({
-            "name": title_words(&a.name), "text": format!("{:+} to hit, {} {}.", a.to_hit.unwrap_or_default(), a.damage, a.damage_type.as_deref().unwrap_or(""))
-        })).collect();
+        let mut features: Vec<_> = doc.attacks.iter().filter(|a| !a.thrown).map(|a| {
+            let mut text = format!("{:+} to hit, {} {}.", a.to_hit.unwrap_or_default(), a.damage, a.damage_type.as_deref().unwrap_or(""));
+            if replay_version >= 29 && !a.masteries.is_empty() {
+                for m in &a.masteries {
+                    let desc = match m.as_str() {
+                        "sap" => " Mastery: Sap (target has Disadvantage on its next attack roll before your next turn).",
+                        "graze" => " Mastery: Graze (on a miss, deal your ability modifier in damage).",
+                        "cleave" => " Mastery: Cleave (once per turn on a hit, make a second attack against a different creature within 5 ft of the target and within reach, without adding your ability modifier to damage).",
+                        "vex" => " Mastery: Vex (on a hit, gain Advantage on your next attack roll against that creature before the end of your next turn).",
+                        "slow" => " Mastery: Slow (on a hit that deals damage, reduce the target's Speed by 10 ft until the start of your next turn).",
+                        "nick" => " Mastery: Nick (extra Light-weapon attack is part of the Attack action).",
+                        "push" => " Mastery: Push (push a Large or smaller target up to 10 ft straight away).",
+                        "topple" => " Mastery: Topple (CON save or the target falls Prone).",
+                        _ => "",
+                    };
+                    text.push_str(desc);
+                }
+            }
+            json!({"name": title_words(&a.name), "text": text})
+        }).collect();
+        let free_cast_for_pool = |pool_key: &str| -> Option<String> {
+            doc.spellcasting.as_ref().and_then(|sc| {
+                sc.free_casts.iter().find(|fc| fc.pool == pool_key).map(|fc| spell_display_name(&fc.spell))
+            })
+        };
         features.extend(doc.features.iter().map(|f| {
-            let detail = match f.id.as_str() {
-                "remarkable_athlete" => "Advantage on initiative and Athletics. A critical hit permits half-speed movement without opportunity attacks.",
-                "potent_cantrip" => "Missed cantrip attacks and successful saves still deal half damage with no additional effects.",
-                "evocation_savant" => "Adds two evocations to the spellbook.",
-                _ if replay_version < 14 => "",
-                "savage_attacker" => "Once per turn on a weapon hit, roll the weapon’s damage dice twice and use either roll.",
-                "alert" => "Add your Proficiency Bonus to Initiative.",
-                "defense" => "Gain +1 AC while wearing armor.",
-                "resourceful" => "Gain Heroic Inspiration when you finish a Long Rest.",
-                "skillful" => "Gain proficiency in one skill of your choice.",
-                "versatile" => "Gain an Origin feat of your choice.",
-                "second_wind" => "As a Bonus Action, regain 1d10 HP plus your Fighter level.",
-                "weapon_mastery" => "Use the mastery properties of your chosen weapons.",
-                "action_surge" => "Once per Short or Long Rest, take one extra action on your turn, except the Magic action.",
-                "martial_archetype" => "Your Fighter subclass is Champion.",
-                "improved_critical" => "Your weapon attacks and Unarmed Strikes score a Critical Hit on a natural 19 or 20.",
-                _ if replay_version < 20 => "",
-                "bardic_inspiration" => "Bonus Action (3 uses, Long Rest): grant an ally within 60 ft a d6 die for 1 hour. Auto-triggers when the ally misses an attack or fails a saving throw by 1–6.",
-                "cutting_words" => "College of Lore Reaction (spends 1 Bardic Inspiration die): subtract 1d6 from an enemy within 60 ft. Auto-triggers when a non-critical enemy hit beats AC by 0–5 (so 1–6 can turn it into a miss) or deals 8+ / lethal damage to an ally.",
-                "expertise" => "Double your Proficiency Bonus for Perception and Stealth.",
-                "jack_of_all_trades" => "Add half your Proficiency Bonus (+1) to ability checks you aren't proficient in (does not apply to Initiative).",
-                "college_of_lore" => "Your Bard subclass is College of Lore.",
-                "bonus_proficiencies" => "Gain proficiency in Arcana, Investigation, and Medicine.",
-                "abyssal_legacy" => "Tiefling Fiendish Legacy (Abyssal): Poison Resistance, Poison Spray cantrip, and at level 3 Ray of Sickness always prepared with one free cast per Long Rest.",
-                "otherworldly_presence" => "You know the Thaumaturgy cantrip.",
-                "darkvision" => "See in Dim Light within 60 ft as Bright Light, and in Darkness as Dim Light.",
-                "magic_initiate_cleric" => "You know Guidance and Spare the Dying, and have Bless prepared with one free cast per Long Rest.",
-                _ if replay_version < 25 => "",
-                "ability_score_improvement" => "Increase one ability score by 2, or two ability scores by 1 each (maximum 20).",
-                "extra_attack" => "Attack twice instead of once whenever you take the Attack action on your turn.",
-                "tactical_shift" => "Whenever you activate Second Wind with a Bonus Action, move up to half your Speed without provoking Opportunity Attacks.",
-                _ if replay_version < 26 => "",
-                "fast_movement" => "+10 ft Speed while not wearing Heavy armor.",
-                _ => "",
+            let detail: String = if replay_version >= 29 && f.id == "magic_initiate_cleric" {
+                match free_cast_for_pool("magic_initiate_cleric") {
+                    Some(sp) => format!("You know two Cleric cantrips and have {sp} prepared with one free cast per Long Rest."),
+                    None => "You know two Cleric cantrips and have one level 1 Cleric spell prepared with one free cast per Long Rest.".to_string(),
+                }
+            } else if replay_version >= 29 && f.id == "magic_initiate_wizard" {
+                match free_cast_for_pool("magic_initiate_wizard") {
+                    Some(sp) => format!("You know two Wizard cantrips and have {sp} prepared with one free cast per Long Rest."),
+                    None => "You know two Wizard cantrips and have one level 1 Wizard spell prepared with one free cast per Long Rest.".to_string(),
+                }
+            } else {
+                let s = match f.id.as_str() {
+                    "remarkable_athlete" => "Advantage on initiative and Athletics. A critical hit permits half-speed movement without opportunity attacks.",
+                    "potent_cantrip" => "Missed cantrip attacks and successful saves still deal half damage with no additional effects.",
+                    "evocation_savant" => "Adds two evocations to the spellbook.",
+                    _ if replay_version < 14 => "",
+                    "savage_attacker" => "Once per turn on a weapon hit, roll the weapon’s damage dice twice and use either roll.",
+                    "alert" => "Add your Proficiency Bonus to Initiative.",
+                    "defense" => "Gain +1 AC while wearing armor.",
+                    "resourceful" => "Gain Heroic Inspiration when you finish a Long Rest.",
+                    "skillful" => "Gain proficiency in one skill of your choice.",
+                    "versatile" => "Gain an Origin feat of your choice.",
+                    "second_wind" => "As a Bonus Action, regain 1d10 HP plus your Fighter level.",
+                    "weapon_mastery" => "Use the mastery properties of your chosen weapons.",
+                    "action_surge" => "Once per Short or Long Rest, take one extra action on your turn, except the Magic action.",
+                    "martial_archetype" => "Your Fighter subclass is Champion.",
+                    "improved_critical" => "Your weapon attacks and Unarmed Strikes score a Critical Hit on a natural 19 or 20.",
+                    _ if replay_version < 20 => "",
+                    "bardic_inspiration" => "Bonus Action (3 uses, Long Rest): grant an ally within 60 ft a d6 die for 1 hour. Auto-triggers when the ally misses an attack or fails a saving throw by 1–6.",
+                    "cutting_words" => "College of Lore Reaction (spends 1 Bardic Inspiration die): subtract 1d6 from an enemy within 60 ft. Auto-triggers when a non-critical enemy hit beats AC by 0–5 (so 1–6 can turn it into a miss) or deals 8+ / lethal damage to an ally.",
+                    "expertise" => "Double your Proficiency Bonus for Perception and Stealth.",
+                    "jack_of_all_trades" => "Add half your Proficiency Bonus (+1) to ability checks you aren't proficient in (does not apply to Initiative).",
+                    "college_of_lore" => "Your Bard subclass is College of Lore.",
+                    "bonus_proficiencies" => "Gain proficiency in Arcana, Investigation, and Medicine.",
+                    "abyssal_legacy" => "Tiefling Fiendish Legacy (Abyssal): Poison Resistance, Poison Spray cantrip, and at level 3 Ray of Sickness always prepared with one free cast per Long Rest.",
+                    "otherworldly_presence" => "You know the Thaumaturgy cantrip.",
+                    "darkvision" => "See in Dim Light within 60 ft as Bright Light, and in Darkness as Dim Light.",
+                    "magic_initiate_cleric" => "You know Guidance and Spare the Dying, and have Bless prepared with one free cast per Long Rest.",
+                    _ if replay_version < 25 => "",
+                    "ability_score_improvement" => "Increase one ability score by 2, or two ability scores by 1 each (maximum 20).",
+                    "extra_attack" => "Attack twice instead of once whenever you take the Attack action on your turn.",
+                    "tactical_shift" => "Whenever you activate Second Wind with a Bonus Action, move up to half your Speed without provoking Opportunity Attacks.",
+                    _ if replay_version < 26 => "",
+                    "fast_movement" => "+10 ft Speed while not wearing Heavy armor.",
+                    _ if replay_version < 29 => "",
+                    "rage" => "Bonus Action: enter Rage for resistance to bludgeoning, piercing, and slashing damage, bonus damage on Strength attacks, and Advantage on Strength checks and saves. Cannot cast or concentrate on spells while raging.",
+                    "reckless_attack" => "Before your first attack roll on a turn, gain Advantage on Strength attack rolls until your next turn, but attack rolls against you also have Advantage.",
+                    "danger_sense" => "Advantage on Dexterity saving throws unless Incapacitated.",
+                    "frenzy" => "Path of the Berserker: while raging and using Reckless Attack, your first Strength hit each turn deals extra d6 damage equal to your Rage Damage bonus.",
+                    "primal_path" => "Your Barbarian subclass is Path of the Berserker.",
+                    "primal_knowledge" => "Gain an extra Barbarian skill proficiency.",
+                    "unarmored_defense_barbarian" => "While not wearing armor, your base AC equals 10 + DEX + CON (shield permitted).",
+                    "great_weapon_fighting" => "With a Two-Handed or Versatile weapon held in two hands, treat any 1 or 2 on a damage die as a 3.",
+                    "divine_order" => "Protector: proficiency with Martial weapons and training with Heavy armor.",
+                    "divine_domain" => "Your Cleric subclass is Life Domain.",
+                    "disciple_of_life" => "Healing spells cast with a spell slot restore an extra 2 + slot level HP.",
+                    "channel_divinity" => "Channel divine energy for Divine Spark, Turn Undead, or Preserve Life.",
+                    "channel_divinity_turn_undead" => "Action (Channel Divinity): Undead within 30 ft make a WIS save or are Frightened and Incapacitated for 1 minute, fleeing on their turns.",
+                    "divine_spark" => "Action (Channel Divinity): restore 1d8 + WIS modifier HP to a creature within 30 ft, or force a CON save for 1d8 + WIS modifier necrotic or radiant damage (half on success).",
+                    "preserve_life" => "Action (Channel Divinity): restore up to 5 × Cleric level HP divided among bloodied creatures within 30 ft (up to half their HP maximum).",
+                    "sear_undead" => "Undead that fail their save against your Turn Undead take radiant damage equal to your WIS modifier (min 1) d8 without ending the turn.",
+                    "innate_sorcery" => "Bonus Action (2 uses, Long Rest): for 1 minute, +1 to Sorcerer spell save DC and Advantage on Sorcerer spell attack rolls.",
+                    "font_of_magic" => "Use Sorcery Points for Metamagic or to convert between spell slots and Sorcery Points.",
+                    "metamagic" => "Spend Sorcery Points to alter your spells (Empowered Spell, Heightened Spell).",
+                    "sorcerer_subclass" => "Your Sorcerer subclass is Draconic Sorcery.",
+                    "draconic_resilience" => "Gain +1 HP maximum per Sorcerer level and unarmored AC 10 + DEX + CHA.",
+                    "draconic_spells" => "Always have your Draconic Sorcery spells prepared.",
+                    "sorcerous_restoration" => "Regain Sorcery Points equal to half your Sorcerer level on a Short Rest.",
+                    "elven_lineage" => "High Elf lineage: bonus Wizard cantrip and innate spellcasting.",
+                    "fey_ancestry" => "Advantage on saving throws to avoid or end the Charmed condition.",
+                    "keen_senses" => "Proficiency in Insight, Perception, or Survival.",
+                    "trance" => "Finish a Long Rest in 4 hours of meditation instead of 8 hours of sleep.",
+                    "fiendish_legacy" => "Tiefling Abyssal legacy: Poison Resistance and the Poison Spray cantrip.",
+                    "bard_subclass" => "Your Bard subclass is College of Lore.",
+                    "bardic_inspiration_improvement" => "Your Bardic Inspiration die increases to a d8.",
+                    "font_of_inspiration" => "Regain Bardic Inspiration on a Short Rest, or expend a spell slot (no action) to regain one use.",
+                    "wizard_subclass" => "Your Wizard subclass is Evoker.",
+                    "arcane_recovery" => "Once per day after a Short Rest, recover spell slots with combined level up to half your Wizard level (rounded up).",
+                    "ritual_adept" => "Cast prepared Wizard spells with the Ritual tag as rituals.",
+                    "scholar" => "Gain Expertise in one academic skill you are proficient in.",
+                    "memorize_spell" => "Swap one prepared Wizard spell after finishing a Short Rest.",
+                    "spellcasting" => "Prepare and cast spells using your class spell slots and spellcasting ability.",
+                    _ => "",
+                };
+                s.to_string()
             };
             json!({"name": title_words(&f.id), "text": detail})
         }));
         let spells: Vec<_> = doc.spellcasting.iter().flat_map(|s| s.spells.iter().chain(s.reaction_spells.iter()))
-            .map(|name| json!({"name": spell_display_name(name), "text": ""})).collect();
-        return Some(json!({"stats": format!("HP {hp} · AC {ac} · Speed {} ft", doc.speed), "features": features, "spells": spells}));
+            .map(|name| json!({
+                "name": spell_display_name(name),
+                "text": if replay_version >= 29 { spell_short_summary(name) } else { "" },
+            })).collect();
+        let stats = if replay_version >= 29 {
+            let ab = |k: &str| doc.abilities.get(k).copied().unwrap_or(10);
+            let mut s = format!(
+                "HP {hp} · AC {ac} · STR {} DEX {} CON {} INT {} WIS {} CHA {} · Speed {} ft",
+                ab("str"), ab("dex"), ab("con"), ab("int"), ab("wis"), ab("cha"),
+                doc.speed,
+            );
+            if let Some(sc) = &doc.spellcasting {
+                s.push_str(&format!(" · Spell save DC {}, attack {:+}", sc.dc, sc.attack));
+            }
+            s
+        } else {
+            format!("HP {hp} · AC {ac} · Speed {} ft", doc.speed)
+        };
+        return Some(json!({"stats": stats, "features": features, "spells": spells}));
     }
     if pc {
         let remarkable_athlete = if legacy_replay {
@@ -242,13 +329,18 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
         } else {
             "Advantage on initiative and Athletics. Immediately after a critical hit, move up to half your speed without provoking opportunity attacks."
         };
+        let savage_attacker = if replay_version >= 29 {
+            "Once per turn on a weapon hit, roll the weapon's damage dice twice and use either roll."
+        } else {
+            "Once per turn, roll a weapon hit's damage dice twice and keep the higher total."
+        };
         let (stats, features, spells): (&str, &[(&str, &str)], &[(&str, &str)]) = match content {
             "mara" => (
                 "Human · STR 17 DEX 14 CON 14 · Speed 30 ft",
                 &[
                     ("Longsword", "+5, 1d8+3 slashing. Mastery: Sap gives the target Disadvantage on its next attack roll."),
                     ("Defense", "+1 AC while wearing armor (AC 19 with chain mail and shield)."),
-                    ("Savage Attacker", "Once per turn, roll a weapon hit's damage dice twice and keep the higher total."),
+                    ("Savage Attacker", savage_attacker),
                     ("Second Wind", "Bonus action: regain 1d10+2 HP. Two uses."),
                     ("Action Surge", "Take one extra action this turn. One use."),
                     ("Alert", "Add your proficiency bonus to initiative."),
@@ -279,7 +371,7 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
                 &[
                     ("Greatsword", "+5, 2d6+3 slashing. Heavy and two-handed. Mastery: Graze deals 3 damage on a miss."),
                     ("Great Weapon Fighting", "Damage dice that roll a 1 or 2 count as 3."),
-                    ("Savage Attacker", "Once per turn, roll a weapon hit's damage dice twice and keep the higher total."),
+                    ("Savage Attacker", savage_attacker),
                     ("Second Wind", "Bonus action: regain 1d10+3 HP. Two uses."),
                     ("Action Surge", "Take one extra action this turn. One use."),
                     ("Improved Critical", "Champion: critical hits on a natural 19 or 20."),
@@ -306,10 +398,18 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
                     ("Healing Word", "Level 1, bonus action. Heal 2d4 + WIS at range. One free cast."),
                     ("Shield of Faith", "Level 1, bonus action. +2 AC. Concentration."),
                     ("Command", "Level 1. WIS save or the target falls Prone (Grovel)."),
-                    ("Protection from Evil and Good", "Level 1. Undead attack the target with Disadvantage. Uses the Holy Water flask."),
+                    ("Protection from Evil and Good", if replay_version >= 29 {
+                        "Level 1, concentration (uses Holy Water). Aberrations, Celestials, Elementals, Fey, Fiends, and Undead have Disadvantage on attacks against the target, which can't be Charmed, Frightened, or Possessed by them."
+                    } else {
+                        "Level 1. Undead attack the target with Disadvantage. Uses the Holy Water flask."
+                    }),
                     ("Sanctuary", "Level 1, bonus action. Attackers must save before targeting the warded creature."),
                     ("Aid", "Level 2. Up to three allies raise their maximum and current HP by 5."),
-                    ("Lesser Restoration", "Level 2, bonus action. End a condition."),
+                    ("Lesser Restoration", if replay_version >= 29 {
+                        "Level 2, bonus action. Touch: end Blinded, Deafened, Paralyzed, or Poisoned."
+                    } else {
+                        "Level 2, bonus action. End a condition."
+                    }),
                     ("Spiritual Weapon", if replay_version >= 7 {
                         "Level 2, bonus action, concentration. A force weapon strikes for 1d8 + WIS force damage. Strike again each turn as a bonus action."
                     } else {
@@ -397,7 +497,7 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
                     ("Reckless Attack", "Before her first attack roll on her turn: Advantage on Strength attack rolls until her next turn, but attack rolls against her have Advantage too."),
                     ("Frenzy", "Path of the Berserker: while raging and reckless, the first creature she hits with a Strength attack on her turn takes an extra 2d6."),
                     ("Danger Sense", "Advantage on Dexterity saves unless Incapacitated."),
-                    ("Savage Attacker", "Once per turn, roll a weapon hit's damage dice twice and keep the higher total."),
+                    ("Savage Attacker", savage_attacker),
                     ("Alert", "Add your proficiency bonus to initiative."),
                 ],
                 &[],
@@ -457,11 +557,20 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
             ("Bite (x2)", "+4, 1d6+2 piercing plus 1d6 necrotic."),
             ("Claw", "+4, 1d4+2 slashing. A non-undead, non-elf target makes a CON save or is Paralyzed until the end of its next turn."),
         ],
-        "ghast" => &[
-            ("Bite", "+5, 1d8+3 piercing plus 2d8 necrotic."),
-            ("Claw", "+5, 2d6+3 slashing. A non-undead target makes a CON save or is Paralyzed until the end of its next turn."),
-            ("Stench", "A creature starting its turn within 5 ft makes a CON save or is Poisoned until its next turn."),
-        ],
+        "ghast" => if replay_version >= 29 {
+            &[
+                ("Bite", "+5 to hit, 1d8+3 piercing plus 2d8 necrotic."),
+                ("Claw", "+5 to hit, 2d6+3 slashing. A non-undead target makes a DC 10 CON save or is Paralyzed until the end of its next turn."),
+                ("Stench", "A creature starting its turn within 5 ft makes a DC 10 CON save or is Poisoned until the start of its next turn (24-hour immunity on success)."),
+                ("Defenses", "Resists necrotic damage. Immune to poison damage, Charmed, Exhaustion, and Poisoned."),
+            ]
+        } else {
+            &[
+                ("Bite", "+5, 1d8+3 piercing plus 2d8 necrotic."),
+                ("Claw", "+5, 2d6+3 slashing. A non-undead target makes a CON save or is Paralyzed until the end of its next turn."),
+                ("Stench", "A creature starting its turn within 5 ft makes a CON save or is Poisoned until its next turn."),
+            ]
+        },
         "specter" => &[
             ("Life Drain", "+4, 2d6 necrotic; the target's HP maximum drops by the damage taken."),
             ("Resistances", "Resists most physical and elemental damage. Immune to necrotic."),
@@ -477,15 +586,97 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
             ("Life Drain", "CON save or 1d8+2 necrotic and the HP maximum drops by that much."),
             ("Resists necrotic", "Takes half necrotic damage."),
         ],
-        "ogre" => &[
-            ("Greatclub", "+6 to hit, 2d8+4 bludgeoning."),
-            ("Javelin", "+6 to hit, 2d6+4 piercing; melee 5 ft or thrown 30/120 ft. Carries three."),
-            ("Large (2x2)", "Occupies a 10-ft space. Speed 40 ft. Darkvision 60 ft."),
+        "ogre" => if replay_version >= 29 {
+            &[
+                ("Greatclub", "+6 to hit, reach 5 ft, 2d8+4 bludgeoning."),
+                ("Javelin", "+6 to hit, reach 5 ft or thrown 30/120 ft, 2d6+4 piercing. Carries three javelins."),
+                ("Large (2x2) & Abilities", "Occupies a 10-ft space. STR 19 (+4), DEX 8 (-1), CON 16 (+3), INT 5 (-3), WIS 7 (-2), CHA 7 (-2). Speed 40 ft. Darkvision 60 ft."),
+            ]
+        } else {
+            &[
+                ("Greatclub", "+6 to hit, 2d8+4 bludgeoning."),
+                ("Javelin", "+6 to hit, 2d6+4 piercing; melee 5 ft or thrown 30/120 ft. Carries three."),
+                ("Large (2x2)", "Occupies a 10-ft space. Speed 40 ft. Darkvision 60 ft."),
+            ]
+        },
+        "owlbear" => if replay_version >= 29 {
+            &[
+                ("Multiattack", "Makes two Rend attacks per Action."),
+                ("Rend", "+7 to hit, reach 5 ft, 2d8+5 slashing."),
+                ("Large (2x2) & Abilities", "Occupies a 10-ft space. STR 20 (+5), DEX 12 (+1), CON 17 (+3), INT 3 (-4), WIS 12 (+1), CHA 7 (-2). Speed 40 ft, Climb 40 ft. Darkvision 60 ft."),
+            ]
+        } else {
+            &[
+                ("Multiattack", "Makes two Rend attacks."),
+                ("Rend", "+7 to hit, 2d8+5 slashing."),
+                ("Large (2x2)", "Occupies a 10-ft space. Speed 40 ft, Climb 40 ft. Darkvision 60 ft."),
+            ]
+        },
+        "blink_dog" if replay_version >= 29 => &[
+            ("Bite", "+5 to hit, 1d4+3 piercing."),
+            ("Teleport (Recharge 4–6)", "Bonus action: teleport up to 40 ft to an unoccupied space it can see."),
+            ("Senses & Speed", "Speed 40 ft. Darkvision 60 ft."),
         ],
-        "owlbear" => &[
-            ("Multiattack", "Makes two Rend attacks."),
-            ("Rend", "+7 to hit, 2d8+5 slashing."),
-            ("Large (2x2)", "Occupies a 10-ft space. Speed 40 ft, Climb 40 ft. Darkvision 60 ft."),
+        "bugbear_warrior" if replay_version >= 29 => &[
+            ("Grab", "+4 to hit, reach 10 ft, 2d6+2 bludgeoning. A Medium or smaller target is Grappled (escape DC 12)."),
+            ("Light Hammer", "+4 to hit, reach 10 ft or thrown 20/60 ft, 3d4+2 bludgeoning. Advantage against a target it is grappling."),
+            ("Abduct", "Doesn't spend extra movement to move a creature it is grappling. Darkvision 60 ft."),
+        ],
+        "dryad" if replay_version >= 29 => &[
+            ("Multiattack", "Makes one Vine Lash or Thorn Burst attack, and can cast Charm Monster."),
+            ("Vine Lash", "+6 to hit, reach 10 ft, 1d8+4 slashing."),
+            ("Thorn Burst", "+6 to hit, range 60 ft, 1d6+4 piercing."),
+            ("Tree Stride", "Bonus action: step into a tree within 5 ft and teleport to another tree within 60 ft."),
+            ("Magic Resistance", "Advantage on saving throws against spells and other magical effects. Darkvision 60 ft."),
+        ],
+        "giant_wasp" if replay_version >= 29 => &[
+            ("Sting", "+4 to hit, 1d6+2 piercing plus 2d4 poison."),
+            ("Flyby", "Doesn't provoke Opportunity Attacks when flying out of an enemy's reach. Fly 50 ft."),
+        ],
+        "green_hag" if replay_version >= 29 => &[
+            ("Multiattack", "Makes two Claw attacks."),
+            ("Claw", "+6 to hit, 1d8+4 slashing plus 1d6 poison."),
+            ("Amphibious & Senses", "Can breathe air and water. Speed 30 ft. Darkvision 60 ft."),
+        ],
+        "harpy" if replay_version >= 29 => &[
+            ("Claw", "+3 to hit, 2d4+1 slashing."),
+            ("Luring Song", "Action (concentration, 300-ft Emanation): Humanoids and Giants make a DC 11 WIS save or are Charmed and Incapacitated, moving toward the harpy. Repeat save at end of turn or when damaged by another source; 24-hour immunity on success."),
+            ("Flight", "Fly 40 ft."),
+        ],
+        "satyr" if replay_version >= 29 => &[
+            ("Hooves", "+5 to hit, 1d4+3 bludgeoning. A Medium or smaller target is pushed up to 10 ft straight away."),
+            ("Mockery", "Range 90 ft: DC 12 WIS save or 1d6+2 psychic damage."),
+            ("Magic Resistance", "Advantage on saving throws against spells and other magical effects. Speed 40 ft."),
+        ],
+        "sea_hag" if replay_version >= 29 => &[
+            ("Claw", "+5 to hit, 2d6+3 slashing."),
+            ("Death Glare (Recharge 5–6)", "Range 30 ft, Frightened target: DC 11 WIS save or drop to 0 HP if at 20 HP or fewer (otherwise 3d8 psychic damage)."),
+            ("Vile Appearance", "Beasts and Humanoids starting their turn within 30 ft and able to see the hag make a DC 11 WIS save or are Frightened until the start of their next turn (24-hour immunity on success)."),
+            ("Amphibious & Senses", "Can breathe air and water. Darkvision 60 ft."),
+        ],
+        "sprite" if replay_version >= 29 => &[
+            ("Needle Sword", "+6 to hit, 1d4+4 piercing."),
+            ("Enchanting Bow", "+6 to hit, range 40/160 ft, 1 piercing and the target is Charmed until the start of the sprite's next turn."),
+            ("Flight", "Tiny fey. Fly 40 ft."),
+        ],
+        "steam_mephit" if replay_version >= 29 => &[
+            ("Claw", "+2 to hit, 1d4 slashing plus 1d4 fire."),
+            ("Steam Breath (Recharge 6)", "15-ft cone: DC 10 CON save, 2d4 fire damage (half on success) and -10 ft Speed until the end of the mephit's next turn on failure."),
+            ("Blurred Form", "Attack rolls against the mephit have Disadvantage unless it is Incapacitated."),
+            ("Death Burst", "When it dies, creatures within 5 ft make a DC 10 DEX save, taking 2d4 fire damage (half on success)."),
+            ("Defenses", "Immune to fire and poison damage, Exhaustion, and Poisoned. Fly 30 ft. Darkvision 60 ft."),
+        ],
+        "violet_fungus" if replay_version >= 29 => &[
+            ("Multiattack", "Makes two Rotting Touch attacks."),
+            ("Rotting Touch", "+2 to hit, reach 10 ft, 1d8 necrotic."),
+            ("Defenses & Senses", "Speed 5 ft. Blindsight 30 ft. Immune to Blinded, Charmed, Deafened, and Frightened."),
+        ],
+        "will_o_wisp" if replay_version >= 29 => &[
+            ("Shock", "+4 to hit, 2d8+2 lightning."),
+            ("Consume Life", "Bonus action (living creature at 0 HP within 5 ft): DC 10 CON save or target dies and the wisp regains 3d6 HP."),
+            ("Vanish", "Bonus action (concentration): becomes Invisible until immediately after it makes an attack roll or uses Consume Life."),
+            ("Incorporeal Movement", "Moves through creatures and objects as difficult terrain; 1d10 force damage if ending its turn inside an object. Fly 50 ft (hover). Darkvision 120 ft."),
+            ("Defenses", "Immune to lightning and poison; resists acid, cold, fire, necrotic, bludgeoning, piercing, and slashing. Immune to Exhaustion, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, and Unconscious."),
         ],
         _ => return None,
     };
@@ -505,10 +696,28 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
         };
         features.extend(pairs(traits));
     }
+    let monster_spells: Vec<Value> = if replay_version >= 29 {
+        match content {
+            "dryad" => pairs(&[
+                ("Charm Monster (at will, DC 14)", spell_short_summary("charm_monster")),
+                ("Entangle (1/day, DC 14)", spell_short_summary("entangle")),
+            ]),
+            "green_hag" => pairs(&[
+                ("Invisibility (at will, self)", spell_short_summary("invisibility")),
+                ("Ray of Sickness (at will, level 3, +4)", "Range 60 ft spell attack, 4d8 poison and Poisoned until end of its next turn."),
+            ]),
+            "sprite" => pairs(&[
+                ("Invisibility (at will, self)", spell_short_summary("invisibility")),
+            ]),
+            _ => Vec::new(),
+        }
+    } else {
+        Vec::new()
+    };
     Some(json!({
         "stats": format!("{} · {} HP · AC {}", creature_type_label(content), hp, ac),
         "features": features,
-        "spells": [],
+        "spells": monster_spells,
     }))
 }
 
@@ -556,6 +765,8 @@ pub fn spell_short_summary(key: &str) -> &'static str {
         "hypnotic_pattern" => "Level 3, concentration. 30-ft cube within 120 ft, WIS save or Charmed, Incapacitated, and Speed 0 until damaged or shaken awake.",
         "beacon_of_hope" => "Level 3, concentration. Allies within 30 ft gain Advantage on WIS and Death saves and regain maximum HP from healing.",
         "protection_from_energy" => "Level 3, concentration. Touch: target gains Resistance to Acid, Cold, Fire, Lightning, or Thunder damage.",
+        "charm_monster" => "Level 4. 30 ft, WIS save (Advantage if fighting you) or Charmed until damaged by you or your allies.",
+        "entangle" => "Level 1, concentration. 20-ft square of difficult terrain; STR save or Restrained.",
         _ => "",
     }
 }

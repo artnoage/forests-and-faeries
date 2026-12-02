@@ -96,6 +96,7 @@ pub(crate) enum Item {
         dt: Dmg,
         crit: bool,
         save: Option<SaveOutcome>,
+        save_info: Option<String>,
         atk_roll_fmt: Option<String>,
         dmg_roll_fmt: Option<String>,
     },
@@ -104,6 +105,7 @@ pub(crate) enum Item {
     SpellMiss {
         t: usize,
         save: Option<SaveOutcome>,
+        save_info: Option<String>,
         atk_roll_fmt: Option<String>,
     },
     Dismiss(usize, u32),
@@ -115,7 +117,7 @@ pub(crate) enum Item {
     Heal { t: usize, amount: i32, bonus: i32, roll: Option<String> },
     OrbLeap { from: usize, to: usize },
     Aid { t: usize, bonus: i32 },
-    Command { t: usize, grovel: bool },
+    Command { t: usize, grovel: bool, save_info: Option<String> },
     Pfeg(usize),
     Sanctuary(usize),
     Stabilize(usize),
@@ -128,14 +130,14 @@ pub(crate) enum Item {
     MageArmor(usize),
     Invisibility(Vec<usize>),
     RayOfSickness { t: usize },
-    CharmMonster { t: usize, charmed: bool },
-    Entangle { squares: Vec<Pos>, dc: i32, failed: Vec<usize> },
+    CharmMonster { t: usize, charmed: bool, immune: bool, save_info: Option<String> },
+    Entangle { squares: Vec<Pos>, dc: i32, failed: Vec<usize>, saves: Vec<(usize, SaveOutcome, Option<String>)> },
     FaerieFire { targets: Vec<(usize, bool, String)>, dc: i32 },
     SeeInvisibility,
     ViciousMockery { t: usize },
     StarryWisp { t: usize },
     Revivify { t: usize },
-    HypnoticPattern { targets: Vec<usize> },
+    HypnoticPattern { targets: Vec<usize>, saves: Vec<(usize, Option<String>)> },
     BeaconOfHope { targets: Vec<usize> },
     ProtectionFromEnergy { t: usize, dt: Dmg },
 }
@@ -2362,8 +2364,9 @@ impl Fight {
         if self.rule_version >= 8 && c.spell.concentration() {
             if let Some(obj) = prior {
                 let spell = self.objs[obj as usize].spell;
+                let label = self.objs[obj as usize].conc_label();
                 self.dismiss_effect(u, obj);
-                self.emit_web(crate::web_events::WebEv::ConcentrationReplaced { caster: u, prior: spell });
+                self.emit_web(crate::web_events::WebEv::ConcentrationReplaced { caster: u, prior: spell, label });
             }
         }
         // `run_counterspell_window`: every other creature's prepared spells
@@ -2385,7 +2388,8 @@ impl Fight {
             SacredFlame => {
                 let t = t0.unwrap();
                 let dc = self.spell_dc_for(u, c.spell);
-                let total = self.save_with_dc(t, Ability::Dex, dc, false, 0, true, false, false).0;
+                let (total, rfmt) = self.save_with_dc(t, Ability::Dex, dc, false, 0, true, false, false);
+                let save_info = self.web_events.is_some().then(|| crate::web_events::fmt_save_info(Ability::Dex, Some(&rfmt), dc));
                 if total < dc || self.units[u].t.potent_cantrip {
                     let faces = self.roll_dice(u, "spells.sacred_flame", self.cantrip_dice(u), 8);
                     let amount: i32 = faces.iter().sum();
@@ -2397,11 +2401,12 @@ impl Fight {
                         dt: Dmg::Radiant,
                         crit: false,
                         save: Some(SaveOutcome::from_check(total >= dc, true)),
+                        save_info,
                         atk_roll_fmt: None,
                         dmg_roll_fmt: dmg_fmt,
                     });
                 } else {
-                    items.push(Item::SpellMiss { t, save: Some(SaveOutcome::Made), atk_roll_fmt: None });
+                    items.push(Item::SpellMiss { t, save: Some(SaveOutcome::Made), save_info, atk_roll_fmt: None });
                 }
             }
             GuidingBolt => {
@@ -2423,12 +2428,13 @@ impl Fight {
                         dt: Dmg::Radiant,
                         crit: nat20,
                         save: None,
+                        save_info: None,
                         atk_roll_fmt: atk_fmt,
                         dmg_roll_fmt: dmg_fmt,
                     });
                     items.push(Item::GuidingBolt { t });
                 } else {
-                    items.push(Item::SpellMiss { t, save: None, atk_roll_fmt: atk_fmt });
+                    items.push(Item::SpellMiss { t, save: None, save_info: None, atk_roll_fmt: atk_fmt });
                 }
             }
             SpiritualWeapon => {
@@ -2454,11 +2460,12 @@ impl Fight {
                         dt: Dmg::Force,
                         crit: nat20,
                         save: None,
+                        save_info: None,
                         atk_roll_fmt: atk_fmt,
                         dmg_roll_fmt: dmg_fmt,
                     });
                 } else {
-                    items.push(Item::SpellMiss { t, save: None, atk_roll_fmt: atk_fmt });
+                    items.push(Item::SpellMiss { t, save: None, save_info: None, atk_roll_fmt: atk_fmt });
                 }
             }
             Bless => {
@@ -2495,7 +2502,7 @@ impl Fight {
                     let current = self.aid_effect(t);
                     if self.units[t].dead() || !self.units[t].t.pc || current.map_or(false, |b| b >= bonus) {
                         // `aid_spell.py:124-126`: emits a `spell_miss` (`attack_name: 'aid'`) when unaffected
-                        items.push(Item::SpellMiss { t, save: None, atk_roll_fmt: None });
+                        items.push(Item::SpellMiss { t, save: None, save_info: None, atk_roll_fmt: None });
                         continue;
                     }
                     items.push(Item::Aid { t, bonus });
@@ -2507,13 +2514,14 @@ impl Fight {
                     if self.units[t].dead() {
                         continue;
                     }
-                    let total = self.save_with_dc(t, Ability::Wis, dc, false, 0, true, false, false).0;
+                    let (total, rfmt) = self.save_with_dc(t, Ability::Wis, dc, false, 0, true, false, false);
+                    let save_info = self.web_events.is_some().then(|| crate::web_events::fmt_save_info(Ability::Wis, Some(&rfmt), dc));
                     if total >= dc {
-                        items.push(Item::SpellMiss { t, save: Some(SaveOutcome::Made), atk_roll_fmt: None });
+                        items.push(Item::SpellMiss { t, save: Some(SaveOutcome::Made), save_info, atk_roll_fmt: None });
                         continue;
                     }
                     let grovel = !self.units[t].t.immune_prone;
-                    items.push(Item::Command { t, grovel });
+                    items.push(Item::Command { t, grovel, save_info });
                 }
             }
             ProtectionFromEvilAndGood => items.push(Item::Pfeg(t0.unwrap_or(u))),
@@ -2547,6 +2555,7 @@ impl Fight {
                         dt: Dmg::Poison,
                         crit: nat20,
                         save: None,
+                        save_info: None,
                         atk_roll_fmt: atk_fmt,
                         dmg_roll_fmt: dmg_fmt,
                     });
@@ -2554,18 +2563,19 @@ impl Fight {
                         items.push(Item::RayOfSickness { t });
                     }
                 } else {
-                    items.push(Item::SpellMiss { t, save: None, atk_roll_fmt: atk_fmt });
+                    items.push(Item::SpellMiss { t, save: None, save_info: None, atk_roll_fmt: atk_fmt });
                 }
             }
             CharmMonster => {
                 let t = t0.unwrap();
                 let dc = self.spell_dc_for(u, c.spell);
                 if self.units[t].t.immune_charmed {
-                    items.push(Item::CharmMonster { t, charmed: false });
+                    items.push(Item::CharmMonster { t, charmed: false, immune: true, save_info: None });
                 } else {
                     let in_combat = self.opposing(u, t);
-                    let total = self.save_with_dc(t, Ability::Wis, dc, false, 0, true, true, in_combat).0;
-                    items.push(Item::CharmMonster { t, charmed: total < dc });
+                    let (total, rfmt) = self.save_with_dc(t, Ability::Wis, dc, false, 0, true, true, in_combat);
+                    let save_info = self.web_events.is_some().then(|| crate::web_events::fmt_save_info(Ability::Wis, Some(&rfmt), dc));
+                    items.push(Item::CharmMonster { t, charmed: total < dc, immune: false, save_info });
                 }
             }
             Entangle => {
@@ -2573,6 +2583,7 @@ impl Fight {
                 let dc = self.spell_dc_for(u, c.spell);
                 let mut seen: Vec<usize> = Vec::new();
                 let mut failed: Vec<usize> = Vec::new();
+                let mut saves: Vec<(usize, SaveOutcome, Option<String>)> = Vec::new();
                 for &sq in &squares {
                     for idx in 0..self.units.len() {
                         if idx == u || self.units[idx].dead() || self.units[idx].pos != sq || seen.contains(&idx) {
@@ -2582,13 +2593,15 @@ impl Fight {
                         if self.units[idx].t.immune_restrained {
                             continue;
                         }
-                        let (passed, _) = self.save_check_ex(None, idx, Ability::Str, dc, false, true, false);
+                        let (passed, rolled, rfmt) = self.save_check_ex_fmt(None, idx, Ability::Str, dc, false, true, false);
+                        let save_info = self.web_events.is_some().then(|| crate::web_events::fmt_save_info(Ability::Str, rfmt.as_deref(), dc));
+                        saves.push((idx, SaveOutcome::from_check(passed, rolled), save_info));
                         if !passed {
                             failed.push(idx);
                         }
                     }
                 }
-                items.push(Item::Entangle { squares, dc, failed });
+                items.push(Item::Entangle { squares, dc, failed, saves });
             }
             FaerieFire => {
                 let origin = c.point.unwrap();
@@ -2608,7 +2621,8 @@ impl Fight {
             ViciousMockery => {
                 let t = t0.unwrap();
                 let dc = self.spell_dc_for(u, c.spell);
-                let (total, _) = self.save_with_dc(t, Ability::Wis, dc, false, 0, true, false, false);
+                let (total, rfmt) = self.save_with_dc(t, Ability::Wis, dc, false, 0, true, false, false);
+                let save_info = self.web_events.is_some().then(|| crate::web_events::fmt_save_info(Ability::Wis, Some(&rfmt), dc));
                 if total < dc || self.units[u].t.potent_cantrip {
                     let faces = self.roll_dice(u, "spells.vicious_mockery", self.cantrip_dice(u), 6);
                     let amount: i32 = faces.iter().sum();
@@ -2620,6 +2634,7 @@ impl Fight {
                         dt: Dmg::Psychic,
                         crit: false,
                         save: Some(SaveOutcome::from_check(total >= dc, true)),
+                        save_info,
                         atk_roll_fmt: None,
                         dmg_roll_fmt: dmg_fmt,
                     });
@@ -2627,7 +2642,7 @@ impl Fight {
                         items.push(Item::ViciousMockery { t });
                     }
                 } else {
-                    items.push(Item::SpellMiss { t, save: Some(SaveOutcome::Made), atk_roll_fmt: None });
+                    items.push(Item::SpellMiss { t, save: Some(SaveOutcome::Made), save_info, atk_roll_fmt: None });
                 }
             }
             StarryWisp => {
@@ -2652,6 +2667,7 @@ impl Fight {
                         dt: Dmg::Radiant,
                         crit: nat20,
                         save: None,
+                        save_info: None,
                         atk_roll_fmt: atk_fmt,
                         dmg_roll_fmt: dmg_fmt,
                     });
@@ -2659,7 +2675,7 @@ impl Fight {
                         items.push(Item::StarryWisp { t });
                     }
                 } else {
-                    items.push(Item::SpellMiss { t, save: None, atk_roll_fmt: atk_fmt });
+                    items.push(Item::SpellMiss { t, save: None, save_info: None, atk_roll_fmt: atk_fmt });
                 }
             }
             PoisonSpray => {
@@ -2684,11 +2700,12 @@ impl Fight {
                         dt: Dmg::Poison,
                         crit: nat20,
                         save: None,
+                        save_info: None,
                         atk_roll_fmt: atk_fmt,
                         dmg_roll_fmt: dmg_fmt,
                     });
                 } else {
-                    items.push(Item::SpellMiss { t, save: None, atk_roll_fmt: atk_fmt });
+                    items.push(Item::SpellMiss { t, save: None, save_info: None, atk_roll_fmt: atk_fmt });
                 }
             }
             ScorchingRay if self.rule_version >= 14 => {}
@@ -2755,7 +2772,7 @@ impl Fight {
         let mut hs = HitState::default();
         for item in items {
             match item {
-                Item::Damage { t, amount, halved, dt, crit, save, atk_roll_fmt, dmg_roll_fmt } => {
+                Item::Damage { t, amount, halved, dt, crit, save, save_info, atk_roll_fmt, dmg_roll_fmt } => {
                     self.spell_damage_with_web(
                         u,
                         t,
@@ -2766,6 +2783,7 @@ impl Fight {
                         crit,
                         true,
                         save,
+                        save_info,
                         spell_atk_name,
                         spell_style_name,
                         atk_roll_fmt,
@@ -2797,6 +2815,7 @@ impl Fight {
                         d.crit,
                         !(self.rule_version >= 6 && r.halved && d.save.is_none() && (self.rule_version >= 28 || d.atk_roll_fmt.is_some())),
                         d.save,
+                        d.save_info,
                         spell_atk_name,
                         spell_style_name,
                         d.atk_roll_fmt,
@@ -2804,7 +2823,7 @@ impl Fight {
                         &mut h,
                     );
                 }
-                Item::SpellMiss { t, save, atk_roll_fmt } => {
+                Item::SpellMiss { t, save, save_info, atk_roll_fmt } => {
                     let sp = self.units[u].pos;
                     let tp = self.units[t].pos;
                     self.emit_web(crate::web_events::WebEv::AttackOutcome {
@@ -2819,9 +2838,13 @@ impl Fight {
                         crit: false,
                         reaction: false,
                         save,
+                        save_info,
                         dt: None,
                         raw_damage: 0,
                         applied_damage: 0,
+                        resisted: false,
+                        immune: false,
+                        rage_bonus: 0,
                         atk_roll_fmt,
                         dmg_roll_fmt: None,
                     });
@@ -2908,7 +2931,31 @@ impl Fight {
                         unit.statuses.retain(|s| *s != St::Unconscious && *s != St::Stable);
                     }
                 }
-                Item::Command { t, grovel } => {
+                Item::Command { t, grovel, save_info } => {
+                    let sp = self.units[u].pos;
+                    let tp = self.units[t].pos;
+                    self.emit_web(crate::web_events::WebEv::AttackOutcome {
+                        src: u,
+                        tgt: Some(t),
+                        src_pos: sp,
+                        tgt_pos: tp,
+                        attack_name: spell_atk_name,
+                        spell_style: Some(spell_style_name),
+                        ranged_weapon: false,
+                        hit: true,
+                        crit: false,
+                        reaction: false,
+                        save: Some(SaveOutcome::Failed),
+                        save_info,
+                        dt: None,
+                        raw_damage: 0,
+                        applied_damage: 0,
+                        resisted: false,
+                        immune: false,
+                        rage_bonus: 0,
+                        atk_roll_fmt: None,
+                        dmg_roll_fmt: None,
+                    });
                     let olds: Vec<u32> = self.units[t]
                         .effects
                         .iter()
@@ -2929,6 +2976,12 @@ impl Fight {
                     self.register_hook(t, HookEv::StartOfTurn, HookKind::CommandStart, obj, None);
                     self.register_hook(t, HookEv::EndOfTurn, HookKind::CommandEnd, obj, None);
                     self.units[t].until_next_turn.push(obj);
+                    let msg = if grovel {
+                        "must obey Command (Grovel: falls Prone on its turn)".to_string()
+                    } else {
+                        "must obey Command (Grovel; immune to Prone)".to_string()
+                    };
+                    self.emit_web(crate::web_events::WebEv::StatusEffectApplied { src: u, tgt: t, message: msg });
                 }
                 Item::Pfeg(t) => {
                     let obj = spell_obj.unwrap();
@@ -2965,6 +3018,7 @@ impl Fight {
                         }
                         unit.death_fails = 0;
                         unit.death_saves = 0;
+                        self.emit_web(crate::web_events::WebEv::Stabilized { src: u, tgt: t });
                     }
                 }
                 Item::MageArmor(t) => {
@@ -3024,7 +3078,7 @@ impl Fight {
                         self.register_hook(u, HookEv::EndOfTurn, HookKind::RaySicknessEnd, obj, Some(12));
                     }
                 }
-                Item::CharmMonster { t, charmed } => {
+                Item::CharmMonster { t, charmed, immune, save_info } => {
                     for other in 0..self.units.len() {
                         if other != t
                             && self.units[other]
@@ -3035,11 +3089,19 @@ impl Fight {
                             self.end_charm(other, u);
                         }
                     }
-                    if charmed && !self.units[t].dead() {
-                        self.apply_charm(t, u, None, None, true, true, Some("charm_monster"));
-                    }
+                    let applied = charmed && !self.units[t].dead() && self.apply_charm(t, u, None, None, true, true, Some("charm_monster"));
+                    self.emit_web(crate::web_events::WebEv::SpellConditionSave {
+                        src: u,
+                        tgt: t,
+                        spell: "Charm Monster",
+                        save: if charmed { SaveOutcome::Failed } else { SaveOutcome::Made },
+                        save_info,
+                        immune,
+                        afflicted: applied,
+                        effect: "Charmed",
+                    });
                 }
-                Item::Entangle { squares, dc, failed } => {
+                Item::Entangle { squares, dc, failed, saves } => {
                     let duration = 60;
                     let zone_obj = self.new_obj(
                         Entangle,
@@ -3065,6 +3127,18 @@ impl Fight {
                             self.register_effect(t, EffKey::RestrainedOverride, r_obj, Some(duration));
                             self.register_effect(t, EffKey::EscapableRestraint, r_obj, Some(duration));
                         }
+                    }
+                    for (t, save, save_info) in saves {
+                        self.emit_web(crate::web_events::WebEv::SpellConditionSave {
+                            src: u,
+                            tgt: t,
+                            spell: "Entangle",
+                            save,
+                            save_info,
+                            immune: false,
+                            afflicted: save != SaveOutcome::Made,
+                            effect: "Restrained",
+                        });
                     }
                 }
                 Item::FaerieFire { targets, dc } => {
@@ -3139,7 +3213,7 @@ impl Fight {
                 Item::Revivify { t } => {
                     self.revive_unit(t);
                 }
-                Item::HypnoticPattern { targets } => {
+                Item::HypnoticPattern { targets, saves } => {
                     let obj = self.new_obj(HypnoticPattern, ObjKind::HypnoticPattern, u, targets.clone(), true);
                     self.add_casted(u, u, obj, Some(60));
                     self.concentration_on(u, obj);
@@ -3165,6 +3239,18 @@ impl Fight {
                             break;
                         }
                         self.apply_charm(t, u, None, None, false, false, Some("hypnotic_pattern"));
+                    }
+                    for (t, save_info) in saves {
+                        self.emit_web(crate::web_events::WebEv::SpellConditionSave {
+                            src: u,
+                            tgt: t,
+                            spell: "Hypnotic Pattern",
+                            save: SaveOutcome::Failed,
+                            save_info,
+                            immune: false,
+                            afflicted: true,
+                            effect: "Charmed and Incapacitated",
+                        });
                     }
                 }
                 Item::BeaconOfHope { targets } => {
@@ -3279,6 +3365,7 @@ impl Fight {
         crit: bool,
         hit: bool,
         save: Option<SaveOutcome>,
+        save_info: Option<String>,
         attack_name: &'static str,
         spell_style: &'static str,
         atk_roll_fmt: Option<String>,
@@ -3304,6 +3391,8 @@ impl Fight {
         }
         let sp = self.units[src].pos;
         let tp = self.units[t].pos;
+        let resisted = self.damage_resisted(t, dt);
+        let immune = self.damage_immune(t, dt);
         let ev_idx = self.web_events.as_ref().map(|b| b.len());
         if self.rule_version >= 6 && spell_style == "scorching_ray" && self.units[t].dead() {
             self.emit_web(crate::web_events::WebEv::RayAtCorpse { src, target: t });
@@ -3320,9 +3409,13 @@ impl Fight {
                 crit,
                 reaction: false,
                 save,
+                save_info,
                 dt: Some(dt),
                 raw_damage: amount,
                 applied_damage: 0,
+                resisted,
+                immune,
+                rage_bonus: 0,
                 atk_roll_fmt,
                 dmg_roll_fmt,
             });
@@ -3363,9 +3456,10 @@ impl Fight {
                     let sp = self.units[u].pos;
                     let tp = self.units[t].pos;
                     // `turn_undead_action.py:171-198`: `apply_turn` emits `'turned'` BEFORE `'turn_undead'`!
+                    let immune_frightened = self.units[t].t.immune_frightened;
                     if failed {
                         self.apply_turn(t, u);
-                        self.emit_web(crate::web_events::WebEv::Turned { target: t });
+                        self.emit_web(crate::web_events::WebEv::Turned { target: t, immune_frightened });
                         if let Some(sd) = sear_dmg {
                             if !self.units[t].dead() {
                                 self.preserve_turn_source = Some(u);
@@ -3381,6 +3475,7 @@ impl Fight {
                         tgt_pos: tp,
                         passed: !failed,
                         destroyed: false,
+                        immune_frightened,
                         roll_fmt,
                         dc,
                     });
@@ -3402,13 +3497,15 @@ impl Fight {
                 let roll: i32 = face + m;
                 let mut amount = roll;
                 let mut saved = false;
+                let mut save_info = None;
                 if !*heal {
                     let dc = self.spell_dc(u);
-                    let total = if self.rule_version >= 16 {
-                        self.save_with_dc(t, Ability::Con, dc, false, 0, true, false, false).0
+                    let (total, rfmt) = if self.rule_version >= 16 {
+                        self.save_with_dc(t, Ability::Con, dc, false, 0, true, false, false)
                     } else {
-                        self.save_throw(t, Ability::Con)
+                        self.save_throw_fmt(t, Ability::Con)
                     };
+                    save_info = self.web_events.is_some().then(|| crate::web_events::fmt_save_info(Ability::Con, Some(&rfmt), dc));
                     saved = total >= dc;
                     if saved {
                         amount = roll.div_euclid(2);
@@ -3429,7 +3526,8 @@ impl Fight {
                             target: t,
                             src_pos: sp,
                             tgt_pos: tp,
-                            style_key: "divine_spark", roll: None,
+                            style_key: "divine_spark",
+                            roll: self.web_events.is_some().then(|| crate::web_events::fmt_dice_roll(8, &[face], m, false, amount)),
                             healed,
                         });
                     }
@@ -3448,6 +3546,7 @@ impl Fight {
                         false,
                         true,
                         Some(SaveOutcome::from_check(saved, true)),
+                        save_info,
                         "divine_spark",
                         "divine_spark",
                         None,
@@ -3538,6 +3637,7 @@ impl Fight {
                         crit,
                         true,
                         None,
+                        None,
                         "spell.spiritual_weapon",
                         "spiritual_weapon",
                         atk_fmt,
@@ -3559,9 +3659,13 @@ impl Fight {
                         crit: false,
                         reaction: false,
                         save: None,
+                        save_info: None,
                         dt: None,
                         raw_damage: 0,
                         applied_damage: 0,
+                        resisted: false,
+                        immune: false,
+                        rage_bonus: 0,
                         atk_roll_fmt: atk_fmt,
                         dmg_roll_fmt: None,
                     });
