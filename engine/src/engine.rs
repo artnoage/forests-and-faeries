@@ -519,8 +519,12 @@ pub enum Act {
     WildShape { form_idx: usize },
     /// Rule 29 Druid L2+ Revert Wild Shape (Bonus Action).
     RevertWildShape,
-    /// Rule 29 Druid (Circle of the Land L3) Land's Aid (Action + 1 WS use, 10-ft sphere).
-    LandsAid { center: Pos },
+    /// Rule 29 Druid (Circle of the Land L3) Land's Aid (Action + 1 WS use, 10-ft sphere, usable in Wild Shape).
+    LandsAid {
+        center: Pos,
+        damage_targets: Vec<usize>,
+        heal_target: Option<usize>,
+    },
     /// Rule 29 Druid L5 Wild Resurgence (no action: slot <-> WS use).
     WildResurgence { to_spell_slot: bool, slot_level: i32 },
     /// Rule 29 Produce Flame follow-up Magic Action ranged spell attack.
@@ -2981,7 +2985,7 @@ impl Fight {
             Act::FirstAidBonus { target } => self.do_first_aid_bonus(src, *target),
             Act::WildShape { form_idx } => self.do_wild_shape(src, *form_idx),
             Act::RevertWildShape => self.do_revert_wild_shape(src, true),
-            Act::LandsAid { center } => self.do_lands_aid(src, *center),
+            Act::LandsAid { center, damage_targets, heal_target } => self.do_lands_aid(src, *center, damage_targets, *heal_target),
             Act::WildResurgence { to_spell_slot, slot_level } => self.do_wild_resurgence(src, *to_spell_slot, *slot_level),
             Act::ProduceFlameThrow { target } => self.do_produce_flame_throw(src, *target),
             Act::CallLightningBolt { center } => self.do_call_lightning_bolt(src, *center),
@@ -5465,7 +5469,12 @@ impl Fight {
                 format!("wild_shape:{form}")
             }
             Act::RevertWildShape => "revert_wild_shape".to_string(),
-            Act::LandsAid { center } => format!("lands_aid:@{},{}", center.0, center.1),
+            Act::LandsAid { center, damage_targets, heal_target } => {
+                let mut dmg_ids: Vec<&str> = damage_targets.iter().map(|&u| self.units[u].id.as_str()).collect();
+                dmg_ids.sort();
+                let heal_id = heal_target.map_or("", |u| self.units[u].id.as_str());
+                format!("lands_aid:@{},{}:dmg={}:heal={}", center.0, center.1, dmg_ids.join(","), heal_id)
+            }
             Act::WildResurgence { to_spell_slot, slot_level } => {
                 if *to_spell_slot { "wild_resurgence:mode=to_spell_slot".to_string() }
                 else { format!("wild_resurgence:L{slot_level}:mode=to_wild_shape") }

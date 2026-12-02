@@ -161,7 +161,8 @@ fn rule29_lands_aid_and_wild_resurgence_and_shillelagh() {
 
     let ws_before = f.druid_state(d).unwrap().wild_shape_uses_left;
     assert_eq!(ws_before, 2);
-    f.do_lands_aid(d, (3, 2));
+    let (la_dmg, la_heal) = f.lands_aid_default_targets(d, (3, 2));
+    f.do_lands_aid(d, (3, 2), &la_dmg, la_heal);
     assert_eq!(f.druid_state(d).unwrap().wild_shape_uses_left, 1);
     assert!(f.units[ally].hp > 10, "Land's Aid must heal an ally in the 10-ft sphere");
 
@@ -344,4 +345,67 @@ fn rule29_web_arena_druid_wild_shape_state_and_turn_undead_log() {
         druid_u["temp_hp"], 5,
         "L5 Druid Wild Shape must grant 5 Temp HP in fight_unit_view"
     );
+}
+
+
+#[test]
+fn rule29_lands_aid_player_choices_and_wild_shape() {
+    let mut f = make_fight(
+        &[
+            ("druid_l5", 0, (2, 2)),
+            ("guy", 0, (3, 2)),
+            ("mara", 0, (3, 3)),
+            ("goblin_warrior", 1, (4, 2)),
+            ("goblin_warrior", 1, (4, 3)),
+        ],
+        202,
+        29,
+    );
+    let d = find_unit(&f, "druid_l5");
+    let low_ally = find_unit(&f, "guy");
+    let mid_ally = find_unit(&f, "mara");
+    let gobs: Vec<usize> = f.units.iter().enumerate()
+        .filter(|(_, u)| u.team == 1)
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(gobs.len(), 2);
+    let (gob1, gob2) = (gobs[0], gobs[1]);
+
+    f.units[low_ally].hp = 3;
+    let mid_before = f.max_hp_of(mid_ally) - 5;
+    f.units[mid_ally].hp = mid_before;
+    let gob1_before = f.units[gob1].hp;
+    let gob2_before = f.units[gob2].hp;
+
+    // Explicit choice: damage ONLY gob1 (sparing gob2), heal mid_ally (NOT lowest-HP low_ally!)
+    f.do_lands_aid(d, (3, 2), &[gob1], Some(mid_ally));
+    assert!(f.units[gob1].hp < gob1_before, "Chosen damage target gob1 must take Necrotic damage");
+    assert_eq!(f.units[gob2].hp, gob2_before, "Unchosen gob2 must NOT take damage");
+    assert!(f.units[mid_ally].hp > mid_before, "Explicitly chosen mid_ally must be healed");
+    assert_eq!(f.units[low_ally].hp, 3, "Unchosen lowest-HP low_ally must NOT be auto-healed");
+    assert_eq!(f.druid_state(d).unwrap().wild_shape_uses_left, 1);
+
+    // SRD 5.2.1 p. 43: Land's Aid is a class feature Magic action (not a spell) -> usable in Wild Shape!
+    f.druid_state_mut(d).wild_shape_uses_left = 2;
+    f.units[d].action = 1;
+    f.units[d].bonus = 1;
+    let wolf_idx = f.units[d].t.wild_shape_forms.iter().position(|s| s == "wolf").unwrap();
+    f.do_wild_shape(d, wolf_idx);
+    assert_eq!(f.wild_shape_form(d), Some("wolf"));
+    assert_eq!(f.druid_state(d).unwrap().wild_shape_uses_left, 1);
+
+    let mut cands = Vec::new();
+    f.add_druid_actions(d, &mut cands);
+    assert!(
+        cands.iter().any(|a| matches!(a, Act::LandsAid { .. })),
+        "add_druid_actions must offer Land's Aid while in Wild Shape"
+    );
+    let human_la = f.human_lands_aid_candidates(d);
+    assert!(!human_la.is_empty(), "human_lands_aid_candidates must offer Land's Aid while in Wild Shape");
+
+    f.do_lands_aid(d, (3, 2), &[gob2], Some(low_ally));
+    assert_eq!(f.wild_shape_form(d), Some("wolf"), "Land's Aid must NOT end Wild Shape");
+    assert_eq!(f.druid_state(d).unwrap().wild_shape_uses_left, 0);
+    assert!(f.units[gob2].hp < gob2_before, "Wild Shaped Land's Aid must damage chosen gob2");
+    assert!(f.units[low_ally].hp > 3, "Wild Shaped Land's Aid must heal chosen low_ally");
 }

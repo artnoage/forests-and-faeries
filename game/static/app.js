@@ -320,7 +320,7 @@
   let choices = [], focusCell = { x: 1, y: 1 }, lastLogIds = [], seenRevision = null, lastAutoRevision = null;
   let hadError = false, lastActionId = 0;
   const retiredEncounters = [];
-  let selectedLevel = null, selectedOption = null, allocation = new Map(), preview = null, armed = null;
+  let selectedLevel = null, selectedOption = null, allocation = new Map(), landsAidSel = null, preview = null, armed = null;
   let selectedVariant = null, variantMemory = new Map(), poolsSeen = new Map(), infoKey = null, infoOpen = false, sheetUnitId = null;
   let previewSet = new Set();
 
@@ -1683,6 +1683,30 @@
 
     const cur = currentActions();
     if (cur[0]?.spell === 'command') optParts.push('<span class="option-row">Command currently chooses Grovel or Halt automatically.</span>');
+    const isLandsAidGroup = cur.length > 0 && cur.every(a => a.kind === 'lands_aid');
+    if (isLandsAidGroup) {
+      const activeLa = (armed && cur.find(a => a.id === armed.id)) || cur[0];
+      if (!landsAidSel || landsAidSel.centerId !== activeLa.id) {
+        landsAidSel = {
+          centerId: activeLa.id,
+          x: activeLa.x,
+          y: activeLa.y,
+          dmg: new Set(activeLa.damage_target_ids || []),
+          heal: activeLa.heal_target_id || '',
+        };
+      }
+      const su = Array.isArray(activeLa.sphere_units) ? activeLa.sphere_units : [];
+      const dmgRow = su.map(u => {
+        const on = landsAidSel.dmg.has(u.id);
+        return `<button class="option-chip${on ? ' selected' : ''}" data-la-dmg="${escape(u.id)}" aria-pressed="${on}">${escape(u.name)}</button>`;
+      }).join('');
+      const healRow = `<button class="option-chip${landsAidSel.heal === '' ? ' selected' : ''}" data-la-heal="" aria-pressed="${landsAidSel.heal === ''}">None</button>` + su.map(u => {
+        const on = landsAidSel.heal === u.id;
+        return `<button class="option-chip${on ? ' selected' : ''}" data-la-heal="${escape(u.id)}" aria-pressed="${on}">${escape(u.name)} (${u.hp}/${u.max_hp})</button>`;
+      }).join('');
+      optParts.push(`<span class="option-row" data-la-picker="1"><span class="option-name">Sphere ${escape(cellName(activeLa.x, activeLa.y))} · Damage (2d6 Necrotic):</span>${dmgRow}</span>`);
+      optParts.push(`<span class="option-row"><span class="option-name">Heal (2d6 HP, 1 creature):</span>${healRow}<button class="button primary" data-la-confirm="1">Invoke Land's Aid · ${escape(activeLa.cost || 'action · 1 Wild Shape')}</button></span>`);
+    }
     if (isSplit(cur)) {
       const total = Math.max(...cur.map(a => a.target_ids.length));
       const ids = [...new Set(cur.flatMap(a => a.target_ids))].sort();
@@ -1700,6 +1724,16 @@
     optBox.innerHTML = optParts.join('');
 
     const chips = [];
+    const _popActor = activeUnit();
+    const _popFoes = (state.units || []).filter(u => u.alive !== false && _popActor && u.team !== _popActor.team);
+    const nearestFoe = a => {
+      let best = null, dist = 999;
+      for (const f of _popFoes) {
+        const d = Math.max(Math.abs(a.x - f.x), Math.abs(a.y - f.y)) * 5;
+        if (d < dist) { dist = d; best = f; }
+      }
+      return { foe: best, dist };
+    };
     if (group.kind === 'move') {
       if (armed && cur.some(a => a.id === armed.id)) {
         const oa = oaWarning(armed);
@@ -1722,16 +1756,6 @@
         }
       }
     } else if (cur.length && cur.every(a => a.kind === 'spiritual_weapon_move')) {
-      const actor = activeUnit();
-      const foes = (state.units || []).filter(u => u.alive !== false && actor && u.team !== actor.team);
-      const nearestFoe = a => {
-        let best = null, dist = 999;
-        for (const f of foes) {
-          const d = Math.max(Math.abs(a.x - f.x), Math.abs(a.y - f.y)) * 5;
-          if (d < dist) { dist = d; best = f; }
-        }
-        return { foe: best, dist };
-      };
       const ordered = [...cur].sort((a, b) => nearestFoe(a).dist - nearestFoe(b).dist || (a.y - b.y) || (a.x - b.x));
       for (const a of ordered) {
         const near = nearestFoe(a);
@@ -1968,7 +1992,7 @@
     const actor = (data.units || []).find(u => u.id === data.turn_id);
     data.actions = data.actions.map(row => {
       const action = { ...(data.action_defs[row.d] || {}), id: row.id };
-      for (const k of ['target_ids', 'x', 'y', 'hits', 'allies', 'path', 'cost', 'cover', 'aid_no_hp_targets']) if (row[k] !== undefined) action[k] = row[k];
+      for (const k of ['target_ids', 'x', 'y', 'hits', 'allies', 'path', 'cost', 'cover', 'aid_no_hp_targets', 'sphere_units', 'damage_target_ids', 'heal_target_id']) if (row[k] !== undefined) action[k] = row[k];
       if (action.target_ids?.length) action.target_id = action.target_ids[0];
       if (row.area && data.areas?.[row.area]) action.cells = data.areas[row.area];
       const counts = new Map();
@@ -2043,7 +2067,7 @@
     // The game sends spell slots and uses only for the creature acting now; the sheet keeps the
     // last ones it saw for everyone else.
     if (data.turn_id && Array.isArray(data.resources?.pools)) poolsSeen.set(data.turn_id, { pools: data.resources.pools, round: Number(data.round) || 0 });
-    armed = null; preview = null; allocation = new Map();
+    armed = null; preview = null; allocation = new Map(); landsAidSel = null;
     if (prevTurn !== data.turn_id || reset || seenRevision === null) {
       selectedLevel = null; selectedOption = null; selectedVariant = null;
       selectedGroup = groupedActions().find(g => g.kind === 'move')?.key || null;
@@ -2238,7 +2262,7 @@
       return;
     }
     selectedGroup = key; selectedLevel = null; selectedOption = null; selectedVariant = null;
-    allocation = new Map(); armed = null; preview = null;
+    allocation = new Map(); landsAidSel = null; armed = null; preview = null;
     const immediate = group.actions.filter(a => !hasTarget(a) && !hasPosition(a));
     const confirmFirst = immediate.some(a => NEEDS_CONFIRM.has(a.kind) || hasWarning(a));
     if (immediate.length === 1 && group.actions.length === 1 && !confirmFirst) {
@@ -2250,8 +2274,9 @@
   }
 
   function executeAction(id) {
-    if (!canAct() || !actions().some(a => a.id === id)) return;
-    armed = null; preview = null; allocation = new Map();
+    const isCustomLa = typeof id === 'string' && id.startsWith('la:') && actions().some(a => a.kind === 'lands_aid');
+    if (!canAct() || (!isCustomLa && !actions().some(a => a.id === id))) return;
+    armed = null; preview = null; allocation = new Map(); landsAidSel = null;
     viewer?.clearHoverPreview?.();
     request('action', { action_id: id });
   }
@@ -4735,7 +4760,7 @@
     const inc = e.target.closest('[data-alloc-inc]'), dec = e.target.closest('[data-alloc-dec]'), cf = e.target.closest('[data-alloc-confirm]');
     if (vr) {
       selectedVariant = vr.dataset.variant; variantMemory.set(selectedGroup, selectedVariant);
-      allocation = new Map(); armed = null; preview = null; viewer?.clearHoverPreview?.(); render();
+      allocation = new Map(); landsAidSel = null; armed = null; preview = null; viewer?.clearHoverPreview?.(); render();
     } else if (lv) { selectedLevel = lv.dataset.level; allocation = new Map(); armed = null; render(); }
     else if (op) { selectedOption = op.dataset.option; allocation = new Map(); armed = null; render(); }
     else if (inc && !inc.disabled) { allocation.set(inc.dataset.allocInc, (allocation.get(inc.dataset.allocInc) || 0) + 1); render(); }
@@ -4746,6 +4771,30 @@
     } else if (cf && !cf.disabled) {
       const m = allocationMatch(currentActions());
       if (m) executeAction(m.id);
+    } else {
+      const laDmg = e.target.closest('[data-la-dmg]');
+      const laHeal = e.target.closest('[data-la-heal]');
+      const laCf = e.target.closest('[data-la-confirm]');
+      if (laDmg && landsAidSel) {
+        const id = laDmg.dataset.laDmg;
+        if (landsAidSel.dmg.has(id)) landsAidSel.dmg.delete(id);
+        else landsAidSel.dmg.add(id);
+        render();
+      } else if (laHeal && landsAidSel) {
+        landsAidSel.heal = laHeal.dataset.laHeal || '';
+        render();
+      } else if (laCf && landsAidSel) {
+        const cur = currentActions();
+        const activeLa = cur.find(a => a.id === landsAidSel.centerId) || cur[0];
+        if (activeLa && Array.isArray(activeLa.sphere_units)) {
+          const byId = new Map(activeLa.sphere_units.map(u => [u.id, u.idx]));
+          const dmgIdxs = [...landsAidSel.dmg].map(id => byId.get(id)).filter(v => Number.isInteger(v));
+          const healIdx = landsAidSel.heal && byId.has(landsAidSel.heal) ? String(byId.get(landsAidSel.heal)) : '';
+          const customId = `la:${activeLa.x},${activeLa.y}:${dmgIdxs.join(',')}:${healIdx}`;
+          landsAidSel = null;
+          executeAction(customId);
+        }
+      }
     }
   });
 
@@ -4793,6 +4842,14 @@
   $('target-options').addEventListener('click', e => {
     const b = e.target.closest('[data-action]');
     if (!b || b.disabled) return;
+    const laAct = actions().find(a => a.id === b.dataset.action);
+    if (laAct && laAct.kind === 'lands_aid') {
+      armed = laAct;
+      landsAidSel = null;
+      previewChipTarget(laAct);
+      render();
+      return;
+    }
     const act = actions().find(a => a.id === b.dataset.action);
     if (!act) return;
     if (!b.classList.contains('confirm') && hasWarning(act) && armed?.id !== act.id) {

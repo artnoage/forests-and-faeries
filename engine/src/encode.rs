@@ -3295,7 +3295,7 @@ fn encode_cand(cx: &Ctx, a: usize, act: &Act, row: &mut [f32], tg: &mut Targets)
             row[ai!("uses_bonus_action")] = 1.0;
             row[ai!("targets_self")] = 1.0;
         }
-        Act::LandsAid { center } | Act::CallLightningBolt { center } => {
+        Act::LandsAid { center, .. } | Act::CallLightningBolt { center } => {
             row[ai!("uses_action")] = 1.0;
             cell = cx.canvas(*center) as i16;
         }

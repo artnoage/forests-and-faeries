@@ -891,12 +891,86 @@ impl WebArena {
         Ok(self.state())
     }
 
+    /// Parse and strictly validate a custom Land's Aid selection (`la:<x>,<y>:<dmg_idx_csv>:<heal_idx_or_empty>`).
+    /// Allows the human player to pick ANY sphere center within 60 ft with LOS, ANY subset of
+    /// living creatures in the 10-ft Sphere to damage, and ANY single living creature (or none)
+    /// in the Sphere to heal — both out of Wild Shape and while Wild Shaped (SRD 5.2.1 pp. 43, 46).
+    fn parse_lands_aid_custom_action(&self, action_id: &str) -> Option<HumanCandidate> {
+        let rest = action_id.strip_prefix("la:")?;
+        let f = self.fight.as_ref()?;
+        if f.rule_version() < 29 {
+            return None;
+        }
+        let actor = self.acting_unit(f);
+        let unit = &f.units[actor];
+        let ws_left = f.druid_state(actor).map_or(0, |s| s.wild_shape_uses_left);
+        if !unit.t.lands_aid || ws_left <= 0 || unit.action <= 0 {
+            return None;
+        }
+        let mut parts = rest.split(':');
+        let coords = parts.next()?;
+        let dmg_part = parts.next()?;
+        let heal_part = parts.next()?;
+        if parts.next().is_some() {
+            return None;
+        }
+        let mut xy = coords.split(',');
+        let cx: i32 = xy.next()?.parse().ok()?;
+        let cy: i32 = xy.next()?.parse().ok()?;
+        if xy.next().is_some() {
+            return None;
+        }
+        if cx < 0 || cy < 0 || cx >= f.grid.w || cy >= f.grid.h {
+            return None;
+        }
+        let center = (cx, cy);
+        let origin = unit.pos;
+        if (cx - origin.0).abs().max((cy - origin.1).abs()) > 12 || !f.clear_effect(origin, center) {
+            return None;
+        }
+        let in_sphere = |idx: usize| -> bool {
+            idx < f.units.len()
+                && !f.units[idx].dead()
+                && (f.units[idx].pos.0 - cx).abs().max((f.units[idx].pos.1 - cy).abs()) <= 2
+        };
+        let mut damage_targets: Vec<usize> = Vec::new();
+        if !dmg_part.is_empty() {
+            for tok in dmg_part.split(',') {
+                let idx: usize = tok.parse().ok()?;
+                if !in_sphere(idx) {
+                    return None;
+                }
+                if !damage_targets.contains(&idx) {
+                    damage_targets.push(idx);
+                }
+            }
+        }
+        damage_targets.sort_by(|&a, &b| f.units[a].id.cmp(&f.units[b].id));
+        let heal_target = if heal_part.is_empty() {
+            None
+        } else {
+            let idx: usize = heal_part.parse().ok()?;
+            if !in_sphere(idx) {
+                return None;
+            }
+            Some(idx)
+        };
+        Some(HumanCandidate {
+            act: Act::LandsAid { center, damage_targets, heal_target },
+            exhale_aim: None,
+        })
+    }
+
     pub fn perform(&mut self, action_id: &str) -> Result<Value, String> {
         if !self.can_act() {
             return Err("It is not a human-controlled combat turn.".to_string());
         }
         self.build_candidates();
-        let Some(cand) = self.candidates.get(action_id).cloned() else {
+        let cand = if let Some(c) = self.candidates.get(action_id).cloned() {
+            c
+        } else if let Some(c) = self.parse_lands_aid_custom_action(action_id) {
+            c
+        } else {
             return Err("Unknown or unavailable action.".to_string());
         };
         let actor = self.acting_unit(self.fight.as_ref().unwrap());
@@ -1561,6 +1635,14 @@ impl WebArena {
         let f = self.fight.as_ref()?;
         let origin = f.units[src].pos;
         match act {
+            Act::LandsAid { center, .. } => {
+                let sq = f.squares_in_radius(*center, 10, true);
+                if sq.is_empty() {
+                    None
+                } else {
+                    Some((*center, sq.into_iter().map(|(x, y)| [x, y]).collect()))
+                }
+            }
             Act::DragonsBreathExhale => {
                 let aim = exhale_aim?;
                 let sq = f.squares_in_cone(origin, aim, 3, true);
@@ -3133,6 +3215,8 @@ impl WebArena {
                     }
                     if f.rule_version() >= 29 {
                         f.add_druid_actions(actor, &mut non_spell);
+                        non_spell.retain(|a| !matches!(a, Act::LandsAid { .. }));
+                        non_spell.extend(f.human_lands_aid_candidates(actor));
                     }
                 }
                 non_spell.retain(|a| !matches!(a, Act::DragonsBreathExhale));
@@ -3365,7 +3449,7 @@ impl WebArena {
                         "None".into(),
                         "None".into(),
                     ),
-                    Act::LandsAid { center } => (
+                    Act::LandsAid { center, .. } => (
                         Vec::new(),
                         Vec::new(),
                         None,
@@ -3603,7 +3687,7 @@ impl WebArena {
                 label = format!("Wild Shape: {}", present_text::title_words(&form));
             }
             Act::RevertWildShape => label = "Revert Wild Shape".to_string(),
-            Act::LandsAid { center } => label = format!("Land's Aid at {},{}", center.0, center.1),
+            Act::LandsAid { .. } => label = "Land's Aid".to_string(),
             Act::WildResurgence { to_spell_slot, slot_level } => {
                 label = if *to_spell_slot { "Wild Resurgence (WS -> L1 Slot)".to_string() }
                         else { format!("Wild Resurgence (L{slot_level} Slot -> WS)") };
@@ -3699,6 +3783,8 @@ impl WebArena {
                     "free".to_string()
                 } else if matches!(kind, "divine_spark" | "channel_divinity_turn_undead" | "preserve_life") {
                     "action · Channel Divinity".to_string()
+                } else if kind == "lands_aid" {
+                    "action · 1 Wild Shape".to_string()
                 } else {
                     "action".to_string()
                 };
@@ -3817,6 +3903,25 @@ impl WebArena {
             let path_json: Vec<[i32; 2]> = p.iter().map(|&(x, y)| [x, y]).collect();
             view.insert("path".into(), json!(path_json));
         }
+        if let Act::LandsAid { center, damage_targets, heal_target } = &cand.act {
+            let f = self.fight.as_ref().unwrap();
+            let su: Vec<Value> = f.lands_aid_sphere_units(*center).into_iter().filter(|&u| !self.concealed_from_heroes(u)).map(|u| {
+                json!({
+                    "id": f.units[u].id,
+                    "idx": u,
+                    "name": self.unit_display_name(u),
+                    "team": f.units[u].team,
+                    "hp": f.units[u].hp,
+                    "max_hp": f.max_hp_of(u),
+                })
+            }).collect();
+            view.insert("sphere_units".into(), json!(su));
+            let dmg_ids: Vec<&str> = damage_targets.iter().copied().filter(|&u| !self.concealed_from_heroes(u)).map(|u| f.units[u].id.as_str()).collect();
+            view.insert("damage_target_ids".into(), json!(dmg_ids));
+            if let Some(ht) = heal_target {
+                view.insert("heal_target_id".into(), json!(f.units[*ht].id));
+            }
+        }
 
         if let Some((px, py)) = point {
             let akey = format!("{}@{px},{py}", spell_key.unwrap_or(kind));
@@ -3829,7 +3934,7 @@ impl WebArena {
                 view.insert("area".into(), json!(akey));
                 let f = self.fight.as_ref().unwrap();
                 let caught = if self.replay_version >= 3 {
-                    let exclude = if matches!(&cand.act, Act::Spell(c) if matches!(c.spell, SpellId::AcidSplash | SpellId::Shatter | SpellId::FaerieFire)) {
+                    let exclude = if matches!(&cand.act, Act::LandsAid { .. }) || matches!(&cand.act, Act::Spell(c) if matches!(c.spell, SpellId::AcidSplash | SpellId::Shatter | SpellId::FaerieFire)) {
                         None
                     } else {
                         Some(actor)
@@ -4564,7 +4669,7 @@ impl WebArena {
         let Some(actions) = obj.get("actions").and_then(Value::as_array).cloned() else { return state };
 
         let static_keys = ["kind", "category", "label", "cost", "spell", "spell_level", "at_level", "free_cast", "metamagic", "mode", "option", "ray_number", "ray_count", "square_attack", "disadvantage"];
-        let row_keys = ["target_ids", "x", "y", "area", "hits", "allies", "path", "cover", "aid_no_hp_targets"];
+        let row_keys = ["target_ids", "x", "y", "area", "hits", "allies", "path", "cover", "aid_no_hp_targets", "sphere_units", "damage_target_ids", "heal_target_id"];
 
         let mut defs: Vec<Value> = Vec::new();
         let mut def_index: HashMap<String, usize> = HashMap::new();

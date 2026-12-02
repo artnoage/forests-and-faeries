@@ -2580,7 +2580,7 @@ def validate_and_derive(
             if nxt == 2:
                 gained.append('Wild Shape (2 uses, 4 CR 1/4 Beast forms: Wolf, Panther, Boar, Giant Badger), Wild Companion, +1 L1 slot (3), +1 prepared spell (5)')
             elif nxt == 3:
-                gained.append("Circle of the Land: Land's Aid (2d6 radiant/necrotic + heal, 10-ft sphere), Circle Spells, +1 L1 slot (4), +2 L2 slots, +1 prepared spell (6)")
+                gained.append("Circle of the Land: Land's Aid (2d6 Necrotic + 2d6 heal, 10-ft sphere; usable in Wild Shape), Circle Spells, +1 L1 slot (4), +2 L2 slots, +1 prepared spell (6)")
             elif nxt == 4:
                 gained.append('Ability Score Improvement (+2 to one ability or +1/+1, cap 20)')
                 gained.append('Wild Shape expands to CR 1/2 (6 forms: +Black Bear, Ape), +1 cantrip (3), +1 L2 slot (3), +1 prepared spell (7)')

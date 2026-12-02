@@ -281,20 +281,10 @@ impl Fight {
         }
     }
 
-    /// Circle of the Land L3: Land's Aid (SRD 5.2.1 p. 46).
-    /// Action + 1 Wild Shape use: 60 ft range, 10-ft-radius Sphere (2-sq Chebyshev).
-    /// Enemies make CON save vs DC: 2d6 Necrotic (half on success).
-    /// One ally (or self) in sphere regains 2d6 HP.
-    pub fn do_lands_aid(&mut self, src: usize, center: Pos) {
-        self.units[src].action = (self.units[src].action - 1).max(0);
-        {
-            let ds = self.druid_state_mut(src);
-            ds.wild_shape_uses_left = (ds.wild_shape_uses_left - 1).max(0);
-        }
-        let dice = self.units[src].t.lands_aid_dice.unwrap_or(Dice::new(2, 6, 0 ));
-        let dc = self.units[src].t.caster.as_ref().map_or(13, |sp| sp.dc);
+    /// Default AI target selection for Land's Aid at `center`: all living enemies
+    /// in the 10-ft Sphere (sorted by unit id) and the lowest-HP injured ally in sphere.
+    pub fn lands_aid_default_targets(&self, src: usize, center: Pos) -> (Vec<usize>, Option<usize>) {
         let src_team = self.units[src].team;
-
         let mut enemies = Vec::new();
         let mut allies = Vec::new();
         for (i, u) in self.units.iter().enumerate() {
@@ -310,10 +300,118 @@ impl Fight {
                 }
             }
         }
+        enemies.sort_by(|&a, &b| self.units[a].id.cmp(&self.units[b].id));
+        allies.retain(|&a| self.units[a].hp < self.units[a].max_hp());
+        allies.sort_by(|&a, &b| self.units[a].hp.cmp(&self.units[b].hp).then_with(|| self.units[a].id.cmp(&self.units[b].id)));
+        (enemies, allies.first().copied())
+    }
 
-        if !enemies.is_empty() {
+    /// Living units inside the 10-ft-radius Sphere (2-sq Chebyshev) centered at `center`.
+    pub fn lands_aid_sphere_units(&self, center: Pos) -> Vec<usize> {
+        let mut out = Vec::new();
+        for (i, u) in self.units.iter().enumerate() {
+            if u.dead() {
+                continue;
+            }
+            let d = (u.pos.0 - center.0).abs().max((u.pos.1 - center.1).abs());
+            if d <= 2 {
+                out.push(i);
+            }
+        }
+        out.sort_by(|&a, &b| self.units[a].id.cmp(&self.units[b].id));
+        out
+    }
+
+    /// Human Web UI candidates for Land's Aid (SRD 5.2.1 pp. 43 & 46):
+    /// usable out of AND in Wild Shape; emits distinct sphere centers in 60 ft with LOS
+    /// covering every reachable creature subset (tactical best center first).
+    pub fn human_lands_aid_candidates(&mut self, src: usize) -> Vec<Act> {
+        if self.rule_version < 29 {
+            return Vec::new();
+        }
+        let unit = &self.units[src];
+        let ws_left = self.druid_state(src).map_or(0, |s| s.wild_shape_uses_left);
+        if !unit.t.lands_aid || ws_left <= 0 || unit.action <= 0 {
+            return Vec::new();
+        }
+        let origin = unit.pos;
+        let mut centers: Vec<Pos> = Vec::new();
+        if let Some(best) = self.radius_target(src, 60, 10, true) {
+            centers.push(best);
+        }
+        // Always include each living creature's own square if within 60 ft with LOS
+        for u in &self.units {
+            if u.dead() {
+                continue;
+            }
+            let p = u.pos;
+            let dist_sq = (p.0 - origin.0).abs().max((p.1 - origin.1).abs());
+            if dist_sq <= 12 && self.clear_effect(origin, p) && !centers.contains(&p) {
+                centers.push(p);
+            }
+        }
+        // Also scan all in-range LOS squares for any unique multi-creature sphere coverage set
+        let mut seen_sets: std::collections::BTreeSet<Vec<usize>> = std::collections::BTreeSet::new();
+        for &c in &centers {
+            seen_sets.insert(self.lands_aid_sphere_units(c));
+        }
+        let w = self.grid.w;
+        let h = self.grid.h;
+        let x0 = (origin.0 - 12).max(0);
+        let x1 = (origin.0 + 12).min(w - 1);
+        let y0 = (origin.1 - 12).max(0);
+        let y1 = (origin.1 + 12).min(h - 1);
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                let p = (x, y);
+                if !self.clear_effect(origin, p) {
+                    continue;
+                }
+                let set = self.lands_aid_sphere_units(p);
+                if set.is_empty() {
+                    continue;
+                }
+                if seen_sets.insert(set) {
+                    centers.push(p);
+                }
+            }
+        }
+        let mut out = Vec::with_capacity(centers.len());
+        for c in centers {
+            let (damage_targets, heal_target) = self.lands_aid_default_targets(src, c);
+            out.push(Act::LandsAid { center: c, damage_targets, heal_target });
+        }
+        out
+    }
+
+    /// Circle of the Land L3: Land's Aid (SRD 5.2.1 pp. 43 & 46).
+    /// Magic Action + 1 Wild Shape use (usable in Wild Shape): 60 ft range, 10-ft Sphere.
+    /// Each creature of your choice in the Sphere makes a CON save vs spell save DC:
+    /// 2d6 Necrotic damage (half on success). One creature of your choice in the Sphere
+    /// regains 2d6 HP (respecting Beacon of Hope max healing).
+    pub fn do_lands_aid(&mut self, src: usize, center: Pos, damage_targets: &[usize], heal_target: Option<usize>) {
+        self.units[src].action = (self.units[src].action - 1).max(0);
+        {
+            let ds = self.druid_state_mut(src);
+            ds.wild_shape_uses_left = (ds.wild_shape_uses_left - 1).max(0);
+        }
+        let dice = self.units[src].t.lands_aid_dice.unwrap_or(Dice::new(2, 6, 0));
+        let dc = self.units[src].t.caster.as_ref().map_or(13, |sp| sp.dc);
+
+        let mut dmg_list: Vec<usize> = Vec::new();
+        for &e in damage_targets {
+            if e < self.units.len() && !self.units[e].dead() {
+                let d = (self.units[e].pos.0 - center.0).abs().max((self.units[e].pos.1 - center.1).abs());
+                if d <= 2 && !dmg_list.contains(&e) {
+                    dmg_list.push(e);
+                }
+            }
+        }
+        dmg_list.sort_by(|&a, &b| self.units[a].id.cmp(&self.units[b].id));
+
+        if !dmg_list.is_empty() {
             let dmg_total = self.r29_roll_dice(src, "lands_aid_damage", dice, false);
-            for e in enemies {
+            for e in dmg_list {
                 let save = self.r29_roll_save(e, Ability::Con, dc, true, false);
                 let amt = if save >= dc { dmg_total / 2 } else { dmg_total };
                 if amt > 0 {
@@ -322,12 +420,20 @@ impl Fight {
             }
         }
 
-        allies.retain(|&a| self.units[a].hp < self.units[a].max_hp());
-        allies.sort_by(|&a, &b| self.units[a].hp.cmp(&self.units[b].hp).then_with(|| self.units[a].id.cmp(&self.units[b].id)));
-        if let Some(&heal_t) = allies.first() {
-            let heal_amt = self.r29_roll_dice(src, "lands_aid_heal", dice, false);
-            if heal_amt > 0 {
-                self.r29_heal_unit(heal_t, heal_amt);
+        if let Some(heal_t) = heal_target {
+            if heal_t < self.units.len() && !self.units[heal_t].dead() {
+                let d = (self.units[heal_t].pos.0 - center.0).abs().max((self.units[heal_t].pos.1 - center.1).abs());
+                if d <= 2 {
+                    let raw_heal = self.r29_roll_dice(src, "lands_aid_heal", dice, false);
+                    let heal_amt = if self.has_effect(heal_t, crate::effects::EffKey::BeaconOfHope) {
+                        dice.count * dice.sides + dice.modifier
+                    } else {
+                        raw_heal
+                    };
+                    if heal_amt > 0 {
+                        self.r29_heal_unit(heal_t, heal_amt);
+                    }
+                }
             }
         }
     }
@@ -522,10 +628,13 @@ impl Fight {
         if is_ws && unit.bonus > 0 {
             out.push(Act::RevertWildShape);
         }
-        let can_lands_aid = !is_ws && unit.t.lands_aid && ws_left > 0 && unit.action > 0;
+        // SRD 5.2.1 p. 43 & p. 46: Land's Aid is a Magic action class feature (not a spell),
+        // so it remains usable while transformed in Wild Shape.
+        let can_lands_aid = unit.t.lands_aid && ws_left > 0 && unit.action > 0;
         if can_lands_aid {
             if let Some(c) = self.radius_target(u, 60, 10, true) {
-                out.push(Act::LandsAid { center: c });
+                let (damage_targets, heal_target) = self.lands_aid_default_targets(u, c);
+                out.push(Act::LandsAid { center: c, damage_targets, heal_target });
             }
         }
         let unit = &self.units[u];
