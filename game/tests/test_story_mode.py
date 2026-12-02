@@ -218,7 +218,11 @@ def test_a_retired_story_stays_in_the_repository_but_off_the_site(ff_app, tmp_pa
     assert "if (!listed(storyId)) { closeLayer(); return; }" in shell
 
 
-def test_the_bell_story_is_wired_in_and_coming_soon():
+def test_the_bell_story_is_wired_in():
     assert 'bell' in stories.story_ids() and 'bell' not in assets.RETIRED_STORIES
-    assert stories.check('bell') == []                                       # no manifest yet: "Coming soon"
+    assert stories.check('bell') == []
+    manifest = stories.load('bell')
+    assert manifest['id'] == 'bell' and manifest['title'] == 'The Unrung Bell' and len(manifest['chapters']) == 8
+    assert [c['hero_level'] for c in manifest['chapters']] == [1, 1, 1, 1, 2, 2, 3, 3]
+    assert assets.story_path('bell/manifest.json') is not None
     assert assets.story_path('bell/PROVENANCE.md') is None

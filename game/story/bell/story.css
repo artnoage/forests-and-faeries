@@ -1,0 +1,32 @@
+/* The Unrung Bell (Story mode, the bell tale): dusk violet, wet slate and lamp amber over the shared story shell. */
+.story-layer[data-story="bell"] {
+  background: radial-gradient(circle at 50% 18%, #2e2a3c 0%, #121019 72%);
+}
+.story-layer[data-story="bell"] .story-head { border-bottom-color: rgba(226, 178, 104, 0.25); }
+.story-layer[data-story="bell"] .story-head h1 { color: #f1e6d0; letter-spacing: 0.03em; }
+.story-layer[data-story="bell"] .story-head p { color: #c4b6c8; font-style: italic; }
+.story-layer[data-story="bell"] .story-map { border: 2px solid #4e4658; box-shadow: 0 22px 60px rgba(0, 0, 0, 0.75), inset 0 0 40px rgba(50, 40, 60, 0.35); background: #e0d8c2; }
+.story-layer[data-story="bell"] .story-route polyline { stroke: rgba(70, 60, 120, 0.75); stroke-width: 3; stroke-dasharray: 2 9; }
+.story-layer[data-story="bell"] .story-node { font-family: var(--font-display); background: #eee8da; border-color: #47404f; color: #2b2630; }
+.story-layer[data-story="bell"] .story-node.is-open { background: #f0c46a; border-color: #6a4a8a; }
+.story-layer[data-story="bell"] .story-node.is-done { background: #c6d0b8; border-color: #4a5a48; }
+.story-layer[data-story="bell"] .story-node.is-locked { background: #bcb6ae; border-color: #66606a; color: #4c4650; }
+.story-layer[data-story="bell"] .story-node-label { color: #2b2630; text-shadow: 0 0 3px #f2ecdc, 0 0 6px #f2ecdc, 0 0 9px #f2ecdc; }
+.story-layer[data-story="bell"] .story-marker { background: #6a4a8a; box-shadow: 0 0 10px rgba(255, 210, 130, 0.9); }
+.story-layer[data-story="bell"] .story-panel {
+  background: linear-gradient(180deg, #f0ebde, #ded6c2); color: #2b2630; border: 1px solid #6e6474;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+}
+.story-layer[data-story="bell"] .story-panel .eyebrow { color: #6a4a8a; }
+.story-layer[data-story="bell"] .story-panel h2 { color: #2b2630; }
+.story-layer[data-story="bell"] .story-place { color: #5e5068; }
+.story-layer[data-story="bell"] .story-blurb { color: #3a3440; }
+.story-layer[data-story="bell"] .story-party { color: #3c4a5c; }
+.story-layer[data-story="bell"] .story-the-end { color: #6a4a8a; }
+.story-layer[data-story="bell"] .story-panel-foot { border-top-color: rgba(71, 64, 79, 0.3); }
+.story-layer[data-story="bell"] .story-panel .button.quiet { background: rgba(255, 252, 244, 0.55); color: #2b2630; border-color: rgba(71, 64, 79, 0.45); }
+.story-layer[data-story="bell"] .story-panel .button.danger { color: #8a2b1b; }
+.story-layer[data-story="bell"] .scene-caption { background: linear-gradient(180deg, rgba(14, 12, 20, 0) 0%, rgba(14, 12, 20, 0.74) 40%, rgba(10, 9, 14, 0.9) 100%); }
+.story-layer[data-story="bell"] .scene-title { color: #f1e6d0; letter-spacing: 0.04em; }
+.story-layer[data-story="bell"] .scene-label { color: #e6b874; }
+.story-layer[data-story="bell"] .scene-text { color: #f6f1e8; font-size: clamp(16px, 1.8vw, 20px); }
