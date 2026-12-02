@@ -2795,7 +2795,7 @@ impl Fight {
                         false,
                         d.dt,
                         d.crit,
-                        !(self.rule_version >= 6 && r.halved && d.save.is_none() && d.atk_roll_fmt.is_some()),
+                        !(self.rule_version >= 6 && r.halved && d.save.is_none() && (self.rule_version >= 28 || d.atk_roll_fmt.is_some())),
                         d.save,
                         spell_atk_name,
                         spell_style_name,
@@ -3291,7 +3291,17 @@ impl Fight {
                 raw = new_raw;
             }
         }
-        let amount = if halved { raw.div_euclid(2) } else { raw };
+        let mut amount = if halved { raw.div_euclid(2) } else { raw };
+        if self.rule_version >= 28
+            && save.is_none()
+            && hit
+            && !halved
+            && spell_style != "magic_missile"
+            && amount > 0
+            && self.try_uncanny_dodge(src, t)
+        {
+            amount /= 2;
+        }
         let sp = self.units[src].pos;
         let tp = self.units[t].pos;
         let ev_idx = self.web_events.as_ref().map(|b| b.len());

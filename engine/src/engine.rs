@@ -4282,6 +4282,7 @@ impl Fight {
         let combined = self.rule_version >= 7 && !def.no_damage && !riders.is_empty();
         let mut rider_applied = Vec::new();
         let mut rider_offset = self.web_events.as_ref().map(|events| events.len() + usize::from(!def.no_damage));
+        let mut mastery_damage_dealt = 0i32;
         let applied = if def.no_damage {
             None
         } else {
@@ -4339,11 +4340,13 @@ impl Fight {
                         fortitude_type = dt;
                     }
                 }
+                mastery_damage_dealt = total;
                 let base_applied = (base - self.units[tgt].temp_hp).max(0);
                 if amount != 0 && src != tgt { self.resolve_trigger(src, HookEv::DealtDamage); }
                 if total > 0 { self.apply_adjusted_damage(tgt, total, fortitude_type, crit, Some(&mut hs), Some(src)); }
                 Some(base_applied)
             } else {
+                mastery_damage_dealt = self.adjusted_damage(tgt, amount, effective_damage_type).unwrap_or(0);
                 self.damage_event(src, tgt, amount, effective_damage_type, crit, &mut hs)
             };
             if let (Some(idx), Some(buf)) = (ev_idx, &mut self.web_events) {
@@ -4400,7 +4403,7 @@ impl Fight {
             }
         }
         if self.rule_version >= 28 && !self.units[tgt].dead() {
-            let dealt = applied.unwrap_or(0) > 0;
+            let dealt = mastery_damage_dealt > 0;
             if dealt && def.vex {
                 self.units[src].vex_target = Some(tgt);
                 self.units[src].vex_applied_turn = true;
@@ -4761,7 +4764,7 @@ impl Fight {
             // the attack reveals a hidden attacker
             u.break_stealth();
         }
-        if t.pc || def.bonus_action {
+        if (t.pc && !(self.rule_version >= 29 && self.is_wild_shaped(src))) || def.bonus_action {
             return;
         }
         let name = def.name;

@@ -480,7 +480,10 @@ impl Fight {
         if hit {
             let crit = nat20 || (self.units[target].unconscious() && self.dist(src, target) <= 1);
             let dice = Dice::new(tier, 8, 0);
-            let dmg = self.r29_roll_dice(src, "spells.produce_flame", dice, crit);
+            let mut dmg = self.r29_roll_dice(src, "spells.produce_flame", dice, crit);
+            if self.rule_version >= 28 && dmg > 0 && self.try_uncanny_dodge(src, target) {
+                dmg /= 2;
+            }
             self.r29_deal_damage(src, target, dmg, Dmg::Fire, crit);
         }
     }
@@ -1081,7 +1084,10 @@ impl Fight {
                     for d in dismiss { self.dismiss_effect(d.0, d.1); }
                     if hit {
                         let crit = nat20 || (self.units[t].unconscious() && self.dist(u, t) <= 1);
-                        let pierce = self.r29_roll_dice(u, "spells.ice_knife", Dice::new(1, 10, 0), crit);
+                        let mut pierce = self.r29_roll_dice(u, "spells.ice_knife", Dice::new(1, 10, 0), crit);
+                        if self.rule_version >= 28 && pierce > 0 && self.try_uncanny_dodge(u, t) {
+                            pierce /= 2;
+                        }
                         self.r29_deal_damage(u, t, pierce, Dmg::Piercing, crit);
                     }
                     let center = self.units[t].pos;
@@ -1110,7 +1116,10 @@ impl Fight {
                     if hit {
                         let crit = nat20 || self.units[t].unconscious();
                         let tier = cantrip_tier(lvl);
-                        let dmg = self.r29_roll_dice(u, "spells.shocking_grasp", Dice::new(tier, 8, 0), crit);
+                        let mut dmg = self.r29_roll_dice(u, "spells.shocking_grasp", Dice::new(tier, 8, 0), crit);
+                        if self.rule_version >= 28 && dmg > 0 && self.try_uncanny_dodge(u, t) {
+                            dmg /= 2;
+                        }
                         self.r29_deal_damage(u, t, dmg, Dmg::Lightning, crit);
                         // SRD 5.2.1 p. 162: can't make Opportunity Attacks until start of its next turn
                         self.druid_state_mut(t).cant_opportunity_attack = true;
