@@ -546,7 +546,8 @@ impl Fight {
     }
 
     /// `InvisibilitySpell._end_for_target(entity, effect)`: drops `St::Invisible`,
-    /// `effects` entries, and `hooks` for `obj` without clearing concentration.
+    /// `effects` entries, and `hooks` for `obj`; at rule >= 30, also ends the
+    /// caster's Concentration once no remaining target is still invisible under `obj`.
     pub fn invisibility_end_for_target(&mut self, u: usize, obj: u32) {
         let unit = &mut self.units[u];
         unit.statuses.retain(|s| *s != St::Invisible);
@@ -554,6 +555,21 @@ impl Fight {
             list.retain(|e| e.obj != obj);
         }
         unit.hooks.retain(|h| h.obj != obj);
+        if self.rule_version >= 30 {
+            let source = self.objs[obj as usize].source;
+            if self.units[source].concentration == Some(obj) {
+                let still_active = self.objs[obj as usize].targets.iter().any(|&t| {
+                    t != u && self.units[t].effects.iter().any(|(k, list)| {
+                        *k == EffKey::Invisible && list.iter().any(|e| e.obj == obj)
+                    })
+                });
+                if !still_active {
+                    self.objs[obj as usize].ended = true;
+                    self.units[source].casted.retain(|&(_, o, _)| o != obj);
+                    self.units[source].concentration = None;
+                }
+            }
+        }
     }
 
     /// Dismiss one `EntangleRestraint` object cleanly.

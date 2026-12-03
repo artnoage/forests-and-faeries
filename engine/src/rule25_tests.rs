@@ -208,7 +208,7 @@ fn rule25_vicious_mockery_bookkeeping_follows_natural20() {
         targets: vec![1],
         multi: false,
         point: None,
-        mm: None,
+        mm: None, heightened_target: None,
         dt: None,
     };
     for rule in [24, 25] {
@@ -261,7 +261,7 @@ fn rule25_starry_wisp_on_a_killed_target() {
         targets: vec![1],
         multi: false,
         point: None,
-        mm: None,
+        mm: None, heightened_target: None,
         dt: None,
     };
     for rule in [24, 25] {

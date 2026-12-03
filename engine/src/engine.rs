@@ -18,7 +18,7 @@ use crate::tape::{Ev, Placement, StateDigest, UnitDigest};
 use crate::trace::{RollMode, Trace};
 
 pub const MAX_ROUNDS: i32 = 50;
-pub const CURRENT_RULE_VERSION: i32 = 29;
+pub const CURRENT_RULE_VERSION: i32 = 30;
 
 /// Zero-allocation iterator over a creature's `s x s` grid cells in Natural20
 /// `Map.entity_squares_at_pos` order (`ox` outer `0..s`, `oy` inner `0..s`).
@@ -802,7 +802,7 @@ pub struct Fight {
     pub objs: Vec<EffObj>,
     pub fog_clouds: Vec<crate::druid::FogCloudZone>,
     /// `metamagic._ACTIVE_HEIGHTENED`: (caster, used) while a Heightened spell resolves.
-    pub heightened: Option<(usize, bool)>,
+    pub heightened: Option<(usize, Option<usize>, bool)>,
     pub(crate) scorching_rays: Option<crate::spells::ScorchingRays>,
     /// Move-scoring search cache (no game state; see `ai.rs`).
     pub move_cache: crate::ai::MoveCache,
@@ -1750,10 +1750,18 @@ impl Fight {
         self.known_cover(origin, target, 0)
     }
 
+    pub fn cover_bonus_between(&self, src: usize, target: usize) -> i32 {
+        self.known_cover_from_unit(src, target, 0)
+    }
+
     #[inline]
-    fn single_pair_cover(&self, origin: Pos, pos: Pos, hidden: u32) -> i32 {
+    fn single_pair_cover(&self, origin: Pos, pos: Pos, hidden: u32, ignore_src: Option<usize>, ignore_tgt: Option<usize>) -> i32 {
+        let exclude_self = self.rule_version >= 30;
         let grade = self.grid.corner_cover_grade(origin, pos, |p| {
-            self.token_at(p).is_some_and(|u| hidden & (1 << u) == 0)
+            self.token_at(p).is_some_and(|u| {
+                hidden & (1 << u) == 0
+                    && (!exclude_self || (Some(u) != ignore_src && Some(u) != ignore_tgt))
+            })
         });
         // Rule 26: `directional_cover` tests `partial_wall_sight` only; the
         // canonical sight ray is no longer implied by it.
@@ -1772,13 +1780,13 @@ impl Fight {
     ///   pair and keeps the greatest cover across all pairs with LOS.
     #[cold]
     #[inline(never)]
-    fn known_cover_squares(&self, src_cells: UnitCells, target: usize, hidden: u32) -> i32 {
+    fn known_cover_squares(&self, src_cells: UnitCells, src_unit: Option<usize>, target: usize, hidden: u32) -> i32 {
         let mut max_ac = 0;
         for s_pos in src_cells {
             if !self.grid.in_bounds(s_pos.0, s_pos.1) { continue; }
             for t_pos in self.unit_cells(target) {
                 if !self.grid.in_bounds(t_pos.0, t_pos.1) { continue; }
-                max_ac = max_ac.max(self.single_pair_cover(s_pos, t_pos, hidden));
+                max_ac = max_ac.max(self.single_pair_cover(s_pos, t_pos, hidden, src_unit, Some(target)));
                 if self.rule_version < 21 && self.clear_sight(s_pos, t_pos) {
                     return max_ac;
                 }
@@ -1791,7 +1799,7 @@ impl Fight {
     pub(crate) fn known_cover(&self, origin: Pos, target: usize, hidden: u32) -> i32 {
         if self.rule_version < 11 { return self.known_point_cover(origin, target, hidden); }
         if !self.any_large {
-            return self.single_pair_cover(origin, self.units[target].pos, hidden);
+            return self.single_pair_cover(origin, self.units[target].pos, hidden, None, Some(target));
         }
         self.known_cover_multisquare(origin, target, hidden)
     }
@@ -1800,16 +1808,16 @@ impl Fight {
     #[inline(never)]
     fn known_cover_multisquare(&self, origin: Pos, target: usize, hidden: u32) -> i32 {
         if self.effective_token_size(target) == 1 {
-            return self.single_pair_cover(origin, self.units[target].pos, hidden);
+            return self.single_pair_cover(origin, self.units[target].pos, hidden, None, Some(target));
         }
-        self.known_cover_squares(UnitCells::new(origin, 1), target, hidden)
+        self.known_cover_squares(UnitCells::new(origin, 1), None, target, hidden)
     }
 
     #[inline]
     pub(crate) fn known_cover_from_unit(&self, src: usize, target: usize, hidden: u32) -> i32 {
         if self.rule_version < 11 { return self.known_point_cover(self.units[src].pos, target, hidden); }
         if !self.any_large {
-            return self.single_pair_cover(self.units[src].pos, self.units[target].pos, hidden);
+            return self.single_pair_cover(self.units[src].pos, self.units[target].pos, hidden, Some(src), Some(target));
         }
         self.known_cover_from_unit_multisquare(src, target, hidden)
     }
@@ -1818,16 +1826,17 @@ impl Fight {
     #[inline(never)]
     fn known_cover_from_unit_multisquare(&self, src: usize, target: usize, hidden: u32) -> i32 {
         if self.effective_token_size(src) == 1 && self.effective_token_size(target) == 1 {
-            return self.single_pair_cover(self.units[src].pos, self.units[target].pos, hidden);
+            return self.single_pair_cover(self.units[src].pos, self.units[target].pos, hidden, Some(src), Some(target));
         }
-        self.known_cover_squares(self.unit_cells(src), target, hidden)
+        self.known_cover_squares(self.unit_cells(src), Some(src), target, hidden)
     }
 
     pub(crate) fn known_point_cover(&self, origin: Pos, target: usize, hidden: u32) -> i32 {
         if self.rule_version < 9 { return 0; }
         let pos = self.units[target].pos;
+        let exclude_self = self.rule_version >= 30;
         let (walls, creatures) = self.grid.cover_rays(origin, pos, |p| {
-            self.token_at(p).is_some_and(|u| hidden & (1 << u) == 0)
+            self.token_at(p).is_some_and(|u| hidden & (1 << u) == 0 && (!exclude_self || u != target))
         });
         if walls == 15 {
             let visible = if self.rule_version >= 11 { self.clear_effect(origin, pos) } else { self.clear_sight(origin, pos) };
@@ -2284,9 +2293,13 @@ impl Fight {
         let dis_restrained = ab == Ability::Dex && self.is_restrained(u);
         let mut dis_heightened = false;
         let mut dis = disadvantage || dis_restrained;
-        if let Some((caster, used)) = self.heightened {
-            if !used && caster != u && self.opposing(caster, u) {
-                self.heightened = Some((caster, true));
+        if let Some((caster, explicit, used)) = self.heightened {
+            let matches = match explicit {
+                Some(ht) => u == ht,
+                None => !used && caster != u && self.opposing(caster, u),
+            };
+            if matches {
+                self.heightened = Some((caster, explicit, true));
                 dis = true;
                 dis_heightened = true;
             }
@@ -5633,7 +5646,11 @@ impl Fight {
                 let mut s = format!("spell:{}:L{}", c.spell.key(), c.at_level);
                 if self.rule_version >= 9 && c.free { s.push_str(":free"); }
                 if let Some(mm) = c.mm {
-                    s.push_str(&format!(":mm={}", mm.key()));
+                    if let Some(ht) = c.heightened_target.filter(|_| c.point.is_some() || c.multi) {
+                        s.push_str(&format!(":mm={}:{}", mm.key(), self.units[ht].id));
+                    } else {
+                        s.push_str(&format!(":mm={}", mm.key()));
+                    }
                 }
                 if !c.targets.is_empty() {
                     let ids: Vec<&str> = c.targets.iter().map(|&t| self.units[t].id.as_str()).collect();
@@ -5781,8 +5798,11 @@ impl Fight {
 
     /// `VileAppearanceEffect.start_of_turn`: WIS save DC 11 vs living Sea Hag
     /// within 30 ft in sight for Beasts/Humanoids (24h immunity on pass, 6s Fear on fail).
-    fn vile_appearance_start_of_turn(&mut self, u: usize) {
+    pub fn vile_appearance_start_of_turn(&mut self, u: usize) {
         if self.units[u].dead() || self.units[u].t.immune_frightened {
+            return;
+        }
+        if self.rule_version >= 30 && (!self.units[u].conscious() || self.units[u].has(St::Blinded)) {
             return;
         }
         let t = &self.units[u].t;
@@ -7389,7 +7409,7 @@ mod srd_level_tests {
         // Web replay v21 omits token_size/cells/climb_speed (1x1) and rejects Large creatures; v22 includes them
         use crate::present::{LevelInput, WebArena, CURRENT_WEB_REPLAY_VERSION};
         use crate::tape::Placement;
-        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 32);
+        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 33);
         let level_skel = LevelInput {
             encounter_id: "test-skel".into(),
             preset_id: "test-skel".into(),

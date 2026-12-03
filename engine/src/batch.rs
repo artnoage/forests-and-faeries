@@ -86,6 +86,9 @@ pub const NATURAL20_COMMIT_RULE_27: &str = "b6f9e3137cc6560e11dcf5be742df479471c
 /// The natural20 commit for rule-28 (Step 5A: Rogue Thief L1-L5, Orc, Constructs) tapes.
 pub const NATURAL20_COMMIT_RULE_28: &str = "ddcb715090c134ffc9fd7ddc2c1ad81349626b49";
 
+/// The natural20 commit for rule-29 (Step 5B: Druid L1-L5, Wild Shape, 6 Beasts, 12 Spells) tapes.
+pub const NATURAL20_COMMIT_RULE_29: &str = "5b5a19adc91b4062b67a2b8c45ba5789a5082c28";
+
 /// Return the Natural20 reference commit corresponding to `rule_version`.
 pub fn natural20_commit_for_rule_version(version: i32) -> &'static str {
     if version < 18 {
@@ -110,6 +113,8 @@ pub fn natural20_commit_for_rule_version(version: i32) -> &'static str {
         NATURAL20_COMMIT_RULE_27
     } else if version < 29 {
         NATURAL20_COMMIT_RULE_28
+    } else if version < 30 {
+        NATURAL20_COMMIT_RULE_29
     } else {
         NATURAL20_COMMIT.trim()
     }
@@ -231,8 +236,9 @@ pub fn dest_decision(env: &Env) -> Option<(Decision, Vec<RowKind>)> {
     let mut legal = Vec::with_capacity(dests.len() + d.legal.len());
     let mut kinds = Vec::with_capacity(legal.capacity());
     let mut native: Vec<Option<usize>> = Vec::with_capacity(legal.capacity());
+    let multi_native = f.rule_version() >= 30 || (f.rule_version() >= 6 && !f.units[d.actor].t.pc);
     let chosen_path = d.native_choice.and_then(|i| match &d.legal[i] {
-        Act::Move(path) if f.rule_version() >= 6 && !f.units[d.actor].t.pc => Some(path),
+        Act::Move(path) if multi_native => Some(path),
         _ => None,
     });
     for mut path in dests {
@@ -241,7 +247,7 @@ pub fn dest_decision(env: &Env) -> Option<(Decision, Vec<RowKind>)> {
         if let Some(chosen) = chosen_path.filter(|p| p.last() == path.last() && **p != path) {
             path.clone_from(chosen);
         }
-        native.push(if path.len() == 2 || f.rule_version() >= 6 && !f.units[d.actor].t.pc { native_row(&path) } else { None });
+        native.push(if path.len() == 2 || multi_native { native_row(&path) } else { None });
         legal.push(Act::Move(path.clone()));
         kinds.push(RowKind::Walk(path));
     }
@@ -1017,7 +1023,8 @@ mod pin_tests {
         assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT_RULE_26);
         assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT_RULE_27);
         assert_eq!(natural20_commit_for_rule_version(28), NATURAL20_COMMIT_RULE_28);
-        assert_eq!(natural20_commit_for_rule_version(29), ref_pin);
+        assert_eq!(natural20_commit_for_rule_version(29), NATURAL20_COMMIT_RULE_29);
+        assert_eq!(natural20_commit_for_rule_version(30), ref_pin);
         assert_ne!(NATURAL20_COMMIT_RULE_24, NATURAL20_COMMIT_RULE_25, "rule 25 re-pins Natural20 (escape-grapple estimate)");
         assert_ne!(NATURAL20_COMMIT_RULE_25, ref_pin, "rule 26 re-pins Natural20 (upstream catch-up)");
 
@@ -1035,7 +1042,7 @@ mod pin_tests {
         assert_eq!(NATURAL20_COMMIT_RULE_24, read_prov("barbarian_l5.json"));
         assert_eq!(NATURAL20_COMMIT_RULE_27, read_prov("cleric_l5.json"));
         assert_eq!(NATURAL20_COMMIT_RULE_28, read_prov("rogue_l5.json"));
-        assert_eq!(ref_pin, read_prov("druid_l5.json"));
+        assert_eq!(NATURAL20_COMMIT_RULE_29, read_prov("druid_l5.json"));
 
         // If git metadata is available, every historical pin (17, 18/19, 20, 21, 22, 23, 24, 25) must exist in
         // engine/reference/NATURAL20_COMMIT's commit history (preventing typos or invented hashes).

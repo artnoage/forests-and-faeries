@@ -49,7 +49,7 @@ fn blur_scores_and_attack_rolls_use_the_attackers_sense() {
     let armor = ember_rs::content::TemplateRef::from_static(pool.template(pool.tid("animated_armor").unwrap()));
     let truesight = ember_rs::content::TemplateRef::from_arc(Arc::new(Template { blindsight: 0, truesight: 60, ..(*armor).clone() }));
     let blur = Cast { spell: SpellId::Blur, at_level: 2, free: false, targets: vec![0],
-                      multi: false, point: None, mm: None, dt: None };
+                      multi: false, point: None, mm: None, heightened_target: None, dt: None };
     for observer in [&armor, &truesight] {
         for (lane, x, valuable, disadvantage) in [
             ("H..............H", 4, false, false),
@@ -133,8 +133,13 @@ fn disengage_protects_a_hero_and_native_reactors_spare_turned_creatures() {
     assert_eq!((f.units[hero].action, f.units[hero].bonus), (0, 1));
     assert!(f.opportunity_attacks(hero, &path).is_empty());
     f.units[2].turned_by.push((1, 600, true));
+    // Rule 6..=29 legacy: native reactors spared turned creatures of an allied cleric.
+    f.set_rule_version(29);
     assert!(f.opportunity_attack_listener(hero, 2).is_none());
     assert!(f.units[hero].has_reaction());
+    // Rule >= 30 (SRD 5.2.1 pp. 25, 69): fleeing turned undead use their own movement and provoke OA.
+    f.set_rule_version(30);
+    assert!(f.opportunity_attack_listener(hero, 2).is_some());
 }
 
 #[test]

@@ -46,7 +46,7 @@ struct CanonKey {
     weapon: &'static str,
     ids: Vec<String>,
     point: Vec<i32>,
-    mm: &'static str,
+    mm: String,
     at_level: String,
     mode: &'static str,
     path: String,
@@ -132,7 +132,7 @@ impl Fight {
             weapon: "",
             ids: Vec::new(),
             point: Vec::new(),
-            mm: "None",
+            mm: "None".to_string(),
             at_level: "None".to_string(),
             mode: "None",
             path: String::new(),
@@ -163,7 +163,11 @@ impl Fight {
                     k.point = vec![p.0, p.1];
                 }
                 if let Some(mm) = c.mm {
-                    k.mm = mm.key();
+                    if let Some(ht) = c.heightened_target.filter(|_| c.point.is_some() || c.multi) {
+                        k.mm = format!("{}:{}", mm.key(), self.units[ht].id);
+                    } else {
+                        k.mm = mm.key().to_string();
+                    }
                 }
                 k.at_level = c.at_level.to_string();
                 k.paid = self.rule_version >= 9 && !c.free;
@@ -1827,7 +1831,8 @@ impl Fight {
     /// `GenericController.opportunity_attack_listener` -> `select_action`.
     pub fn opportunity_attack_listener(&mut self, reactor: usize, target: usize) -> Option<Act> {
         let mut actions = Vec::new();
-        let preserve_turn = self.rule_version >= 6 && self.active_turners(target).iter().any(|&cleric| self.allies(reactor, cleric));
+        let preserve_turn = (6..30).contains(&self.rule_version)
+            && self.active_turners(target).iter().any(|&cleric| self.allies(reactor, cleric));
         if self.units[reactor].conscious() && !preserve_turn {
             self.attack_candidates(reactor, true, &mut actions);
         }
@@ -1838,7 +1843,8 @@ impl Fight {
                 let def = &self.units[reactor].t.attacks[atk];
                 let ok = !self.units[target].dead()
                     && self.can_see(reactor, target)
-                    && self.dist(reactor, target) * 5 <= def.range_max;
+                    && self.dist(reactor, target) * 5 <= def.range_max
+                    && (self.rule_version < 30 || !self.is_charmed_by(reactor, target));
                 if ok {
                     valid.push(Act::Attack { atk, target, reaction: true });
                 }

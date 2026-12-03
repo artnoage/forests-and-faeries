@@ -54,9 +54,11 @@ pub struct DruidUnitState {
     pub sleep_stage: u8,
     pub sleep_dc: i32,
     pub sleep_src: Option<usize>,
+    pub sleep_heightened: bool,
     /// Hold Person Paralyzed repeat-save tracking.
     pub hold_person_dc: i32,
     pub hold_person_src: Option<usize>,
+    pub hold_person_heightened: bool,
     pub call_lightning: Option<CallLightningState>,
 }
 
@@ -544,9 +546,16 @@ impl Fight {
         if self.units[u].dead() {
             return;
         }
-        let hp_dc = self.druid_state(u).map_or(0, |s| s.hold_person_dc);
+        let (hp_dc, hp_src, hp_ht) = self.druid_state(u).map_or((0, None, false), |s| {
+            (s.hold_person_dc, s.hold_person_src, s.hold_person_heightened)
+        });
         if hp_dc > 0 && self.units[u].has(St::Paralyzed) {
+            let prev_ht = self.heightened;
+            if self.rule_version >= 30 && hp_ht {
+                self.heightened = Some((hp_src.unwrap_or(u), Some(u), false));
+            }
             let save = self.r29_roll_save(u, Ability::Wis, hp_dc, true, false);
+            self.heightened = prev_ht;
             if save >= hp_dc {
                 self.units[u].statuses.retain(|&s| s != St::Paralyzed);
                 if self.druid_state(u).map_or(true, |s| s.sleep_stage == 0) {
@@ -555,18 +564,28 @@ impl Fight {
                 if let Some(ds) = self.units[u].druid_state.as_mut() {
                     ds.hold_person_dc = 0;
                     ds.hold_person_src = None;
+                    ds.hold_person_heightened = false;
+                    ds.hold_person_heightened = false;
                 }
             }
         }
-        let (sl_stage, sl_dc) = self.druid_state(u).map_or((0, 0), |s| (s.sleep_stage, s.sleep_dc));
+        let (sl_stage, sl_dc, sl_src, sl_ht) = self.druid_state(u).map_or((0, 0, None, false), |s| {
+            (s.sleep_stage, s.sleep_dc, s.sleep_src, s.sleep_heightened)
+        });
         if sl_stage == 1 && sl_dc > 0 {
+            let prev_ht = self.heightened;
+            if self.rule_version >= 30 && sl_ht {
+                self.heightened = Some((sl_src.unwrap_or(u), Some(u), false));
+            }
             let save = self.r29_roll_save(u, Ability::Wis, sl_dc, true, false);
+            self.heightened = prev_ht;
             if save >= sl_dc {
                 self.units[u].statuses.retain(|&s| s != St::Incapacitated);
                 if let Some(ds) = self.units[u].druid_state.as_mut() {
                     ds.sleep_stage = 0;
                     ds.sleep_dc = 0;
                     ds.sleep_src = None;
+                    ds.sleep_heightened = false;
                 }
             } else {
                 if !self.units[u].has(St::Unconscious) {
@@ -832,6 +851,31 @@ impl Fight {
         (nat, nat + atk_bonus)
     }
 
+    /// Creatures inside a 2024 Sleep 5-ft sphere (living, conscious, opposing).
+    pub(crate) fn sleep_2024_area_targets(&self, u: usize, center: Pos) -> Vec<usize> {
+        let src_team = self.units[u].team;
+        self.units
+            .iter()
+            .enumerate()
+            .filter(|(_, x)| {
+                !x.dead()
+                    && !x.unconscious()
+                    && x.team != src_team
+                    && (x.pos.0 - center.0).abs().max((x.pos.1 - center.1).abs()) <= 1
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// Creatures inside a 2024 Sleep 5-ft sphere that actually make a Wisdom save
+    /// (excluding sleep-immune creatures like Undead / Exhaustion-immune constructs).
+    pub(crate) fn sleep_2024_save_targets(&self, u: usize, center: Pos) -> Vec<usize> {
+        self.sleep_2024_area_targets(u, center)
+            .into_iter()
+            .filter(|&i| !immune_to_sleep_2024(&self.units[i].t))
+            .collect()
+    }
+
     /// Candidate builder for all 12 curated Rule 29 Druid / Circle of the Land spells.
     pub fn build_rule29_casts(
         &mut self,
@@ -851,7 +895,7 @@ impl Fight {
                 targets,
                 multi: false,
                 point,
-                mm: None,
+                mm: None, heightened_target: None,
                 dt: None,
             }))
         };
@@ -890,7 +934,7 @@ impl Fight {
                             targets: combo,
                             multi: true,
                             point: None,
-                            mm: None,
+                            mm: None, heightened_target: None,
                             dt: None,
                         })));
                         let mut k = need;
@@ -1107,6 +1151,10 @@ impl Fight {
         let dc = self.units[u].t.caster.as_ref().map_or(13, |sp| sp.dc);
         let _atk = self.units[u].t.caster.as_ref().map_or(5, |sp| sp.spell_attack);
         let lvl = self.units[u].t.level;
+        let armed_heightened = self.rule_version >= 30 && c.mm == Some(crate::spells::Mm::Heightened);
+        if armed_heightened {
+            self.heightened = Some((u, c.heightened_target, false));
+        }
         match c.spell {
             Shillelagh => {
                 self.druid_state_mut(u).shillelagh = true;
@@ -1203,9 +1251,11 @@ impl Fight {
                         if !self.units[t].has(St::Incapacitated) {
                             self.units[t].statuses.push(St::Incapacitated);
                         }
+                        let is_ht = armed_heightened && c.heightened_target.map_or(true, |ht| ht == t);
                         let ds = self.druid_state_mut(t);
                         ds.hold_person_dc = dc;
                         ds.hold_person_src = Some(u);
+                        ds.hold_person_heightened = is_ht;
                     }
                 }
             }
@@ -1247,19 +1297,7 @@ impl Fight {
             }
             Sleep => {
                 let center = c.point.unwrap_or(self.units[u].pos);
-                let src_team = self.units[u].team;
-                let targets: Vec<usize> = self
-                    .units
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, x)| {
-                        !x.dead()
-                            && !x.unconscious()
-                            && x.team != src_team
-                            && (x.pos.0 - center.0).abs().max((x.pos.1 - center.1).abs()) <= 1
-                    })
-                    .map(|(i, _)| i)
-                    .collect();
+                let targets = self.sleep_2024_area_targets(u, center);
                 for t in targets {
                     if immune_to_sleep_2024(&self.units[t].t) {
                         if self.web_replay_version >= 32 {
@@ -1278,10 +1316,12 @@ impl Fight {
                         if !self.units[t].has(St::Incapacitated) {
                             self.units[t].statuses.push(St::Incapacitated);
                         }
+                        let is_ht = armed_heightened && c.heightened_target.map_or(true, |ht| ht == t);
                         let ds = self.druid_state_mut(t);
                         ds.sleep_stage = 1;
                         ds.sleep_dc = dc;
                         ds.sleep_src = Some(u);
+                        ds.sleep_heightened = is_ht;
                     }
                 }
             }
@@ -1296,6 +1336,13 @@ impl Fight {
                 });
             }
             _ => {}
+        }
+        if armed_heightened {
+            self.heightened = None;
+            let cost = crate::spells::Mm::Heightened.cost();
+            if self.units[u].sorcery_points >= cost {
+                self.units[u].sorcery_points -= cost;
+            }
         }
     }
 }

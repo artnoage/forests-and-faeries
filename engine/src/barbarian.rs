@@ -233,7 +233,7 @@ impl Fight {
 
     /// `RageAction.can`, `ExtendRageAction.can`, `RecklessAttackAction.can`
     /// and `CleaveAttackAction.build_all`.
-    pub(crate) fn barbarian_candidates(&self, u: usize, out: &mut Vec<Act>) {
+    pub fn barbarian_candidates(&self, u: usize, out: &mut Vec<Act>) {
         let unit = &self.units[u];
         if unit.t.barbarian {
             if unit.rage_count >= 1 && !self.is_raging(u) && !unit.t.heavy_armor && !unit.incapacitated() && unit.bonus > 0
@@ -250,7 +250,7 @@ impl Fight {
         if let Some((atk, cands)) = &unit.cleave {
             if self.own_turn(u) && self.attack_available(u, *atk) {
                 for &t in cands {
-                    if !self.units[t].dead() {
+                    if !self.units[t].dead() && (self.rule_version < 30 || !self.is_charmed_by(u, t)) {
                         out.push(Act::Cleave { atk: *atk, target: t });
                     }
                 }

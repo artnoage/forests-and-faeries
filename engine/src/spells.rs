@@ -43,6 +43,8 @@ pub struct Cast {
     pub point: Option<Pos>,
     /// Sorcerer Metamagic option of this casting.
     pub mm: Option<Mm>,
+    /// Explicit single target chosen for Heightened Spell (rule >= 30, SRD p. 67).
+    pub heightened_target: Option<usize>,
     /// Damage type chosen at build time (Sorcerous Burst, Chromatic Orb).
     pub dt: Option<Dmg>,
 }
@@ -974,7 +976,17 @@ impl Fight {
             }
             for (at_level, free) in self.cast_payments(u, spell) {
                 if crate::druid::is_rule29_spell(spell) {
+                    let before = out.len();
                     self.build_rule29_casts(u, spell, at_level, free, out);
+                    if self.rule_version >= 30 && out.len() > before {
+                        let base_casts: Vec<Cast> = out[before..]
+                            .iter()
+                            .filter_map(|a| if let Act::Spell(c) = a { Some((**c).clone()) } else { None })
+                            .collect();
+                        for c in &base_casts {
+                            self.metamagic_variants(u, c, out);
+                        }
+                    }
                 } else {
                     self.build_casts(u, spell, at_level, free, auto_target, out);
                 }
@@ -1064,7 +1076,7 @@ impl Fight {
             if multi {
                 targets.sort_by(|&a, &b| self.units[a].id.cmp(&self.units[b].id));
             }
-            let cast = Cast { spell, at_level, free, targets, multi, point, mm: None, dt };
+            let cast = Cast { spell, at_level, free, targets, multi, point, mm: None, heightened_target: None, dt };
             self.metamagic_variants(u, &cast, out);
             out.push(Act::Spell(Box::new(cast)));
         }
@@ -1088,7 +1100,7 @@ impl Fight {
                         continue;
                     }
                     if self.opposing(u, t) {
-                        if !self.units[t].conscious() {
+                        if !self.units[t].conscious() || (self.rule_version >= 30 && self.is_charmed_by(u, t)) {
                             continue;
                         }
                         let dt = self.best_spark_type(t);
@@ -1113,6 +1125,9 @@ impl Fight {
                             for to in self.force_moves(force) { out.push(Act::SpiritualWeaponMove { to }); }
                         }
                         for t in targets {
+                            if self.rule_version >= 30 && self.is_charmed_by(u, t) {
+                                continue;
+                            }
                             out.push(Act::SpiritualWeaponAttack { target: t });
                         }
                     }
@@ -2317,7 +2332,7 @@ impl Fight {
         self.acquire_targets(caster, 120, TargetTypes::Enemies).into_iter().map(|target| {
             Act::Spell(Box::new(Cast {
                 spell: SpellId::ScorchingRay, at_level: rays.level, free: rays.free,
-                targets: vec![target], multi: false, point: None, mm: rays.metamagic, dt: None,
+                targets: vec![target], multi: false, point: None, mm: rays.metamagic, heightened_target: None, dt: None,
             }))
         }).collect()
     }
@@ -2382,7 +2397,7 @@ impl Fight {
         let mut rerolled = 0;
         let t0 = c.targets.first().copied();
         if c.mm == Some(Mm::Heightened) {
-            self.heightened = Some((u, false));
+            self.heightened = Some((u, c.heightened_target, false));
         }
         match c.spell {
             SacredFlame => {
@@ -3054,6 +3069,9 @@ impl Fight {
                         self.register_effect(t, EffKey::Invisible, obj, Some(3600));
                         self.register_hook(t, HookEv::AttackResolved, HookKind::InvisibilityBreak, obj, Some(3600));
                         self.register_hook(t, HookEv::SpellCast, HookKind::InvisibilityBreak, obj, Some(3600));
+                        if self.rule_version >= 30 {
+                            self.register_hook(t, HookEv::DealtDamage, HookKind::InvisibilityBreak, obj, Some(3600));
+                        }
                         if !self.units[t].has(St::Invisible) {
                             self.units[t].statuses.push(St::Invisible);
                         }
@@ -3737,7 +3755,7 @@ mod r29_turn_undead_tests {
                 targets: vec![],
                 point: Some((5, 5)),
                 dt: None,
-                mm: None,
+                mm: None, heightened_target: None,
                 multi: false,
             },
         );

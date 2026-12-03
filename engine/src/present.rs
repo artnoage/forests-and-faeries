@@ -32,7 +32,7 @@ use crate::tape::{DrawVal, Ev, Placement};
 use crate::trace::Trace;
 use crate::web_events::{DeathSave, SaveOutcome, WebEv};
 
-pub const CURRENT_WEB_REPLAY_VERSION: u8 = 32;
+pub const CURRENT_WEB_REPLAY_VERSION: u8 = 33;
 
 pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
     match replay_version {
@@ -51,12 +51,14 @@ pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
         28 => 26,
         29 => 27,
         30 => 28,
-        _ => 29,
+        31 | 32 => 29,
+        _ => 30,
     }
 }
 
 fn min_web_replay_version_for_rule(min_rule: i32) -> u8 {
     match min_rule {
+        30 => 33,
         29 => 31,
         28 => 30,
         27 => 29,
@@ -1222,7 +1224,12 @@ impl WebArena {
                     extra.push(format!("at level {}", c.at_level));
                 }
                 if let Some(mm) = c.mm {
-                    extra.push(mm.key().replace('_', " "));
+                    if let Some(ht) = c.heightened_target.filter(|_| c.point.is_some() || c.multi) {
+                        let ht_name = if self.concealed_from_heroes(ht) { "something unseen" } else { self.unit_display_name(ht) };
+                        extra.push(format!("{} on {}", mm.key().replace('_', " "), ht_name));
+                    } else {
+                        extra.push(mm.key().replace('_', " "));
+                    }
                 }
                 let suffix = if extra.is_empty() { String::new() } else { format!(" ({})", extra.join(", ")) };
                 let on_targets = if self.replay_version >= 32 {
@@ -3708,6 +3715,9 @@ impl WebArena {
                         if def.save_immune && f.units[t].save_immune_to.contains(&(actor, def.name)) {
                             continue;
                         }
+                        if f.rule_version() >= 30 && f.is_charmed_by(actor, t) {
+                            continue;
+                        }
                         visible_target_squares.extend(f.unit_cells(t));
                         non_spell.push(Act::Attack { atk: ai, target: t, reaction: false });
                     }
@@ -3869,6 +3879,13 @@ impl WebArena {
         // Filter (`_human_filter`) and build sort keys (`FFArena._build_candidates`)
         let mut keyed: Vec<(FFArenaKey, HumanCandidate, Vec<usize>, Vec<String>, Option<Pos>, &'static str, Option<Pos>)> = Vec::new();
         for cand in raw_cands {
+            if let Act::Spell(ref c) = cand.act {
+                if let Some(ht) = c.heightened_target.filter(|_| c.point.is_some() || c.multi) {
+                    if self.concealed_from_heroes(ht) {
+                        continue;
+                    }
+                }
+            }
             let (targets, target_ids, dest, weapon, point, spell_opt, at_lvl_str, mm_str, mode_str, thrown_str, path_str) = {
                 let f = self.fight.as_ref().unwrap();
                 match &cand.act {
@@ -3925,7 +3942,11 @@ impl WebArena {
                     }
                     Act::Spell(c) => {
                         let tids: Vec<String> = c.targets.iter().map(|&t| f.units[t].id.clone()).collect();
-                        let mm = c.mm.map_or("None".to_string(), |m| m.key().to_string());
+                        let mm = match (c.mm, c.heightened_target.filter(|_| c.point.is_some() || c.multi)) {
+                            (Some(m), Some(ht)) => format!("{}:{}", m.key(), f.units[ht].id),
+                            (Some(m), None) => m.key().to_string(),
+                            (None, _) => "None".to_string(),
+                        };
                         (
                             c.targets.clone(),
                             tids,
@@ -4379,7 +4400,11 @@ impl WebArena {
             option_parts.push(m.replace('_', " "));
         }
         if let Some(mm) = mm_opt {
-            option_parts.push(mm.replace('_', " "));
+            if let Some(ht) = spell_opt.and_then(|c| c.heightened_target.filter(|_| c.point.is_some() || c.multi)) {
+                option_parts.push(format!("{} ({})", mm.replace('_', " "), self.unit_display_name(ht)));
+            } else {
+                option_parts.push(mm.replace('_', " "));
+            }
         }
 
         // Exact `UndeadWebArena._cost` + `FFArena._action_view`
@@ -4646,7 +4671,14 @@ impl WebArena {
                     if let Some(t) = f.units.iter().position(|unit| unit.id == id) {
                         let area = matches!(&cand.act, Act::DragonsBreathExhale)
                             || matches!(&cand.act, Act::Spell(c) if matches!(c.spell, SpellId::AcidSplash | SpellId::BurningHands));
-                        let bonus = if area { f.known_point_cover(origin, t, hidden) } else { f.known_cover(origin, t, hidden) };
+                        let from_actor = !area && (matches!(&cand.act, Act::Attack { .. } | Act::Cleave { .. } | Act::DragonsBreathExhale) || matches!(&cand.act, Act::Spell(c) if !matches!(c.spell, SpellId::AcidSplash | SpellId::SpiritualWeapon)));
+                        let bonus = if area {
+                            f.known_point_cover(origin, t, hidden)
+                        } else if self.replay_version >= 33 && from_actor {
+                            f.known_cover_from_unit(actor, t, hidden)
+                        } else {
+                            f.known_cover(origin, t, hidden)
+                        };
                         if bonus > 0 && hidden & (1 << t) == 0 { bonuses.insert(id.to_owned(), json!(bonus)); }
                     }
                 }
@@ -6769,5 +6801,76 @@ mod tests {
         assert_eq!(zones.len(), 1);
         assert_eq!(zones[0]["kind"], "entangle");
         assert_eq!(zones[0]["cells"].as_array().unwrap().len(), 4);
+    }
+}
+
+#[cfg(test)]
+mod rule30_heightened_concealment_tests {
+    use super::*;
+    use crate::tape::{DrawVal, Ev, Placement};
+
+    #[test]
+    fn concealed_hidden_monster_is_omitted_from_heightened_spell_pills() {
+        let level = LevelInput {
+            encounter_id: "r30_heightened_conceal".into(),
+            preset_id: "test".into(),
+            theme: "mire".into(),
+            map_name: "Conceal Room".into(),
+            rows: vec![
+                "HHHHHHHHHH".into(),
+                "H........H".into(),
+                "H........H".into(),
+                "H........H".into(),
+                "HHHHHHHHHH".into(),
+            ],
+            scene: json!({"props": []}),
+            level_view: json!({"id": "r30_heightened_conceal", "preset": "test"}),
+            heroes: vec!["curogana".into(), "guy".into()],
+            monsters: vec![
+                ("goblin_warrior-1".into(), "goblin_warrior".into(), "Goblin 1".into()),
+                ("goblin_warrior-2".into(), "goblin_warrior".into(), "Goblin 2".into()),
+            ],
+            suggested_placements: vec![
+                Placement { id: "curogana".into(), x: 1, y: 2 },
+                Placement { id: "guy".into(), x: 5, y: 1 },
+                Placement { id: "goblin_warrior-1".into(), x: 5, y: 2 },
+                Placement { id: "goblin_warrior-2".into(), x: 6, y: 2 },
+            ],
+            custom_heroes: Vec::new(),
+        };
+        let draws = vec![
+            Ev::Draw { who: "curogana".into(), tag: "initiative".into(), sides: 20, mode: "n".into(), v: DrawVal::One(20), expr: None },
+            Ev::Draw { who: "guy".into(), tag: "initiative".into(), sides: 20, mode: "a".into(), v: DrawVal::Two([10, 10]), expr: None },
+            Ev::Draw { who: "goblin_warrior-1".into(), tag: "initiative".into(), sides: 20, mode: "n".into(), v: DrawVal::One(5), expr: None },
+            Ev::Draw { who: "goblin_warrior-2".into(), tag: "initiative".into(), sides: 20, mode: "n".into(), v: DrawVal::One(1), expr: None },
+        ];
+        let mut arena = WebArena::with_versioned_replay_draws(
+            level, draws, 0, "c".into(), "e".into(), CURRENT_WEB_REPLAY_VERSION,
+        ).unwrap();
+        let st = arena.start().unwrap();
+        assert_eq!(st["turn_id"], "curogana");
+        // Mark goblin_warrior-2 as Hidden + Invisible (unseen by heroes) in AI mode!
+        {
+            let f = arena.fight.as_mut().unwrap();
+            let g2 = f.units.iter().position(|u| u.id == "goblin_warrior-2").unwrap();
+            f.units[g2].add_status(St::Hidden);
+            f.units[g2].add_status(St::Invisible);
+            f.units[g2].hidden_stealth = Some(30);
+        }
+        arena.cache_revision = None;
+        let st2 = arena.state();
+        let heightened_options: Vec<String> = st2["actions"].as_array().unwrap().iter().filter_map(|a| {
+            if a.get("spell").and_then(Value::as_str) != Some("acid_splash") {
+                return None;
+            }
+            if a.get("x").and_then(Value::as_i64) != Some(5) || a.get("y").and_then(Value::as_i64) != Some(2) {
+                return None;
+            }
+            let opt = a.get("option").and_then(Value::as_str)?;
+            if opt.starts_with("heightened spell") { Some(opt.to_string()) } else { None }
+        }).collect();
+        assert!(heightened_options.iter().any(|o| o.contains("Goblin 1")), "visible Goblin 1 offered: {heightened_options:?}");
+        assert!(heightened_options.iter().any(|o| o.contains("Guy")), "visible ally Guy offered: {heightened_options:?}");
+        assert!(!heightened_options.iter().any(|o| o.contains("Goblin 2")), "concealed Goblin 2 must NOT leak: {heightened_options:?}");
     }
 }

@@ -39,6 +39,9 @@ pub struct RollObj {
     pub halved: bool,
     /// `DieRoll.half()` records the roll it halves (`source_roll`).
     pub source: Option<usize>,
+    /// Sorcerous Burst `(extra_used, cap)` so Empowered Spell rerolls landing on 8
+    /// trigger exploding d8s up to the casting's remaining spellcasting-mod cap.
+    pub burst_meta: Option<(usize, usize)>,
 }
 
 impl RollObj {
@@ -1353,19 +1356,73 @@ impl Fight {
         // eligible: Empowered needs a YAML `damage_type`; Heightened a save
         let empowered = matches!(base.spell, AcidSplash | Firebolt | RayOfFrost | BurningHands | Thunderwave | Shatter
             | ScorchingRay | MagicMissile | ChromaticOrb | SacredFlame | GuidingBolt
-            | ViciousMockery | StarryWisp | PoisonSpray | Fireball | LightningBolt);
+            | ViciousMockery | StarryWisp | PoisonSpray | Fireball | LightningBolt)
+            || (self.rule_version >= 30 && base.spell == SorcerousBurst);
         let heightened = matches!(base.spell, AcidSplash | BurningHands | Thunderwave | Shatter | Command | SacredFlame
             | FaerieFire | ViciousMockery | Fireball | LightningBolt | HypnoticPattern)
-            || (self.rule_version >= 27 && matches!(base.spell, PoisonSpray | RayOfSickness));
+            || (self.rule_version >= 27 && matches!(base.spell, PoisonSpray | RayOfSickness))
+            || (self.rule_version >= 30 && matches!(base.spell, HoldPerson | Sleep));
         if knows(Mm::Empowered) && sp >= Mm::Empowered.cost() && empowered {
             let mut v = base.clone();
             v.mm = Some(Mm::Empowered);
             out.push(Act::Spell(Box::new(v)));
         }
         if knows(Mm::Heightened) && sp >= Mm::Heightened.cost() && heightened {
-            let mut v = base.clone();
-            v.mm = Some(Mm::Heightened);
-            out.push(Act::Spell(Box::new(v)));
+            if self.rule_version < 30 {
+                let mut v = base.clone();
+                v.mm = Some(Mm::Heightened);
+                v.heightened_target = None;
+                out.push(Act::Spell(Box::new(v)));
+            } else {
+                for ht in self.heightened_eligible_targets(u, base) {
+                    let mut v = base.clone();
+                    v.mm = Some(Mm::Heightened);
+                    v.heightened_target = Some(ht);
+                    out.push(Act::Spell(Box::new(v)));
+                }
+            }
+        }
+    }
+
+    /// Living opposing creatures affected by `base` that can be chosen as the
+    /// single target of Heightened Spell (SRD 5.2.1 p. 67), in battle unit order.
+    fn heightened_eligible_targets(&self, u: usize, base: &Cast) -> Vec<usize> {
+        use SpellId::*;
+        if let Some(p) = base.point {
+            if base.spell == Sleep {
+                return self.sleep_2024_save_targets(u, p);
+            }
+            let origin = self.units[u].pos;
+            let squares = match base.spell {
+                AcidSplash => self.squares_in_radius(p, 5, true),
+                Shatter => self.squares_in_radius(p, 10, true),
+                Fireball => self.squares_in_radius(p, 20, true),
+                BurningHands => self.squares_in_cone(origin, p, 3, true),
+                Thunderwave => self.cube_squares(origin, p, 3),
+                LightningBolt => self.squares_in_line(origin, p, 100, 5),
+                FaerieFire => self.faerie_fire_squares(p),
+                HypnoticPattern => self.cube_area_squares(p, 30),
+                Sleep => self.squares_in_radius(p, 5, true),
+                _ => Vec::new(),
+            };
+            let exclude_caster = matches!(base.spell, BurningHands | Thunderwave | LightningBolt);
+            let mut in_area = vec![false; self.units.len()];
+            for sq in squares {
+                if let Some(occ) = self.token_at(sq) {
+                    if !self.units[occ].dead() && (!exclude_caster || occ != u) {
+                        in_area[occ] = true;
+                    }
+                }
+            }
+            (0..self.units.len()).filter(|&i| in_area[i]).collect()
+        } else {
+            let mut out = Vec::new();
+            for &t in &base.targets {
+                if !self.units[t].dead() && !out.contains(&t) {
+                    out.push(t);
+                }
+            }
+            out
         }
     }
 
@@ -1975,7 +2032,7 @@ impl Fight {
 
     fn new_roll(&mut self, u: usize, tag: &str, n: i32, sides: i32, modifier: i32, rolls: &mut Vec<RollObj>) -> usize {
         let r = self.roll_dice(u, tag, n, sides);
-        rolls.push(RollObj { sides, rolls: r, modifier, penalty: 0, halved: false, source: None });
+        rolls.push(RollObj { sides, rolls: r, modifier, penalty: 0, halved: false, source: None, burst_meta: None });
         rolls.len() - 1
     }
 
@@ -2127,7 +2184,7 @@ impl Fight {
                                     pending += 1;
                                 }
                             }
-                            rolls.push(RollObj { sides: 8, rolls: faces, modifier: 0, penalty: 0, halved: false, source: None });
+                            rolls.push(RollObj { sides: 8, rolls: faces, modifier: 0, penalty: 0, halved: false, source: None, burst_meta: Some((extra as usize, cap as usize)) });
                             let i = rolls.len() - 1;
                             items.push(Item::RDamage(DmgRef { t, dt, crit: nat20, dmg: if hit { i } else { Fight::half_of(rolls, i) }, droll: i, save: None, save_info: None, atk_roll_fmt: atk_fmt }));
                         }
@@ -2443,6 +2500,7 @@ impl Fight {
         }
         cands.sort();
         let mut changed: Vec<usize> = Vec::new();
+        let mut burst_eights: Vec<(usize, usize)> = Vec::new();
         for &(_, gi, di) in cands.iter().take(limit) {
             let g = groups[gi];
             let new = self.roll_dice(u, "empowered_spell", 1, rolls[g].sides)[0];
@@ -2452,6 +2510,29 @@ impl Fight {
             rolls[g].rolls[di] = new;
             if !changed.contains(&g) {
                 changed.push(g);
+            }
+            if self.rule_version >= 30 && new == 8 && rolls[g].burst_meta.is_some() {
+                if let Some(entry) = burst_eights.iter_mut().find(|(idx, _)| *idx == g) {
+                    entry.1 += 1;
+                } else {
+                    burst_eights.push((g, 1));
+                }
+            }
+        }
+        if self.rule_version >= 30 {
+            for (g, mut pending) in burst_eights {
+                if let Some((mut extra, cap)) = rolls[g].burst_meta {
+                    while pending > 0 && extra < cap {
+                        let face = self.roll_dice(u, "spells.sorcerous_burst", 1, 8)[0];
+                        rolls[g].rolls.push(face);
+                        extra += 1;
+                        pending -= 1;
+                        if face == 8 {
+                            pending += 1;
+                        }
+                    }
+                    rolls[g].burst_meta = Some((extra, cap));
+                }
             }
         }
         for (copy, orig) in copies {
@@ -2659,7 +2740,7 @@ impl Fight {
                 targets: vec![t],
                 multi: false,
                 point: None,
-                mm: None,
+                mm: None, heightened_target: None,
                 dt: None,
             }));
             let chosen = self.select_reaction(t, vec![act]);

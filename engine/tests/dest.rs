@@ -421,3 +421,54 @@ fn rule21_dest_squeeze_entry_exit_and_passthrough() {
     assert!(!kinds3.iter().any(|k| matches!(k, RowKind::Walk(p) if p.last() == Some(&(4, 3)))),
         "must not offer landing at (4,3) where unsqueezed 2x2 would overwrite ally at (4,4)");
 }
+
+#[test]
+fn rule30_pc_pass_through_multi_square_native_choice_maps_to_dest_row() {
+    // Reproduces the batch.rs:257 panic on Rule >= 26 when a PC's native_choice
+    // is a multi-square move crossing an ally (e.g. Colours c7 seeds 5 & 8).
+    let corridor = [
+        "HHHHHHH",
+        "H.....H",
+        "HHHHHHH",
+    ];
+    let e = fixed(
+        &corridor,
+        &[("guy", 1, 1), ("chruna", 2, 1)],
+        &[("zombie-1", 4, 1)],
+    );
+    let s = EpisodeSpec { encounter: e.id.clone(), map_seed: 0, layout_seed: 5, dice_seed: 5, offset_x: -1, offset_y: -1 };
+    let mut c = cfg();
+    c.scores = true;
+    for rv in [30] {
+        let mut g = Game::with_rule_version(&e, &s, [EXT, Controller::Native], &[], &c, ContentPool::global(), rv).unwrap();
+        g.moves = MoveMode::Dest;
+        // Advance to mara_l3's turn
+        let mut guard = 0;
+        while let Some(d) = g.env.decision() {
+            if g.env.fight.units[d.actor].id == "guy" {
+                break;
+            }
+            end_turn(&mut g);
+            guard += 1;
+            assert!(guard < 20, "never reached mara_l3");
+        }
+        let d_raw = g.env.decision().expect("mara_l3 decision");
+        let chosen_raw = d_raw.native_choice.expect("scored native_choice");
+        assert!(matches!(&d_raw.legal[chosen_raw], Act::Move(p) if p.len() > 2),
+            "expected multi-square pass-through native move at rule {rv}, got {:?}", d_raw.legal[chosen_raw]);
+        // Must NOT panic in dest_decision, must preserve native_choice and its score!
+        let (pres, kinds) = g.presented().expect("dest_decision succeeded");
+        let idx = pres.native_choice.expect("presented native_choice");
+        assert_eq!(pres.legal[idx], d_raw.legal[chosen_raw]);
+        assert!(matches!(kinds[idx], RowKind::Walk(_)));
+        let raw_score = d_raw.native_raw.as_ref().unwrap()[chosen_raw];
+        assert_eq!(pres.native_raw.as_ref().unwrap()[idx], raw_score);
+        check_presented(&g);
+    }
+
+    // Rule 17 must remain untouched (PC multi-square crossings are not native-scored at rule < 26).
+    let mut g17 = Game::with_rule_version(&e, &s, [EXT, Controller::Native], &[], &c, ContentPool::global(), 17).unwrap();
+    g17.moves = MoveMode::Dest;
+    let (pres17, _) = g17.presented().expect("rule 17 dest_decision succeeded");
+    assert!(pres17.native_choice.is_some());
+}

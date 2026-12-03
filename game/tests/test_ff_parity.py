@@ -538,9 +538,10 @@ def test_batch_env_rule_version_isolation_and_rule17_curogana_compat(tmp_path: P
         26: '92ac9e92840bfd5f786da30a6da55d1f58d9fd03',
         27: 'b6f9e3137cc6560e11dcf5be742df479471c41eb',
         28: 'ddcb715090c134ffc9fd7ddc2c1ad81349626b49',
-        29: ember_rs.NATURAL20_COMMIT,
+        29: '5b5a19adc91b4062b67a2b8c45ba5789a5082c28',
+        30: ember_rs.NATURAL20_COMMIT,
     }
-    for rv in (18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29):
+    for rv in (18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30):
         expected_commit = rule_pins[rv]
         env_v = ember_rs.BatchEnv(n_slots=1, catalog=[row], threads=1, rule_version=rv)
         assert env_v.rule_version == rv
@@ -554,7 +555,7 @@ def test_batch_env_rule_version_isolation_and_rule17_curogana_compat(tmp_path: P
     # Every rule-version pin must match real provenance / reference history (never a typo or made-up hash).
     repo_root = Path(__file__).resolve().parents[2]
     ref_pin = (repo_root / 'engine' / 'reference' / 'NATURAL20_COMMIT').read_text(encoding='utf-8').strip()
-    assert rule_pins[29] == ref_pin
+    assert rule_pins[30] == ref_pin
     srd_commits = {
         json.loads(p.read_text(encoding='utf-8')).get('provenance', {}).get('natural20_commit')
         for p in (repo_root / 'engine' / 'content' / 'srd').glob('*.json')

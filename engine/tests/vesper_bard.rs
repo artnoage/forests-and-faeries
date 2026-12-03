@@ -105,7 +105,7 @@ fn faerie_fire_cancels_invisibility_grants_advantage_and_casts_dim_light() {
             spell: SpellId::FaerieFire,
             at_level: 1,
             free: false,
-            mm: None,
+            mm: None, heightened_target: None,
             dt: None,
             targets: Vec::new(),
             multi: false,
@@ -166,7 +166,7 @@ fn see_invisibility_replaces_burning_hands_only_at_v18_and_shows_per_active_hero
         custom_heroes: Vec::new(),
     };
     let mut game = WebArena::new(level, 5, 0, "csrf".into(), "enc".into()).unwrap();
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 32);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 33);
     game.start().unwrap();
 
     // Advance to Curogana's turn via public API? We can use Fight directly via WebArena state by forcing turns cleanly:
@@ -333,7 +333,7 @@ fn vicious_mockery_hits_invisible_heard_foe_and_starry_wisp_cancels_invisibility
                 spell: SpellId::StarryWisp,
                 at_level: 0,
                 free: false,
-                mm: None,
+                mm: None, heightened_target: None,
                 dt: None,
                 targets: vec![1],
                 multi: false,
@@ -544,7 +544,7 @@ fn vesper_spell_targeting_matches_natural20_perception_and_clear_path() {
         targets: vec![1],
         multi: false,
         point: None,
-        mm: None,
+        mm: None, heightened_target: None,
         dt: None,
     };
     // Adjacent Sea Hag (AC 14) -> ranged spell attack at Disadvantage, +5 to hit: 0.60^2 * 9.0 = 3.24
@@ -558,7 +558,7 @@ fn vesper_spell_targeting_matches_natural20_perception_and_clear_path() {
         targets: vec![0],
         multi: true,
         point: None,
-        mm: None,
+        mm: None, heightened_target: None,
         dt: None,
     };
     fb.execute_action(0, &Act::Spell(Box::new(bless)));
@@ -701,7 +701,7 @@ fn cutting_words_damage_keeps_standing_ally_and_applies_once_to_shared_area_roll
             spell: SpellId::Shatter,
             at_level: 2,
             free: false,
-            mm: None,
+            mm: None, heightened_target: None,
             dt: None,
             targets: Vec::new(),
             multi: false,
@@ -915,7 +915,7 @@ fn batch_defaults_to_rule_17_and_maps_n20_commit_per_rule_version() {
         NATURAL20_COMMIT_RULE_25, NATURAL20_COMMIT_RULE_26, NATURAL20_COMMIT_RULE_27,
     };
     assert_eq!(DEFAULT_BATCH_RULE_VERSION, 17);
-    assert_eq!(CURRENT_RULE_VERSION, 29);
+    assert_eq!(CURRENT_RULE_VERSION, 30);
     assert_eq!(natural20_commit_for_rule_version(17), NATURAL20_COMMIT_RULE_17);
     assert_eq!(natural20_commit_for_rule_version(18), NATURAL20_COMMIT_RULE_18_19);
     assert_eq!(natural20_commit_for_rule_version(19), NATURAL20_COMMIT_RULE_18_19);
@@ -927,7 +927,7 @@ fn batch_defaults_to_rule_17_and_maps_n20_commit_per_rule_version() {
     assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);
     assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT_RULE_26);
     assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT_RULE_27);
-    assert_eq!(natural20_commit_for_rule_version(29), NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(30), NATURAL20_COMMIT.trim());
     assert_ne!(NATURAL20_COMMIT_RULE_17, NATURAL20_COMMIT_RULE_18_19);
     assert_ne!(NATURAL20_COMMIT_RULE_18_19, NATURAL20_COMMIT_RULE_20);
     assert_ne!(NATURAL20_COMMIT_RULE_20, NATURAL20_COMMIT_RULE_21);

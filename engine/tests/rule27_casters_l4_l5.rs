@@ -39,8 +39,8 @@ fn make_fight(units: &[(&str, &str, u8, (i32, i32))], seed: u64, rule_version: i
 
 #[test]
 fn rule27_pins_and_four_l5_caster_templates_load() {
-    assert_eq!(CURRENT_RULE_VERSION, 29);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 32);
+    assert_eq!(CURRENT_RULE_VERSION, 30);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 33);
     assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);
     assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT_RULE_26);
     assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT_RULE_27);
@@ -161,7 +161,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
         targets: vec![],
         multi: false,
         point: Some((5, 4)),
-        mm: None,
+        mm: None, heightened_target: None,
         dt: None,
     }));
     f.execute_action(0, &fb);
@@ -179,7 +179,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
         targets: vec![],
         multi: false,
         point: Some((2, 4)),
-        mm: None,
+        mm: None, heightened_target: None,
         dt: None,
     }));
     f.execute_action(0, &lb);
@@ -208,7 +208,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
             targets: vec![0, 1],
             multi: true,
             point: None,
-            mm: None,
+            mm: None, heightened_target: None,
             dt: None,
         })),
     );
@@ -223,7 +223,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
             targets: vec![1],
             multi: true,
             point: None,
-            mm: None,
+            mm: None, heightened_target: None,
             dt: None,
         })),
     );
@@ -243,7 +243,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
             targets: vec![1],
             multi: false,
             point: None,
-            mm: None,
+            mm: None, heightened_target: None,
             dt: Some(Dmg::Fire),
         })),
     );
@@ -269,7 +269,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
             targets: vec![],
             multi: false,
             point: Some((3, 2)),
-            mm: None,
+            mm: None, heightened_target: None,
             dt: None,
         })),
     );
@@ -300,7 +300,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
                 targets: vec![],
                 multi: false,
                 point: Some((4, 1)),
-                mm: None,
+                mm: None, heightened_target: None,
                 dt: None,
             })),
         );
@@ -387,7 +387,7 @@ fn rule27_review_e1_e2_m1_m2_hypnotic_pattern_and_shake_awake() {
                 multi: false,
                 point: Some((5, 4)),
                 dt: None,
-                mm: None,
+                mm: None, heightened_target: None,
             })),
         );
         // E1: Blinded g2 must NEVER be afflicted regardless of dice seed!
@@ -447,7 +447,7 @@ fn rule27_review_e1_e2_m1_m2_hypnotic_pattern_and_shake_awake() {
                 multi: false,
                 point: Some((3, 3)),
                 dt: None,
-                mm: None,
+                mm: None, heightened_target: None,
             })),
         );
         // If bard saved and g1 failed, concentration is active; if bard failed, concentration is broken and BOTH are clear!
@@ -548,7 +548,7 @@ fn rule27_review_e3_m4_m5_m6_parity() {
                 multi: true,
                 point: None,
                 dt: None,
-                mm: None,
+                mm: None, heightened_target: None,
             })),
         );
         assert!(f.has_effect(2, EffKey::BeaconOfHope));

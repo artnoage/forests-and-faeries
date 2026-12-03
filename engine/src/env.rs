@@ -684,7 +684,7 @@ impl Env {
         for o in f.order.iter_mut() {
             *o = m(*o);
         }
-        f.heightened = f.heightened.map(|(c, used)| (m(c), used));
+        f.heightened = f.heightened.map(|(c, ht, used)| (m(c), ht.map(m), used));
         for obj in f.objs.iter_mut() {
             obj.source = m(obj.source);
             for t in obj.targets.iter_mut() {

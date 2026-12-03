@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use ember_rs::batch::{
-    natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_28,
+    natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_28, NATURAL20_COMMIT_RULE_29,
 };
 use ember_rs::content::{ContentPool, Dmg, PoolRef, SpellId};
 use ember_rs::engine::{Act, Fight, St, CURRENT_RULE_VERSION};
@@ -51,10 +51,11 @@ fn find_unit(f: &Fight, id: &str) -> usize {
 
 #[test]
 fn rule29_version_pins_and_templates_load() {
-    assert_eq!(CURRENT_RULE_VERSION, 29);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 32);
+    assert_eq!(CURRENT_RULE_VERSION, 30);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 33);
     assert_eq!(natural20_commit_for_rule_version(28), NATURAL20_COMMIT_RULE_28);
-    assert_eq!(natural20_commit_for_rule_version(29), NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(29), NATURAL20_COMMIT_RULE_29);
+    assert_eq!(natural20_commit_for_rule_version(30), NATURAL20_COMMIT.trim());
     assert_ne!(NATURAL20_COMMIT_RULE_28, NATURAL20_COMMIT.trim());
 
     let pool = ContentPool::global();
@@ -210,7 +211,7 @@ fn rule29_curated_spells_core_mechanics() {
             targets: vec![],
             point: Some((4, 2)),
             dt: None,
-            mm: None,
+            mm: None, heightened_target: None,
             multi: false,
         },
     );
@@ -228,7 +229,7 @@ fn rule29_curated_spells_core_mechanics() {
             targets: vec![d],
             point: None,
             dt: None,
-            mm: None,
+            mm: None, heightened_target: None,
             multi: false,
         },
     );
@@ -246,7 +247,7 @@ fn rule29_curated_spells_core_mechanics() {
             targets: vec![],
             point: Some((2, 5)),
             dt: None,
-            mm: None,
+            mm: None, heightened_target: None,
             multi: false,
         },
     );
@@ -279,7 +280,7 @@ fn rule29_bidirectional_fixtures_replay_without_divergence() {
         let tape = ember_rs::tape::Tape::load(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(tape.header.version, 29, "{name}: expected rule_version 29");
         assert!(
-            tape.header.n20_commit == NATURAL20_COMMIT.trim()
+            tape.header.n20_commit == NATURAL20_COMMIT_RULE_29
                 || tape.header.n20_commit == "e6af870c5c641c7da0cfe718a8fb4f8b5bc317d7",
             "{name}: unexpected Rule 29 commit {}",
             tape.header.n20_commit
@@ -593,7 +594,7 @@ fn joseph_17b5ad0f_uncanny_dodge_on_spell_attacks() {
                 targets: vec![r],
                 point: None, multi: false,
                 dt: None,
-                mm: None,
+                mm: None, heightened_target: None,
                 
             }));
             for _ in 0..3 {
@@ -637,7 +638,7 @@ fn joseph_17b5ad0f_uncanny_dodge_on_spell_attacks() {
                 point: None,
                 multi: false,
                 dt: None,
-                mm: None,
+                mm: None, heightened_target: None,
             }));
             f.execute_action(e, &sw);
             let init_dmg = 200 - f.units[r].hp;
@@ -692,7 +693,7 @@ fn joseph_17b5ad0f_uncanny_dodge_on_spell_attacks() {
                 point: None,
                 multi: false,
                 dt: None,
-                mm: None,
+                mm: None, heightened_target: None,
             }));
             f.execute_action(d, &act);
             Some((200 - f.units[r].hp, f.units[r].reaction))
@@ -726,7 +727,7 @@ fn joseph_17b5ad0f_uncanny_dodge_on_spell_attacks() {
         point: None,
         multi: false,
         dt: None,
-        mm: None,
+        mm: None, heightened_target: None,
     }));
     f.execute_action(il, &mm);
     assert!(f.units[r].hp < 200, "Magic Missile must deal damage");
