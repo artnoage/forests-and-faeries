@@ -24,8 +24,12 @@ MAX_FILE_BYTES = 12 * 1024 * 1024
 IMAGE = ('.webp', '.avif')
 AUDIO = ('.opus', '.ogg', '.m4a', '.mp3')
 VIDEO = ('.mp4', '.webm')
+LYRICS = ('.vtt',)
 MOTIONS = {'zoom-in', 'zoom-out', 'pan-left', 'pan-right', 'pan-up', 'pan-down', 'none'}
 SHOT_KEYS = {'image', 'video', 'poster', 'title', 'speaker', 'text', 'audio', 'duration', 'motion', 'alt'}
+SONG_BLOCK_KEYS = {'map', 'ending', 'extra'}
+SONG_MAP_KEYS = {'file', 'title', 'loop', 'volume', 'loop_start', 'loop_end'}
+SONG_TRACK_KEYS = {'id', 'file', 'title', 'lyrics', 'note', 'unlock_after'}
 
 
 def story_ids():
@@ -162,6 +166,9 @@ def check(story_id, levels=None):
             if key in chapter and chapter[key] not in scenes:
                 problems.append(f'{cw}: {key} names an unknown scene')
 
+    if 'songs' in manifest:
+        _check_songs(story_id, manifest['songs'], seen, f'{where} songs', problems)
+
     total = 0
     for name in story_files():
         if not name.startswith(f'story/{story_id}/'):
@@ -178,6 +185,80 @@ def check(story_id, levels=None):
 def _point(p):
     return (isinstance(p, list) and len(p) == 2
             and all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1 for v in p))
+
+
+def _check_vtt(story_id, rel, where, problems):
+    _media(story_id, rel, LYRICS, where, problems)
+    path = story_path(f'{story_id}/{rel}') if isinstance(rel, str) and rel else None
+    if path is None:
+        return
+    try:
+        text = path.read_text(encoding='utf-8')
+    except (OSError, UnicodeDecodeError) as error:
+        problems.append(f'{where}: {rel} could not be read as UTF-8 ({error})')
+        return
+    if not text.lstrip('\ufeff').startswith('WEBVTT') or '-->' not in text:
+        problems.append(f'{where}: {rel} must be a WebVTT file with at least one cue')
+
+
+def _check_song_track(story_id, item, chapter_ids, where, problems, allow_unlock=False):
+    if not isinstance(item, dict):
+        problems.append(f'{where}: must be an object')
+        return
+    allowed = SONG_TRACK_KEYS if allow_unlock else (SONG_TRACK_KEYS - {'unlock_after'})
+    extra = set(item) - allowed
+    if extra:
+        problems.append(f'{where}: unknown keys {sorted(extra)}')
+    _media(story_id, item.get('file'), AUDIO, f'{where} file', problems)
+    if not isinstance(item.get('title'), str) or not item['title'].strip():
+        problems.append(f'{where}: title is required')
+    if 'lyrics' in item:
+        _check_vtt(story_id, item['lyrics'], f'{where} lyrics', problems)
+    if 'note' in item and not isinstance(item['note'], str):
+        problems.append(f'{where}: note must be a string')
+    if allow_unlock and 'unlock_after' in item:
+        if not isinstance(item['unlock_after'], str) or item['unlock_after'] not in chapter_ids:
+            problems.append(f'{where}: unlock_after must name a chapter id')
+
+
+def _check_songs(story_id, songs, chapter_ids, where, problems):
+    if not isinstance(songs, dict):
+        problems.append(f'{where}: must be an object')
+        return
+    extra = set(songs) - SONG_BLOCK_KEYS
+    if extra:
+        problems.append(f'{where}: unknown keys {sorted(extra)}')
+    if 'map' in songs:
+        m = songs['map']
+        mw = f'{where}.map'
+        if not isinstance(m, dict):
+            problems.append(f'{mw}: must be an object')
+        else:
+            bad = set(m) - SONG_MAP_KEYS
+            if bad:
+                problems.append(f'{mw}: unknown keys {sorted(bad)}')
+            _media(story_id, m.get('file'), AUDIO, f'{mw} file', problems)
+            if 'loop' in m and not isinstance(m['loop'], bool):
+                problems.append(f'{mw}: loop must be a boolean')
+            if 'title' in m and (not isinstance(m['title'], str) or not m['title'].strip()):
+                problems.append(f'{mw}: title must be a non-empty string')
+            if 'volume' in m and not (isinstance(m['volume'], (int, float)) and not isinstance(m['volume'], bool) and 0 < m['volume'] <= 1):
+                problems.append(f'{mw}: volume must be between 0 and 1')
+            for k in ('loop_start', 'loop_end'):
+                if k in m and not (isinstance(m[k], (int, float)) and not isinstance(m[k], bool) and m[k] >= 0):
+                    problems.append(f'{mw}: {k} must be a non-negative number')
+            if isinstance(m.get('loop_start'), (int, float)) and isinstance(m.get('loop_end'), (int, float)):
+                if m['loop_end'] <= m['loop_start']:
+                    problems.append(f'{mw}: loop_end must be greater than loop_start')
+    if 'ending' in songs:
+        _check_song_track(story_id, songs['ending'], chapter_ids, f'{where}.ending', problems, allow_unlock=False)
+    if 'extra' in songs:
+        extras = songs['extra']
+        if not isinstance(extras, list):
+            problems.append(f'{where}.extra: must be a list')
+        else:
+            for idx, item in enumerate(extras):
+                _check_song_track(story_id, item, chapter_ids, f'{where}.extra[{idx}]', problems, allow_unlock=True)
 
 
 def check_all():

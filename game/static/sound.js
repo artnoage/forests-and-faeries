@@ -344,7 +344,7 @@
     savePrefs();
     syncControls();
     applyVolumes();
-    document.dispatchEvent(new CustomEvent('ff:sound', { detail: { on: prefs.on } }));
+    document.dispatchEvent(new CustomEvent('ff:sound', { detail: { on: prefs.on, prefs: { ...prefs } } }));
   }
   $('sound-button')?.addEventListener('click', () => {
     const pod = $('sound-pod');
@@ -358,6 +358,7 @@
       prefs[k] = Math.min(1, Math.max(0, Number(e.target.value) / 100));
       savePrefs();
       applyVolumes(0.05);
+      document.dispatchEvent(new CustomEvent('ff:sound', { detail: { on: prefs.on, prefs: { ...prefs } } }));
     });
   }
   $('sound-sfx')?.addEventListener('change', () => sfx('hit', { gain: 0.9 }));

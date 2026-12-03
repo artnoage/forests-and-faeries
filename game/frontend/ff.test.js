@@ -776,3 +776,82 @@ test('Self-only actions highlight the active hero, execute on map/token tap, and
   assert.ok(css.includes('#battlefield .tile.self-tile .tile-face'), '2D map styles self-only tile highlight');
   assert.ok(css.includes('.hotbar-popbar { position: sticky; top: 0; z-index: 4; }'), 'phone popbar stays sticky in view');
 });
+
+test('Campaign songs UI: VTT parsing, MP3 loop padding trim, unlock rules, and CSP safety', async () => {
+  const vm = await import('node:vm');
+  const storySrc = read('static/story.js');
+  const css = read('static/style.css');
+  assert.doesNotMatch(storySrc, /setAttribute\s*\(\s*['"]style['"]/i, 'story.js must not set inline style attributes');
+  assert.ok(storySrc.includes('if (!gestureSeen) return null;'), 'map theme AudioContext waits for user gesture');
+  assert.ok(storySrc.includes('el.inert = true;') && storySrc.includes("e.key === 'Tab'") && storySrc.includes('focusMapFallback()'),
+    'credits modal marks background inert, traps Tab/Shift+Tab, and restores focus on close');
+  assert.ok(css.includes('.story-credits') && css.includes('.story-songs'), 'style.css styles credits and songs list');
+
+  // Execute story.js in a minimal stub DOM to test pure helpers directly.
+  const noop = () => {};
+  const stubEl = () => ({ hidden: true, dataset: {}, innerHTML: '', classList: { add: noop, remove: noop, toggle: noop },
+    addEventListener: noop, querySelector: () => null, querySelectorAll: () => [], appendChild: noop, setAttribute: noop });
+  const storage = new Map();
+  const sandbox = {
+    window: {
+      location: { href: 'http://localhost/' },
+      localStorage: { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: k => storage.delete(k) },
+      addEventListener: noop, setTimeout, clearTimeout, requestAnimationFrame: noop,
+    },
+    document: {
+      documentElement: { dataset: {} },
+      body: { classList: { add: noop, remove: noop } },
+      getElementById: () => stubEl(),
+      querySelector: () => null,
+      addEventListener: noop,
+      dispatchEvent: noop,
+    },
+    URL, CustomEvent: class CustomEvent { constructor(t, o) { this.type = t; this.detail = o?.detail; } },
+    performance: { now: () => 0 }, fetch: async () => ({ ok: false }),
+  };
+  sandbox.window.window = sandbox.window;
+  vm.runInNewContext(storySrc, sandbox);
+  const { parseVTT, activeCueAt, trimLoopBounds, songEntries } = sandbox.window.FFStory._helpers;
+
+  // 1. VTT parser + active cue lookup
+  const vtt = read('story/bell/media/music/song-rattlecap-s-broom.vtt');
+  const cues = parseVTT(vtt);
+  assert.ok(cues.length >= 40, `expected >=40 cues, got ${cues.length}`);
+  assert.equal(activeCueAt(cues, 0).index, -1);
+  assert.equal(activeCueAt(cues, 0).next, cues[0].text);
+  const mid = (cues[5].start + cues[5].end) / 2;
+  assert.equal(activeCueAt(cues, mid).index, 5);
+  assert.equal(activeCueAt(cues, mid).current, cues[5].text);
+
+  // 2. MP3 encoder padding trim: 1105 silent samples at start + 576 silent samples at end
+  const sr = 44100;
+  const total = sr * 10;
+  const pcm = new Float32Array(total);
+  for (let i = 1105; i < total - 576; i++) pcm[i] = 0.25 * Math.sin(i * 0.05);
+  const fakeBuf = { duration: total / sr, sampleRate: sr, length: total, numberOfChannels: 1, getChannelData: () => pcm };
+  const bounds = trimLoopBounds(fakeBuf);
+  assert.ok(bounds.loopStart >= 1100 / sr && bounds.loopStart <= 1120 / sr, `loopStart=${bounds.loopStart}`);
+  assert.ok(bounds.loopEnd >= (total - 580) / sr && bounds.loopEnd <= (total - 570) / sr, `loopEnd=${bounds.loopEnd}`);
+
+  // 3. Unlock rules on Bell manifest
+  const bellManifest = json('story/bell/manifest.json');
+  const mkProg = done => ({
+    completed: () => done,
+    isComplete: i => done.includes(i),
+    current: () => { let i = 0; while (i < bellManifest.chapters.length && done.includes(i)) i++; return i; },
+  });
+  const atStart = songEntries(bellManifest, mkProg([]));
+  assert.equal(atStart.find(s => s.kind === 'ending').unlocked, false, 'ending locked at start');
+  assert.equal(atStart.find(s => s.title === "Rattlecap's Broom").unlocked, false, 'Rattlecap locked before c2');
+
+  const afterC1 = songEntries(bellManifest, mkProg([0]));
+  assert.equal(afterC1.find(s => s.title === "Rattlecap's Broom").unlocked, false, 'Rattlecap still locked after c1');
+
+  const afterC2 = songEntries(bellManifest, mkProg([0, 1]));
+  assert.equal(afterC2.find(s => s.title === "Rattlecap's Broom").unlocked, true, 'Rattlecap unlocks after c2');
+  assert.equal(afterC2.find(s => s.kind === 'ending').unlocked, false, 'ending still locked after c2');
+
+  const finished = songEntries(bellManifest, mkProg([0, 1, 2, 3, 4, 5, 6, 7]));
+  assert.equal(finished.find(s => s.kind === 'ending').unlocked, true, 'ending unlocks once finished');
+  assert.equal(finished.find(s => s.title === "Rattlecap's Broom").unlocked, true);
+});

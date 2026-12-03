@@ -92,11 +92,462 @@
   };
   document.addEventListener('ff:sound', e => {
     const on = Boolean(e.detail?.on);
-    if (on === soundOn) return;
-    soundOn = on;
-    writeStore(SOUND_KEY, soundOn ? 'on' : 'off');
+    if (on !== soundOn) {
+      soundOn = on;
+      writeStore(SOUND_KEY, soundOn ? 'on' : 'off');
+    }
     announceSound();
   });
+
+  // --- Campaign songs: VTT captions, unlock rules, gapless WebAudio map loop, credits -----------
+  const lyricsCache = new Map();       // url -> Promise<Array<{start, end, text}>>
+  const mapBuffers = new Map();        // url -> Promise<AudioBuffer | null>
+  let gestureSeen = false;
+  let mapAudioCtx = null;
+  let mapMusic = null;                 // {url, file, spec, gain, src, bounds, duration, playing}
+  let mapMusicReq = 0;
+  let mapSongPlayer = null;            // active song session on map
+  let creditsPlayer = null;            // active full-screen credits session
+
+  function parseVTTTimestamp(raw) {
+    const parts = String(raw || '').trim().split(':');
+    if (parts.length < 2 || parts.length > 3) return NaN;
+    const nums = parts.map(Number);
+    if (nums.some(n => !Number.isFinite(n) || n < 0)) return NaN;
+    return parts.length === 3 ? nums[0] * 3600 + nums[1] * 60 + nums[2] : nums[0] * 60 + nums[1];
+  }
+
+  function parseVTT(text) {
+    const cues = [];
+    const blocks = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split(/\n{2,}/);
+    for (const block of blocks) {
+      const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
+      if (!lines.length || lines[0].startsWith('WEBVTT') || lines[0].startsWith('NOTE')) continue;
+      const arrowIdx = lines.findIndex(l => l.includes('-->'));
+      if (arrowIdx < 0) continue;
+      const [rawStart, rawRest] = lines[arrowIdx].split('-->');
+      const start = parseVTTTimestamp(rawStart);
+      const end = parseVTTTimestamp(String(rawRest || '').trim().split(/\s+/)[0]);
+      const cueText = lines.slice(arrowIdx + 1).join(' ').trim();
+      if (Number.isFinite(start) && Number.isFinite(end) && end > start && cueText) {
+        cues.push({ start, end, text: cueText });
+      }
+    }
+    cues.sort((a, b) => a.start - b.start);
+    return cues;
+  }
+
+  function activeCueAt(cues, t) {
+    if (!Array.isArray(cues) || !cues.length) return { index: -1, prev: '', current: '', next: '' };
+    let idx = -1;
+    for (let i = 0; i < cues.length; i++) {
+      if (t >= cues[i].start && t < cues[i].end) { idx = i; break; }
+    }
+    if (idx >= 0) {
+      return {
+        index: idx,
+        prev: idx > 0 ? cues[idx - 1].text : '',
+        current: cues[idx].text,
+        next: idx + 1 < cues.length ? cues[idx + 1].text : '',
+      };
+    }
+    if (t < cues[0].start) return { index: -1, prev: '', current: '', next: cues[0].text };
+    let last = -1;
+    for (let i = 0; i < cues.length; i++) if (t >= cues[i].end) last = i;
+    return {
+      index: -1,
+      prev: last >= 0 ? cues[last].text : '',
+      current: '',
+      next: last + 1 < cues.length ? cues[last + 1].text : '',
+    };
+  }
+
+  function trimLoopBounds(buffer, spec = {}) {
+    const dur = Number(buffer?.duration) || 0;
+    const sr = Number(buffer?.sampleRate) || 44100;
+    const len = Number(buffer?.length) || 0;
+    if (dur <= 0 || len <= 0) return { loopStart: 0, loopEnd: dur, trimmedStartMs: 0, trimmedEndMs: 0 };
+    if (Number.isFinite(spec.loop_start) && Number.isFinite(spec.loop_end) && spec.loop_end > spec.loop_start) {
+      const ls = Math.max(0, Math.min(dur, spec.loop_start));
+      const le = Math.max(ls + 0.5, Math.min(dur, spec.loop_end));
+      return { loopStart: ls, loopEnd: le, trimmedStartMs: Math.round(ls * 1000), trimmedEndMs: Math.round((dur - le) * 1000) };
+    }
+    const threshold = 0.0008;
+    const maxEdge = Math.min(Math.floor(len * 0.25), Math.floor(sr * 0.15));
+    const channels = [];
+    for (let c = 0; c < (buffer.numberOfChannels || 0); c++) channels.push(buffer.getChannelData(c));
+    let startSample = 0;
+    for (let i = 0; i < maxEdge; i++) {
+      let peak = 0;
+      for (const ch of channels) { const a = Math.abs(ch[i]); if (a > peak) peak = a; }
+      if (peak >= threshold) { startSample = i; break; }
+    }
+    let endSample = len;
+    const minEnd = Math.max(startSample + Math.min(len, sr), len - maxEdge);
+    for (let i = len - 1; i >= minEnd; i--) {
+      let peak = 0;
+      for (const ch of channels) { const a = Math.abs(ch[i]); if (a > peak) peak = a; }
+      if (peak >= threshold) { endSample = i + 1; break; }
+    }
+    const loopStart = startSample / sr;
+    const loopEnd = Math.max(loopStart + 0.5, endSample / sr);
+    return {
+      loopStart,
+      loopEnd: Math.min(dur, loopEnd),
+      trimmedStartMs: Math.round(loopStart * 1000),
+      trimmedEndMs: Math.round(Math.max(0, dur - Math.min(dur, loopEnd)) * 1000),
+    };
+  }
+
+  function songEntries(manifest, progress) {
+    const songs = manifest?.songs;
+    if (!songs || typeof songs !== 'object') return [];
+    const chapters = Array.isArray(manifest.chapters) ? manifest.chapters : [];
+    const finished = progress.current() >= chapters.length && chapters.length > 0;
+    const list = [];
+    if (songs.ending && songs.ending.file) {
+      list.push({
+        id: songs.ending.id || 'ending',
+        kind: 'ending',
+        title: songs.ending.title || 'Ending song',
+        lockedTitle: 'Ending song',
+        file: songs.ending.file,
+        lyrics: songs.ending.lyrics || null,
+        note: songs.ending.note || '',
+        unlockAfter: null,
+        unlocked: finished,
+        lockLabel: 'Finish the story to unlock',
+      });
+    }
+    if (Array.isArray(songs.extra)) {
+      songs.extra.forEach((item, idx) => {
+        if (!item?.file) return;
+        const ua = typeof item.unlock_after === 'string' ? item.unlock_after : null;
+        const chIdx = ua ? chapters.findIndex(c => c.id === ua) : -1;
+        const unlocked = ua ? (chIdx >= 0 && progress.isComplete(chIdx)) : true;
+        list.push({
+          id: item.id || `extra-${idx}`,
+          kind: 'extra',
+          title: item.title || 'Bonus song',
+          lockedTitle: 'Bonus song',
+          file: item.file,
+          lyrics: item.lyrics || null,
+          note: item.note || '',
+          unlockAfter: ua,
+          unlocked,
+          lockLabel: ua ? (chIdx >= 0 ? `Win Chapter ${chIdx + 1} to unlock` : 'Locked') : '',
+        });
+      });
+    }
+    return list;
+  }
+
+  function formatTime(sec) {
+    if (!Number.isFinite(sec) || sec < 0) return '0:00';
+    const total = Math.floor(sec);
+    const m = Math.floor(total / 60), s = total % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  function musicPref() {
+    const p = window.FFSound?.prefs?.();
+    return Number.isFinite(p?.music) ? Math.min(1, Math.max(0, p.music)) : 0.45;
+  }
+
+  function mapThemeGain(spec) {
+    if (!soundOn) return 0;
+    const v = musicPref();
+    const baseGain = Number.isFinite(spec?.volume) && spec.volume > 0 ? Math.min(1, spec.volume) : 0.55;
+    return v * v * baseGain;
+  }
+
+  function songAudioVolume() {
+    if (!soundOn) return 0;
+    const v = musicPref();
+    return Math.min(1, Math.max(0, v * 1.45));
+  }
+
+  function loadLyrics(storyId, rel) {
+    if (!rel) return Promise.resolve([]);
+    const url = storyURL(storyId, rel);
+    if (!lyricsCache.has(url)) {
+      lyricsCache.set(url, fetch(url, { credentials: 'same-origin' })
+        .then(r => (r.ok ? r.text() : ''))
+        .then(text => parseVTT(text))
+        .catch(() => []));
+    }
+    return lyricsCache.get(url);
+  }
+
+  function ensureMapAudioCtx() {
+    if (!gestureSeen) return null;
+    if (mapAudioCtx) {
+      if (mapAudioCtx.state === 'suspended' && !document.hidden) mapAudioCtx.resume().catch(() => {});
+      return mapAudioCtx;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    try { mapAudioCtx = new AC(); } catch { mapAudioCtx = null; }
+    return mapAudioCtx;
+  }
+
+  function loadMapBuffer(url) {
+    if (!mapAudioCtx) return Promise.resolve(null);
+    if (!mapBuffers.has(url)) {
+      const ctxRef = mapAudioCtx;
+      mapBuffers.set(url, fetch(url, { credentials: 'same-origin' })
+        .then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then(data => new Promise((resolve, reject) => ctxRef.decodeAudioData(data, resolve, reject)))
+        .catch(() => { mapBuffers.delete(url); return null; }));
+    }
+    return mapBuffers.get(url);
+  }
+
+  function stopMapMusic(fade = 0.45) {
+    mapMusicReq += 1;
+    if (!mapMusic) return;
+    const old = mapMusic;
+    mapMusic = null;
+    if (!mapAudioCtx) return;
+    const t = mapAudioCtx.currentTime;
+    try {
+      old.gain.gain.cancelScheduledValues(t);
+      old.gain.gain.setValueAtTime(old.gain.gain.value, t);
+      old.gain.gain.linearRampToValueAtTime(0, t + fade);
+    } catch { /* closed */ }
+    window.setTimeout(() => {
+      try { old.src.stop(); } catch { /* ended */ }
+      try { old.src.disconnect(); old.gain.disconnect(); } catch { /* detached */ }
+    }, Math.round(fade * 1000) + 60);
+  }
+
+  function wantsMapMusic() {
+    if (!active || active.mod || layer.hidden || scenePlayer || creditsPlayer || mapSongPlayer) return null;
+    const spec = active.manifest?.songs?.map;
+    if (!spec?.file || !soundOn || musicPref() <= 0) return null;
+    return { id: active.id, spec, url: storyURL(active.id, spec.file) };
+  }
+
+  async function syncMapMusic() {
+    const want = wantsMapMusic();
+    if (!want) { stopMapMusic(0.45); return; }
+    if (!gestureSeen) return;
+    const ctxRef = ensureMapAudioCtx();
+    if (!ctxRef) return;
+    if (mapMusic && mapMusic.url === want.url) {
+      const t = ctxRef.currentTime;
+      const g = mapThemeGain(want.spec);
+      mapMusic.gain.gain.cancelScheduledValues(t);
+      mapMusic.gain.gain.setTargetAtTime(g, t, 0.12);
+      return;
+    }
+    stopMapMusic(0.4);
+    const req = ++mapMusicReq;
+    const buf = await loadMapBuffer(want.url);
+    if (req !== mapMusicReq || !buf || !wantsMapMusic() || wantsMapMusic().url !== want.url) return;
+    const bounds = trimLoopBounds(buf, want.spec);
+    const gain = ctxRef.createGain();
+    gain.gain.value = 0;
+    gain.connect(ctxRef.destination);
+    const src = ctxRef.createBufferSource();
+    src.buffer = buf;
+    src.loop = want.spec.loop !== false;
+    src.loopStart = bounds.loopStart;
+    src.loopEnd = bounds.loopEnd;
+    src.connect(gain);
+    const startAt = ctxRef.currentTime + 0.03;
+    src.start(startAt, bounds.loopStart);
+    const target = mapThemeGain(want.spec);
+    gain.gain.setValueAtTime(0, startAt);
+    gain.gain.linearRampToValueAtTime(target, startAt + 1.2);
+    mapMusic = {
+      url: want.url,
+      file: want.spec.file,
+      title: want.spec.title || '',
+      spec: want.spec,
+      gain,
+      src,
+      bounds,
+      duration: buf.duration,
+      startedAt: startAt,
+      playing: true,
+    };
+  }
+
+  function noteGesture() {
+    const was = gestureSeen;
+    gestureSeen = true;
+    if (mapAudioCtx && mapAudioCtx.state === 'suspended' && !document.hidden) mapAudioCtx.resume().catch(() => {});
+    if (!was || (wantsMapMusic() && !mapMusic)) syncMapMusic();
+  }
+  for (const type of ['pointerdown', 'keydown', 'touchend']) {
+    window.addEventListener(type, noteGesture, { capture: true, passive: true });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!mapAudioCtx) return;
+    if (document.hidden) mapAudioCtx.suspend().catch(() => {});
+    else mapAudioCtx.resume().catch(() => {});
+  });
+  document.addEventListener('ff:story-sound', () => {
+    const headBtn = layer.querySelector('.story-head [data-act="sound"]');
+    if (headBtn) {
+      headBtn.textContent = soundOn ? '🔊 Sound on' : '🔇 Sound off';
+      headBtn.setAttribute('aria-pressed', String(soundOn));
+    }
+    syncMapMusic();
+    mapSongPlayer?.syncSound?.();
+    creditsPlayer?.syncSound?.();
+  });
+
+  // Shared song + line-by-line caption playback session (used by both credits screen and map songs list).
+  function createSongSession(storyId, song, { onUpdate, onEnded }) {
+    const url = storyURL(storyId, song.file);
+    const audio = new Audio(url);
+    audio.preload = 'auto';
+    audio.volume = songAudioVolume();
+    let cues = [];
+    let playing = true;
+    let stopped = false;
+    let virtualTime = 0;
+    let lastTick = performance.now();
+    let audioPlaying = false;
+    let timer = 0;
+
+    const estDuration = () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) return audio.duration;
+      if (cues.length) return cues[cues.length - 1].end + 3;
+      return 180;
+    };
+
+    const currentTime = () => (soundOn && audioPlaying && Number.isFinite(audio.currentTime) ? audio.currentTime : virtualTime);
+
+    const emit = () => {
+      const t = currentTime();
+      const dur = estDuration();
+      const cue = activeCueAt(cues, t);
+      onUpdate({
+        t,
+        duration: dur,
+        progress: dur > 0 ? Math.min(1, Math.max(0, t / dur)) : 0,
+        playing,
+        cue,
+        cuesLoaded: cues.length > 0,
+      });
+    };
+
+    const tryStartAudio = () => {
+      if (stopped || !playing || !soundOn || songAudioVolume() <= 0) return;
+      audio.volume = songAudioVolume();
+      if (Number.isFinite(virtualTime) && Math.abs((audio.currentTime || 0) - virtualTime) > 0.6) {
+        try { audio.currentTime = virtualTime; } catch { /* metadata pending */ }
+      }
+      audio.play().then(() => {
+        if (stopped || !playing || !soundOn) { audio.pause(); return; }
+        audioPlaying = true;
+      }).catch(() => { audioPlaying = false; });
+    };
+
+    audio.addEventListener('ended', () => {
+      audioPlaying = false;
+      playing = false;
+      virtualTime = estDuration();
+      emit();
+      onEnded?.();
+    });
+
+    const tick = () => {
+      if (stopped) return;
+      const now = performance.now();
+      const dt = Math.min(0.5, Math.max(0, (now - lastTick) / 1000));
+      lastTick = now;
+      if (playing) {
+        if (soundOn && audioPlaying && !audio.paused) {
+          virtualTime = audio.currentTime;
+        } else {
+          virtualTime += dt;
+          if (virtualTime >= estDuration()) {
+            virtualTime = estDuration();
+            playing = false;
+            emit();
+            onEnded?.();
+            return;
+          }
+        }
+      }
+      emit();
+      timer = window.setTimeout(tick, 100);
+    };
+
+    loadLyrics(storyId, song.lyrics).then(loaded => {
+      if (stopped) return;
+      cues = loaded;
+      emit();
+    });
+
+    tryStartAudio();
+    emit();
+    timer = window.setTimeout(tick, 100);
+
+    return {
+      song,
+      getState: () => {
+        const t = currentTime();
+        const cue = activeCueAt(cues, t);
+        return { id: song.id || 'ending', title: song.title, playing, currentTime: t, duration: estDuration(), cueIndex: cue.index, cueText: cue.current || cue.next };
+      },
+      togglePlay: () => {
+        if (stopped) return;
+        playing = !playing;
+        lastTick = performance.now();
+        if (playing) tryStartAudio();
+        else { audio.pause(); audioPlaying = false; }
+        emit();
+      },
+      seek: frac => {
+        if (stopped) return;
+        const target = Math.max(0, Math.min(estDuration(), frac * estDuration()));
+        virtualTime = target;
+        try { audio.currentTime = target; } catch { /* not seekable yet */ }
+        lastTick = performance.now();
+        emit();
+      },
+      syncSound: () => {
+        if (stopped) return;
+        const vol = songAudioVolume();
+        audio.volume = vol;
+        if (!soundOn || vol <= 0) {
+          if (!audio.paused) { virtualTime = audio.currentTime || virtualTime; audio.pause(); }
+          audioPlaying = false;
+        } else if (playing) {
+          tryStartAudio();
+        }
+        emit();
+      },
+      stop: () => {
+        if (stopped) return;
+        stopped = true;
+        playing = false;
+        audioPlaying = false;
+        window.clearTimeout(timer);
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+      },
+    };
+  }
+
+  function stopMapSong({ resumeMap = true } = {}) {
+    if (!mapSongPlayer) return;
+    const old = mapSongPlayer;
+    mapSongPlayer = null;
+    old.stop();
+    updateSongsUI();
+    if (resumeMap) syncMapMusic();
+  }
+
+  function stopCredits() {
+    if (creditsPlayer) creditsPlayer.close('exit');
+  }
 
   // --- Manifests -----------------------------------------------------------------------------
   const manifests = new Map();   // id -> Promise<manifest | null>
@@ -162,6 +613,9 @@
     const story = STORIES.find(s => s.id === id);
     if (!story) { window.FFGame?.openStartScreen('mode'); return; }   // retired or unknown: stay on the picker
     stopScene();
+    stopCredits();
+    stopMapSong({ resumeMap: false });
+    stopMapMusic(0.3);
     await unmountModule();
     openLayer(id);
     const manifest = await loadManifest(id);
@@ -189,6 +643,9 @@
 
   function exitStory() {
     stopScene();
+    stopCredits();
+    stopMapSong({ resumeMap: false });
+    stopMapMusic(0.4);
     const leaving = active;
     active = null;
     Promise.resolve(leaving?.mod ? safeUnmount(leaving) : null).finally(() => {
@@ -245,6 +702,9 @@
       title: typeof opts.title === 'string' ? opts.title.slice(0, 80) : null,
     };
     stopScene();
+    stopCredits();
+    stopMapSong({ resumeMap: false });
+    stopMapMusic(0.35);
     if (active.mod) await safeUnmount(active);
     const story = active;
     layer.hidden = true;
@@ -260,6 +720,9 @@
   function returnToBattle() {
     if (!window.FFGame?.battle()) return false;
     stopScene();
+    stopCredits();
+    stopMapSong({ resumeMap: false });
+    stopMapMusic(0.35);
     const story = active;
     Promise.resolve(story?.mod ? safeUnmount(story) : null).finally(() => {
       layer.hidden = true;
@@ -385,6 +848,101 @@
       placeMarker(at);
     }
     renderPanel(pick);
+    syncMapMusic();
+  }
+
+  function songsSectionHTML(m, prog) {
+    const entries = songEntries(m, prog);
+    const mapSong = m.songs?.map;
+    if (!entries.length && !mapSong) return '';
+    const activeId = mapSongPlayer?.song?.id || null;
+    const rows = entries.map(entry => {
+      if (!entry.unlocked) {
+        return `<li class="story-song-row is-locked" data-song-id="${escape(entry.id)}" data-song-locked="true">
+          <div class="story-song-meta">
+            <span class="story-song-name">🔒 ${escape(entry.lockedTitle)}</span>
+            <small class="story-song-hint">${escape(entry.lockLabel)}</small>
+          </div>
+          <button type="button" class="button quiet story-song-btn" disabled aria-disabled="true">Locked</button>
+        </li>`;
+      }
+      const isPlaying = activeId === entry.id;
+      return `<li class="story-song-row${isPlaying ? ' is-playing' : ''}" data-song-id="${escape(entry.id)}" data-song-locked="false">
+        <div class="story-song-meta">
+          <span class="story-song-name">♪ ${escape(entry.title)}</span>
+          <small class="story-song-hint">${entry.kind === 'ending' ? 'Ending song' : 'Bonus song'}</small>
+        </div>
+        <div class="story-song-actions">
+          <button type="button" class="button quiet story-song-btn" data-act="song-toggle" data-song-id="${escape(entry.id)}" aria-pressed="${isPlaying}">${isPlaying ? '■ Stop' : '▶ Play'}</button>
+          ${entry.kind === 'ending' ? `<button type="button" class="button quiet story-song-btn" data-act="song-credits" data-song-id="${escape(entry.id)}">▷ Credits</button>` : ''}
+        </div>
+      </li>`;
+    }).join('');
+    return `<section class="story-songs" id="story-songs" aria-label="Campaign songs">
+      <div class="story-songs-head">
+        <span class="eyebrow">SONGS</span>
+        ${mapSong?.title ? `<span class="story-map-theme-tag">♪ Map theme: ${escape(mapSong.title)}</span>` : ''}
+      </div>
+      ${rows ? `<ul class="story-song-list">${rows}</ul>` : ''}
+      <div class="story-song-player" id="story-song-player" ${activeId ? '' : 'hidden'}>
+        <div class="story-song-player-head">
+          <strong class="story-song-now" id="story-song-now">${escape(mapSongPlayer?.song?.title || '')}</strong>
+          <span class="story-song-time" id="story-song-time">0:00 / 0:00</span>
+        </div>
+        <div class="story-song-caption" id="story-song-caption" aria-live="polite">
+          <p class="song-caption-cur" id="song-caption-cur"></p>
+          <p class="song-caption-next" id="song-caption-next"></p>
+        </div>
+        <div class="story-song-bar" id="story-song-bar" role="presentation"><span class="story-song-fill" id="story-song-fill"></span></div>
+      </div>
+    </section>`;
+  }
+
+  function updateSongsUI(snap = null) {
+    if (!active) return;
+    const activeId = mapSongPlayer?.song?.id || null;
+    for (const row of layer.querySelectorAll('.story-song-row[data-song-id]')) {
+      const playing = row.dataset.songId === activeId;
+      row.classList.toggle('is-playing', playing);
+      const btn = row.querySelector('[data-act="song-toggle"]');
+      if (btn) {
+        btn.textContent = playing ? '■ Stop' : '▶ Play';
+        btn.setAttribute('aria-pressed', String(playing));
+      }
+    }
+    const box = $('story-song-player');
+    if (!box) return;
+    box.hidden = !activeId;
+    if (!activeId) return;
+    const nowEl = $('story-song-now');
+    if (nowEl) nowEl.textContent = `♪ ${mapSongPlayer.song.title}`;
+    if (snap) {
+      const timeEl = $('story-song-time');
+      if (timeEl) timeEl.textContent = `${formatTime(snap.t)} / ${formatTime(snap.duration)}`;
+      const curEl = $('song-caption-cur');
+      const nextEl = $('song-caption-next');
+      if (curEl) curEl.textContent = snap.cue.current || (snap.cue.prev ? '…' : (snap.cuesLoaded ? '♪' : ''));
+      if (nextEl) nextEl.textContent = snap.cue.next || '';
+      const fill = $('story-song-fill');
+      if (fill) fill.style.setProperty('--song-p', `${(snap.progress * 100).toFixed(2)}%`);
+    }
+  }
+
+  function toggleMapSong(songId) {
+    if (!active) return;
+    if (mapSongPlayer && mapSongPlayer.song.id === songId) {
+      stopMapSong({ resumeMap: true });
+      return;
+    }
+    const entry = songEntries(active.manifest, active.progress).find(e => e.id === songId);
+    if (!entry || !entry.unlocked) return;
+    stopMapSong({ resumeMap: false });
+    stopMapMusic(0.35);
+    mapSongPlayer = createSongSession(active.id, entry, {
+      onUpdate: snap => updateSongsUI(snap),
+      onEnded: () => stopMapSong({ resumeMap: true }),
+    });
+    updateSongsUI();
   }
 
   function renderPanel(i) {
@@ -412,7 +970,9 @@
         ${finished && m.epilogue ? `<button type="button" class="button quiet" data-act="scene" data-scene="${escape(m.epilogue)}">▷ The ending</button>` : ''}
         <button type="button" class="button quiet danger" data-act="reset">Reset progress</button>
       </div>
-      ${finished ? `<p class="story-the-end">${escape(m.ending_note || 'The story is complete. Every chapter stays open.')}</p>` : ''}`;
+      ${finished ? `<p class="story-the-end">${escape(m.ending_note || 'The story is complete. Every chapter stays open.')}</p>` : ''}
+      ${songsSectionHTML(m, prog)}`;
+    if (mapSongPlayer) updateSongsUI();
   }
 
   async function beginChapter(i) {
@@ -429,18 +989,206 @@
   async function afterWin(i) {
     const m = active.manifest, c = m.chapters[i], CHAPTERS = m.chapters.length;
     const story = active;
+    let playedCredits = false;
     if (c?.after) await playScene(c.after, { label: `Chapter ${i + 1}` });
     if (active !== story) return;
-    if (i === CHAPTERS - 1 && m.epilogue) {
-      await playScene(m.epilogue, { label: 'Epilogue' });
-      if (active !== story) return;
+    if (i === CHAPTERS - 1) {
+      if (m.epilogue) {
+        await playScene(m.epilogue, { label: 'Epilogue' });
+        if (active !== story) return;
+      }
+      if (m.songs?.ending?.file) {
+        playedCredits = true;
+        await playCredits(m.songs.ending);
+        if (active !== story) return;
+      }
     }
     renderMap({ moveFrom: i, selected: Math.min(i + 1, CHAPTERS - 1) });
+    if (playedCredits) focusMapFallback();
+  }
+
+  function focusMapFallback() {
+    for (const sel of ['[data-act="song-credits"]:not([disabled])', '.story-node.is-selected', '.story-panel button:not([disabled])', '.story-head button:not([disabled])']) {
+      const target = layer.querySelector(sel);
+      if (target) { target.focus?.({ preventScroll: true }); return; }
+    }
+  }
+
+  function playCredits(song, { trigger = null } = {}) {
+    stopScene();
+    stopCredits();
+    stopMapSong({ resumeMap: false });
+    stopMapMusic(0.4);
+    if (!active || !song?.file) return Promise.resolve('exit');
+    const story = active;
+    const m = story.manifest;
+    const opener = (trigger instanceof HTMLElement ? trigger : document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    const host = document.createElement('div');
+    host.className = 'story-credits';
+    host.setAttribute('role', 'dialog');
+    host.setAttribute('aria-modal', 'true');
+    host.setAttribute('aria-label', `${m.title}: ${song.title}`);
+    host.innerHTML = `${m.map?.image ? `<img class="credits-backdrop" src="${escape(storyURL(story.id, m.map.image))}" alt="" aria-hidden="true">` : ''}
+      <div class="credits-controls">
+        <button type="button" class="button quiet" data-credits-act="sound" aria-pressed="${soundOn}">${soundOn ? '🔊' : '🔇'}<span class="sr-only"> Sound</span></button>
+        <button type="button" class="button quiet" data-credits-act="close">Skip / Close ✕</button>
+      </div>
+      <div class="credits-inner">
+        <header class="credits-header">
+          <span class="eyebrow">${escape(STORIES.find(s => s.id === story.id)?.label || 'STORY')} · CREDITS</span>
+          <h1>${escape(m.title)}</h1>
+          <p class="credits-song-title">♪ ${escape(song.title)}</p>
+          ${m.ending_note ? `<p class="credits-note">${escape(m.ending_note)}</p>` : ''}
+        </header>
+        <div class="credits-captions" aria-live="polite">
+          <p class="credits-line credits-line-prev" id="credits-line-prev"></p>
+          <p class="credits-line credits-line-cur" id="credits-line-cur"></p>
+          <p class="credits-line credits-line-next" id="credits-line-next"></p>
+        </div>
+        <div class="credits-footer">
+          <div class="credits-bar" id="credits-bar" role="presentation"><span class="credits-fill" id="credits-fill"></span></div>
+          <div class="credits-transport">
+            <button type="button" class="button quiet" data-credits-act="toggle" aria-pressed="true">❚❚ Pause</button>
+            <span class="credits-time" id="credits-time">0:00 / 0:00</span>
+            <button type="button" class="button primary" data-credits-act="close">Return to map</button>
+          </div>
+          <p class="credits-attribution">Forests and Faeries · Original campaign song &amp; lyrics</p>
+        </div>
+      </div>`;
+    layer.appendChild(host);
+
+    // Make everything outside the credits dialog inert (walking up to <body> so ancestors of host stay interactive).
+    const inerted = [];
+    const setInert = el => {
+      if (!el || el === host || el.contains(host) || !('inert' in el)) return;
+      inerted.push([el, Boolean(el.inert)]);
+      el.inert = true;
+    };
+    for (let cur = host; cur && cur !== document.body; cur = cur.parentElement) {
+      const parent = cur.parentElement;
+      if (!parent) break;
+      for (const sibling of Array.from(parent.children || [])) {
+        if (sibling !== cur) setInert(sibling);
+      }
+    }
+
+    let closed = false;
+    let endTimer = 0;
+    let resolveCredits;
+    const done = new Promise(resolve => { resolveCredits = resolve; });
+
+    const prevEl = host.querySelector('#credits-line-prev');
+    const curEl = host.querySelector('#credits-line-cur');
+    const nextEl = host.querySelector('#credits-line-next');
+    const fillEl = host.querySelector('#credits-fill');
+    const timeEl = host.querySelector('#credits-time');
+    const toggleBtn = host.querySelector('[data-credits-act="toggle"]');
+    const soundBtn = host.querySelector('[data-credits-act="sound"]');
+
+    const session = createSongSession(story.id, { ...song, id: song.id || 'ending' }, {
+      onUpdate: snap => {
+        if (closed) return;
+        prevEl.textContent = snap.cue.prev || '';
+        curEl.textContent = snap.cue.current || (snap.cue.prev ? '…' : '♪');
+        nextEl.textContent = snap.cue.next || '';
+        fillEl.style.setProperty('--song-p', `${(snap.progress * 100).toFixed(2)}%`);
+        timeEl.textContent = `${formatTime(snap.t)} / ${formatTime(snap.duration)}`;
+        toggleBtn.textContent = snap.playing ? '❚❚ Pause' : '▶ Play';
+        toggleBtn.setAttribute('aria-pressed', String(snap.playing));
+      },
+      onEnded: () => {
+        if (closed) return;
+        endTimer = window.setTimeout(() => close('done'), 1800);
+      },
+    });
+
+    function focusables() {
+      return Array.from(host.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+        .filter(el => !el.hidden && el.offsetParent !== null);
+    }
+
+    function close(reason = 'close') {
+      if (closed) return;
+      closed = true;
+      window.clearTimeout(endTimer);
+      document.removeEventListener('keydown', onKey, true);
+      session.stop();
+      host.remove();
+      for (const [el, prev] of inerted) { try { el.inert = prev; } catch { /* detached */ } }
+      if (creditsPlayer === handle) creditsPlayer = null;
+      syncMapMusic();
+      if (reason !== 'exit' && active && !layer.hidden) {
+        if (opener && opener.isConnected && layer.contains(opener) && !opener.disabled && !opener.closest('[hidden]')) {
+          opener.focus({ preventScroll: true });
+        } else {
+          focusMapFallback();
+        }
+      }
+      resolveCredits(reason);
+    }
+
+    function onKey(e) {
+      if (closed) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close('skip'); }
+      else if (e.key === 'Tab') {
+        const list = focusables();
+        if (!list.length) { e.preventDefault(); return; }
+        const first = list[0], last = list[list.length - 1];
+        const cur = document.activeElement;
+        if (!host.contains(cur)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus({ preventScroll: true });
+        } else if (e.shiftKey && cur === first) {
+          e.preventDefault();
+          last.focus({ preventScroll: true });
+        } else if (!e.shiftKey && cur === last) {
+          e.preventDefault();
+          first.focus({ preventScroll: true });
+        }
+      }
+      else if (e.key === ' ' && !e.target.closest?.('button')) { e.preventDefault(); e.stopPropagation(); session.togglePlay(); }
+    }
+
+    host.addEventListener('click', e => {
+      const bar = e.target.closest('#credits-bar');
+      if (bar) {
+        const rect = bar.getBoundingClientRect();
+        if (rect.width > 0) session.seek((e.clientX - rect.left) / rect.width);
+        return;
+      }
+      const btn = e.target.closest('[data-credits-act]');
+      if (!btn) return;
+      const act = btn.dataset.creditsAct;
+      if (act === 'close') close('skip');
+      else if (act === 'toggle') session.togglePlay();
+      else if (act === 'sound') sound.set(!soundOn);
+    });
+
+    document.addEventListener('keydown', onKey, true);
+    const handle = {
+      close,
+      syncSound: () => {
+        if (soundBtn?.firstChild) soundBtn.firstChild.textContent = soundOn ? '🔊' : '🔇';
+        soundBtn?.setAttribute('aria-pressed', String(soundOn));
+        session.syncSound();
+      },
+      getState: () => ({ open: !closed, ...session.getState() }),
+      seek: frac => session.seek(frac),
+    };
+    creditsPlayer = handle;
+    host.querySelector('[data-credits-act="close"]')?.focus({ preventScroll: true });
+    return done;
   }
 
   layer.addEventListener('click', e => {
+    const songBar = e.target.closest('#story-song-bar');
+    if (songBar && mapSongPlayer) {
+      const rect = songBar.getBoundingClientRect();
+      if (rect.width > 0) mapSongPlayer.seek((e.clientX - rect.left) / rect.width);
+      return;
+    }
     const btn = e.target.closest('[data-act], .story-node');
-    if (!btn || !layer.contains(btn) || btn.closest('.story-scene')) return;
+    if (!btn || !layer.contains(btn) || btn.closest('.story-scene') || btn.closest('.story-credits')) return;
     if (btn.classList.contains('story-node')) {
       if (active) renderPanel(Number(btn.dataset.chapter));
       return;
@@ -451,8 +1199,14 @@
     else if (act === 'battle') returnToBattle();
     else if (act === 'play') beginChapter(Number(btn.dataset.chapter));
     else if (act === 'scene') playScene(btn.dataset.scene).then(() => { if (active && !active.mod) renderMap({ selected: currentSelection() }); });
+    else if (act === 'song-toggle') toggleMapSong(btn.dataset.songId);
+    else if (act === 'song-credits') {
+      const ending = active?.manifest?.songs?.ending;
+      if (ending && active.progress.current() >= active.manifest.chapters.length) playCredits(ending, { trigger: btn });
+    }
     else if (act === 'reset') {
       if (window.confirm('Forget this story\'s progress in this browser? Every chapter after the first locks again.')) {
+        stopMapSong({ resumeMap: false });
         active.progress.reset();
         renderMap({ selected: 0 });
       }
@@ -486,6 +1240,8 @@
 
   function playScene(sceneOrId, { label = '' } = {}) {
     stopScene();
+    stopMapSong({ resumeMap: false });
+    stopMapMusic(0.35);
     if (!active) return Promise.resolve('exit');
     const scene = typeof sceneOrId === 'string' ? active.manifest.scenes?.[sceneOrId] : sceneOrId;
     const shots = Array.isArray(scene?.shots) ? scene.shots : [];
@@ -533,6 +1289,7 @@
       if (m) fadeAudio(m, 0, 500).then(() => { m.pause(); m.src = ''; });
       host.remove();
       if (scenePlayer === player) scenePlayer = null;
+      syncMapMusic();
       resolveScene(reason);
     }
     const advanceLater = ms => { window.clearTimeout(timer); timer = window.setTimeout(next, ms); };
@@ -644,7 +1401,7 @@
     if (card) enterStory(card.dataset.story);
   });
   layer.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !scenePlayer) { e.preventDefault(); exitStory(); }
+    if (e.key === 'Escape' && !scenePlayer && !creditsPlayer) { e.preventDefault(); exitStory(); }
   });
 
   window.FFStory = {
@@ -657,7 +1414,36 @@
     expired: run => showMap(run.story),
     progress: id => progressAPI(id),
     // Tests and tools: the active story's view.
-    state: () => (active ? { id: active.id, title: active.manifest.title, completed: active.progress.completed(), scene: Boolean(scenePlayer) } : null),
+    state: () => (active ? {
+      id: active.id,
+      title: active.manifest.title,
+      completed: active.progress.completed(),
+      scene: Boolean(scenePlayer),
+      music: mapMusic ? {
+        file: mapMusic.file,
+        title: mapMusic.title,
+        playing: Boolean(mapMusic.playing),
+        loop: Boolean(mapMusic.src?.loop),
+        loopStart: mapMusic.bounds.loopStart,
+        loopEnd: mapMusic.bounds.loopEnd,
+        duration: mapMusic.duration,
+        trimmedStartMs: mapMusic.bounds.trimmedStartMs,
+        trimmedEndMs: mapMusic.bounds.trimmedEndMs,
+        ctxState: mapAudioCtx?.state || 'none',
+        ctxTime: mapAudioCtx?.currentTime || 0,
+      } : {
+        file: active.manifest?.songs?.map?.file || null,
+        playing: false,
+        ctxState: mapAudioCtx?.state || 'none',
+        gestureSeen,
+      },
+      songs: songEntries(active.manifest, active.progress).map(s => ({
+        id: s.id, kind: s.kind, title: s.title, unlocked: s.unlocked, unlockAfter: s.unlockAfter,
+      })),
+      song: mapSongPlayer ? mapSongPlayer.getState() : null,
+      credits: creditsPlayer ? creditsPlayer.getState() : null,
+    } : null),
+    _helpers: { parseVTT, activeCueAt, trimLoopBounds, songEntries, formatTime },
   };
 
   decorateModeCards();

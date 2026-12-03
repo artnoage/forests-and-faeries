@@ -1600,6 +1600,81 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
 .story-panel-actions, .story-panel-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .story-panel-foot { border-top: 1px solid var(--border-subtle); padding-top: 10px; margin-top: 12px; }
 .story-the-end { color: var(--gold-bright); font-family: var(--font-display); font-size: 15px; margin-top: 8px !important; }
+.story-songs {
+  border-top: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  padding-top: 10px; margin-top: 10px; display: flex; flex-direction: column; gap: 8px;
+}
+.story-songs-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.story-map-theme-tag { font-size: 11.5px; color: inherit; opacity: 0.8; font-style: italic; }
+.story-song-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.story-song-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 7px 9px; border-radius: 8px; color: inherit;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+}
+.story-song-row.is-playing {
+  background: color-mix(in srgb, currentColor 13%, transparent);
+  border-color: color-mix(in srgb, currentColor 50%, transparent);
+}
+.story-song-row.is-locked { opacity: 0.78; }
+.story-song-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 130px; }
+.story-song-name { font-size: 12.5px; font-weight: 700; color: inherit; overflow-wrap: anywhere; }
+.story-song-row.is-locked .story-song-name { font-weight: 600; }
+.story-song-hint { font-size: 10.5px; color: inherit; opacity: 0.74; }
+.story-song-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.story-song-btn { padding: 4px 9px; font-size: 11.5px; min-height: 30px; }
+.story-song-player {
+  display: flex; flex-direction: column; gap: 6px; padding: 9px 10px; border-radius: 8px;
+  background: rgba(16, 18, 22, 0.92); color: #f6efe0; border: 1px solid rgba(232, 185, 106, 0.65);
+}
+.story-song-player-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 11.5px; }
+.story-song-now { color: #f3cf87; font-family: var(--font-display); font-size: 13px; }
+.story-song-time { color: #cfc5b3; font-variant-numeric: tabular-nums; font-size: 11px; }
+.story-song-caption { min-height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.song-caption-cur { font-family: var(--font-display); font-size: 14px; line-height: 1.35; color: #fff8ea; }
+.song-caption-next { font-size: 11.5px; line-height: 1.3; color: #c7bca8; font-style: italic; }
+.story-song-bar, .credits-bar {
+  position: relative; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.16);
+  overflow: hidden; cursor: pointer;
+}
+.story-song-fill, .credits-fill {
+  display: block; height: 100%; width: var(--song-p, 0%);
+  background: linear-gradient(90deg, var(--gold), var(--gold-bright)); border-radius: 99px;
+  transition: width 0.12s linear;
+}
+
+.story-credits {
+  position: fixed; inset: 0; z-index: 62; overflow: auto;
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
+  background: radial-gradient(circle at 50% 35%, #191611, #07080a);
+  padding: 64px 20px 28px;
+}
+.credits-backdrop {
+  position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  opacity: 0.18; filter: blur(10px) saturate(0.75); pointer-events: none; z-index: 0;
+}
+.credits-controls { position: fixed; top: 14px; right: 16px; z-index: 2; display: flex; gap: 8px; }
+.credits-inner {
+  position: relative; z-index: 1; width: min(740px, 100%);
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 22px;
+}
+.credits-header h1 { margin: 4px 0 4px; font-family: var(--font-display); font-size: clamp(26px, 4.4vw, 42px); color: var(--gold-bright); }
+.credits-song-title { margin: 0; font-family: var(--font-display); font-size: clamp(16px, 2.2vw, 22px); color: #efe3c8; font-style: italic; }
+.credits-note { margin: 8px auto 0; max-width: 560px; font-size: 13px; color: var(--text-soft); line-height: 1.5; }
+.credits-captions {
+  width: 100%; min-height: 126px; padding: 18px 20px; border-radius: 14px;
+  background: rgba(8, 10, 14, 0.64); border: 1px solid var(--border-bronze);
+  display: flex; flex-direction: column; justify-content: center; gap: 10px;
+}
+.credits-line { margin: 0; font-family: var(--font-display); line-height: 1.4; }
+.credits-line-prev { font-size: clamp(13px, 1.5vw, 15px); color: rgba(235, 226, 206, 0.45); min-height: 1.3em; }
+.credits-line-cur { font-size: clamp(19px, 2.5vw, 27px); color: #fff6e0; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8); min-height: 1.4em; }
+.credits-line-next { font-size: clamp(13px, 1.5vw, 15px); color: rgba(232, 185, 106, 0.62); font-style: italic; min-height: 1.3em; }
+.credits-footer { width: min(560px, 100%); display: flex; flex-direction: column; gap: 12px; }
+.credits-transport { display: flex; justify-content: center; align-items: center; gap: 12px; flex-wrap: wrap; }
+.credits-time { font-size: 12px; color: var(--text-soft); font-variant-numeric: tabular-nums; min-width: 82px; }
+.credits-attribution { margin: 4px 0 0; font-size: 11px; color: var(--text-muted); letter-spacing: 0.04em; }
 .button.danger { color: #f2a08c; }
 .story-card { margin: auto; max-width: 480px; text-align: center; padding: 28px; background: var(--glass-bg); border: 1px solid var(--border-gold); border-radius: 14px; }
 .story-card h1 { font-family: var(--font-display); color: var(--gold-bright); margin: 6px 0 10px; }
@@ -1643,6 +1718,10 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
   .story-node { width: 28px; height: 28px; font-size: 12px; }
   .story-node-label { display: none; }
   .scene-caption { padding: 50px 16px 56px; }
+  .story-credits { padding: 58px 14px 20px; justify-content: flex-start; }
+  .credits-inner { gap: 16px; }
+  .credits-captions { min-height: 108px; padding: 14px 12px; }
+  .story-song-btn { min-height: 36px; padding: 6px 11px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .scene-media { animation: none !important; }

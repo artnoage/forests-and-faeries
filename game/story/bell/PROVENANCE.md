@@ -710,3 +710,24 @@ Text: I am Vesper. I'm a musician, not a fighter, which is why I was up a tower.
 ### sheet `bell`
 
 [STYLE] Grounded, quiet, a little wry. Original designs only. No text, no letters, no writing, no captions, no logos, no watermark, no signature, no frame or border. Object reference sheet on a plain warm-grey paper background, evenly lit: the vesper, the great evening bell of Alderreach: a bronze bell taller than a tall man, dark with green patina, a band of small raised alder leaves around its shoulder, hanging from a heavy oak headstock with a big rope wheel in an open stone belfry; its clapper is a long heavy rod of pale silver with a pear-shaped ball at the end, as long as a man's leg, hung from a thick leather strap. Show the bell alone, hanging from its headstock, seen from the front and slightly below, and beside it on the ground the silver clapper on its strap, so both are clearly visible.
+
+## Songs (added 2026-12-03)
+
+Music and vocals were generated locally with ACE-Step 1.5 (MIT licence; repo commit ca1e85f; DiT acestep-v15-turbo with the 5 Hz LM acestep-5Hz-lm-1.7B; text2music, shift 3.0) on the maintainer's PC, at no cost. The lyrics are original, written by Claude (Anthropic) for this game from this story's own text; no line, melody or title is taken from an existing song. The maintainer picked one take per song. Each file was then loudness-normalised with FFmpeg (EBU R128, -16 LUFS, -1.5 dBTP) and re-encoded to MP3 (44.1 kHz stereo, 112 kbps, metadata stripped). The looping themes were cut on whole bars with a 0.5 s equal-power crossfade. Prompt hash: the first 12 hex digits of the SHA-256 of the exact generation request, as the generator recorded it. The caption text and the lyrics file follow the table.
+
+| File | Service | Model | Settings | Date | Prompt hash | Cost (EUR) | SHA-256 (first 16) |
+|---|---|---|---|---|---|---|---|
+| `media/music/song-a-note-is-better-than-nothing.mp3` | ACE-Step 1.5 (local, MIT) | acestep-v15-turbo + acestep-5Hz-lm-1.7B | text2music, seed 3890734740, 235 s, English vocals | 2026-12-03 | `6821a150f6c3` | 0.0000 | `7cb9fd40bd1ef6ee` |
+| `media/music/song-rattlecap-s-broom.mp3` | ACE-Step 1.5 (local, MIT) | acestep-v15-turbo + acestep-5Hz-lm-1.7B | text2music, seed 3199606740, 160 s, English vocals | 2026-12-03 | `49f09013018c` | 0.0000 | `faafa76506b7076c` |
+
+### `media/music/song-a-note-is-better-than-nothing.mp3`: A Note Is Better Than Nothing (ending / credits song)
+
+warm folk song, strummed acoustic guitar, fiddle, accordion, soft frame drum, wry male tenor vocal, clear lead vocal, storytelling, hopeful and stubborn, church bells and choir in the final chorus, 96 bpm, A minor
+
+Lyrics: `media/music/song-a-note-is-better-than-nothing.lyrics.txt`.
+
+### `media/music/song-rattlecap-s-broom.mp3`: Rattlecap's Broom (in-world comic song (credits sting or bonus))
+
+comic folk stomp, 6/8, heavy stomping frame drum, fiddle, banjo, tin whistle, plucked bass, gruff grumbling male vocal, clear lead vocal, half-spoken verses, pub crowd singing the chorus, cheeky, deep bell bong at the end, 104 bpm, D major
+
+Lyrics: `media/music/song-rattlecap-s-broom.lyrics.txt`.

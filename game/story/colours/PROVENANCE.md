@@ -282,3 +282,17 @@ Painted storybook illustration for an original fantasy tale: confident ink linew
 ### `hild`
 
 Painted storybook illustration for an original fantasy tale: confident ink linework with watercolour and gouache washes, a high-fell palette of peat brown, heather purple, grey stone, snow white and deep hearth red, soft natural light or warm firelight, the gentle grain of textured paper. Warm, quiet, hopeful. Original designs only. No text, no letters, no writing, no captions, no logos, no watermark, no signature, no frame or border. Character reference sheet on a plain warm-grey paper background: one full-length figure seen from the front, standing in a relaxed neutral pose, the whole body visible from head to feet, evenly lit. The figure: Hild, Chruna's mother, a tall weathered highland woman in her fifties with pale skin, iron-grey hair in long braids and the same strong jaw as Chruna, in a heavy dark-red wool mantle over black clothes with red bands, a plain bronze brooch, a stern face that is tired rather than cruel. No gore, no blood. Gentle, suitable for all ages. Tall portrait format.
+
+## Songs (added 2026-12-03)
+
+Music and vocals were generated locally with ACE-Step 1.5 (MIT licence; repo commit ca1e85f; DiT acestep-v15-turbo with the 5 Hz LM acestep-5Hz-lm-1.7B; text2music, shift 3.0) on the maintainer's PC, at no cost. The lyrics are original, written by Claude (Anthropic) for this game from this story's own text; no line, melody or title is taken from an existing song. The maintainer picked one take per song. Each file was then loudness-normalised with FFmpeg (EBU R128, -16 LUFS, -1.5 dBTP) and re-encoded to MP3 (44.1 kHz stereo, 112 kbps, metadata stripped). The looping themes were cut on whole bars with a 0.5 s equal-power crossfade. Prompt hash: the first 12 hex digits of the SHA-256 of the exact generation request, as the generator recorded it. The caption text and the lyrics file follow the table.
+
+| File | Service | Model | Settings | Date | Prompt hash | Cost (EUR) | SHA-256 (first 16) |
+|---|---|---|---|---|---|---|---|
+| `media/music/song-a-cape-should-have-both.mp3` | ACE-Step 1.5 (local, MIT) | acestep-v15-turbo + acestep-5Hz-lm-1.7B | text2music, seed 1564315331, 240 s, English vocals | 2026-12-03 | `d8ded2db2035` | 0.0000 | `766a7e68f06835eb` |
+
+### `media/music/song-a-cape-should-have-both.mp3`: A Cape Should Have Both (ending / credits song)
+
+folk ballad, fingerpicked acoustic guitar, solo cello, soft harp, plain low female alto vocal, clear lead vocal, steady, few words, never sentimental, warm hearth fire, a few voices joining in the last chorus, 72 bpm, D minor
+
+Lyrics: `media/music/song-a-cape-should-have-both.lyrics.txt`.

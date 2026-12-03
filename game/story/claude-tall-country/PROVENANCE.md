@@ -617,3 +617,22 @@ gpt-image-2, 1024x1536, quality medium. Hero sheets are image edits of the hero 
 ### `vesper`
 
 [STYLE] Character reference sheet on a plain warm-grey paper background: one full-length figure seen from the front, standing in a relaxed neutral pose, the whole body visible from head to feet, evenly lit. The attached image shows the character as a game figure. Redraw exactly this character as a painted watercolour character sheet: the same face, hair, skin, costume, colours and equipment, nothing added or left out. The figure: Vesper, a slender young tiefling man with dusky reddish-grey skin, short dark hair, curling ram-like black horns and pointed ears, a thin tail, in a long navy-blue coat with gold trim over a brown leather vest and belts, high brown boots, carrying a lute.
+
+## Songs (added 2026-12-03)
+
+Music and vocals were generated locally with ACE-Step 1.5 (MIT licence; repo commit ca1e85f; DiT acestep-v15-turbo with the 5 Hz LM acestep-5Hz-lm-1.7B; text2music, shift 3.0) on the maintainer's PC, at no cost. The lyrics are original, written by Claude (Anthropic) for this game from this story's own text; no line, melody or title is taken from an existing song. The maintainer picked one take per song. Each file was then loudness-normalised with FFmpeg (EBU R128, -16 LUFS, -1.5 dBTP) and re-encoded to MP3 (44.1 kHz stereo, 112 kbps, metadata stripped). The looping themes were cut on whole bars with a 0.5 s equal-power crossfade. Prompt hash: the first 12 hex digits of the SHA-256 of the exact generation request, as the generator recorded it. The caption text and the lyrics file follow the table.
+
+| File | Service | Model | Settings | Date | Prompt hash | Cost (EUR) | SHA-256 (first 16) |
+|---|---|---|---|---|---|---|---|
+| `media/music/song-the-giant-road-loop.mp3` | ACE-Step 1.5 (local, MIT) | acestep-v15-turbo + acestep-5Hz-lm-1.7B | text2music, seed 376678742, 73 s, loop of 20 bars from 4.0 s | 2026-12-03 | `b552b927eb66` | 0.0000 | `499b0163a7217679` |
+| `media/music/song-a-gate-made-wider.mp3` | ACE-Step 1.5 (local, MIT) | acestep-v15-turbo + acestep-5Hz-lm-1.7B | text2music, seed 576197214, 225 s, English vocals | 2026-12-03 | `4827e28ba190` | 0.0000 | `f4c7dc844194bf53` |
+
+### `media/music/song-the-giant-road-loop.mp3`: The Giant-Road (menu loop)
+
+instrumental, cinematic folk, dorian mode, solo cello melody, low french horn, soft timpani like distant giant footsteps, wind, enormous scale, lonely and steady, autumn into winter, loopable, 66 bpm, A minor
+
+### `media/music/song-a-gate-made-wider.mp3`: A Gate Made Wider (ending song)
+
+highland folk ballad, steady frame drum pulse, fiddle, low whistle, solo cello, strong plain female alto vocal, clear lead vocal, dry and determined, warm, winter wind, 84 bpm, E minor
+
+Lyrics: `media/music/song-a-gate-made-wider.lyrics.txt`.

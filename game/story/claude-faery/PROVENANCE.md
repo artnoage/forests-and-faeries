@@ -581,3 +581,22 @@ Stills that show the recurring cast were made with gpt-image-2 image edits, give
 ### `tansy` (2026-11-25)
 
 [STYLE] Character reference sheet on a plain warm-grey paper background: one full-length figure seen from the front, standing in a relaxed neutral pose, the whole body visible from head to feet, evenly lit. The figure: Tansy, a sprite no taller than a hand: a tiny slender fey girl with nut-brown skin, bright green eyes and short tufty white hair, wearing an acorn-cup cap and a tunic of stitched oak leaves, with four clear dragonfly wings and a bow no longer than a finger. Shown large, filling the height of the sheet, so the tiny details are clear.
+
+## Songs (added 2026-12-03)
+
+Music and vocals were generated locally with ACE-Step 1.5 (MIT licence; repo commit ca1e85f; DiT acestep-v15-turbo with the 5 Hz LM acestep-5Hz-lm-1.7B; text2music, shift 3.0) on the maintainer's PC, at no cost. The lyrics are original, written by Claude (Anthropic) for this game from this story's own text; no line, melody or title is taken from an existing song. The maintainer picked one take per song. Each file was then loudness-normalised with FFmpeg (EBU R128, -16 LUFS, -1.5 dBTP) and re-encoded to MP3 (44.1 kHz stereo, 112 kbps, metadata stripped). The looping themes were cut on whole bars with a 0.5 s equal-power crossfade. Prompt hash: the first 12 hex digits of the SHA-256 of the exact generation request, as the generator recorded it. The caption text and the lyrics file follow the table.
+
+| File | Service | Model | Settings | Date | Prompt hash | Cost (EUR) | SHA-256 (first 16) |
+|---|---|---|---|---|---|---|---|
+| `media/music/song-the-elder-oak-s-song-loop.mp3` | ACE-Step 1.5 (local, MIT) | acestep-v15-turbo + acestep-5Hz-lm-1.7B | text2music, seed 762077899, 69 s, loop of 24 bars from 9.714 s | 2026-12-03 | `6ea3c058c3a0` | 0.0000 | `16be7aa2391df343` |
+| `media/music/song-as-far-as-the-last-tree.mp3` | ACE-Step 1.5 (local, MIT) | acestep-v15-turbo + acestep-5Hz-lm-1.7B | text2music, seed 3658115547, 200 s, English vocals | 2026-12-03 | `5c0e0d5782fc` | 0.0000 | `f36f1435019e155d` |
+
+### `media/music/song-the-elder-oak-s-song-loop.mp3`: The Elder Oak's Song (menu loop)
+
+instrumental, enchanted forest lullaby, celesta melody, celtic harp, soft wooden flute, warm string pad, wind in the leaves, wondering and uncanny, gentle, loopable, 84 bpm, G major
+
+### `media/music/song-as-far-as-the-last-tree.mp3`: As Far as the Last Tree (ending song (Tansy's farewell))
+
+tender fairy ballad, 6/8 lilt, solo celtic harp, soft alto flute, gentle string pad in the last chorus, soft breathy female vocal, clear lead vocal, intimate goodbye, glowing, 80 bpm, D major
+
+Lyrics: `media/music/song-as-far-as-the-last-tree.lyrics.txt`.

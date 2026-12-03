@@ -1,645 +1,660 @@
 {
- "version": 1,
- "id": "bell",
- "title": "The Unrung Bell",
- "subtitle": "Somebody cut the clapper out of the evening bell, and the dead of Alderreach are walking uphill to find out why.",
- "tagline": "A silent bell, a goblin called Rattlecap, and two founders who will not lie down. Eight chapters.",
- "style": "story.css",
- "map": {
-  "image": "media/map.webp",
-  "width": 1536,
-  "height": 1024,
-  "alt": "A hand-drawn map of Alderreach Valley: Reed Lock and its upper weir on the canal, Split Kiln, Bell Court on its hill, Lantern Mine and its deep shift, the Forged Vault in the cliff and the Reliquary at the valley head",
-  "route": [
-   [
-    0.155,
-    0.8
-   ],
-   [
-    0.32,
-    0.79
-   ],
-   [
-    0.47,
-    0.7
-   ],
-   [
-    0.36,
-    0.62
-   ],
-   [
-    0.24,
-    0.52
-   ],
-   [
-    0.205,
-    0.38
-   ],
-   [
-    0.36,
-    0.46
-   ],
-   [
-    0.565,
-    0.43
-   ],
-   [
-    0.5,
-    0.3
-   ],
-   [
-    0.465,
-    0.19
-   ],
-   [
-    0.6,
-    0.2
-   ],
-   [
-    0.7,
-    0.36
-   ],
-   [
-    0.72,
-    0.6
-   ],
-   [
-    0.745,
-    0.77
-   ],
-   [
-    0.8,
-    0.6
-   ],
-   [
-    0.855,
-    0.4
-   ],
-   [
-    0.8,
-    0.26
-   ],
-   [
-    0.845,
-    0.12
-   ]
-  ]
- },
- "prologue": "prologue",
- "epilogue": "epilogue",
- "ending_note": "The vesper rings again at sunset. Every chapter stays open: play any of them again.",
- "chapters": [
-  {
-   "id": "c1",
-   "title": "The Loose Mooring",
-   "place": "Reed Lock, the lower crossing",
-   "encounter": "reed_lock",
-   "preset": "l1_the_loose_mooring_v3",
-   "hero_level": 1,
-   "blurb": "The first night without the bell, the dead come up out of the canal, and they are looking uphill.",
-   "node": [
-    0.155,
-    0.8
-   ],
-   "before": "c1-before",
-   "after": "c1-after"
+  "version": 1,
+  "id": "bell",
+  "title": "The Unrung Bell",
+  "subtitle": "Somebody cut the clapper out of the evening bell, and the dead of Alderreach are walking uphill to find out why.",
+  "tagline": "A silent bell, a goblin called Rattlecap, and two founders who will not lie down. Eight chapters.",
+  "style": "story.css",
+  "map": {
+    "image": "media/map.webp",
+    "width": 1536,
+    "height": 1024,
+    "alt": "A hand-drawn map of Alderreach Valley: Reed Lock and its upper weir on the canal, Split Kiln, Bell Court on its hill, Lantern Mine and its deep shift, the Forged Vault in the cliff and the Reliquary at the valley head",
+    "route": [
+      [
+        0.155,
+        0.8
+      ],
+      [
+        0.32,
+        0.79
+      ],
+      [
+        0.47,
+        0.7
+      ],
+      [
+        0.36,
+        0.62
+      ],
+      [
+        0.24,
+        0.52
+      ],
+      [
+        0.205,
+        0.38
+      ],
+      [
+        0.36,
+        0.46
+      ],
+      [
+        0.565,
+        0.43
+      ],
+      [
+        0.5,
+        0.3
+      ],
+      [
+        0.465,
+        0.19
+      ],
+      [
+        0.6,
+        0.2
+      ],
+      [
+        0.7,
+        0.36
+      ],
+      [
+        0.72,
+        0.6
+      ],
+      [
+        0.745,
+        0.77
+      ],
+      [
+        0.8,
+        0.6
+      ],
+      [
+        0.855,
+        0.4
+      ],
+      [
+        0.8,
+        0.26
+      ],
+      [
+        0.845,
+        0.12
+      ]
+    ]
   },
-  {
-   "id": "c2",
-   "title": "Brass and Brick Dust",
-   "place": "Split Kiln",
-   "encounter": "split_kiln",
-   "preset": "l1_the_brick_stack_v3",
-   "hero_level": 1,
-   "blurb": "Goblins stripping the kilns, and paid in gold too old to spend.",
-   "node": [
-    0.47,
-    0.7
-   ],
-   "before": "c2-before",
-   "after": "c2-after"
+  "prologue": "prologue",
+  "epilogue": "epilogue",
+  "ending_note": "The vesper rings again at sunset. Every chapter stays open: play any of them again.",
+  "chapters": [
+    {
+      "id": "c1",
+      "title": "The Loose Mooring",
+      "place": "Reed Lock, the lower crossing",
+      "encounter": "reed_lock",
+      "preset": "l1_the_loose_mooring_v3",
+      "hero_level": 1,
+      "blurb": "The first night without the bell, the dead come up out of the canal, and they are looking uphill.",
+      "node": [
+        0.155,
+        0.8
+      ],
+      "before": "c1-before",
+      "after": "c1-after"
+    },
+    {
+      "id": "c2",
+      "title": "Brass and Brick Dust",
+      "place": "Split Kiln",
+      "encounter": "split_kiln",
+      "preset": "l1_the_brick_stack_v3",
+      "hero_level": 1,
+      "blurb": "Goblins stripping the kilns, and paid in gold too old to spend.",
+      "node": [
+        0.47,
+        0.7
+      ],
+      "before": "c2-before",
+      "after": "c2-after"
+    },
+    {
+      "id": "c3",
+      "title": "The Side Gate",
+      "place": "Bell Court",
+      "encounter": "bell_court",
+      "preset": "l1_the_side_gate_v3",
+      "hero_level": 1,
+      "blurb": "Seven torches come up the hill with a saw and ropes, while the ringer keeps ringing.",
+      "node": [
+        0.205,
+        0.38
+      ],
+      "before": "c3-before",
+      "after": "c3-after"
+    },
+    {
+      "id": "c4",
+      "title": "Nobody's Armour",
+      "place": "Lantern Mine, the upper gallery",
+      "encounter": "lantern_mine",
+      "preset": "l1_the_lamp_trimmer_v3",
+      "hero_level": 1,
+      "blurb": "The old armour in the mine shrine has got down off its stands.",
+      "node": [
+        0.565,
+        0.43
+      ],
+      "before": "c4-before",
+      "after": "c4-after"
+    },
+    {
+      "id": "c5",
+      "title": "The Iron Door",
+      "place": "The Forged Vault",
+      "encounter": "vault",
+      "preset": "boss_guard",
+      "hero_level": 2,
+      "blurb": "A goblin with a great deal to say, behind the only iron door in Alderreach.",
+      "node": [
+        0.465,
+        0.19
+      ],
+      "before": "c5-before",
+      "after": "c5-after"
+    },
+    {
+      "id": "c6",
+      "title": "The Upper Weir",
+      "place": "Reed Lock, the upper weir",
+      "encounter": "reed_lock",
+      "preset": "l2_the_lockkeepers_shift_v3",
+      "hero_level": 2,
+      "blurb": "Shut the weir and the ore canal drains into a road. The dead have left it guarded.",
+      "node": [
+        0.745,
+        0.77
+      ],
+      "before": "c6-before",
+      "after": "c6-after"
+    },
+    {
+      "id": "c7",
+      "title": "The Deep Shift",
+      "place": "Lantern Mine, the deep shift",
+      "encounter": "lantern_mine",
+      "preset": "l3_the_deep_shift_v3",
+      "hero_level": 3,
+      "blurb": "Five suits of armour across the miners' breach, and one of Mara's own.",
+      "node": [
+        0.855,
+        0.4
+      ],
+      "before": "c7-before",
+      "after": "c7-after"
+    },
+    {
+      "id": "c8",
+      "title": "The Reliquary",
+      "place": "The Reliquary, under the valley head",
+      "encounter": "crypt",
+      "preset": "mummies_tomb",
+      "hero_level": 3,
+      "blurb": "Two founders who will not lie down, and a clapper wrapped like a baby.",
+      "node": [
+        0.845,
+        0.12
+      ],
+      "before": "c8-before",
+      "after": "c8-after"
+    }
+  ],
+  "scenes": {
+    "prologue": {
+      "shots": [
+        {
+          "title": "The Unrung Bell",
+          "image": "media/stills/p1.webp",
+          "text": "In Alderreach the evening bell rings at sunset, and has done for as long as there has been an Alderreach. People here call it the vesper.",
+          "audio": "media/voice/p1.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/p2.webp",
+          "text": "Old Hessa the ringer found me on the belfry steps one evening, about the size of a loaf, horns and all. She named me after the bell. She thought that was funny. She was right.",
+          "audio": "media/voice/p2.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "video": "media/clips/p3.mp4",
+          "poster": "media/stills/p3.webp",
+          "text": "This autumn Hessa's knees gave out and the rope came to me. On my ninth evening as ringer I pulled it, and the bell swung, and made no sound at all. Someone had cut the clapper out.",
+          "audio": "media/voice/p3.mp3"
+        },
+        {
+          "image": "media/stills/p4.webp",
+          "text": "The sun went down in silence. People came out of their doors and stood looking up at the tower. Down on the canal, the fog began to climb the hill against the wind.",
+          "audio": "media/voice/p4.mp3",
+          "motion": "pan-up"
+        },
+        {
+          "image": "media/stills/p5.webp",
+          "text": "Hessa said a bell struck with a hammer is not the toll. But it is a note, and a note is better than nothing. So every night after that I sat up there and hit it.",
+          "audio": "media/voice/p5.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/p6.webp",
+          "text": "I am Vesper. I'm a musician, not a fighter, which is why I was up a tower. I wasn't at most of what follows. The others told me the rest on the belfry stairs, when they came back.",
+          "audio": "media/voice/p6.mp3",
+          "motion": "zoom-in"
+        }
+      ],
+      "music": "media/music/dusk.mp3",
+      "music_volume": 0.24
+    },
+    "c1-before": {
+      "shots": [
+        {
+          "title": "Chapter 1 · The Loose Mooring",
+          "image": "media/stills/c1a.webp",
+          "text": "The first of the dead came up out of the canal at Reed Lock, by the lower crossing, an hour after the toll that never came.",
+          "audio": "media/voice/c1a.mp3",
+          "motion": "pan-right"
+        },
+        {
+          "image": "media/stills/c1b.webp",
+          "text": "Elion, our priest, had come down because the lockkeeper sent for one. Guy and Chruna were at the lock-house waiting for the morning barge. Nobody sent for them. They came anyway.",
+          "audio": "media/voice/c1b.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c1c.webp",
+          "text": "There were three: two that were mostly bones, and one that was worse. Elion said afterwards that they weren't looking at the lock at all. They were looking uphill, at the tower.",
+          "audio": "media/voice/c1c.mp3",
+          "motion": "zoom-out"
+        }
+      ],
+      "music": "media/music/dread.mp3",
+      "music_volume": 0.2
+    },
+    "c1-after": {
+      "shots": [
+        {
+          "image": "media/stills/c1d.webp",
+          "text": "When it was done, Chruna found the barge she'd paid passage on drifting loose in the lock. The mooring rope hadn't snapped. Someone had cut it, clean, the same as the strap in my bell.",
+          "audio": "media/voice/c1d.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c1e.webp",
+          "text": "On the deck were small bare footprints and red brick dust. Guy said goblins. Elion said Split Kiln. Chruna came up the hill to sit on my stairs with her halberds, in case anyone else wanted my bell.",
+          "audio": "media/voice/c1e.mp3",
+          "motion": "pan-left"
+        }
+      ],
+      "music": "media/music/dusk.mp3",
+      "music_volume": 0.24
+    },
+    "c2-before": {
+      "shots": [
+        {
+          "title": "Chapter 2 · Brass and Brick Dust",
+          "image": "media/stills/c2a.webp",
+          "text": "In the morning Guy and Elion followed the brick dust to Split Kiln, the old brickworks above the canal, cracked down the middle by a frost before anyone's grandmother was born.",
+          "audio": "media/voice/c2a.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c2b.webp",
+          "text": "Goblins were at work there, prying the brass off the kiln doors with iron bars: whatever shines, whatever sells. A kobold kept watch, badly.",
+          "audio": "media/voice/c2b.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c2c.webp",
+          "text": "Guy asked them, politely, where my clapper was. The big one laughed: Rattlecap had it, and Rattlecap paid better. Guy said he hadn't made an offer yet. Then it stopped being polite.",
+          "audio": "media/voice/c2c.mp3",
+          "motion": "zoom-in"
+        }
+      ],
+      "music": "media/music/dread.mp3",
+      "music_volume": 0.2
+    },
+    "c2-after": {
+      "shots": [
+        {
+          "image": "media/stills/c2d.webp",
+          "text": "The goblins had been paid in gold. Old gold, stamped with two alder leaves. Elion went pale. That is the coin we put on the eyes of the dead, and only the oldest graves have it.",
+          "audio": "media/voice/c2d.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c2e.webp",
+          "text": "Someone was paying goblins out of graves. And from the kiln road, as the sun went down, they could see torches going up the hill toward Bell Court.",
+          "audio": "media/voice/c2e.mp3",
+          "motion": "pan-up"
+        }
+      ],
+      "music": "media/music/dusk.mp3",
+      "music_volume": 0.24
+    },
+    "c3-before": {
+      "shots": [
+        {
+          "title": "Chapter 3 · The Side Gate",
+          "image": "media/stills/c3a.webp",
+          "text": "Seven torches came up the hill that evening. I counted them from the belfry between strokes of the hammer.",
+          "audio": "media/voice/c3a.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c3b.webp",
+          "text": "Curogana had come over the mountains in summer just to hear our bell; she said it was the truest note she'd ever heard. She took my hammering as an insult, but said that if I stopped to look over the wall, she'd set fire to me too.",
+          "audio": "media/voice/c3b.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c3c.webp",
+          "text": "Chruna held the side gate. Elion came up the hill at a run and got there just in time; Guy had gone down to the village to see the doors barred. I kept hitting the bell. It was what I was for.",
+          "audio": "media/voice/c3c.mp3",
+          "motion": "zoom-in"
+        }
+      ],
+      "music": "media/music/dread.mp3",
+      "music_volume": 0.2
+    },
+    "c3-after": {
+      "shots": [
+        {
+          "image": "media/stills/c3d.webp",
+          "text": "The goblins hadn't come for the court. They had brought a saw and ropes. They meant to cut the bell down, so that nobody could ring it at all, not even badly.",
+          "audio": "media/voice/c3d.mp3",
+          "motion": "pan-right"
+        },
+        {
+          "image": "media/stills/c3e.webp",
+          "text": "Their boots were white with chalk. Curogana said there is only one place in the valley with chalk like that: the upper galleries of Lantern Mine.",
+          "audio": "media/voice/c3e.mp3",
+          "motion": "zoom-in"
+        }
+      ],
+      "music": "media/music/dusk.mp3",
+      "music_volume": 0.24
+    },
+    "c4-before": {
+      "shots": [
+        {
+          "title": "Chapter 4 · Nobody's Armour",
+          "image": "media/stills/c4a.webp",
+          "text": "Lantern Mine keeps a watch, and Mara is its captain. When Curogana and Chruna came up the mine road the next day, the miners were coming down it fast, and Mara was the only one going the other way.",
+          "audio": "media/voice/c4a.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c4b.webp",
+          "text": "The miners hadn't run from goblins. “The old armour in the shrine,” Mara said. “It got down off its stands this morning and started walking. Since your bell stopped.”",
+          "audio": "media/voice/c4b.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c4c.webp",
+          "text": "Curogana asked whose armour it was. Nobody knew; it had stood there since the mine was dug. “Then it's nobody's,” said Chruna, “and nobody will miss it.”",
+          "audio": "media/voice/c4c.mp3",
+          "motion": "zoom-in"
+        }
+      ],
+      "music": "media/music/deep.mp3",
+      "music_volume": 0.2
+    },
+    "c4-after": {
+      "shots": [
+        {
+          "image": "media/stills/c4d.webp",
+          "text": "Every plate of it was stamped with two alder leaves, the same as the gold. Mara said that is the founders' mark: the Alders, a brother and a sister, who dug the mine, cut the lock and built the kilns, and are buried somewhere under all three.",
+          "audio": "media/voice/c4d.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c4e.webp",
+          "text": "Then she told them what the miners had told nobody. In spring, on the deep shift, they had broken through into an old wall. They bricked it up again. It did not stay bricked.",
+          "audio": "media/voice/c4e.mp3",
+          "motion": "zoom-in"
+        }
+      ],
+      "music": "media/music/dusk.mp3",
+      "music_volume": 0.24
+    },
+    "c5-before": {
+      "shots": [
+        {
+          "title": "Chapter 5 · The Iron Door",
+          "image": "media/stills/c5a.webp",
+          "text": "It took two more days to find Rattlecap. He had barricaded himself in the Forged Vault, the founders' old strongroom in the cliff, behind the only iron door in Alderreach.",
+          "audio": "media/voice/c5a.mp3",
+          "motion": "pan-up"
+        },
+        {
+          "image": "media/stills/c5b.webp",
+          "text": "Ilyra keeps the valley's records in that vault, and she did not want goblins among her ledgers. Mara asked her whether she could fight. Ilyra said she had read a great deal about it.",
+          "audio": "media/voice/c5b.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c5c.webp",
+          "text": "Rattlecap shouted through the bars that he didn't have the clapper, he'd only carried it, and nothing they could do to him was worse than what stood behind him. Behind him stood a skeleton with a bow.",
+          "audio": "media/voice/c5c.mp3",
+          "motion": "zoom-in"
+        }
+      ],
+      "music": "media/music/dread.mp3",
+      "music_volume": 0.2
+    },
+    "c5-after": {
+      "shots": [
+        {
+          "image": "media/stills/c5d.webp",
+          "text": "Mara knocked Rattlecap flat with the side of her blade and sat on him until he talked. He had handed the clapper over at Reed Lock's upper weir, to things that came up out of the old ore canal and carried it away under the water.",
+          "audio": "media/voice/c5d.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c5e.webp",
+          "text": "Then Ilyra fetched the founders' charter down from her own shelves, and read it aloud by lamplight. The Alders had not wanted to stop ruling just because they were dead.",
+          "audio": "media/voice/c5e.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c5f.webp",
+          "text": "So the valley melted the Alders' silver into a clapper, hung it in a bell, and rang it every evening to tell them their day was over. That is what the toll is for. Not for us. For everyone whose day is done.",
+          "audio": "media/voice/c5f.mp3",
+          "motion": "pan-left"
+        }
+      ],
+      "music": "media/music/dusk.mp3",
+      "music_volume": 0.24
+    },
+    "c6-before": {
+      "shots": [
+        {
+          "title": "Chapter 6 · The Upper Weir",
+          "image": "media/stills/c6a.webp",
+          "text": "Above Reed Lock, an old ore canal runs into the hill, all the way to the deep workings of the mine. The dead had carried my clapper into it, under the water, where nobody living could follow.",
+          "audio": "media/voice/c6a.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c6b.webp",
+          "text": "Ilyra said that if they shut the upper weir, the ore canal would drain by morning and leave a road into the hill. The dead had thought of that too, and left the weir guarded.",
+          "audio": "media/voice/c6b.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c6c.webp",
+          "text": "Ghouls crouched along the towpaths like dogs at a door, with a ghast among them. Elion said a short prayer. Curogana said a longer one, mostly about what she meant to do to them.",
+          "audio": "media/voice/c6c.mp3",
+          "motion": "zoom-out"
+        }
+      ],
+      "music": "media/music/dread.mp3",
+      "music_volume": 0.2
+    },
+    "c6-after": {
+      "shots": [
+        {
+          "image": "media/stills/c6d.webp",
+          "text": "They shut the weir at midnight. By dawn the ore canal was a ditch of black mud running into the dark under the hill, and in the mud was a long drag mark, the width of a clapper.",
+          "audio": "media/voice/c6d.mp3",
+          "motion": "pan-up"
+        },
+        {
+          "image": "media/stills/c6e.webp",
+          "text": "In the tower my hands had split. Hessa climbed all the stairs with bandages, which she should not have done, and told me the note was going thin. Every night more of the dead turned off the roads toward us.",
+          "audio": "media/voice/c6e.mp3",
+          "motion": "zoom-in"
+        }
+      ],
+      "music": "media/music/deep.mp3",
+      "music_volume": 0.2
+    },
+    "c7-before": {
+      "shots": [
+        {
+          "title": "Chapter 7 · The Deep Shift",
+          "image": "media/stills/c7a.webp",
+          "text": "The drained canal comes out on the deep shift, under the black loadstone that tugs at every buckle. There was the wall the miners broke in spring, and through the gap, steps going down.",
+          "audio": "media/voice/c7a.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c7b.webp",
+          "text": "The founders' guard stood across the gap: five suits of armour with alder leaves on their breasts. With them was a pale, cold shape that had been a man.",
+          "audio": "media/voice/c7b.mp3",
+          "motion": "zoom-out"
+        },
+        {
+          "image": "media/stills/c7c.webp",
+          "text": "Mara knew him. Arn Pike, one of her miners, lost the week they broke the wall. “He was on my watch,” she said. That was all she said. Elion and Ilyra went in beside her.",
+          "audio": "media/voice/c7c.mp3",
+          "motion": "zoom-in"
+        }
+      ],
+      "music": "media/music/deep.mp3",
+      "music_volume": 0.2
+    },
+    "c7-after": {
+      "shots": [
+        {
+          "image": "media/stills/c7d.webp",
+          "text": "When it was over, Mara said his name once, to the dark. Elion said the rest of the words. Ilyra waited by the breach with the lamp and did not hurry them.",
+          "audio": "media/voice/c7d.mp3",
+          "motion": "zoom-out"
+        },
+        {
+          "image": "media/stills/c7e.webp",
+          "text": "Guy and Chruna had spent the week guarding my stairs. Curogana fetched them, and they came up the dry canal at a run. Mara and Ilyra stayed to hold the breach; the other four went down into the Reliquary.",
+          "audio": "media/voice/c7e.mp3",
+          "motion": "pan-down"
+        }
+      ],
+      "music": "media/music/deep.mp3",
+      "music_volume": 0.2
+    },
+    "c8-before": {
+      "shots": [
+        {
+          "title": "Chapter 8 · The Reliquary",
+          "image": "media/stills/c8a.webp",
+          "text": "The Reliquary is a long hall of stone beds, and on the two biggest the Alders were sitting up. Between them, on the altar, lay my clapper, wrapped in grave linen like a baby.",
+          "audio": "media/voice/c8a.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c8b.webp",
+          "text": "Their steward did the talking; it was he who had paid the goblins. “They built this valley,” he said. “Nobody tells them when the day is over.”",
+          "audio": "media/voice/c8b.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c8c.webp",
+          "text": "Guy said he'd been told when the day was over every evening of his life, and had never once minded. Elion raised his shield. Chruna said nothing. Curogana lit both hands. Up in my tower, the sky was going grey.",
+          "audio": "media/voice/c8c.mp3",
+          "motion": "zoom-in"
+        }
+      ],
+      "music": "media/music/deep.mp3",
+      "music_volume": 0.2
+    },
+    "c8-after": {
+      "shots": [
+        {
+          "image": "media/stills/c8d.webp",
+          "text": "When it was over, the Alders lay back down on their stone beds, as if they had only sat up to see who was coming. Chruna carried the clapper out on her back. It weighs more than she does. She would not let anyone help.",
+          "audio": "media/voice/c8d.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "image": "media/stills/c8e.webp",
+          "text": "They came up the hill to Bell Court at sunrise, all six of them, with the clapper slung from a barge-pole. I came down the stairs to meet them and could not think of a single thing to say. For me, that is a first.",
+          "audio": "media/voice/c8e.mp3",
+          "motion": "zoom-out"
+        }
+      ],
+      "music": "media/music/dawn.mp3",
+      "music_volume": 0.24
+    },
+    "epilogue": {
+      "shots": [
+        {
+          "image": "media/stills/e1.webp",
+          "text": "We hung it back that same morning. Chruna held the ladder, Guy held Chruna's halberds, and Curogana insisted on standing right underneath the bell, and nobody could talk her out of it.",
+          "audio": "media/voice/e1.mp3",
+          "motion": "zoom-in"
+        },
+        {
+          "video": "media/clips/e2.mp4",
+          "poster": "media/stills/e2.webp",
+          "text": "At sunset I pulled the rope. I had heard that note every evening of my life, and it was the first time I really listened. Curogana was right. It is true all the way through.",
+          "audio": "media/voice/e2.mp3"
+        },
+        {
+          "image": "media/stills/e3.webp",
+          "text": "Out on the roads, the dead who had walked toward us all week lay down where they stood, like people who had waited up too long. Elion buried every one. Hessa went with him and said their names. She knew them all.",
+          "audio": "media/voice/e3.mp3",
+          "motion": "pan-left"
+        },
+        {
+          "image": "media/stills/e4.webp",
+          "text": "Rattlecap sweeps the belfry stairs now. It was that or Mara. He says he doesn't mind the bell. He says you get used to it.",
+          "audio": "media/voice/e4.mp3",
+          "motion": "pan-up"
+        },
+        {
+          "title": "The Unrung Bell",
+          "image": "media/stills/e5.webp",
+          "text": "The end.",
+          "duration": 6,
+          "motion": "zoom-in"
+        }
+      ],
+      "music": "media/music/dawn.mp3",
+      "music_volume": 0.24
+    }
   },
-  {
-   "id": "c3",
-   "title": "The Side Gate",
-   "place": "Bell Court",
-   "encounter": "bell_court",
-   "preset": "l1_the_side_gate_v3",
-   "hero_level": 1,
-   "blurb": "Seven torches come up the hill with a saw and ropes, while the ringer keeps ringing.",
-   "node": [
-    0.205,
-    0.38
-   ],
-   "before": "c3-before",
-   "after": "c3-after"
-  },
-  {
-   "id": "c4",
-   "title": "Nobody's Armour",
-   "place": "Lantern Mine, the upper gallery",
-   "encounter": "lantern_mine",
-   "preset": "l1_the_lamp_trimmer_v3",
-   "hero_level": 1,
-   "blurb": "The old armour in the mine shrine has got down off its stands.",
-   "node": [
-    0.565,
-    0.43
-   ],
-   "before": "c4-before",
-   "after": "c4-after"
-  },
-  {
-   "id": "c5",
-   "title": "The Iron Door",
-   "place": "The Forged Vault",
-   "encounter": "vault",
-   "preset": "boss_guard",
-   "hero_level": 2,
-   "blurb": "A goblin with a great deal to say, behind the only iron door in Alderreach.",
-   "node": [
-    0.465,
-    0.19
-   ],
-   "before": "c5-before",
-   "after": "c5-after"
-  },
-  {
-   "id": "c6",
-   "title": "The Upper Weir",
-   "place": "Reed Lock, the upper weir",
-   "encounter": "reed_lock",
-   "preset": "l2_the_lockkeepers_shift_v3",
-   "hero_level": 2,
-   "blurb": "Shut the weir and the ore canal drains into a road. The dead have left it guarded.",
-   "node": [
-    0.745,
-    0.77
-   ],
-   "before": "c6-before",
-   "after": "c6-after"
-  },
-  {
-   "id": "c7",
-   "title": "The Deep Shift",
-   "place": "Lantern Mine, the deep shift",
-   "encounter": "lantern_mine",
-   "preset": "l3_the_deep_shift_v3",
-   "hero_level": 3,
-   "blurb": "Five suits of armour across the miners' breach, and one of Mara's own.",
-   "node": [
-    0.855,
-    0.4
-   ],
-   "before": "c7-before",
-   "after": "c7-after"
-  },
-  {
-   "id": "c8",
-   "title": "The Reliquary",
-   "place": "The Reliquary, under the valley head",
-   "encounter": "crypt",
-   "preset": "mummies_tomb",
-   "hero_level": 3,
-   "blurb": "Two founders who will not lie down, and a clapper wrapped like a baby.",
-   "node": [
-    0.845,
-    0.12
-   ],
-   "before": "c8-before",
-   "after": "c8-after"
+  "songs": {
+    "ending": {
+      "file": "media/music/song-a-note-is-better-than-nothing.mp3",
+      "lyrics": "media/music/song-a-note-is-better-than-nothing.vtt",
+      "title": "A Note Is Better Than Nothing"
+    },
+    "extra": [
+      {
+        "file": "media/music/song-rattlecap-s-broom.mp3",
+        "lyrics": "media/music/song-rattlecap-s-broom.vtt",
+        "title": "Rattlecap's Broom",
+        "unlock_after": "c2"
+      }
+    ]
   }
- ],
- "scenes": {
-  "prologue": {
-   "shots": [
-    {
-     "title": "The Unrung Bell",
-     "image": "media/stills/p1.webp",
-     "text": "In Alderreach the evening bell rings at sunset, and has done for as long as there has been an Alderreach. People here call it the vesper.",
-     "audio": "media/voice/p1.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/p2.webp",
-     "text": "Old Hessa the ringer found me on the belfry steps one evening, about the size of a loaf, horns and all. She named me after the bell. She thought that was funny. She was right.",
-     "audio": "media/voice/p2.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "video": "media/clips/p3.mp4",
-     "poster": "media/stills/p3.webp",
-     "text": "This autumn Hessa's knees gave out and the rope came to me. On my ninth evening as ringer I pulled it, and the bell swung, and made no sound at all. Someone had cut the clapper out.",
-     "audio": "media/voice/p3.mp3"
-    },
-    {
-     "image": "media/stills/p4.webp",
-     "text": "The sun went down in silence. People came out of their doors and stood looking up at the tower. Down on the canal, the fog began to climb the hill against the wind.",
-     "audio": "media/voice/p4.mp3",
-     "motion": "pan-up"
-    },
-    {
-     "image": "media/stills/p5.webp",
-     "text": "Hessa said a bell struck with a hammer is not the toll. But it is a note, and a note is better than nothing. So every night after that I sat up there and hit it.",
-     "audio": "media/voice/p5.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/p6.webp",
-     "text": "I am Vesper. I'm a musician, not a fighter, which is why I was up a tower. I wasn't at most of what follows. The others told me the rest on the belfry stairs, when they came back.",
-     "audio": "media/voice/p6.mp3",
-     "motion": "zoom-in"
-    }
-   ],
-   "music": "media/music/dusk.mp3",
-   "music_volume": 0.24
-  },
-  "c1-before": {
-   "shots": [
-    {
-     "title": "Chapter 1 · The Loose Mooring",
-     "image": "media/stills/c1a.webp",
-     "text": "The first of the dead came up out of the canal at Reed Lock, by the lower crossing, an hour after the toll that never came.",
-     "audio": "media/voice/c1a.mp3",
-     "motion": "pan-right"
-    },
-    {
-     "image": "media/stills/c1b.webp",
-     "text": "Elion, our priest, had come down because the lockkeeper sent for one. Guy and Chruna were at the lock-house waiting for the morning barge. Nobody sent for them. They came anyway.",
-     "audio": "media/voice/c1b.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c1c.webp",
-     "text": "There were three: two that were mostly bones, and one that was worse. Elion said afterwards that they weren't looking at the lock at all. They were looking uphill, at the tower.",
-     "audio": "media/voice/c1c.mp3",
-     "motion": "zoom-out"
-    }
-   ],
-   "music": "media/music/dread.mp3",
-   "music_volume": 0.2
-  },
-  "c1-after": {
-   "shots": [
-    {
-     "image": "media/stills/c1d.webp",
-     "text": "When it was done, Chruna found the barge she'd paid passage on drifting loose in the lock. The mooring rope hadn't snapped. Someone had cut it, clean, the same as the strap in my bell.",
-     "audio": "media/voice/c1d.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c1e.webp",
-     "text": "On the deck were small bare footprints and red brick dust. Guy said goblins. Elion said Split Kiln. Chruna came up the hill to sit on my stairs with her halberds, in case anyone else wanted my bell.",
-     "audio": "media/voice/c1e.mp3",
-     "motion": "pan-left"
-    }
-   ],
-   "music": "media/music/dusk.mp3",
-   "music_volume": 0.24
-  },
-  "c2-before": {
-   "shots": [
-    {
-     "title": "Chapter 2 · Brass and Brick Dust",
-     "image": "media/stills/c2a.webp",
-     "text": "In the morning Guy and Elion followed the brick dust to Split Kiln, the old brickworks above the canal, cracked down the middle by a frost before anyone's grandmother was born.",
-     "audio": "media/voice/c2a.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c2b.webp",
-     "text": "Goblins were at work there, prying the brass off the kiln doors with iron bars: whatever shines, whatever sells. A kobold kept watch, badly.",
-     "audio": "media/voice/c2b.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c2c.webp",
-     "text": "Guy asked them, politely, where my clapper was. The big one laughed: Rattlecap had it, and Rattlecap paid better. Guy said he hadn't made an offer yet. Then it stopped being polite.",
-     "audio": "media/voice/c2c.mp3",
-     "motion": "zoom-in"
-    }
-   ],
-   "music": "media/music/dread.mp3",
-   "music_volume": 0.2
-  },
-  "c2-after": {
-   "shots": [
-    {
-     "image": "media/stills/c2d.webp",
-     "text": "The goblins had been paid in gold. Old gold, stamped with two alder leaves. Elion went pale. That is the coin we put on the eyes of the dead, and only the oldest graves have it.",
-     "audio": "media/voice/c2d.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c2e.webp",
-     "text": "Someone was paying goblins out of graves. And from the kiln road, as the sun went down, they could see torches going up the hill toward Bell Court.",
-     "audio": "media/voice/c2e.mp3",
-     "motion": "pan-up"
-    }
-   ],
-   "music": "media/music/dusk.mp3",
-   "music_volume": 0.24
-  },
-  "c3-before": {
-   "shots": [
-    {
-     "title": "Chapter 3 · The Side Gate",
-     "image": "media/stills/c3a.webp",
-     "text": "Seven torches came up the hill that evening. I counted them from the belfry between strokes of the hammer.",
-     "audio": "media/voice/c3a.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c3b.webp",
-     "text": "Curogana had come over the mountains in summer just to hear our bell; she said it was the truest note she'd ever heard. She took my hammering as an insult, but said that if I stopped to look over the wall, she'd set fire to me too.",
-     "audio": "media/voice/c3b.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c3c.webp",
-     "text": "Chruna held the side gate. Elion came up the hill at a run and got there just in time; Guy had gone down to the village to see the doors barred. I kept hitting the bell. It was what I was for.",
-     "audio": "media/voice/c3c.mp3",
-     "motion": "zoom-in"
-    }
-   ],
-   "music": "media/music/dread.mp3",
-   "music_volume": 0.2
-  },
-  "c3-after": {
-   "shots": [
-    {
-     "image": "media/stills/c3d.webp",
-     "text": "The goblins hadn't come for the court. They had brought a saw and ropes. They meant to cut the bell down, so that nobody could ring it at all, not even badly.",
-     "audio": "media/voice/c3d.mp3",
-     "motion": "pan-right"
-    },
-    {
-     "image": "media/stills/c3e.webp",
-     "text": "Their boots were white with chalk. Curogana said there is only one place in the valley with chalk like that: the upper galleries of Lantern Mine.",
-     "audio": "media/voice/c3e.mp3",
-     "motion": "zoom-in"
-    }
-   ],
-   "music": "media/music/dusk.mp3",
-   "music_volume": 0.24
-  },
-  "c4-before": {
-   "shots": [
-    {
-     "title": "Chapter 4 · Nobody's Armour",
-     "image": "media/stills/c4a.webp",
-     "text": "Lantern Mine keeps a watch, and Mara is its captain. When Curogana and Chruna came up the mine road the next day, the miners were coming down it fast, and Mara was the only one going the other way.",
-     "audio": "media/voice/c4a.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c4b.webp",
-     "text": "The miners hadn't run from goblins. “The old armour in the shrine,” Mara said. “It got down off its stands this morning and started walking. Since your bell stopped.”",
-     "audio": "media/voice/c4b.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c4c.webp",
-     "text": "Curogana asked whose armour it was. Nobody knew; it had stood there since the mine was dug. “Then it's nobody's,” said Chruna, “and nobody will miss it.”",
-     "audio": "media/voice/c4c.mp3",
-     "motion": "zoom-in"
-    }
-   ],
-   "music": "media/music/deep.mp3",
-   "music_volume": 0.2
-  },
-  "c4-after": {
-   "shots": [
-    {
-     "image": "media/stills/c4d.webp",
-     "text": "Every plate of it was stamped with two alder leaves, the same as the gold. Mara said that is the founders' mark: the Alders, a brother and a sister, who dug the mine, cut the lock and built the kilns, and are buried somewhere under all three.",
-     "audio": "media/voice/c4d.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c4e.webp",
-     "text": "Then she told them what the miners had told nobody. In spring, on the deep shift, they had broken through into an old wall. They bricked it up again. It did not stay bricked.",
-     "audio": "media/voice/c4e.mp3",
-     "motion": "zoom-in"
-    }
-   ],
-   "music": "media/music/dusk.mp3",
-   "music_volume": 0.24
-  },
-  "c5-before": {
-   "shots": [
-    {
-     "title": "Chapter 5 · The Iron Door",
-     "image": "media/stills/c5a.webp",
-     "text": "It took two more days to find Rattlecap. He had barricaded himself in the Forged Vault, the founders' old strongroom in the cliff, behind the only iron door in Alderreach.",
-     "audio": "media/voice/c5a.mp3",
-     "motion": "pan-up"
-    },
-    {
-     "image": "media/stills/c5b.webp",
-     "text": "Ilyra keeps the valley's records in that vault, and she did not want goblins among her ledgers. Mara asked her whether she could fight. Ilyra said she had read a great deal about it.",
-     "audio": "media/voice/c5b.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c5c.webp",
-     "text": "Rattlecap shouted through the bars that he didn't have the clapper, he'd only carried it, and nothing they could do to him was worse than what stood behind him. Behind him stood a skeleton with a bow.",
-     "audio": "media/voice/c5c.mp3",
-     "motion": "zoom-in"
-    }
-   ],
-   "music": "media/music/dread.mp3",
-   "music_volume": 0.2
-  },
-  "c5-after": {
-   "shots": [
-    {
-     "image": "media/stills/c5d.webp",
-     "text": "Mara knocked Rattlecap flat with the side of her blade and sat on him until he talked. He had handed the clapper over at Reed Lock's upper weir, to things that came up out of the old ore canal and carried it away under the water.",
-     "audio": "media/voice/c5d.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c5e.webp",
-     "text": "Then Ilyra fetched the founders' charter down from her own shelves, and read it aloud by lamplight. The Alders had not wanted to stop ruling just because they were dead.",
-     "audio": "media/voice/c5e.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c5f.webp",
-     "text": "So the valley melted the Alders' silver into a clapper, hung it in a bell, and rang it every evening to tell them their day was over. That is what the toll is for. Not for us. For everyone whose day is done.",
-     "audio": "media/voice/c5f.mp3",
-     "motion": "pan-left"
-    }
-   ],
-   "music": "media/music/dusk.mp3",
-   "music_volume": 0.24
-  },
-  "c6-before": {
-   "shots": [
-    {
-     "title": "Chapter 6 · The Upper Weir",
-     "image": "media/stills/c6a.webp",
-     "text": "Above Reed Lock, an old ore canal runs into the hill, all the way to the deep workings of the mine. The dead had carried my clapper into it, under the water, where nobody living could follow.",
-     "audio": "media/voice/c6a.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c6b.webp",
-     "text": "Ilyra said that if they shut the upper weir, the ore canal would drain by morning and leave a road into the hill. The dead had thought of that too, and left the weir guarded.",
-     "audio": "media/voice/c6b.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c6c.webp",
-     "text": "Ghouls crouched along the towpaths like dogs at a door, with a ghast among them. Elion said a short prayer. Curogana said a longer one, mostly about what she meant to do to them.",
-     "audio": "media/voice/c6c.mp3",
-     "motion": "zoom-out"
-    }
-   ],
-   "music": "media/music/dread.mp3",
-   "music_volume": 0.2
-  },
-  "c6-after": {
-   "shots": [
-    {
-     "image": "media/stills/c6d.webp",
-     "text": "They shut the weir at midnight. By dawn the ore canal was a ditch of black mud running into the dark under the hill, and in the mud was a long drag mark, the width of a clapper.",
-     "audio": "media/voice/c6d.mp3",
-     "motion": "pan-up"
-    },
-    {
-     "image": "media/stills/c6e.webp",
-     "text": "In the tower my hands had split. Hessa climbed all the stairs with bandages, which she should not have done, and told me the note was going thin. Every night more of the dead turned off the roads toward us.",
-     "audio": "media/voice/c6e.mp3",
-     "motion": "zoom-in"
-    }
-   ],
-   "music": "media/music/deep.mp3",
-   "music_volume": 0.2
-  },
-  "c7-before": {
-   "shots": [
-    {
-     "title": "Chapter 7 · The Deep Shift",
-     "image": "media/stills/c7a.webp",
-     "text": "The drained canal comes out on the deep shift, under the black loadstone that tugs at every buckle. There was the wall the miners broke in spring, and through the gap, steps going down.",
-     "audio": "media/voice/c7a.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c7b.webp",
-     "text": "The founders' guard stood across the gap: five suits of armour with alder leaves on their breasts. With them was a pale, cold shape that had been a man.",
-     "audio": "media/voice/c7b.mp3",
-     "motion": "zoom-out"
-    },
-    {
-     "image": "media/stills/c7c.webp",
-     "text": "Mara knew him. Arn Pike, one of her miners, lost the week they broke the wall. “He was on my watch,” she said. That was all she said. Elion and Ilyra went in beside her.",
-     "audio": "media/voice/c7c.mp3",
-     "motion": "zoom-in"
-    }
-   ],
-   "music": "media/music/deep.mp3",
-   "music_volume": 0.2
-  },
-  "c7-after": {
-   "shots": [
-    {
-     "image": "media/stills/c7d.webp",
-     "text": "When it was over, Mara said his name once, to the dark. Elion said the rest of the words. Ilyra waited by the breach with the lamp and did not hurry them.",
-     "audio": "media/voice/c7d.mp3",
-     "motion": "zoom-out"
-    },
-    {
-     "image": "media/stills/c7e.webp",
-     "text": "Guy and Chruna had spent the week guarding my stairs. Curogana fetched them, and they came up the dry canal at a run. Mara and Ilyra stayed to hold the breach; the other four went down into the Reliquary.",
-     "audio": "media/voice/c7e.mp3",
-     "motion": "pan-down"
-    }
-   ],
-   "music": "media/music/deep.mp3",
-   "music_volume": 0.2
-  },
-  "c8-before": {
-   "shots": [
-    {
-     "title": "Chapter 8 · The Reliquary",
-     "image": "media/stills/c8a.webp",
-     "text": "The Reliquary is a long hall of stone beds, and on the two biggest the Alders were sitting up. Between them, on the altar, lay my clapper, wrapped in grave linen like a baby.",
-     "audio": "media/voice/c8a.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c8b.webp",
-     "text": "Their steward did the talking; it was he who had paid the goblins. “They built this valley,” he said. “Nobody tells them when the day is over.”",
-     "audio": "media/voice/c8b.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c8c.webp",
-     "text": "Guy said he'd been told when the day was over every evening of his life, and had never once minded. Elion raised his shield. Chruna said nothing. Curogana lit both hands. Up in my tower, the sky was going grey.",
-     "audio": "media/voice/c8c.mp3",
-     "motion": "zoom-in"
-    }
-   ],
-   "music": "media/music/deep.mp3",
-   "music_volume": 0.2
-  },
-  "c8-after": {
-   "shots": [
-    {
-     "image": "media/stills/c8d.webp",
-     "text": "When it was over, the Alders lay back down on their stone beds, as if they had only sat up to see who was coming. Chruna carried the clapper out on her back. It weighs more than she does. She would not let anyone help.",
-     "audio": "media/voice/c8d.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "image": "media/stills/c8e.webp",
-     "text": "They came up the hill to Bell Court at sunrise, all six of them, with the clapper slung from a barge-pole. I came down the stairs to meet them and could not think of a single thing to say. For me, that is a first.",
-     "audio": "media/voice/c8e.mp3",
-     "motion": "zoom-out"
-    }
-   ],
-   "music": "media/music/dawn.mp3",
-   "music_volume": 0.24
-  },
-  "epilogue": {
-   "shots": [
-    {
-     "image": "media/stills/e1.webp",
-     "text": "We hung it back that same morning. Chruna held the ladder, Guy held Chruna's halberds, and Curogana insisted on standing right underneath the bell, and nobody could talk her out of it.",
-     "audio": "media/voice/e1.mp3",
-     "motion": "zoom-in"
-    },
-    {
-     "video": "media/clips/e2.mp4",
-     "poster": "media/stills/e2.webp",
-     "text": "At sunset I pulled the rope. I had heard that note every evening of my life, and it was the first time I really listened. Curogana was right. It is true all the way through.",
-     "audio": "media/voice/e2.mp3"
-    },
-    {
-     "image": "media/stills/e3.webp",
-     "text": "Out on the roads, the dead who had walked toward us all week lay down where they stood, like people who had waited up too long. Elion buried every one. Hessa went with him and said their names. She knew them all.",
-     "audio": "media/voice/e3.mp3",
-     "motion": "pan-left"
-    },
-    {
-     "image": "media/stills/e4.webp",
-     "text": "Rattlecap sweeps the belfry stairs now. It was that or Mara. He says he doesn't mind the bell. He says you get used to it.",
-     "audio": "media/voice/e4.mp3",
-     "motion": "pan-up"
-    },
-    {
-     "title": "The Unrung Bell",
-     "image": "media/stills/e5.webp",
-     "text": "The end.",
-     "duration": 6,
-     "motion": "zoom-in"
-    }
-   ],
-   "music": "media/music/dawn.mp3",
-   "music_volume": 0.24
-  }
- }
 }

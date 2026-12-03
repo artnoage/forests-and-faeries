@@ -226,3 +226,68 @@ def test_the_bell_story_is_wired_in():
     assert [c['hero_level'] for c in manifest['chapters']] == [1, 1, 1, 1, 2, 2, 3, 3]
     assert assets.story_path('bell/manifest.json') is not None
     assert assets.story_path('bell/PROVENANCE.md') is None
+
+
+def test_campaign_songs_are_valid_served_and_documented(ff_app):
+    expected_maps = {'claude', 'claude-faery', 'claude-tall-country'}
+    expected_all = ('claude', 'claude-faery', 'claude-tall-country', 'bell', 'colours')
+    client = ff_app.test_client()
+    for sid in expected_all:
+        m = stories.load(sid)
+        assert 'songs' in m and isinstance(m['songs'], dict), sid
+        songs = m['songs']
+        if sid in expected_maps:
+            assert songs['map']['loop'] is True
+            r = client.get(f"/story/{sid}/{songs['map']['file']}")
+            assert r.status_code == 200 and r.mimetype == 'audio/mpeg'
+        else:
+            assert 'map' not in songs
+        ending = songs['ending']
+        assert ending['title'] and ending['file'].endswith('.mp3') and ending['lyrics'].endswith('.vtt')
+        r_mp3 = client.get(f"/story/{sid}/{ending['file']}")
+        assert r_mp3.status_code == 200 and r_mp3.mimetype == 'audio/mpeg'
+        r_vtt = client.get(f"/story/{sid}/{ending['lyrics']}")
+        assert r_vtt.status_code == 200 and r_vtt.mimetype == 'text/vtt'
+        assert r_vtt.data.decode('utf-8').startswith('WEBVTT')
+        # Plain .lyrics.txt stays unserved source/provenance alongside PROVENANCE.md
+        raw_txt = ending['lyrics'].replace('.vtt', '.lyrics.txt')
+        assert client.get(f'/story/{sid}/{raw_txt}').status_code == 404
+        assert assets.story_path(f'{sid}/{raw_txt}') is None
+        prov = (assets.STORY_ROOT / sid / 'PROVENANCE.md').read_text(encoding='utf-8')
+        assert '## Songs (added 2026-12-03)' in prov
+    bell_extra = stories.load('bell')['songs']['extra']
+    assert len(bell_extra) == 1 and bell_extra[0]['title'] == "Rattlecap's Broom"
+    assert bell_extra[0]['unlock_after'] == 'c2'
+    assert client.get(f"/story/bell/{bell_extra[0]['file']}").status_code == 200
+    assert client.get(f"/story/bell/{bell_extra[0]['lyrics']}").mimetype == 'text/vtt'
+    lic = (STATIC / 'licenses.html').read_text(encoding='utf-8')
+    assert 'ACE-Step 1.5 (MIT)' in lic and 'lyrics written for this game' in lic
+    assert release.check() == []
+
+
+def test_songs_manifest_validator_rejects_mistakes(story_root):
+    m = example_manifest()
+    write(story_root / 'demo/media/theme.mp3', b'ID3dummy')
+    write(story_root / 'demo/media/end.mp3', b'ID3dummy')
+    write(story_root / 'demo/media/end.vtt', 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:04.000\nFirst line.\n')
+    m['songs'] = {
+        'map': {'file': 'media/theme.mp3', 'title': 'Demo Theme', 'loop': True},
+        'ending': {'file': 'media/end.mp3', 'lyrics': 'media/end.vtt', 'title': 'Demo Ending'},
+        'extra': [{'file': 'media/end.mp3', 'lyrics': 'media/end.vtt', 'title': 'Demo Bonus', 'unlock_after': 'c2'}],
+    }
+    write(story_root / 'demo/manifest.json', json.dumps(m))
+    assert stories.check('demo') == []
+
+    bad = json.loads(json.dumps(m))
+    bad['songs']['map']['loop'] = 'yes'
+    bad['songs']['map']['loop_start'] = 10
+    bad['songs']['map']['loop_end'] = 5
+    bad['songs']['ending']['title'] = ''
+    bad['songs']['extra'][0]['unlock_after'] = 'c99'
+    write(story_root / 'demo/media/bad.vtt', 'not a webvtt file')
+    bad['songs']['ending']['lyrics'] = 'media/bad.vtt'
+    write(story_root / 'demo/manifest.json', json.dumps(bad))
+    problems = ' | '.join(stories.check('demo'))
+    for needle in ('loop must be a boolean', 'loop_end must be greater than loop_start',
+                   'title is required', 'unlock_after must name a chapter id', 'WebVTT file'):
+        assert needle in problems, problems

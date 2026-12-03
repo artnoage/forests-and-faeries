@@ -438,3 +438,22 @@ Text: Odo Fenn, surveyor, meant to fill it. He hired six of us to walk the old r
 Style: quiet, unhurried and plain: a thoughtful young woman reading her own travel journal aloud by a fire, dry and a little wry, never theatrical
 
 Text: I kept the company's journal. We set out at first light. Fenn talked about ink and angles all morning, and nobody asked why the blank was blank.
+
+## Songs (added 2026-12-03)
+
+Music and vocals were generated locally with ACE-Step 1.5 (MIT licence; repo commit ca1e85f; DiT acestep-v15-turbo with the 5 Hz LM acestep-5Hz-lm-1.7B; text2music, shift 3.0) on the maintainer's PC, at no cost. The lyrics are original, written by Claude (Anthropic) for this game from this story's own text; no line, melody or title is taken from an existing song. The maintainer picked one take per song. Each file was then loudness-normalised with FFmpeg (EBU R128, -16 LUFS, -1.5 dBTP) and re-encoded to MP3 (44.1 kHz stereo, 112 kbps, metadata stripped). The looping themes were cut on whole bars with a 0.5 s equal-power crossfade. Prompt hash: the first 12 hex digits of the SHA-256 of the exact generation request, as the generator recorded it. The caption text and the lyrics file follow the table.
+
+| File | Service | Model | Settings | Date | Prompt hash | Cost (EUR) | SHA-256 (first 16) |
+|---|---|---|---|---|---|---|---|
+| `media/music/song-rain-on-the-rain-court-loop.mp3` | ACE-Step 1.5 (local, MIT) | acestep-v15-turbo + acestep-5Hz-lm-1.7B | text2music, seed 1737249494, 63 s, loop of 20 bars from 5.579 s | 2026-12-03 | `089cfe8e5f31` | 0.0000 | `2404a11af2ad520f` |
+| `media/music/song-here-we-do-not-go.mp3` | ACE-Step 1.5 (local, MIT) | acestep-v15-turbo + acestep-5Hz-lm-1.7B | text2music, seed 1954677543, 225 s, English vocals | 2026-12-03 | `7e481b279624` | 0.0000 | `c6e08e86bd59dadf` |
+
+### `media/music/song-rain-on-the-rain-court-loop.mp3`: Rain on the Rain Court (menu loop)
+
+instrumental, quiet folk, nylon-string guitar ostinato, low wooden flute melody, soft solo cello, sparse harp plucks like falling rain, grey and melancholy, patient, ghost-story calm, steady loopable groove, 76 bpm, D minor
+
+### `media/music/song-here-we-do-not-go.mp3`: Here We Do Not Go (ending / credits song)
+
+slow piano folk ballad, soft piano, solo cello, quiet string swell in the last chorus, low wooden flute, hushed low female vocal, clear lead vocal, rueful, resolved, rain on the window, 72 bpm, D minor
+
+Lyrics: `media/music/song-here-we-do-not-go.lyrics.txt`.
