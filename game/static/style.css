@@ -2323,3 +2323,14 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
   .builder-layout { grid-template-columns: 1fr; }
   #builder-dialog { padding: 12px; }
 }
+
+/* Replay v32: cues on the full 2D board and the minimap. */
+.cell-fog { fill: #aacbda; opacity: .43; }
+.flat-effect-area { fill: #bfaeea; opacity: .34; stroke: #e7dafa; stroke-width: .035; }
+.flat-effect-path { fill: none; stroke: #9de6f3; stroke-width: .09; stroke-linecap: round; stroke-linejoin: round; }
+.flat-effect-ring circle { fill: none; stroke: #ffce84; stroke-width: .08; }
+.flat-effect-ring.heal circle { stroke: #91e2ab; }
+.flat-effect-ring.miss circle { stroke: #d3dbe0; stroke-dasharray: .13 .10; }
+.flat-effect-ring text { fill: #fff3d4; text-anchor: middle; font-weight: 750; font-size: .29px; paint-order: stroke; stroke: #132123; stroke-width: .08; }
+#battlefield .token .flat-status { fill: #f0c77b; stroke: #182529; stroke-width: .04; }
+.flat-force path { fill: #b6e4ff; stroke: #274c69; stroke-width: .055; }

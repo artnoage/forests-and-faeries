@@ -21,7 +21,8 @@
   const HEROES = { guy: 'Guy', elion: 'Elion', curogana: 'Curogana', chruna: 'Chruna', mara: 'Mara', ilyra: 'Ilyra' };
   const SPELL_STYLES = new Set(['necrotic', 'magic_missile', 'shatter', 'chromatic_orb', 'firebolt', 'fire_bolt', 'thunderwave',
     'burning_hands', 'sacred_flame', 'guiding_bolt', 'sorcerous_burst', 'divine_spark', 'turn_undead', 'spiritual_weapon',
-    'ray_of_frost', 'acid_splash', 'scorching_ray', 'dragons_breath', 'command', 'sleep', 'buff']);
+    'ray_of_frost', 'acid_splash', 'scorching_ray', 'dragons_breath', 'command', 'sleep', 'buff',
+    'fireball_burst', 'lightning', 'ice_knife', 'entangle', 'fog_cloud', 'lands_aid', 'teleport', 'wild_shape']);
 
   function loadPrefs() {
     let saved = null;

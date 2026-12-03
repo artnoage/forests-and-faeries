@@ -256,7 +256,7 @@ fn make_custom_hero_input(id: &str, doc: Value) -> CustomHeroInput {
 fn rule24_versioning_pins_and_template_gating() {
     assert_eq!(DEFAULT_BATCH_RULE_VERSION, 17);
     assert_eq!(CURRENT_RULE_VERSION, 29);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 31);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 32);
     assert_eq!(natural20_commit_for_rule_version(23), NATURAL20_COMMIT_RULE_23);
     assert_eq!(natural20_commit_for_rule_version(24), NATURAL20_COMMIT_RULE_24);
     assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);

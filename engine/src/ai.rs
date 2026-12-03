@@ -73,6 +73,58 @@ pub struct MoveCache {
 }
 
 impl Fight {
+    pub(crate) fn npc_special_candidates(&mut self, u: usize, acts: &mut Vec<Act>, manual: bool) {
+        // NPC specials: area abilities, teleports, Luring Song, Vanish.
+        if !self.units[u].t.pc {
+            let n_area = self.units[u].t.area_abilities.len();
+            for idx in 0..n_area {
+                let def = &self.units[u].t.area_abilities[idx];
+                let ready = !self.units[u].recharge_spent.contains(&def.name);
+                let has_cost = if def.bonus_action { self.units[u].bonus > 0 } else { self.units[u].action > 0 };
+                if !ready || !has_cost {
+                    continue;
+                }
+                if def.shape == "cone" {
+                    let range_sq = (def.range / 5).max(1);
+                    if manual {
+                        let (x, y) = self.units[u].pos;
+                        for (dx, dy) in [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)] {
+                            let aim = (x + dx, y + dy);
+                            if self.grid.in_bounds(aim.0, aim.1) && !self.squares_in_cone((x, y), aim, range_sq, true).is_empty() {
+                                acts.push(Act::NpcAreaAbility { idx, target: Some(aim) });
+                            }
+                        }
+                    } else if let Some(p) = self.cone_target(u, range_sq, true) {
+                        acts.push(Act::NpcAreaAbility { idx, target: Some(p) });
+                    }
+                } else {
+                    acts.push(Act::NpcAreaAbility { idx, target: None });
+                }
+            }
+            let n_tp = self.units[u].t.teleports.len();
+            for idx in 0..n_tp {
+                let def = &self.units[u].t.teleports[idx];
+                let ready = !self.units[u].recharge_spent.contains(&def.name);
+                let has_cost = if def.bonus_action { self.units[u].bonus > 0 } else { self.units[u].action > 0 };
+                if !ready || !has_cost {
+                    continue;
+                }
+                for dest in self.npc_teleport_destinations(u, idx) {
+                    acts.push(Act::NpcTeleport { idx, dest });
+                }
+            }
+            if self.units[u].t.luring_song.is_some() && self.units[u].action > 0 {
+                acts.push(Act::LuringSong);
+            }
+            if let Some(ref v) = self.units[u].t.vanish {
+                let has_slot = if v.bonus_action { self.units[u].bonus > 0 } else { self.units[u].action > 0 };
+                if !self.units[u].invisible() && has_slot {
+                    acts.push(Act::NpcVanish);
+                }
+            }
+        }
+    }
+
     fn canon_key(&self, src: usize, act: &Act) -> CanonKey {
         let mut k = CanonKey {
             kind: act.kind(),
@@ -678,47 +730,7 @@ impl Fight {
                 }
             }
         }
-        // NPC specials: area abilities, teleports, Luring Song, Vanish.
-        if !self.units[u].t.pc {
-            let n_area = self.units[u].t.area_abilities.len();
-            for idx in 0..n_area {
-                let def = &self.units[u].t.area_abilities[idx];
-                let ready = !self.units[u].recharge_spent.contains(&def.name);
-                let has_cost = if def.bonus_action { self.units[u].bonus > 0 } else { self.units[u].action > 0 };
-                if !ready || !has_cost {
-                    continue;
-                }
-                if def.shape == "cone" {
-                    let range_sq = (def.range / 5).max(1);
-                    if let Some(p) = self.cone_target(u, range_sq, true) {
-                        acts.push(Act::NpcAreaAbility { idx, target: Some(p) });
-                    }
-                } else {
-                    acts.push(Act::NpcAreaAbility { idx, target: None });
-                }
-            }
-            let n_tp = self.units[u].t.teleports.len();
-            for idx in 0..n_tp {
-                let def = &self.units[u].t.teleports[idx];
-                let ready = !self.units[u].recharge_spent.contains(&def.name);
-                let has_cost = if def.bonus_action { self.units[u].bonus > 0 } else { self.units[u].action > 0 };
-                if !ready || !has_cost {
-                    continue;
-                }
-                for dest in self.npc_teleport_destinations(u, idx) {
-                    acts.push(Act::NpcTeleport { idx, dest });
-                }
-            }
-            if self.units[u].t.luring_song.is_some() && self.units[u].action > 0 {
-                acts.push(Act::LuringSong);
-            }
-            if let Some(ref v) = self.units[u].t.vanish {
-                let has_slot = if v.bonus_action { self.units[u].bonus > 0 } else { self.units[u].action > 0 };
-                if !self.units[u].invisible() && has_slot {
-                    acts.push(Act::NpcVanish);
-                }
-            }
-        }
+        self.npc_special_candidates(u, &mut acts, false);
         let unit = &self.units[u];
         if observed.enemies.is_empty() && unit.available_movement() == 0 && unit.action > 0 {
             acts.push(Act::Dodge);

@@ -813,6 +813,7 @@ pub struct Fight {
     pub(crate) next_concentration_pool: u32,
     /// Optional presentation event sink (`Some` only in `present::WebArena`).
     pub web_events: Option<Vec<crate::web_events::WebEv>>,
+    pub(crate) web_replay_version: u8,
     /// Web replay v19+ human square-attack flag (set transiently around a
     /// human-chosen action in `WebArena::perform` only). Keeps batch trainer,
     /// built-in AI, autoplay parity, and old recordings (<= 18) identical to
@@ -1044,6 +1045,7 @@ impl Fight {
             pending_concentration: Vec::new(),
             next_concentration_pool: 0,
             web_events: None,
+            web_replay_version: 0,
             web_human_blind_attack: false,
             preserve_turn_source: None,
         })
@@ -7387,7 +7389,7 @@ mod srd_level_tests {
         // Web replay v21 omits token_size/cells/climb_speed (1x1) and rejects Large creatures; v22 includes them
         use crate::present::{LevelInput, WebArena, CURRENT_WEB_REPLAY_VERSION};
         use crate::tape::Placement;
-        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 31);
+        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 32);
         let level_skel = LevelInput {
             encounter_id: "test-skel".into(),
             preset_id: "test-skel".into(),

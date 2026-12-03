@@ -1061,8 +1061,12 @@
 
   // --- Dice tray: only the server's draws ------------------------------------------------
   const unitName = id => state?.units.find(u => u.id === id)?.name || state?.setup?.roster?.find(u => u.id === id)?.name || id || '';
-  function tagText(tag) {
+  const HEALING_SPELLS = new Set(['cure_wounds', 'healing_word', 'mass_healing_word']);
+  function tagText(tag, record) {
     const t = String(tag || 'roll');
+    const spell = record?.kind === 'spell' ? String(record.descriptor || '').split(':')[1] : null;
+    if (t === 'spells.cure_wounds' && HEALING_SPELLS.has(spell)) return `${niceName(spell)} healing`;
+    if (record?.kind === 'lands_aid' && t === 'lands_aid_heal') return "Land's Aid healing";
     if (t === 'death_saving_throw') return 'Death save';
     if (t === 'savage_attacker') return 'Savage Attacker';
     if (t.startsWith('spells.')) return `${niceName(t.slice(7))} damage`;
@@ -1070,7 +1074,7 @@
     if (t.startsWith('fn:')) return 'roll';
     return t.replace(/^dice roll for /i, '').replace(/_/g, ' ').replace(/^Melee Spell Attack: |^Ranged Spell Attack: /, 'attack · ');
   }
-  function renderDiceDraws(draws = [], contextText = '', forceSpin = false) {
+  function renderDiceDraws(draws = [], contextText = '', forceSpin = false, record = null) {
     $('dice-context').textContent = contextText || 'Dice';
     diceArena.setDraws(draws, forceSpin);
     const strip = $('dice-strip');
@@ -1082,7 +1086,7 @@
       const check = sides === 20 && isCheckDraw(d);
       const modeTxt = d.mode === 'a' ? `d${sides} adv (${vals.join(', ')})` : d.mode === 'd' ? `d${sides} dis (${vals.join(', ')})` : `d${sides}`;
       const who = unitName(d.who);
-      return `<span class="die-chip-mini ${check && kept === 20 ? 'crit' : check && kept === 1 ? 'fumble' : ''}"><b>${escape(kept)}</b><span>${escape(modeTxt)} · ${escape(who ? who + ' · ' : '')}${escape(tagText(d.tag))}</span></span>`;
+      return `<span class="die-chip-mini ${check && kept === 20 ? 'crit' : check && kept === 1 ? 'fumble' : ''}"><b>${escape(kept)}</b><span>${escape(modeTxt)} · ${escape(who ? who + ' · ' : '')}${escape(tagText(d.tag, record))}</span></span>`;
     }).join('');
   }
   function recordLabel(rec) {
@@ -1092,6 +1096,9 @@
     if (rec.kind === 'move') return `${who} moves`;
     if (parts[0] === 'attack') return `${who}: ${niceName(parts[1])}${rec.opportunity ? ' (opportunity attack)' : ''}`;
     if (parts[0] === 'spell') return `${who} casts ${niceName(parts[1])}`;
+    if (state.replay_version >= 32 && parts[1] && ['npc_area_ability', 'npc_teleport'].includes(parts[0])) {
+      return `${who}: ${niceName(parts[1])}`;
+    }
     return `${who}: ${niceName(rec.kind)}`;
   }
   function showLatestDice() {
@@ -1099,20 +1106,42 @@
     if (state.phase === 'setup') { renderDiceDraws([], 'Initiative is rolled at Start'); return; }
     const records = (state.timeline || []).filter(r => (r.draws || []).length);
     const last = records[records.length - 1];
-    if (last) { renderDiceDraws(last.draws, `Round ${displayRound()} · ${recordLabel(last)}`); return; }
+    if (last) { renderDiceDraws(last.draws, `Round ${displayRound()} · ${recordLabel(last)}`, false, state.replay_version >= 32 ? last : null); return; }
     renderDiceDraws(state.initiative_draws || [], 'Initiative');
   }
 
   // --- The 2D map (the playable fallback, or an inset next to the 3D view) ----------------
+  let flatAction = null;
+
+  function flatActionMarkup(record) {
+    if (!record) return '';
+    const effects = record.effects || [];
+    const area = effects.find(e => e.area?.cells)?.area.cells || [];
+    const tiles = area.map(([x, y]) => `<rect class="flat-effect-area" x="${x}" y="${y}" width="1" height="1"/>`);
+    const path = (record.moves || []).filter(m => m.path.length > 1).map(m => {
+      const points = m.path.map(([x, y]) => `${x + 0.5},${y + 0.5}`).join(' ');
+      return `<polyline class="flat-effect-path" points="${points}"/>`;
+    });
+    const rings = effects.filter(e => Number.isFinite(e.target?.x) && Number.isFinite(e.target?.y)).slice(0, 12).map(e => {
+      const x = e.target.x + 0.5, y = e.target.y + 0.5;
+      const amount = Number(e.amount) || 0;
+      const label = String(e.text || '').trim() || (e.outcome === 'heal' ? `+${amount}` : e.outcome === 'miss' ? 'Miss' : amount ? `−${amount}` : '');
+      const tone = e.outcome === 'heal' ? ' heal' : e.outcome === 'miss' ? ' miss' : '';
+      return `<g class="flat-effect-ring${tone}"><circle cx="${x}" cy="${y}" r=".44"/>${label ? `<text x="${x}" y="${y - .47}">${escape(label)}</text>` : ''}</g>`;
+    });
+    return `<g class="flat-action" pointer-events="none" aria-hidden="true">${tiles.join('')}${path.join('')}${rings.join('')}</g>`;
+  }
+
   function renderBoard(skipScene = false) {
     if (!state?.map) return;
     const map = state.map, legal = currentActions();
     const board = $('battlefield');
     const cells = [], base = [];
     previewSet = new Set(previewCells().map(c => c.join(',')));
-    const entangleSet = new Set();
+    const entangleSet = new Set(), fogSet = new Set();
     for (const z of state.zones || []) {
-      if (z?.kind === 'entangle') for (const c of z.cells || []) entangleSet.add(`${c[0]},${c[1]}`);
+      const set = z?.kind === 'entangle' ? entangleSet : z?.kind === 'fog_cloud' ? fogSet : null;
+      if (set) for (const [x, y] of z.cells || []) set.add(`${x},${y}`);
     }
     const setup = state.phase === 'setup';
     for (let y = 0; y < map.height; y++) {
@@ -1122,6 +1151,7 @@
         const cls = ch === 'T' ? 'cell-wall cell-tree' : wall ? 'cell-wall' : (ch === 'd' || ch === 'D') ? 'cell-floor cell-dim' : 'cell-floor';
         base.push(`<rect class="${cls}" x="${x}" y="${y}" width="1" height="1"/>`);
         if (wall) continue;
+        if (fogSet.has(`${x},${y}`)) base.push(`<rect class="cell-fog" x="${x}" y="${y}" width="1" height="1"/>`);
         if (entangleSet.has(`${x},${y}`)) base.push(`<rect class="cell-entangle" x="${x}" y="${y}" width="1" height="1"/>`);
         let isLeg = legal.some(a => isTargeted(a, x, y));
         if (setup && setupFigure && placementFits(setupFigure, x, y)) isLeg = true;
@@ -1131,7 +1161,8 @@
         const move = !setup && isLeg && !isAtk ? cheapestMove(movesTo(x, y)) : null;
         const oaTag = move && moveProvokers(move).length ? ', provokes opportunity attack' : '';
         const entTag = entangleSet.has(`${x},${y}`) ? ', difficult terrain (Entangle)' : '';
-        const label = `${cellName(x, y)}${unit ? ', ' + unit.name : ''}${entTag}${move ? `, move here (${move.cost || ''}${oaTag})` : isLeg ? (setup ? ', place here' : ', target') : ''}`;
+        const fogTag = fogSet.has(`${x},${y}`) ? ', Fog Cloud' : '';
+        const label = `${cellName(x, y)}${unit ? ', ' + unit.name : ''}${entTag}${fogTag}${move ? `, move here (${move.cost || ''}${oaTag})` : isLeg ? (setup ? ', place here' : ', target') : ''}`;
         cells.push(`<g class="tile${isLeg ? ' is-legal' : ''}${isAtk ? ' target-tile' : ''}${previewSet.has(x + ',' + y) ? ' is-preview' : ''}" data-x="${x}" data-y="${y}" role="button" tabindex="${tab}" aria-label="${escape(label)}"><rect class="tile-face" x="${x}" y="${y}" width="1" height="1"/><rect class="focus-ring" x="${x + 0.05}" y="${y + 0.05}" width=".9" height=".9"/></g>`);
       }
     }
@@ -1152,10 +1183,16 @@
       const initial = escape(words.length > 1
         ? words.map(w => (/^\d+$/.test(w) ? w : w[0].toUpperCase())).join('').slice(0, 3)
         : words.join('').slice(0, 2));
-      return `<g class="token ${u.team === 'heroes' ? 'hero' : 'monster'}${u.alive ? '' : ' down'}${isInvisibleAny(u) ? ' invisible-heard' : ''}${u.id === state.turn_id ? ' active' : ''}" data-unit="${escape(u.id)}" role="button" aria-label="${escape(`${u.name}, ${u.hp}/${u.max_hp} HP${inv ? ', ' + inv : ''}${life ? ', ' + life : ''}`)}"><circle cx="${cx}" cy="${cy}" r="${(0.34 * sz).toFixed(2)}"/><text x="${cx}" y="${cy + 0.1}">${initial}</text></g>`;
+      const marks = state.replay_version >= 32 ? conditionLabels(u) : [];
+      const mark = marks.length ? `<circle class="flat-status" cx="${cx + .33 * sz}" cy="${cy - .29 * sz}" r=".13"><title>${escape(marks.join(' · '))}</title></circle>` : '';
+      return `<g class="token ${u.team === 'heroes' ? 'hero' : 'monster'}${u.alive ? '' : ' down'}${isInvisibleAny(u) ? ' invisible-heard' : ''}${u.id === state.turn_id ? ' active' : ''}" data-unit="${escape(u.id)}" role="button" aria-label="${escape(`${u.name}, ${u.hp}/${u.max_hp} HP${inv ? ', ' + inv : ''}${life ? ', ' + life : ''}${marks.length ? ', ' + marks.join(', ') : ''}`)}">${marks.length ? `<title>${escape(marks.join(' · '))}</title>` : ''}<circle cx="${cx}" cy="${cy}" r="${(0.34 * sz).toFixed(2)}"/><text x="${cx}" y="${cy + 0.1}">${initial}</text>${mark}</g>`;
     }).join('');
+    const forces = state.replay_version >= 32 ? (state.forces || []).filter(f => f.kind === 'spiritual_weapon').map(f => {
+      const x = f.x + .5, y = f.y + .5;
+      return `<g class="flat-force" pointer-events="none" role="img" aria-label="Spiritual Weapon"><title>Spiritual Weapon</title><path d="M${x} ${y - .29} L${x + .22} ${y} L${x} ${y + .29} L${x - .22} ${y} Z"/></g>`;
+    }).join('') : '';
     board.setAttribute('viewBox', `0 0 ${map.width} ${map.height}`);
-    board.innerHTML = `<g pointer-events="none">${base.join('')}</g>${cells.join('')}${unitTokens}`;
+    board.innerHTML = `<g pointer-events="none">${base.join('')}</g>${cells.join('')}${unitTokens}${forces}${state.replay_version >= 32 ? flatActionMarkup(flatAction) : ''}`;
     if (!skipScene) syncViewer(true);
   }
 
@@ -2166,6 +2203,10 @@
     const records = Array.isArray(data.timeline) ? data.timeline : [];
     const newest = Math.max(Number(data.last_action_id) || 0, records.reduce((m, r) => Math.max(m, r.id), 0));
     const fresh = records.filter(r => r.id > lastActionId);
+    const lastEffect = state?.effects?.at(-1)?.id || 0;
+    const replayedEffects = new Set(fresh.flatMap(record => (record.effects || []).map(e => e.id)));
+    const unplayedRolls = data.replay_version >= 32 && same && !reset && !baseline
+      ? (data.effects || []).filter(e => e.variant === 'death_save_roll' && e.id > lastEffect && !replayedEffects.has(e.id)) : [];
     const contiguous = fresh.length && fresh[0].id === lastActionId + 1 && fresh.every((r, i) => r.id === lastActionId + i + 1);
     const shouldReplay = same && !reset && !baseline && data.revision > state.revision
       && contiguous && fresh.length <= 32 && viewer?.playAction && !sceneUnavailable && !document.hidden;
@@ -2178,14 +2219,16 @@
     if (data.initiative_draws?.length && state?.phase === 'setup' && data.phase !== 'setup') {
       renderDiceDraws(data.initiative_draws, 'Initiative', true);
     }
+    if (data.replay_version >= 32) flatAction = same && !reset && !baseline ? fresh.at(-1) || null : null;
     if (shouldReplay) {
       playing = true;
       viewer?.clearHoverPreview?.();
       $('cursor-tooltip').hidden = true;
       try {
         for (const rec of fresh) {
+          if (data.replay_version >= 32) flatAction = null;
           applyPoseOverlay(data, rec.before);
-          renderDiceDraws(rec.draws || [], `Round ${(Number(rec.before?.round) || 0) + 1} · ${recordLabel(rec)}`, true);
+          renderDiceDraws(rec.draws || [], `Round ${(Number(rec.before?.round) || 0) + 1} · ${recordLabel(rec)}`, true, data.replay_version >= 32 ? rec : null);
           // Overview and Action framing are handled by the scene's director during playback.
           if (followCamEnabled && activeCamPreset === 'heroic' && rec.source_id && viewer && !sceneUnavailable) viewer.focusUnit(rec.source_id, true);
           window.FFSound?.recordStart(rec);
@@ -2193,7 +2236,10 @@
           const soundImpact = () => { if (!sounded) { sounded = true; window.FFSound?.recordImpact(rec, rosterById(data)); } };
           const cues = recordCues(rec, data.log, data.units);
           const ok = await viewer.playAction(cues.length ? { ...rec, effects: [...(rec.effects || []), ...cues] } : rec, {
-            impact: () => { applyPoseOverlay(data, rec.after); soundImpact(); },
+            impact: () => {
+              if (data.replay_version >= 32) flatAction = rec;
+              applyPoseOverlay(data, rec.after); soundImpact();
+            },
             step: (id, x, y) => {
               state = { ...state, units: state.units.map(u => u.id === id ? { ...u, x, y } : u) };
               renderBoard(true);
@@ -2208,8 +2254,15 @@
       }
     } else if (reset || baseline || !same) {
       viewer?.cancelPlayback?.();
+    } else if (flatAction && data.replay_version >= 32 && !document.hidden) {
+      window.FFSound?.recordStart(flatAction);
+      window.FFSound?.recordImpact(flatAction, rosterById(data));
     }
     acceptState(data, reset);
+    if (unplayedRolls.length) {
+      flatAction = { effects: unplayedRolls };
+      if (!sceneUnavailable && !document.hidden) viewer?.playEffects?.(unplayedRolls);
+    }
   }
 
   // One request at a time. A stale revision (409) or an expired game (410) shows a

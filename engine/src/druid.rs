@@ -10,7 +10,7 @@ use std::sync::Arc;
 use crate::content::{Ability, Dice, Dmg, SpellId, Template, TemplateRef};
 use crate::engine::{Act, Fight, St, WeaponKind};
 use crate::map::Pos;
-use crate::web_events::WebEv;
+use crate::web_events::{fmt_dice_roll, fmt_save_info, SaveOutcome, WebEv};
 
 /// Active 2024 Wild Shape overlay on a Druid.
 #[derive(Clone, Debug)]
@@ -418,25 +418,33 @@ impl Fight {
         dmg_list.sort_by(|&a, &b| self.units[a].id.cmp(&self.units[b].id));
 
         if !dmg_list.is_empty() {
-            let dmg_total = self.r29_roll_dice(src, "lands_aid_damage", dice, false);
+            let (dmg_total, faces) = self.r29_roll_faces(src, "lands_aid_damage", dice, false);
             for e in dmg_list {
-                let save = self.r29_roll_save(e, Ability::Con, dc, true, false);
-                let amt = if save >= dc { dmg_total / 2 } else { dmg_total };
-                if amt > 0 {
-                    self.r29_deal_damage(src, e, amt, Dmg::Necrotic, false);
-                }
+                let (passed, save, info) = self.r29_web_save(e, Ability::Con, dc);
+                let amt = if passed { dmg_total / 2 } else { dmg_total };
+                let roll = self.r29_roll_text(dice, &faces, passed, amt);
+                self.r29_report_attack(src, e, "lands_aid", true, false, Some((amt, Dmg::Necrotic)),
+                    None, roll, Some((save, info)), false);
             }
         }
 
         if let Some(heal_t) = heal_at_cast {
-            let raw_heal = self.r29_roll_dice(src, "lands_aid_heal", dice, false);
+            let (raw_heal, roll) = self.r29_roll_dice(src, "lands_aid_heal", dice, false);
             let heal_amt = if self.has_effect(heal_t, crate::effects::EffKey::BeaconOfHope) {
                 dice.count * dice.sides + dice.modifier
             } else {
                 raw_heal
             };
             if heal_amt > 0 && !self.units[heal_t].dead() {
-                self.r29_heal_unit(heal_t, heal_amt);
+                let before = self.units[heal_t].hp;
+                self.heal(heal_t, heal_amt);
+                if self.web_replay_version >= 32 {
+                    self.emit_web(WebEv::SpellHeal {
+                        caster: src, target: heal_t, src_pos: self.units[src].pos,
+                        tgt_pos: self.units[heal_t].pos, style_key: "lands_aid",
+                        healed: (self.units[heal_t].hp - before).max(0), roll,
+                    });
+                }
             }
         }
     }
@@ -475,16 +483,18 @@ impl Fight {
         self.units[src].action = (self.units[src].action - 1).max(0);
         let tier = cantrip_tier(self.units[src].t.level);
         let wk = self.kind_for_spell(src, SpellId::ProduceFlame, WeaponKind::spell_ranged(60));
-        let (hit, nat20, dismiss, target, _atk_fmt) = self.evaluate_spell_attack(src, target, SpellId::ProduceFlame, wk);
+        let (hit, nat20, dismiss, target, atk_fmt) = self.evaluate_spell_attack(src, target, SpellId::ProduceFlame, wk);
         for d in dismiss { self.dismiss_effect(d.0, d.1); }
         if hit {
             let crit = nat20 || (self.units[target].unconscious() && self.dist(src, target) <= 1);
             let dice = Dice::new(tier, 8, 0);
-            let mut dmg = self.r29_roll_dice(src, "spells.produce_flame", dice, crit);
+            let (mut dmg, roll) = self.r29_roll_dice(src, "spells.produce_flame", dice, crit);
             if self.rule_version >= 28 && dmg > 0 && self.try_uncanny_dodge(src, target) {
                 dmg /= 2;
             }
-            self.r29_deal_damage(src, target, dmg, Dmg::Fire, crit);
+            self.r29_report_attack(src, target, "produce_flame", true, crit, Some((dmg, Dmg::Fire)), atk_fmt, roll, None, true);
+        } else {
+            self.r29_report_attack(src, target, "produce_flame", false, false, None, atk_fmt, None, None, true);
         }
     }
 
@@ -512,12 +522,12 @@ impl Fight {
             .map(|(i, _)| i)
             .collect();
         for t in targets {
-            let save = self.r29_roll_save(t, Ability::Dex, cl.dc, true, false);
-            let dmg = self.r29_roll_dice(src, "spells.call_lightning", dice, false);
-            let amt = if save >= cl.dc { dmg / 2 } else { dmg };
-            if amt > 0 {
-                self.r29_deal_damage(src, t, amt, Dmg::Lightning, false);
-            }
+            let (passed, save, info) = self.r29_web_save(t, Ability::Dex, cl.dc);
+            let (dmg, faces) = self.r29_roll_faces(src, "spells.call_lightning", dice, false);
+            let amt = if passed { dmg / 2 } else { dmg };
+            let roll = self.r29_roll_text(dice, &faces, passed, amt);
+            self.r29_report_attack(src, t, "call_lightning", true, false, Some((amt, Dmg::Lightning)),
+                None, roll, Some((save, info)), false);
         }
     }
 
@@ -733,14 +743,23 @@ impl Fight {
         self.armor_class(target)
     }
 
-    pub(crate) fn r29_roll_dice(&mut self, who: usize, tag: &str, dice: Dice, crit: bool) -> i32 {
+    fn r29_roll_faces(&mut self, who: usize, tag: &str, dice: Dice, crit: bool) -> (i32, Vec<i32>) {
         let n = if crit { dice.count * 2 } else { dice.count };
         let faces = if n > 0 && dice.sides > 0 {
             self.roll_dice(who, tag, n, dice.sides)
         } else {
             Vec::new()
         };
-        faces.iter().sum::<i32>() + dice.modifier
+        (faces.iter().sum::<i32>() + dice.modifier, faces)
+    }
+
+    fn r29_roll_text(&self, dice: Dice, faces: &[i32], halved: bool, total: i32) -> Option<String> {
+        (self.web_replay_version >= 32).then(|| fmt_dice_roll(dice.sides, faces, dice.modifier, halved, total))
+    }
+
+    fn r29_roll_dice(&mut self, who: usize, tag: &str, dice: Dice, crit: bool) -> (i32, Option<String>) {
+        let (total, faces) = self.r29_roll_faces(who, tag, dice, crit);
+        (total, self.r29_roll_text(dice, &faces, false, total))
     }
 
     pub(crate) fn r29_roll_save(&mut self, tgt: usize, ab: Ability, dc: i32, magical: bool, poison_cond: bool) -> i32 {
@@ -752,12 +771,46 @@ impl Fight {
         total
     }
 
-    pub(crate) fn r29_deal_damage(&mut self, src: usize, tgt: usize, dmg: i32, dt: Dmg, crit: bool) {
-        self.take_damage(tgt, dmg, dt, crit, None, Some(src));
+    fn r29_web_save(&mut self, target: usize, ability: Ability, dc: i32) -> (bool, SaveOutcome, Option<String>) {
+        let (total, roll) = self.save_with_dc(target, ability, dc, false, 0, true, false, false);
+        let passed = total >= dc;
+        let rolled = self.web_replay_version < 32 || !self.auto_fails_save(target, ability);
+        let info = (self.web_replay_version >= 32).then(|| fmt_save_info(ability, rolled.then_some(roll.as_str()), dc));
+        (passed, SaveOutcome::from_check(passed, rolled), info)
     }
 
-    pub(crate) fn r29_heal_unit(&mut self, tgt: usize, amt: i32) {
-        self.heal(tgt, amt);
+    /// Apply the existing damage once, then publish the outcome with its original rolls.
+    fn r29_report_attack(
+        &mut self, src: usize, tgt: usize, name: &'static str, hit: bool, crit: bool, damage: Option<(i32, Dmg)>,
+        atk_roll_fmt: Option<String>, dmg_roll_fmt: Option<String>, save: Option<(SaveOutcome, Option<String>)>, ranged: bool,
+    ) {
+        let (raw_damage, dt) = damage.map_or((0, None), |(amount, ty)| (amount, Some(ty)));
+        let report = self.web_replay_version >= 32;
+        let resisted = report && dt.is_some_and(|ty| self.damage_resisted(tgt, ty));
+        let immune = report && dt.is_some_and(|ty| self.damage_immune(tgt, ty));
+        let damage_uses_save = save.is_some();
+        let event_index = if report {
+            let index = self.web_events.as_ref().map(Vec::len);
+            let (save, save_info) = save.map_or((None, None), |(result, info)| (Some(result), info));
+            self.emit_web(WebEv::AttackOutcome {
+                src, tgt: Some(tgt), src_pos: self.units[src].pos, tgt_pos: self.units[tgt].pos,
+                attack_name: name, spell_style: SpellId::from_key(name).map(|s| s.key()), ranged_weapon: ranged,
+                hit, crit, reaction: false, save, save_info, dt, raw_damage, applied_damage: 0,
+                resisted, immune, rage_bonus: 0, atk_roll_fmt, dmg_roll_fmt,
+            });
+            index
+        } else { None };
+        let applied = match damage {
+            Some((amount, ty)) if !damage_uses_save || amount > 0 => {
+                self.take_damage(tgt, amount, ty, crit, None, Some(src)).unwrap_or(0)
+            }
+            _ => 0,
+        };
+        if let (Some(index), Some(events)) = (event_index, &mut self.web_events) {
+            if let WebEv::AttackOutcome { applied_damage, .. } = &mut events[index] {
+                *applied_damage = applied;
+            }
+        }
     }
 
     #[allow(dead_code)]
@@ -1080,15 +1133,17 @@ impl Fight {
             IceKnife => {
                 if let Some(&t) = c.targets.first() {
                     let wk = self.kind_for_spell(u, IceKnife, WeaponKind::spell_ranged(60));
-                    let (hit, nat20, dismiss, t, _atk_fmt) = self.evaluate_spell_attack(u, t, IceKnife, wk);
+                    let (hit, nat20, dismiss, t, atk_fmt) = self.evaluate_spell_attack(u, t, IceKnife, wk);
                     for d in dismiss { self.dismiss_effect(d.0, d.1); }
                     if hit {
                         let crit = nat20 || (self.units[t].unconscious() && self.dist(u, t) <= 1);
-                        let mut pierce = self.r29_roll_dice(u, "spells.ice_knife", Dice::new(1, 10, 0), crit);
+                        let (mut pierce, roll) = self.r29_roll_dice(u, "spells.ice_knife", Dice::new(1, 10, 0), crit);
                         if self.rule_version >= 28 && pierce > 0 && self.try_uncanny_dodge(u, t) {
                             pierce /= 2;
                         }
-                        self.r29_deal_damage(u, t, pierce, Dmg::Piercing, crit);
+                        self.r29_report_attack(u, t, "ice_knife", true, crit, Some((pierce, Dmg::Piercing)), atk_fmt, roll, None, true);
+                    } else {
+                        self.r29_report_attack(u, t, "ice_knife", false, false, None, atk_fmt, None, None, true);
                     }
                     let center = self.units[t].pos;
                     let cold_n = (c.at_level + 1).max(2);
@@ -1100,29 +1155,33 @@ impl Fight {
                     }
                     for a in affected {
                         if self.units[a].dead() { continue; }
-                        let save = self.r29_roll_save(a, Ability::Dex, dc, true, false);
-                        if save < dc {
-                            let cold = self.r29_roll_dice(u, "spells.ice_knife", Dice::new(cold_n, 6, 0), false);
-                            self.r29_deal_damage(u, a, cold, Dmg::Cold, false);
-                        }
+                        let (passed, save, info) = self.r29_web_save(a, Ability::Dex, dc);
+                        let (damage, roll) = if passed { (None, None) } else {
+                            let (cold, roll) = self.r29_roll_dice(u, "spells.ice_knife", Dice::new(cold_n, 6, 0), false);
+                            (Some((cold, Dmg::Cold)), roll)
+                        };
+                        self.r29_report_attack(u, a, "ice_knife", !passed, false, damage,
+                            None, roll, Some((save, info)), false);
                     }
                 }
             }
             ShockingGrasp => {
                 if let Some(&t) = c.targets.first() {
                     let wk = self.kind_for_spell(u, ShockingGrasp, WeaponKind::melee());
-                    let (hit, nat20, dismiss, t, _atk_fmt) = self.evaluate_spell_attack(u, t, ShockingGrasp, wk);
+                    let (hit, nat20, dismiss, t, atk_fmt) = self.evaluate_spell_attack(u, t, ShockingGrasp, wk);
                     for d in dismiss { self.dismiss_effect(d.0, d.1); }
                     if hit {
                         let crit = nat20 || self.units[t].unconscious();
                         let tier = cantrip_tier(lvl);
-                        let mut dmg = self.r29_roll_dice(u, "spells.shocking_grasp", Dice::new(tier, 8, 0), crit);
+                        let (mut dmg, roll) = self.r29_roll_dice(u, "spells.shocking_grasp", Dice::new(tier, 8, 0), crit);
                         if self.rule_version >= 28 && dmg > 0 && self.try_uncanny_dodge(u, t) {
                             dmg /= 2;
                         }
-                        self.r29_deal_damage(u, t, dmg, Dmg::Lightning, crit);
+                        self.r29_report_attack(u, t, "shocking_grasp", true, crit, Some((dmg, Dmg::Lightning)), atk_fmt, roll, None, false);
                         // SRD 5.2.1 p. 162: can't make Opportunity Attacks until start of its next turn
                         self.druid_state_mut(t).cant_opportunity_attack = true;
+                    } else {
+                        self.r29_report_attack(u, t, "shocking_grasp", false, false, None, atk_fmt, None, None, false);
                     }
                 }
             }
@@ -1131,8 +1190,13 @@ impl Fight {
                     if !self.units[t].t.humanoid || self.units[t].dead() {
                         continue;
                     }
-                    let save = self.r29_roll_save(t, Ability::Wis, dc, true, false);
-                    if save < dc && !self.units[t].t.immune_paralyzed {
+                    let (passed, save, save_info) = self.r29_web_save(t, Ability::Wis, dc);
+                    let immune = self.units[t].t.immune_paralyzed;
+                    if self.web_replay_version >= 32 {
+                        self.emit_web(WebEv::SpellConditionSave { src: u, tgt: t, spell: "Hold Person", save,
+                            save_info, immune, afflicted: !passed && !immune, effect: "Paralyzed" });
+                    }
+                    if !passed && !immune {
                         if !self.units[t].has(St::Paralyzed) {
                             self.units[t].statuses.push(St::Paralyzed);
                         }
@@ -1166,12 +1230,12 @@ impl Fight {
                     .map(|(i, _)| i)
                     .collect();
                 for t in targets {
-                    let dmg = self.r29_roll_dice(u, "spells.call_lightning", dice, false);
-                    let save = self.r29_roll_save(t, Ability::Dex, dc, true, false);
-                    let amt = if save >= dc { dmg / 2 } else { dmg };
-                    if amt > 0 {
-                        self.r29_deal_damage(u, t, amt, Dmg::Lightning, false);
-                    }
+                    let (dmg, faces) = self.r29_roll_faces(u, "spells.call_lightning", dice, false);
+                    let (passed, save, info) = self.r29_web_save(t, Ability::Dex, dc);
+                    let amt = if passed { dmg / 2 } else { dmg };
+                    let roll = self.r29_roll_text(dice, &faces, passed, amt);
+                    self.r29_report_attack(u, t, "call_lightning", true, false, Some((amt, Dmg::Lightning)),
+                        None, roll, Some((save, info)), false);
                 }
             }
             MistyStep => {
@@ -1198,10 +1262,19 @@ impl Fight {
                     .collect();
                 for t in targets {
                     if immune_to_sleep_2024(&self.units[t].t) {
+                        if self.web_replay_version >= 32 {
+                            self.emit_web(WebEv::SpellConditionSave { src: u, tgt: t, spell: "Sleep",
+                                save: SaveOutcome::Made, save_info: None, immune: true,
+                                afflicted: false, effect: "Incapacitated" });
+                        }
                         continue;
                     }
-                    let save = self.r29_roll_save(t, Ability::Wis, dc, true, false);
-                    if save < dc {
+                    let (passed, save, save_info) = self.r29_web_save(t, Ability::Wis, dc);
+                    if self.web_replay_version >= 32 {
+                        self.emit_web(WebEv::SpellConditionSave { src: u, tgt: t, spell: "Sleep", save,
+                            save_info, immune: false, afflicted: !passed, effect: "Incapacitated" });
+                    }
+                    if !passed {
                         if !self.units[t].has(St::Incapacitated) {
                             self.units[t].statuses.push(St::Incapacitated);
                         }

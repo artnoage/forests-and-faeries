@@ -166,7 +166,7 @@ fn see_invisibility_replaces_burning_hands_only_at_v18_and_shows_per_active_hero
         custom_heroes: Vec::new(),
     };
     let mut game = WebArena::new(level, 5, 0, "csrf".into(), "enc".into()).unwrap();
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 31);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 32);
     game.start().unwrap();
 
     // Advance to Curogana's turn via public API? We can use Fight directly via WebArena state by forcing turns cleanly:

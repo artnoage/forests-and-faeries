@@ -11,6 +11,14 @@ const NO_PROJECTILE = new Set(['rotting_fist', 'dreadful_glare', 'necrotic', 'dr
 const TYPED = new Set(['scorching_ray', 'ray_of_frost', 'chromatic_orb', 'dragons_breath', 'acid_splash', 'shatter', 'thunderwave', 'burning_hands', 'divine_spark', 'guiding_bolt', 'sacred_flame', 'generic', 'sorcerous_burst', 'vicious_mockery', 'starry_wisp', 'poison_spray', 'ray_of_sickness']);
 // Styles whose use rolls against several creatures: play every target, not three.
 const MULTI = new Set(['dragons_breath', 'acid_splash', 'shatter', 'thunderwave', 'burning_hands', 'preserve_life', 'turn_undead', 'magic_missile', 'scorching_ray', 'faerie_fire']);
+const AREA_PALETTE = {
+  fireball_burst: '#ff8b38', lightning: '#a8d7ff', ice_knife: '#8fe8ff', entangle: '#79d89e',
+  fog_cloud: '#c4dfec', sleep: '#b2a1ff', lands_aid: '#b884eb', steam: '#c9ebe9',
+  teleport: '#8bd5ff', wild_shape: '#e5c783',
+};
+for (const style of Object.keys(AREA_PALETTE)) {
+  STYLES.add(style); NO_PROJECTILE.add(style); MULTI.add(style);
+}
 // Per-style builders. A builder receives a context (scene group, impact group,
 // native coordinates, colour, helpers) and returns an update(age, info)
 // function, or null (reduced motion, or nothing extra to draw). The base burst,
@@ -1004,7 +1012,7 @@ export function createCombatEffects({ scene, units, requestRender, reducedMotion
     const direction = target.clone().sub(source);
     if (direction.lengthSq() < 0.001) direction.copy(FORWARD);
     direction.normalize();
-    const color = event.tone || (event.outcome === 'miss' ? '#d3dbe0' : (TYPED.has(event.style) && DAMAGE_COLORS[event.damage_type]) || COLORS[event.style]);
+    const color = event.tone || (event.outcome === 'miss' ? '#d3dbe0' : (TYPED.has(event.style) && DAMAGE_COLORS[event.damage_type]) || COLORS[event.style] || AREA_PALETTE[event.style]);
     const impact = new THREE.Group(); impact.name = 'impact'; group.add(impact);
     impact.position.copy(target);
     const healing = event.outcome === 'heal';
@@ -1192,6 +1200,14 @@ export function createCombatEffects({ scene, units, requestRender, reducedMotion
       burst, halo, halo2, burstParticles, label, textMaterial, sparks, trail, lane, start: now,
       drain, beam, sigil, runes, span, up,
       impactAt, releaseAt, swingDuration: timing ? 180 : 360, duration, reduced: motionReduced };
+    if (event.area?.cells && (AREA_PALETTE[event.style] || event.variant === 'area_cast')) {
+      const area = new THREE.Group(); area.name = 'battle-area'; group.add(area);
+      const tile = own(new THREE.PlaneGeometry(0.90, 0.90));
+      const fill = mat(AREA_PALETTE[event.style] || color, 0.28, true);
+      for (const [x, y] of event.area.cells) {
+        mesh(area, tile, fill, x, 0.085, y).rotation.x = -Math.PI / 2;
+      }
+    }
     const build = CUSTOM[event.style];
     if (build && !motionReduced) {
       effect.custom = build({ event, group, impact, source, target, direction, color, mat, mesh, own, fades,

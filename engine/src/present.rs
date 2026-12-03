@@ -32,7 +32,7 @@ use crate::tape::{DrawVal, Ev, Placement};
 use crate::trace::Trace;
 use crate::web_events::{DeathSave, SaveOutcome, WebEv};
 
-pub const CURRENT_WEB_REPLAY_VERSION: u8 = 31;
+pub const CURRENT_WEB_REPLAY_VERSION: u8 = 32;
 
 pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
     match replay_version {
@@ -612,6 +612,28 @@ impl WebArena {
         Some(self.push_effect_raw(eff))
     }
 
+    fn push_wild_shape_effect(&mut self, u: usize, pos: Pos, form: Option<(&str, i32)>) {
+        let uid = &self.fight.as_ref().unwrap().units[u].id;
+        let kind = if form.is_some() { "wild_shape" } else { "wild_shape_revert" };
+        let mut effect = json!({"kind": kind, "source_id": uid, "unit": uid, "x": pos.0, "y": pos.1});
+        if let Some((form, temp_hp)) = form {
+            effect["form"] = json!(form);
+            effect["temp_hp"] = json!(temp_hp);
+        }
+        if self.replay_version >= 32 {
+            let position = json!({"x": pos.0, "y": pos.1});
+            effect["style"] = json!("wild_shape");
+            effect["type"] = json!("attack");
+            effect["outcome"] = json!("hit");
+            effect["amount"] = json!(0);
+            effect["text"] = json!(form.map_or_else(|| "REVERT WILD SHAPE".to_owned(), |(name, _)| name.replace('_', " ").to_uppercase()));
+            effect["source"] = position.clone();
+            effect["target"] = position;
+            effect["target_id"] = json!(uid);
+        }
+        self.push_effect(effect.as_object().unwrap().clone());
+    }
+
     fn validate_placements_json(&self, placements: &Value, monster_control: &Value) -> Result<(Vec<Placement>, String), String> {
         let mc = monster_control
             .as_str()
@@ -861,6 +883,7 @@ impl WebArena {
         )?;
         fight.set_rule_version(web_replay_rule_version(self.replay_version));
         fight.web_events = Some(Vec::new());
+        fight.web_replay_version = self.replay_version;
         self.in_setup = false;
         self.fight_to_roster = fight_to_roster;
         self.roster_to_fight = roster_to_fight;
@@ -1202,7 +1225,17 @@ impl WebArena {
                     extra.push(mm.key().replace('_', " "));
                 }
                 let suffix = if extra.is_empty() { String::new() } else { format!(" ({})", extra.join(", ")) };
-                let on_targets = if self.replay_version >= 29 {
+                let on_targets = if self.replay_version >= 32 {
+                    let names: Vec<&str> = c.targets.iter().map(|&t| {
+                        if self.concealed_from_heroes(t) { "something unseen" } else { self.unit_display_name(t) }
+                    }).collect();
+                    let mode = c.dt.map(|d| format!(" ({})", d.name())).unwrap_or_default();
+                    if let Some(p) = c.point {
+                        format!("{mode} at [{}, {}]", p.0, p.1)
+                    } else if !names.is_empty() {
+                        format!("{mode} on {}", names.join(", "))
+                    } else { mode }
+                } else if self.replay_version >= 29 {
                     if c.spell == SpellId::Entangle {
                         c.point.map(|p| format!(" at [{}, {}]", p.0, p.1)).unwrap_or_default()
                     } else if matches!(
@@ -1258,6 +1291,7 @@ impl WebArena {
             Act::CunningStrikeWithdraw(_) if !was_hidden => self.push_log(&format!("{who} withdraws without provoking Opportunity Attacks."), "info", round),
             Act::WildShape { form_idx } if !was_hidden => {
                 let form = self.fight.as_ref().unwrap().units[src].t.wild_shape_forms.get(*form_idx).map(|s| s.as_str()).unwrap_or("beast").to_string();
+                let form = if self.replay_version >= 32 { present_text::title_words(&form) } else { form };
                 self.push_log(&format!("{who} uses Wild Shape to transform into a {form}."), "spell", round);
             }
             Act::RevertWildShape if !was_hidden => self.push_log(&format!("{who} reverts from Wild Shape."), "spell", round),
@@ -1464,13 +1498,13 @@ impl WebArena {
 
     fn log_death_save(&mut self, u: usize, outcome: DeathSave, round: i32) {
         let name = self.unit_display_name(u);
-        let text = match outcome {
+        let text = match &outcome {
             DeathSave::Roll { passed, description, stabilized, regained_hp } => {
-                let label = if passed { "death save" } else { "death fail" };
+                let label = if *passed { "death save" } else { "death fail" };
                 let suffix = if self.replay_version >= 29 {
-                    if regained_hp {
+                    if *regained_hp {
                         " — regains 1 HP!"
-                    } else if stabilized {
+                    } else if *stabilized {
                         " — stabilizes!"
                     } else {
                         ""
@@ -1485,6 +1519,21 @@ impl WebArena {
             DeathSave::Damage { .. } => format!("{name} takes damage while unconscious: 1 death-save failure."),
         };
         self.push_log(&text, "info", round);
+        if self.replay_version >= 32 {
+            if let DeathSave::Roll { passed, description, stabilized, regained_hp } = outcome {
+                let unit = &self.fight.as_ref().unwrap().units[u];
+                let label = if regained_hp { "BACK TO 1 HP" } else if stabilized { "STABLE" }
+                    else if unit.dead() { "DEAD" } else if passed { "DEATH SAVE PASSED" }
+                    else { "DEATH SAVE FAILED" };
+                let effect = json!({
+                    "type": "attack", "style": "touch", "variant": "death_save_roll", "amount": 0,
+                    "outcome": if passed { "hit" } else { "miss" }, "text": label, "subline": description,
+                    "source_id": unit.id, "target_id": unit.id,
+                    "source": {"x": unit.pos.0, "y": unit.pos.1}, "target": {"x": unit.pos.0, "y": unit.pos.1},
+                });
+                self.push_effect(effect.as_object().unwrap().clone());
+            }
+        }
     }
 
     fn process_non_action_events(&mut self, evs: Vec<WebEv>) {
@@ -1728,9 +1777,13 @@ impl WebArena {
                 "sacred_flame" => "sacred_flame",
                 "guiding_bolt" => "guiding_bolt",
                 "divine_spark" => "divine_spark",
+                "fireball" if self.replay_version >= 32 => "fireball_burst",
                 "burning_hands" | "fireball" => "burning_hands",
                 "thunderwave" => "thunderwave",
+                "lightning_bolt" if self.replay_version >= 32 => "lightning",
                 "shatter" | "lightning_bolt" => "shatter",
+                "ice_knife" if self.replay_version >= 32 => "ice_knife",
+                "shocking_grasp" | "call_lightning" if self.replay_version >= 32 => "lightning",
                 "hypnotic_pattern" => "faerie_fire",
                 "acid_splash" => "acid_splash",
                 "dragons_breath_exhale" => "dragons_breath",
@@ -1746,6 +1799,18 @@ impl WebArena {
                 "command" => "command",
                 _ => "generic",
             };
+        }
+        if self.replay_version >= 32 {
+            match attack_name {
+                "produce_flame" => return "firebolt",
+                "call_lightning" => return "lightning",
+                "lands_aid" => return "lands_aid",
+                "mockery" => return "vicious_mockery",
+                "death_glare" => return "dreadful_glare",
+                "steam_breath" => return "steam",
+                "shock" => return "lightning",
+                _ => {}
+            }
         }
         match attack_name {
             "life_drain" => "life_drain",
@@ -1773,6 +1838,18 @@ impl WebArena {
         }
     }
 
+    fn square_radius_cells(&self, center: Pos, radius: i32) -> Vec<Pos> {
+        let f = self.fight.as_ref().unwrap();
+        let (x0, y0) = center;
+        let mut cells = Vec::new();
+        for x in (x0 - radius).max(0)..=(x0 + radius).min(f.grid.w - 1) {
+            for y in (y0 - radius).max(0)..=(y0 + radius).min(f.grid.h - 1) {
+                cells.push((x, y));
+            }
+        }
+        cells
+    }
+
     fn action_area_info(&self, src: usize, act: &Act, exhale_aim: Option<Pos>) -> Option<(Pos, Vec<[i32; 2]>)> {
         let f = self.fight.as_ref()?;
         let origin = f.units[src].pos;
@@ -1794,14 +1871,40 @@ impl WebArena {
                     Some((aim, sq.into_iter().map(|(x, y)| [x, y]).collect()))
                 }
             }
+            Act::NpcAreaAbility { idx, target } if self.replay_version >= 32 => {
+                let def = &f.units[src].t.area_abilities[*idx];
+                let aim = target.unwrap_or(origin);
+                let cells = if matches!(def.shape, "radius" | "self" | "emanation") {
+                    f.squares_in_radius(origin, def.range, true)
+                } else {
+                    f.squares_in_cone(origin, aim, (def.range / 5).max(1), true)
+                };
+                Some((aim, cells.into_iter().map(|(x, y)| [x, y]).collect()))
+            }
+            Act::CallLightningBolt { center } if self.replay_version >= 32 => {
+                let cells = self.square_radius_cells(*center, 1).into_iter().map(|(x, y)| [x, y]).collect();
+                Some((*center, cells))
+            }
             Act::Spell(c) => {
-                let p = c.point?;
+                let p = c.point.or_else(|| {
+                    if self.replay_version >= 32 && c.spell == SpellId::IceKnife {
+                        c.targets.first().map(|&t| f.units[t].pos)
+                    } else { None }
+                })?;
                 let sq = match c.spell {
                     SpellId::BurningHands => f.squares_in_cone(origin, p, 3, true),
                     SpellId::Thunderwave => f.cube_squares(origin, p, 3),
                     SpellId::AcidSplash => f.squares_in_radius(p, 5, true),
                     SpellId::Shatter => f.squares_in_radius(p, 10, true),
                     SpellId::FaerieFire => f.faerie_fire_squares(p),
+                    SpellId::Fireball if self.replay_version >= 32 => f.squares_in_radius(p, 20, true),
+                    SpellId::LightningBolt if self.replay_version >= 32 => f.squares_in_line(origin, p, 100, 5),
+                    SpellId::HypnoticPattern if self.replay_version >= 32 => f.cube_area_squares(p, 30),
+                    SpellId::Entangle if self.replay_version >= 32 => f.entangle_squares(p),
+                    SpellId::FogCloud if self.replay_version >= 32 => self.square_radius_cells(p, 4 * c.at_level.max(1)),
+                    SpellId::CallLightning | SpellId::Sleep | SpellId::IceKnife if self.replay_version >= 32 => {
+                        self.square_radius_cells(p, 1)
+                    }
                     _ => return None,
                 };
                 if sq.is_empty() {
@@ -1960,26 +2063,10 @@ impl WebArena {
                     self.push_log(&format!("{caster}'s next Scorching Ray strikes {name}, who is already dead."), "info", round);
                 }
                 WebEv::WildShape { u, pos, form, temp_hp } => {
-                    let uid = self.fight.as_ref().unwrap().units[u].id.clone();
-                    let mut m = Map::new();
-                    m.insert("kind".into(), json!("wild_shape"));
-                    m.insert("source_id".into(), json!(uid.clone()));
-                    m.insert("unit".into(), json!(uid));
-                    m.insert("form".into(), json!(form));
-                    m.insert("x".into(), json!(pos.0));
-                    m.insert("y".into(), json!(pos.1));
-                    m.insert("temp_hp".into(), json!(temp_hp));
-                    self.push_effect(m);
+                    self.push_wild_shape_effect(u, pos, Some((&form, temp_hp)));
                 }
                 WebEv::WildShapeRevert { u, pos } => {
-                    let uid = self.fight.as_ref().unwrap().units[u].id.clone();
-                    let mut m = Map::new();
-                    m.insert("kind".into(), json!("wild_shape_revert"));
-                    m.insert("source_id".into(), json!(uid.clone()));
-                    m.insert("unit".into(), json!(uid));
-                    m.insert("x".into(), json!(pos.0));
-                    m.insert("y".into(), json!(pos.1));
-                    self.push_effect(m);
+                    self.push_wild_shape_effect(u, pos, None);
                 }
                 WebEv::FirstAid { src, tgt, src_pos, tgt_pos, roll_fmt, dc, success } => {
                     let who = self.unit_display_name(src).to_string();
@@ -2100,7 +2187,9 @@ impl WebArena {
                         } else {
                             String::new()
                         };
-                        let name = if self.replay_version >= 29 && spell_style.is_some() {
+                        let name = if self.replay_version >= 32 && attack_name == "lands_aid" {
+                            "Land's Aid".to_string()
+                        } else if self.replay_version >= 29 && spell_style.is_some() {
                             self.spell_display_name(spell_style.unwrap())
                         } else {
                             present_text::title_words(attack_name.trim_start_matches("spell."))
@@ -2405,7 +2494,9 @@ impl WebArena {
                 WebEv::SpellHeal { caster, target, src_pos, tgt_pos, style_key, healed, roll } => {
                     if self.replay_version >= 6 {
                         let name = self.unit_display_name(target);
-                        let spell = present_text::title_words(style_key);
+                        let spell = if self.replay_version >= 32 && style_key == "lands_aid" {
+                            "Land's Aid".to_string()
+                        } else { present_text::title_words(style_key) };
                         let show_roll = style_key != "divine_spark" || self.replay_version >= 29;
                         let roll = roll.filter(|_| show_roll).map(|r| format!(" ({r})")).unwrap_or_default();
                         self.push_log(&format!("{name} regains {healed} HP from {spell}{roll}."), "spell", round);
@@ -2814,7 +2905,7 @@ impl WebArena {
                     };
                     let mut m = Map::new();
                     m.insert("type".into(), json!("attack"));
-                    m.insert("style".into(), json!("burning_hands"));
+                    m.insert("style".into(), json!(if self.replay_version >= 32 { "steam" } else { "burning_hands" }));
                     m.insert("source_id".into(), json!(src_id));
                     m.insert("target_id".into(), if hide_tgt { Value::Null } else { json!(tgt_id) });
                     m.insert("outcome".into(), json!(if applied_damage > 0 { "hit" } else { "miss" }));
@@ -2824,6 +2915,12 @@ impl WebArena {
                     m.insert("save".into(), json!(if save == SaveOutcome::Made { "made" } else { "failed" }));
                     m.insert("source".into(), json!({"x": src_pos.0, "y": src_pos.1}));
                     m.insert("target".into(), json!({"x": tgt_pos.0, "y": tgt_pos.1}));
+                    if !area_attached {
+                        if let Some((aim, ref cells)) = area_data {
+                            area_attached = true;
+                            m.insert("area".into(), json!({"aim": [aim.0, aim.1], "cells": cells}));
+                        }
+                    }
                     self.push_effect(m);
                 }
                 WebEv::DeathBurstUse { src } if self.replay_version >= 29 => {
@@ -2858,7 +2955,7 @@ impl WebArena {
                     };
                     let mut m = Map::new();
                     m.insert("type".into(), json!("attack"));
-                    m.insert("style".into(), json!("fireball"));
+                    m.insert("style".into(), json!(if self.replay_version >= 32 { "fireball_burst" } else { "fireball" }));
                     m.insert("source_id".into(), json!(src_id));
                     m.insert("target_id".into(), if hide_tgt { Value::Null } else { json!(tgt_id) });
                     m.insert("outcome".into(), json!(if applied_damage > 0 { "hit" } else { "miss" }));
@@ -2992,7 +3089,45 @@ impl WebArena {
             }
         }
         if !area_attached {
-            if let (Act::Spell(c), Some((aim, ref cells))) = (act, &area_data) {
+            if self.replay_version >= 32 {
+                if let Some((aim, cells)) = area_data {
+                    let (style, text) = match act {
+                        Act::Spell(c) => match c.spell {
+                            SpellId::Fireball => ("fireball_burst", "FIREBALL"),
+                            SpellId::LightningBolt | SpellId::CallLightning => ("lightning", c.spell.name()),
+                            SpellId::HypnoticPattern => ("faerie_fire", "HYPNOTIC PATTERN"),
+                            SpellId::Entangle => ("entangle", "ENTANGLE"),
+                            SpellId::FogCloud => ("fog_cloud", "FOG CLOUD"),
+                            SpellId::Sleep => ("sleep", "SLEEP"),
+                            SpellId::IceKnife => ("ice_knife", "ICE KNIFE"),
+                            SpellId::BurningHands => ("burning_hands", "BURNING HANDS"),
+                            SpellId::FaerieFire => ("faerie_fire", "FAERIE FIRE"),
+                            SpellId::Thunderwave => ("thunderwave", "THUNDERWAVE"),
+                            SpellId::Shatter => ("shatter", "SHATTER"),
+                            SpellId::AcidSplash => ("acid_splash", "ACID SPLASH"),
+                            _ => ("buff", c.spell.name()),
+                        },
+                        Act::NpcAreaAbility { idx, .. } => ("steam", self.fight.as_ref().unwrap().units[action_src].t.area_abilities[*idx].label),
+                        Act::LandsAid { .. } => ("lands_aid", "LAND'S AID"),
+                        Act::DragonsBreathExhale => ("dragons_breath", "DRAGON'S BREATH"),
+                        Act::CallLightningBolt { .. } => ("lightning", "CALL LIGHTNING"),
+                        _ => ("buff", "AREA"),
+                    };
+                    let unit = &self.fight.as_ref().unwrap().units[action_src];
+                    let mut m = Map::new();
+                    m.insert("type".into(), json!("attack"));
+                    m.insert("style".into(), json!(style));
+                    m.insert("variant".into(), json!("area_cast"));
+                    m.insert("source_id".into(), json!(unit.id));
+                    m.insert("outcome".into(), json!("hit"));
+                    m.insert("amount".into(), json!(0));
+                    m.insert("text".into(), json!(text));
+                    m.insert("source".into(), json!({"x": unit.pos.0, "y": unit.pos.1}));
+                    m.insert("target".into(), json!({"x": aim.0, "y": aim.1}));
+                    m.insert("area".into(), json!({"aim": [aim.0, aim.1], "cells": cells}));
+                    self.push_effect(m);
+                }
+            } else if let (Act::Spell(c), Some((aim, ref cells))) = (act, &area_data) {
                 if c.spell == SpellId::FaerieFire {
                     let (src_id, src_pos) = {
                         let f = self.fight.as_ref().unwrap();
@@ -3084,6 +3219,10 @@ impl WebArena {
 
         // 4. `_condition_flourishes` (`UndeadWebArena._condition_flourishes`)
         self.emit_condition_flourishes(&before);
+
+        if self.replay_version >= 32 && !self.concealed_from_heroes(src) {
+            self.emit_action_cue(src, act, first_effect);
+        }
 
         // 5. Assemble record (`Arena._record_action` + `FFArena._record_action`)
         self.action_counter += 1;
@@ -3327,6 +3466,51 @@ impl WebArena {
             m.insert("target".into(), json!({"x": tp.0, "y": tp.1}));
             self.push_effect(m);
         }
+    }
+
+    /// Show actions that have no damage, healing or existing flourish. The cue
+    /// declares the action taken. Actual saves, HP and conditions have their own events.
+    fn emit_action_cue(&mut self, src: usize, act: &Act, first_effect: i64) {
+        let f = self.fight.as_ref().unwrap();
+        let unit = &f.units[src];
+        if self.effects.iter().rev().take_while(|e| e["id"].as_i64().unwrap_or_default() > first_effect)
+            .any(|e| e["source_id"].as_str() == Some(unit.id.as_str()))
+        {
+            return;
+        }
+        let (style, name, target) = match act {
+            Act::Spell(c) => {
+                let style = match c.spell {
+                    SpellId::MistyStep => "teleport",
+                    SpellId::ProduceFlame => "firebolt",
+                    SpellId::Shillelagh | SpellId::Barkskin | SpellId::Longstrider => "entangle",
+                    _ => "buff",
+                };
+                (style, c.spell.name().to_owned(), c.targets.first().copied())
+            }
+            Act::WildShape { form_idx } => {
+                let name = unit.t.wild_shape_forms.get(*form_idx).map(|s| present_text::title_words(s)).unwrap_or_else(|| "Wild Shape".into());
+                ("wild_shape", name, None)
+            }
+            Act::RevertWildShape => ("wild_shape", "REVERT WILD SHAPE".into(), None),
+            Act::NpcTeleport { idx, .. } => ("teleport", present_text::title_words(unit.t.teleports[*idx].name), None),
+            Act::NpcAreaAbility { idx, .. } => ("buff", present_text::title_words(unit.t.area_abilities[*idx].name), None),
+            Act::LuringSong => ("vicious_mockery", "LURING SONG".into(), None),
+            Act::CreateSpellSlot { .. } | Act::ConvertSpellSlot { .. } => ("buff", "FONT OF MAGIC".into(), None),
+            Act::FontOfInspiration { .. } => ("buff", "FONT OF INSPIRATION".into(), None),
+            Act::WildResurgence { .. } => ("wild_shape", "WILD RESURGENCE".into(), None),
+            Act::FirstAid { target } | Act::FirstAidBonus { target } => ("buff", "FIRST AID".into(), Some(*target)),
+            Act::ShakeAwake { target } => ("buff", "SHAKE AWAKE".into(), Some(*target)),
+            Act::DropGrapple { target } => ("buff", "RELEASE GRAPPLE".into(), Some(*target)),
+            _ => return,
+        };
+        let aim = &f.units[target.unwrap_or(src)];
+        let m = json!({
+            "type": "attack", "style": style, "variant": "action_cue", "outcome": "hit", "amount": 0,
+            "text": name.to_uppercase(), "source_id": unit.id, "target_id": aim.id,
+            "source": {"x": unit.pos.0, "y": unit.pos.1}, "target": {"x": aim.pos.0, "y": aim.pos.1},
+        });
+        self.push_effect(m.as_object().unwrap().clone());
     }
 
     fn emit_condition_flourishes(&mut self, before: &Value) {
@@ -3641,6 +3825,9 @@ impl WebArena {
                         non_spell.extend(f.human_lands_aid_candidates(actor));
                     }
                 }
+                if self.replay_version >= 32 && self.monster_control == "manual" {
+                    f.npc_special_candidates(actor, &mut non_spell, true);
+                }
                 non_spell.retain(|a| !matches!(a, Act::DragonsBreathExhale));
             }
             for a in non_spell {
@@ -3910,6 +4097,14 @@ impl WebArena {
                         "None".into(),
                         "None".into(),
                     ),
+                    Act::NpcAreaAbility { idx, target } => (
+                        Vec::new(), Vec::new(), None, f.units[actor].t.area_abilities[*idx].name,
+                        *target, None, "None".into(), "None".into(), "None".into(), "None".into(), "None".into(),
+                    ),
+                    Act::NpcTeleport { idx, dest } => (
+                        Vec::new(), Vec::new(), Some(*dest), f.units[actor].t.teleports[*idx].name,
+                        Some(*dest), None, "None".into(), "None".into(), "None".into(), "None".into(), "None".into(),
+                    ),
                     Act::CallLightningBolt { center } => (
                         Vec::new(),
                         Vec::new(),
@@ -4072,6 +4267,8 @@ impl WebArena {
             "escape_grapple" => "Escape Grapple".to_string(),
             "break_free" => "Break Free".to_string(),
             "bardic_inspiration" => "Bardic Inspiration".to_string(),
+            "npc_area_ability" | "npc_teleport" => present_text::title_words(weapon),
+            "npc_vanish" => "Vanish".to_string(),
             _ if spell_key.is_some() => self.spell_display_name(spell_key.unwrap()),
             "attack" => present_text::title_words(weapon),
             _ => present_text::title_words(kind),
@@ -4213,7 +4410,14 @@ impl WebArena {
             "bardic_inspiration" => "bonus action · Bardic Inspiration".to_string(),
             "convert_spell_slot" | "font_of_inspiration" | "reckless_attack" | "cleave" => "free".to_string(),
             _ => {
-                let bonus = matches!(kind, "second_wind" | "spiritual_weapon_attack" | "spiritual_weapon_move" | "innate_sorcery")
+                let template = &f.units[actor].t;
+                let npc_bonus = match &cand.act {
+                    Act::NpcTeleport { idx, .. } => template.teleports[*idx].bonus_action,
+                    Act::NpcAreaAbility { idx, .. } => template.area_abilities[*idx].bonus_action,
+                    Act::NpcVanish => template.vanish.as_ref().is_some_and(|v| v.bonus_action),
+                    _ => false,
+                };
+                let bonus = npc_bonus || matches!(kind, "second_wind" | "spiritual_weapon_attack" | "spiritual_weapon_move" | "innate_sorcery")
                     || (self.replay_version < 3 && kind == "dragons_breath_exhale")
                     || (self.replay_version >= 3 && spell_opt.is_some_and(|c| c.spell.bonus_action()));
                 let mut text = if bonus {
@@ -4362,8 +4566,17 @@ impl WebArena {
             }
         }
 
-        if let Some((px, py)) = point {
-            let akey = format!("{}@{px},{py}", spell_key.unwrap_or(kind));
+        let area_aim = point.or_else(|| {
+            if self.replay_version >= 32 && spell_key == Some("ice_knife") {
+                targets.first().map(|&t| self.fight.as_ref().unwrap().units[t].pos)
+            } else { None }
+        });
+        if let Some((px, py)) = area_aim {
+            let akey = if self.replay_version >= 32 && spell_key == Some("fog_cloud") {
+                format!("fog_cloud:{}@{px},{py}", spell_opt.unwrap().at_level)
+            } else {
+                format!("{}@{px},{py}", spell_key.unwrap_or(kind))
+            };
             if !self.areas.contains_key(&akey) {
                 let cells = self.action_area_info(actor, &cand.act, Some((px, py))).map(|(_, c)| c).unwrap_or_default();
                 self.areas.insert(akey.clone(), cells);
@@ -4389,10 +4602,13 @@ impl WebArena {
                     }
                     occupants
                 };
-                let hits: Vec<String> = caught.iter()
+                let affected: Vec<usize> = if self.replay_version >= 32 && matches!(spell_key, Some("fog_cloud")) {
+                    Vec::new()
+                } else { caught };
+                let hits: Vec<String> = affected.iter()
                     .filter(|&&u| f.opposing(actor, u) && (self.replay_version < 6 || !f.units[u].hidden() || f.can_see(actor, u)))
                     .map(|&u| f.units[u].id.clone()).collect();
-                let allies: Vec<String> = caught.iter().filter(|&&u| !f.opposing(actor, u)).map(|&u| f.units[u].id.clone()).collect();
+                let allies: Vec<String> = affected.iter().filter(|&&u| !f.opposing(actor, u)).map(|&u| f.units[u].id.clone()).collect();
                 if self.replay_version >= 7 || !hits.is_empty() {
                     view.insert("hits".into(), json!(hits));
                 }
@@ -4549,6 +4765,14 @@ impl WebArena {
                     }));
                 }
             }
+        }
+        if self.replay_version >= 32 && !f.fog_clouds.is_empty() {
+            let cells: Vec<[i32; 2]> = self.level.rows.iter().enumerate().flat_map(|(y, row)| {
+                (0..row.len()).filter_map(move |x| {
+                    f.in_fog_cloud((x as i32, y as i32)).then_some([x as i32, y as i32])
+                })
+            }).collect();
+            out.push(json!({"id": "fog-cloud", "kind": "fog_cloud", "label": "Fog Cloud", "cells": cells}));
         }
         out
     }
@@ -5131,6 +5355,9 @@ impl WebArena {
             if let Some(obj) = payload.as_object_mut() {
                 obj.insert("zones".into(), json!(self.zones_view()));
             }
+        }
+        if self.replay_version >= 32 {
+            payload["replay_version"] = json!(self.replay_version);
         }
         if !hidden_ids.is_empty() {
             if let Some(obj) = payload.as_object_mut() {

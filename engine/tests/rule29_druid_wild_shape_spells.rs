@@ -52,7 +52,7 @@ fn find_unit(f: &Fight, id: &str) -> usize {
 #[test]
 fn rule29_version_pins_and_templates_load() {
     assert_eq!(CURRENT_RULE_VERSION, 29);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 31);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 32);
     assert_eq!(natural20_commit_for_rule_version(28), NATURAL20_COMMIT_RULE_28);
     assert_eq!(natural20_commit_for_rule_version(29), NATURAL20_COMMIT.trim());
     assert_ne!(NATURAL20_COMMIT_RULE_28, NATURAL20_COMMIT.trim());
@@ -332,6 +332,13 @@ fn rule29_web_arena_druid_wild_shape_state_and_turn_undead_log() {
         .expect("WebArena v31 must offer Wild Shape: Wolf action");
     let ws_id = ws_act["id"].as_str().unwrap().to_string();
     let st_after = arena.perform(&ws_id).unwrap();
+    let record = st_after["timeline"].as_array().unwrap().last().unwrap();
+    let effect = record["effects"].as_array().unwrap().iter()
+        .find(|e| e["kind"] == "wild_shape").expect("Wild Shape playback cue");
+    assert_eq!(effect["style"], "wild_shape");
+    assert_eq!(effect["target_id"], "druid_l5");
+    assert_eq!(effect["source"], json!({"x": 2, "y": 5}));
+    assert_eq!(effect["target"], effect["source"]);
     let druid_u = st_after["units"]
         .as_array()
         .unwrap()

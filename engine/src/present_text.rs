@@ -305,7 +305,7 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
         let spells: Vec<_> = doc.spellcasting.iter().flat_map(|s| s.spells.iter().chain(s.reaction_spells.iter()))
             .map(|name| json!({
                 "name": spell_display_name(name),
-                "text": if replay_version >= 29 { spell_short_summary(name) } else { "" },
+                "text": if replay_version >= 29 { spell_summary_for_replay(name, replay_version) } else { "" },
             })).collect();
         let stats = if replay_version >= 29 {
             let ab = |k: &str| doc.abilities.get(k).copied().unwrap_or(10);
@@ -771,6 +771,30 @@ pub fn spell_short_summary(key: &str) -> &'static str {
     }
 }
 
+// These summaries describe the SRD spells. Availability remains a property
+// of the encounter and the caster, including the open-sky check for Call Lightning.
+fn spell_summary_for_replay(key: &str, replay_version: u8) -> &'static str {
+    if replay_version >= 32 {
+        return match key {
+            // SRD 5.2.1 pp. 112, 114, 133, 141, 145, 150, 156–157, 162–163.
+            "barkskin" => "Level 2, bonus action. Touch a willing creature to bring its AC up to 17 for an hour if it is lower.",
+            "call_lightning" => "Level 3, concentration. Strike a point under the storm cloud. Creatures within 5 ft make DEX saves for half lightning damage. Requires room for the storm cloud above you.",
+            "fog_cloud" => "Level 1, concentration. A 20-ft-radius fog bank heavily obscures its area. A higher slot makes the fog spread farther.",
+            "hold_person" => "Level 2, concentration. A visible Humanoid within 60 ft makes a WIS save to avoid paralysis and can save again at the end of each turn.",
+            "ice_knife" => "Level 1. Ranged spell attack within 60 ft for piercing damage. Hit or miss, the target and creatures within 5 ft make DEX saves to avoid the cold burst.",
+            "longstrider" => "Level 1. Touch a creature to add 10 ft to its Speed for an hour.",
+            "misty_step" => "Level 2, bonus action. Teleport to a visible vacant space up to 30 ft away.",
+            "produce_flame" => "Cantrip, bonus action. Conjure a hand flame. A later Magic action can hurl fire at a target within 60 ft.",
+            "protection_from_poison" => "Level 2. Touch ends Poisoned and grants poison resistance plus Advantage on saves against that condition.",
+            "shillelagh" => "Cantrip, bonus action. Imbue a held club or quarterstaff and use your casting ability for its melee attacks.",
+            "shocking_grasp" => "Cantrip. A melee spell hit deals lightning damage and prevents the target from making Opportunity Attacks until its next turn begins.",
+            "sleep" => "Level 1, concentration. Affected creatures make a WIS save. Failure incapacitates them, and a second failure at the end of their turn makes them unconscious.",
+            _ => spell_short_summary(key),
+        };
+    }
+    spell_short_summary(key)
+}
+
 /// Build a completely data-driven inspect sheet for a Practice custom hero,
 /// derived from its actual `Template`, `ContentDoc`, and builder metadata
 /// (never reusing built-in hero hardcoded strings).
@@ -1009,7 +1033,7 @@ pub(crate) fn custom_hero_sheet_for_replay(
     if let Some(sc) = &doc.spellcasting {
         let free_set: std::collections::HashSet<&str> = sc.free_casts.iter().map(|f| f.spell.as_str()).collect();
         for sid in sc.spells.iter().chain(sc.reaction_spells.iter()) {
-            let mut txt = spell_short_summary(sid).to_string();
+            let mut txt = spell_summary_for_replay(sid, replay_version).to_string();
             if free_set.contains(sid.as_str()) {
                 if !txt.is_empty() {
                     txt.push(' ');

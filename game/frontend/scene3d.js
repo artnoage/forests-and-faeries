@@ -175,6 +175,12 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
   const ringGeometry = geometry('ring', () => new THREE.RingGeometry(0.37, 0.425, 48));
   const activeGeometry = geometry('active-ring', () => new THREE.RingGeometry(0.435, 0.495, 48));
   const planeGeometry = geometry('plane', () => new THREE.PlaneGeometry(1, 1));
+  const squareRim = geometry('move-rim', () => {
+    const shape = new THREE.Shape();
+    shape.moveTo(-0.435, -0.435); shape.lineTo(0.435, -0.435); shape.lineTo(0.435, 0.435); shape.lineTo(-0.435, 0.435); shape.closePath();
+    const hole = new THREE.Path(); hole.moveTo(-0.405, -0.405); hole.lineTo(-0.405, 0.405); hole.lineTo(0.405, 0.405); hole.lineTo(0.405, -0.405); hole.closePath(); shape.holes.push(hole);
+    return new THREE.ShapeGeometry(shape);
+  });
 
   function material(color, metalness = 0, roughness = 0.8) {
     const key = `${color}:${metalness}:${roughness}`;
@@ -2422,15 +2428,14 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       }
     }
     for (const z of nextState.zones || []) {
-      if (z?.kind !== 'entangle') continue;
+      const tones = { entangle: ['#4ea854', '#7ce678'], fog_cloud: ['#a8c9da', '#cfecf9'] }[z?.kind];
+      if (!tones) continue;
       for (const cell of z.cells || []) {
         const [zx, zy] = cell;
-        const tile = mesh(overlays, planeGeometry, glow('#4ea854', 0.24), zx, 0.046, zy, 0.92, 0.92, 1);
+        const tile = mesh(overlays, planeGeometry, glow(tones[0], 0.24), zx, 0.046, zy, 0.92, 0.92, 1);
         tile.rotation.x = -Math.PI / 2;
-        const rim = new THREE.LineLoop(squareLoop, new THREE.LineBasicMaterial({ color: '#7ce678', transparent: true, opacity: 0.72 }));
-        rim.position.set(zx, 0.049, zy);
-        rim.scale.set(0.92, 1, 0.92);
-        overlays.add(rim);
+        const rim = mesh(overlays, squareRim, glow(tones[1], 0.72), zx, 0.049, zy);
+        rim.rotation.x = -Math.PI / 2;
       }
     }
     const drawDestSet = (set, fillHex, rimHex, fillAlpha = 0.25, rimAlpha = 0.88) => {
@@ -2438,12 +2443,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         const [x, y] = key.split(',').map(Number);
         const tile = mesh(overlays, planeGeometry, glow(fillHex, busy ? fillAlpha * 0.5 : fillAlpha), x, 0.058, y, 0.84, 0.84, 1);
         tile.rotation.x = -Math.PI / 2; tile.castShadow = false;
-        const rim = mesh(overlays, geometry('move-rim', () => {
-          const shape = new THREE.Shape();
-          shape.moveTo(-0.435, -0.435); shape.lineTo(0.435, -0.435); shape.lineTo(0.435, 0.435); shape.lineTo(-0.435, 0.435); shape.closePath();
-          const hole = new THREE.Path(); hole.moveTo(-0.405, -0.405); hole.lineTo(-0.405, 0.405); hole.lineTo(0.405, 0.405); hole.lineTo(0.405, -0.405); hole.closePath(); shape.holes.push(hole);
-          return new THREE.ShapeGeometry(shape);
-        }), glow(rimHex, busy ? rimAlpha * 0.4 : rimAlpha), x, 0.061, y);
+        const rim = mesh(overlays, squareRim, glow(rimHex, busy ? rimAlpha * 0.4 : rimAlpha), x, 0.061, y);
         rim.rotation.x = -Math.PI / 2; rim.castShadow = false;
       }
     };
@@ -3022,10 +3022,14 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     }
     return new Promise(resolve => {
       // Fix §9.2: choose the acting creature's primary offensive/spell effect, not a leading Shield reaction!
-      const primary = events.find(e => e.source_id === action.source_id && e.style !== 'touch') || events[0] || null;
+      // Older records may contain pose metadata without combat effect coordinates.
+      const positioned = events.filter(e => Number.isFinite(e.source?.x) && Number.isFinite(e.source?.y)
+        && Number.isFinite(e.target?.x) && Number.isFinite(e.target?.y));
+      const primary = positioned.find(e => e.source_id === action.source_id && e.style !== 'touch') || positioned[0] || null;
       const style = primary?.style || null;
       const isDash = action.kind === 'dash' || (action.moves || []).some(m => m.path.length >= 6);
       const stepMs = isDash ? 200 : 320;
+      const teleports = events.some(e => e.style === 'teleport');
       const steps = (action.moves || []).reduce((sum, move) => sum + Math.max(0, move.path.length - 1), 0);
       // Newly slain units during this action will play their skeletal death collapse!
       const newlyDead = new Set();
@@ -3034,7 +3038,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         if (beforeU?.alive && !afterU.alive) newlyDead.add(afterU.id);
       }
       playback = {
-        action, events, primary, callbacks, resolve, style, stepMs, isDash, newlyDead,
+        action, events, primary, callbacks, resolve, style, stepMs, isDash, newlyDead, teleports,
         start: null, impacted: false,
         duration: style ? actionDuration(style) : steps ? steps * stepMs : 220,
       };
@@ -3070,7 +3074,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     if (actor && p.style) actor.rig.pose(p.style, age, p.action.kind);
 
     let elapsed = age;
-    for (const move of p.action.moves || []) {
+    for (const move of p.teleports ? [] : p.action.moves || []) {
       const moving = units.get(move.source_id), path = move.path;
       const duration = Math.max(0, path.length - 1) * p.stepMs;
       if (moving && path.length && elapsed >= 0) {
@@ -3593,7 +3597,8 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
 
   resize(); resetCamera(false);
   return {
-    update, playAction, cancelPlayback, resetCamera, setCameraPreset, orbitBy, focusUnit,
+    update, playAction, playEffects: events => combatEffects.play(events, performance.now()),
+    cancelPlayback, resetCamera, setCameraPreset, orbitBy, focusUnit,
     directTurn, setAutoCamera, setActionZoom, getDirectorState, setSafeArea,
     setTacticalPreview, clearHoverPreview, setBiome, getActiveTheme: () => activeThemeId,
     setIdleLoop, setLabelMode,
