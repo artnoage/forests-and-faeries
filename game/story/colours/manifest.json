@@ -195,16 +195,19 @@
           "title": "Her Own Colours",
           "image": "media/stills/p1.webp",
           "text": "I am Chruna, of the Redhearth. Up in the fells everyone wears the red: on the banners, on our bracers, in bands on our sleeves.",
+          "audio": "media/voice/p1.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/p2.webp",
           "text": "At sixteen you stand at the hearth for the Kindling. You give the fire what you were as a child, and you take the red.",
+          "audio": "media/voice/p2.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/p3.webp",
           "text": "I gave it everything but one thing: a cape I had woven myself, the colour the sky goes before sunrise. My mother said, all of it. I said, not this.",
+          "audio": "media/voice/p3.mp3",
           "motion": "zoom-in"
         }
       ],
@@ -217,16 +220,19 @@
           "title": "Chapter 1 · The Kindling",
           "image": "media/stills/c1a.webp",
           "text": "She took hold of it. I did not let go, and it tore. My mother was not angry. She was afraid. I did not know the difference then.",
+          "audio": "media/voice/c1a.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c1b.webp",
           "text": "I packed that night. Then I unpacked everything and packed it again. Eleven oatcakes, two halberds, one cape with a hole in it. I counted twice.",
+          "audio": "media/voice/c1b.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c1c.webp",
           "text": "The road out of the fells goes past the cairns where we bury our dead. That night the dead were not in them.",
+          "audio": "media/voice/c1c.mp3",
           "motion": "zoom-in"
         }
       ],
@@ -238,11 +244,13 @@
         {
           "image": "media/stills/c1d.webp",
           "text": "When it was over I stood in the hollow a long time, in case there were more. There weren't. I did not look back. I looked back twice.",
+          "audio": "media/voice/c1d.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c1e.webp",
           "text": "I rolled the cape up tight and tied it to my pack, where no one would see it. I don't know who I was hiding it from. There was nobody on the road.",
+          "audio": "media/voice/c1e.mp3",
           "motion": "zoom-in"
         }
       ],
@@ -255,16 +263,19 @@
           "title": "Chapter 2 · A Name on the Road",
           "image": "media/stills/c2a.webp",
           "text": "Three days south, at the drovers' bridge, one man was holding off a band of goblins on his own, with a herd of cattle behind him that was not even his.",
+          "audio": "media/voice/c2a.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c2b.webp",
           "text": "I told him where to stand, where the goblins would come from, and what to do if I fell. He said, fine by me, I'm terrible at plans.",
+          "audio": "media/voice/c2b.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c2c.webp",
           "text": "He asked my name. I told him. Nobody had asked me anything in three days.",
+          "audio": "media/voice/c2c.mp3",
           "motion": "zoom-in"
         }
       ],
@@ -276,11 +287,13 @@
         {
           "image": "media/stills/c2d.webp",
           "text": "I took the first watch, and the second, and the third. Somewhere in the third I fell asleep. Guy did not wake me.",
+          "audio": "media/voice/c2d.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c2e.webp",
           "text": "Nothing had happened in the night. He handed me tea. I did not know what to do with that, so I drank it.",
+          "audio": "media/voice/c2e.mp3",
           "motion": "zoom-in"
         }
       ],
@@ -293,16 +306,19 @@
           "title": "Chapter 3 · Outside the Walls",
           "image": "media/stills/c3a.webp",
           "text": "Lockford shuts its gate at dusk. They would let us in. They would not let in the bard with the horns, so we stayed outside with him.",
+          "audio": "media/voice/c3a.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c3b.webp",
           "text": "His name was Vesper. I checked the sluice bars four times. The fourth time he said, barred, I counted too. Then he played me something to count to.",
+          "audio": "media/voice/c3b.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c3c.webp",
           "text": "Near midnight things climbed out of the lock: grey things with long hands. The town gate stayed shut.",
+          "audio": "media/voice/c3c.mp3",
           "motion": "zoom-in"
         }
       ],
@@ -314,12 +330,14 @@
         {
           "image": "media/stills/c3d.webp",
           "text": "In the morning Vesper untied the cape from my pack and shook it out. It's cold, he said. And it's a good colour. Wear it.",
+          "audio": "media/voice/c3d.mp3",
           "motion": "zoom-in"
         },
         {
           "video": "media/clips/c3e.mp4",
           "poster": "media/stills/c3e.webp",
-          "text": "I put it on. It was cold; he was right about that. People looked. They were looking at his horns anyway."
+          "text": "I put it on. It was cold; he was right about that. People looked. They were looking at his horns anyway.",
+          "audio": "media/voice/c3e.mp3"
         }
       ],
       "music": "media/music/road.mp3",
@@ -331,16 +349,19 @@
           "title": "Chapter 4 · Clay and Fire",
           "image": "media/stills/c4a.webp",
           "text": "At Ashby the potters fire their kilns all winter. The young woman who kept the big kiln wore clay dust on her cheeks, thick, like powder. Her name was Curogana.",
+          "audio": "media/voice/c4a.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c4b.webp",
           "text": "I was carrying everyone's packs by then. Curogana took one off my shoulder and said, that one's mine, I like it. Guy took his back too. I let them. It felt like putting something down.",
+          "audio": "media/voice/c4b.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c4c.webp",
           "text": "That night the cracked kiln boiled over. Things made of steam came out of it, and the kobolds who had been feeding it came behind them.",
+          "audio": "media/voice/c4c.mp3",
           "motion": "zoom-in"
         }
       ],
@@ -352,11 +373,13 @@
         {
           "image": "media/stills/c4d.webp",
           "text": "Her fire had burned the clay off her face. Under it were scales, dark red, like coals. She touched them, and she did not put the clay back on.",
+          "audio": "media/voice/c4d.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c4e.webp",
           "text": "Nobody said anything about it. Nobody had to.",
+          "audio": "media/voice/c4e.mp3",
           "motion": "zoom-in"
         }
       ],
@@ -369,16 +392,19 @@
           "title": "Chapter 5 · The Borrowed Voice",
           "image": "media/stills/c5a.webp",
           "text": "In Hushwater Fen we met Ilyra, who had followed a hag there with a notebook. Hags borrow voices, she said. Don't answer anything in the reeds.",
+          "audio": "media/voice/c5a.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c5b.webp",
           "text": "Then the reeds spoke in my mother's voice. Come home, please, it said. I'll take care of everything. You won't have to watch the road any more.",
+          "audio": "media/voice/c5b.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c5c.webp",
           "text": "It was the kindest thing I had heard in a month. That was how I knew. My mother has never said please in her life.",
+          "audio": "media/voice/c5c.mp3",
           "motion": "zoom-in"
         }
       ],
@@ -390,11 +416,13 @@
         {
           "image": "media/stills/c5d.webp",
           "text": "Afterwards Ilyra and I made the plan for the next road together. She held one side of the map. I held the other. It stayed flat.",
+          "audio": "media/voice/c5d.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c5e.webp",
           "text": "Five of us now. I counted them every morning. Most mornings I only counted once.",
+          "audio": "media/voice/c5e.mp3",
           "motion": "zoom-in"
         }
       ],
@@ -407,16 +435,19 @@
           "title": "Chapter 6 · The Cracked Bell",
           "image": "media/stills/c6a.webp",
           "text": "On the hill road there is a shrine with a bell that keeps the dead away. Its priest, Elion, showed us the crack in it. The winter had done it, he said, and the wind from the north.",
+          "audio": "media/voice/c6a.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c6b.webp",
           "text": "He asked what I was afraid of. I told him eight things, in order. He listened to all of them, and then he said he would take numbers four and six, if I didn't mind.",
+          "audio": "media/voice/c6b.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c6c.webp",
           "text": "That night the shadows came over the wall, and the dead walked behind them as if the bell had never rung at all.",
+          "audio": "media/voice/c6c.mp3",
           "motion": "zoom-in"
         }
       ],
@@ -428,11 +459,13 @@
         {
           "image": "media/stills/c6d.webp",
           "text": "At dawn a rider came up the road from the north: Mara, who keeps the lower fells. She had been looking for me for a week. The barrows are open, she said. The dead are walking to the Redhearth, for its fire.",
+          "audio": "media/voice/c6d.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c6e.webp",
           "text": "Your mother asked for you, she said. She said to bring your friends. Then she gave me a blue thread from my brother. He has worn one like it on his wrist since the night I left.",
+          "audio": "media/voice/c6e.mp3",
           "motion": "zoom-in"
         }
       ],
@@ -445,16 +478,19 @@
           "title": "Chapter 7 · The Longest Night",
           "image": "media/stills/c7a.webp",
           "text": "I did not ask the others to come. When I turned round they were already packing. Seven of us went up into the fells.",
+          "audio": "media/voice/c7a.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c7b.webp",
           "text": "My mother was at the hearth. She looked at my cape for a long time. Then she said, the doors face the barrows. We'll need everyone.",
+          "audio": "media/voice/c7b.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/c7c.webp",
           "text": "I drew in the ash where everyone would stand. Mara moved two of the marks, and Guy moved one. I let them. It was a better plan.",
+          "audio": "media/voice/c7c.mp3",
           "motion": "zoom-in"
         }
       ],
@@ -466,12 +502,14 @@
         {
           "image": "media/stills/c7d.webp",
           "text": "The fire never went out. When it was over I sat down by it. Somebody put a blanket round me, and somebody else took the watch. I didn't check who. I slept.",
+          "audio": "media/voice/c7d.mp3",
           "motion": "zoom-in"
         },
         {
           "video": "media/clips/c7e.mp4",
           "poster": "media/stills/c7e.webp",
-          "text": "When I woke, my mother was mending my cape. She had kept the torn piece all this time. She sewed it back with red thread. A cape should have both, she said."
+          "text": "When I woke, my mother was mending my cape. She had kept the torn piece all this time. She sewed it back with red thread. A cape should have both, she said.",
+          "audio": "media/voice/c7e.mp3"
         }
       ],
       "music": "media/music/hearth.mp3",
@@ -482,16 +520,19 @@
         {
           "image": "media/stills/e1.webp",
           "text": "That winter there were seven more places at the Redhearth's fire. Nobody asked why. They just set them.",
+          "audio": "media/voice/e1.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/e2.webp",
           "text": "At the next Kindling a boy kept back a green ribbon. Everyone looked at my mother. She looked at it for a long time. Then she said it was a good colour.",
+          "audio": "media/voice/e2.mp3",
           "motion": "zoom-in"
         },
         {
           "image": "media/stills/e3.webp",
           "text": "There are still nights I check the doors twice, and I still count my friends in the mornings. They let me. They count me too.",
+          "audio": "media/voice/e3.mp3",
           "motion": "zoom-in"
         },
         {

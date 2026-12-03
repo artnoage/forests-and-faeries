@@ -61,8 +61,49 @@ Prompt hash: the first 12 hex digits of the SHA-256 of the exact prompt (or narr
 | `media/stills/p1.webp` | OpenAI Codex CLI (ChatGPT subscription) | built-in image_gen tool | 1536x1024 | 2026-12-01 | `f4a9fb00314c` | 0.0000 | `22b96d508aae6860` |
 | `media/stills/p2.webp` | OpenAI Codex CLI (ChatGPT subscription) | built-in image_gen tool | 1774x887 | 2026-12-01 | `1efebf7313e4` | 0.0000 | `f61d7a7c380e7cc1` |
 | `media/stills/p3.webp` | OpenAI Codex CLI (ChatGPT subscription) | built-in image_gen tool | 1536x1024, reference sheets: chruna, hild | 2026-12-01 | `3512809821b9` | 0.0000 | `2503c2e067adadfe` |
+| `media/voice/c1a.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-01 | `a11f90c0c5d0` | 0.0028 | `79fcece6d35d5bc9` |
+| `media/voice/c1b.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-01 | `ff1a460215ec` | 0.0029 | `a3c4e6c7ff3c1228` |
+| `media/voice/c1c.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-01 | `490721067368` | 0.0021 | `3678e29e48bcdfc7` |
+| `media/voice/c1d.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-01 | `0e83ef0c7043` | 0.0029 | `5240006ce8d6a8e9` |
+| `media/voice/c1e.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-01 | `7b502bda8c70` | 0.0026 | `7d72daf483e0ab7d` |
+| `media/voice/c2a.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-01 | `554d3bd29815` | 0.0028 | `d375d05f5d42b8a9` |
+| `media/voice/c2b.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-01 | `37183bb66ad9` | 0.0025 | `5efd1e7c1c43c8d3` |
+| `media/voice/c2c.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-01 | `212ab4b00e24` | 0.0017 | `2ae13c3ec95c6964` |
+| `media/voice/c2d.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-01 | `70caab1d20ec` | 0.0024 | `9e05dfcd45abe9e0` |
+| `media/voice/c2e.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-01 | `c4394ec3676f` | 0.0022 | `0e77b460be88deda` |
+| `media/voice/c3a.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `b0be78271ca1` | 0.0024 | `289832a8f63edd57` |
+| `media/voice/c3b.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `a8f74c8a9639` | 0.0031 | `c53d15aa19927811` |
+| `media/voice/c3c.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `e2bda7725442` | 0.0022 | `b980f6c9aba1ca67` |
+| `media/voice/c3d.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `2f6d40f13aee` | 0.0027 | `18904571dce92599` |
+| `media/voice/c3e.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `5aa62ff26349` | 0.0022 | `373df0c53df196ad` |
+| `media/voice/c4a.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `d85bce05b634` | 0.0035 | `15f8b57c000dd595` |
+| `media/voice/c4b.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `470770da1ef2` | 0.0041 | `502b9ef9639111b8` |
+| `media/voice/c4c.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `79debf90a953` | 0.0024 | `230a26695be9c1ee` |
+| `media/voice/c4d.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `b008d21793c5` | 0.0034 | `0b65aa22434e1889` |
+| `media/voice/c4e.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `9b7ad73ae330` | 0.0011 | `e337e5aeeff9b154` |
+| `media/voice/c5a.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `839edf4148f1` | 0.0031 | `ee9928b0bcd2e314` |
+| `media/voice/c5b.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `8f1345ad5f7b` | 0.0025 | `d8342aab82374edf` |
+| `media/voice/c5c.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `cda58dc5f267` | 0.0021 | `dfa98b91bd2b895d` |
+| `media/voice/c5d.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `c7df9679b710` | 0.0026 | `4c5cbb56a074837f` |
+| `media/voice/c5e.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `e865a20b04fb` | 0.0014 | `d05c258b1b70aa14` |
+| `media/voice/c6a.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `f706fe81a4fa` | 0.0033 | `3b683a0dfebbc1f6` |
+| `media/voice/c6b.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `b78d32380cc6` | 0.0030 | `48c4551460d78b62` |
+| `media/voice/c6c.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `81f8e763fba5` | 0.0022 | `4979ba2e758eecdc` |
+| `media/voice/c6d.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `84e966834a91` | 0.0040 | `ed685e02bd63ece7` |
+| `media/voice/c6e.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `5965d0bc653c` | 0.0031 | `64127a739c727d90` |
+| `media/voice/c7a.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `5b2c5e7b78a4` | 0.0022 | `e99b1e5ab1fe316c` |
+| `media/voice/c7b.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `5cffeb111773` | 0.0027 | `0043080be50dde3c` |
+| `media/voice/c7c.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `d826e4d0e015` | 0.0026 | `f726a8ba8f6c9979` |
+| `media/voice/c7d.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `0818fee62dc7` | 0.0030 | `03bd39b73ce3df84` |
+| `media/voice/c7e.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `efb443f2fe82` | 0.0032 | `b0b07a6516ca898e` |
+| `media/voice/e1.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `5a7e3ec30a72` | 0.0020 | `d3e0b40627f045ea` |
+| `media/voice/e2.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `67c72d7e3b68` | 0.0031 | `920bb69fcc4a71c8` |
+| `media/voice/e3.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-02 | `4ea614a5e9cb` | 0.0024 | `b34ab12b6fdab16d` |
+| `media/voice/p1.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-01 | `a802c50268bb` | 0.0028 | `1798e44b2f5927f9` |
+| `media/voice/p2.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-01 | `c590c3799889` | 0.0021 | `13aebe5bc1b8811b` |
+| `media/voice/p3.mp3` | Google Gemini API | gemini-3.8-flash-tts | voice Kore | 2026-12-01 | `1f1221e62570` | 0.0033 | `8573c9e73a703a19` |
 
-Shipped files: 1.28 EUR. The ledger also counts calls whose output was not used (retakes, lost responses).
+Shipped files: 1.39 EUR. The ledger also counts calls whose output was not used (retakes, lost responses).
 
 ## Prompts
 
@@ -265,6 +306,252 @@ Painted storybook illustration for an original fantasy tale: confident ink linew
 ### `media/stills/p3.webp`
 
 [STYLE] The attached images are reference sheets (Chruna, Hild, in that order). Paint the scene below as a new wide illustration; draw each named person exactly as on their sheet (face, hair, skin, costume, colours, equipment), at the scale the scene needs; do not copy the sheets' plain backgrounds or poses. Scene: Chruna, young, without war paint, at the hearth, holding a woven pale sky-blue cape against her chest. Her mother's hand reaches into the frame for it. The great hearth of the longhouse at the Kindling, other clan members dim in the background. Chruna is unsmiling and set, holding the cape tight; Hild is stern and worried, not smiling. The people, matching the attached reference sheets exactly (faces, hair, skin, costume, colours, equipment): Chruna, a strong pale-skinned human woman warrior with a wild crest of spiky black hair and long black braids, war paint across her eyes, a steel cuirass, black clothes with red bands and red bracers, a torn pale sky-blue cape, carrying a long-hafted halberd with a broad axe blade; Hild, Chruna's mother, a tall weathered highland woman in her fifties with pale skin, iron-grey hair in long braids and the same strong jaw as Chruna, in a heavy dark-red wool mantle over black clothes with red bands, a plain bronze brooch, a stern face that is tired rather than cruel. No gore, no blood. Gentle, suitable for all ages.
+
+### `media/voice/c1a.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: She took hold of it. I did not let go, and it tore. My mother was not angry. She was afraid. I did not know the difference then.
+
+### `media/voice/c1b.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: I packed that night. Then I unpacked everything and packed it again. Eleven oatcakes, two halberds, one cape with a hole in it. I counted twice.
+
+### `media/voice/c1c.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: The road out of the fells goes past the cairns where we bury our dead. That night the dead were not in them.
+
+### `media/voice/c1d.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: When it was over I stood in the hollow a long time, in case there were more. There weren't. I did not look back. I looked back twice.
+
+### `media/voice/c1e.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: I rolled the cape up tight and tied it to my pack, where no one would see it. I don't know who I was hiding it from. There was nobody on the road.
+
+### `media/voice/c2a.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: Three days south, at the drovers' bridge, one man was holding off a band of goblins on his own, with a herd of cattle behind him that was not even his.
+
+### `media/voice/c2b.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: I told him where to stand, where the goblins would come from, and what to do if I fell. He said, fine by me, I'm terrible at plans.
+
+### `media/voice/c2c.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: He asked my name. I told him. Nobody had asked me anything in three days.
+
+### `media/voice/c2d.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: I took the first watch, and the second, and the third. Somewhere in the third I fell asleep. Guy did not wake me.
+
+### `media/voice/c2e.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: Nothing had happened in the night. He handed me tea. I did not know what to do with that, so I drank it.
+
+### `media/voice/c3a.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: Lockford shuts its gate at dusk. They would let us in. They would not let in the bard with the horns, so we stayed outside with him.
+
+### `media/voice/c3b.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: His name was Vesper. I checked the sluice bars four times. The fourth time he said, barred, I counted too. Then he played me something to count to.
+
+### `media/voice/c3c.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: Near midnight things climbed out of the lock: grey things with long hands. The town gate stayed shut.
+
+### `media/voice/c3d.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: In the morning Vesper untied the cape from my pack and shook it out. It's cold, he said. And it's a good colour. Wear it.
+
+### `media/voice/c3e.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: I put it on. It was cold; he was right about that. People looked. They were looking at his horns anyway.
+
+### `media/voice/c4a.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: At Ashby the potters fire their kilns all winter. The young woman who kept the big kiln wore clay dust on her cheeks, thick, like powder. Her name was Curogana.
+
+### `media/voice/c4b.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: I was carrying everyone's packs by then. Curogana took one off my shoulder and said, that one's mine, I like it. Guy took his back too. I let them. It felt like putting something down.
+
+### `media/voice/c4c.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: That night the cracked kiln boiled over. Things made of steam came out of it, and the kobolds who had been feeding it came behind them.
+
+### `media/voice/c4d.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: Her fire had burned the clay off her face. Under it were scales, dark red, like coals. She touched them, and she did not put the clay back on.
+
+### `media/voice/c4e.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: Nobody said anything about it. Nobody had to.
+
+### `media/voice/c5a.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: In Hushwater Fen we met Ilyra, who had followed a hag there with a notebook. Hags borrow voices, she said. Don't answer anything in the reeds.
+
+### `media/voice/c5b.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: Then the reeds spoke in my mother's voice. Come home, please, it said. I'll take care of everything. You won't have to watch the road any more.
+
+### `media/voice/c5c.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: It was the kindest thing I had heard in a month. That was how I knew. My mother has never said please in her life.
+
+### `media/voice/c5d.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: Afterwards Ilyra and I made the plan for the next road together. She held one side of the map. I held the other. It stayed flat.
+
+### `media/voice/c5e.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: Five of us now. I counted them every morning. Most mornings I only counted once.
+
+### `media/voice/c6a.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: On the hill road there is a shrine with a bell that keeps the dead away. Its priest, Elion, showed us the crack in it. The winter had done it, he said, and the wind from the north.
+
+### `media/voice/c6b.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: He asked what I was afraid of. I told him eight things, in order. He listened to all of them, and then he said he would take numbers four and six, if I didn't mind.
+
+### `media/voice/c6c.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: That night the shadows came over the wall, and the dead walked behind them as if the bell had never rung at all.
+
+### `media/voice/c6d.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: At dawn a rider came up the road from the north: Mara, who keeps the lower fells. She had been looking for me for a week. The barrows are open, she said. The dead are walking to the Redhearth, for its fire.
+
+### `media/voice/c6e.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: Your mother asked for you, she said. She said to bring your friends. Then she gave me a blue thread from my brother. He has worn one like it on his wrist since the night I left.
+
+### `media/voice/c7a.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: I did not ask the others to come. When I turned round they were already packing. Seven of us went up into the fells.
+
+### `media/voice/c7b.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: My mother was at the hearth. She looked at my cape for a long time. Then she said, the doors face the barrows. We'll need everyone.
+
+### `media/voice/c7c.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: I drew in the ash where everyone would stand. Mara moved two of the marks, and Guy moved one. I let them. It was a better plan.
+
+### `media/voice/c7d.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: The fire never went out. When it was over I sat down by it. Somebody put a blanket round me, and somebody else took the watch. I didn't check who. I slept.
+
+### `media/voice/c7e.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: When I woke, my mother was mending my cape. She had kept the torn piece all this time. She sewed it back with red thread. A cape should have both, she said.
+
+### `media/voice/e1.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: That winter there were seven more places at the Redhearth's fire. Nobody asked why. They just set them.
+
+### `media/voice/e2.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: At the next Kindling a boy kept back a green ribbon. Everyone looked at my mother. She looked at it for a long time. Then she said it was a good colour.
+
+### `media/voice/e3.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: There are still nights I check the doors twice, and I still count my friends in the mornings. They let me. They count me too.
+
+### `media/voice/p1.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: I am Chruna, of the Redhearth. Up in the fells everyone wears the red: on the banners, on our bracers, in bands on our sleeves.
+
+### `media/voice/p2.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: At sixteen you stand at the hearth for the Kindling. You give the fire what you were as a child, and you take the red.
+
+### `media/voice/p3.mp3`
+
+Style: low, plain and steady: a strong woman of few words reading her own account aloud, unhurried, quiet feeling under the words, a dry edge of humour, never theatrical, never sentimental
+
+Text: I gave it everything but one thing: a cape I had woven myself, the colour the sky goes before sunrise. My mother said, all of it. I said, not this.
 
 ## New reference sheets (used as image inputs, not shipped)
 
