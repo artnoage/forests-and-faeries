@@ -894,9 +894,12 @@ impl Fight {
         let origin = self.units[u].pos;
         let mut out = Vec::new();
         let in_range = |t: usize| -> bool {
-            self.can_see_or_hear(u, t)
-                && self.clear_effect(origin, self.units[t].pos)
-                && self.feet(u, t) <= range
+            let has_path = if self.rule_version >= 31 {
+                self.can_see(u, t) || (self.can_see_or_hear(u, t) && self.units_clear_sight(u, t))
+            } else {
+                self.can_see_or_hear(u, t) && self.clear_effect(origin, self.units[t].pos)
+            };
+            has_path && self.feet(u, t) <= range
         };
         for t in 0..self.units.len() {
             if self.units[t].dead() {
@@ -2075,6 +2078,7 @@ impl Fight {
         }
         if self.pfeg_wards(t, src) {
             self.notes.pfeg_ward += 1;
+            self.emit_web(crate::web_events::WebEv::PfegWarded { tgt: t, src, condition: "Frightened" });
             return;
         }
         let own_turn = self.started && !self.order.is_empty() && self.current() == src;
@@ -2859,6 +2863,7 @@ impl Fight {
                         applied_damage: 0,
                         resisted: false,
                         immune: false,
+                        vulnerable: false,
                         rage_bonus: 0,
                         atk_roll_fmt,
                         dmg_roll_fmt: None,
@@ -2875,6 +2880,13 @@ impl Fight {
                     self.register_hook(u, HookEv::StartOfTurn, HookKind::GuidingBoltStart, obj, None);
                     self.register_effect(t, EffKey::TargetedAdvantageOverride, obj, None);
                     self.register_effect(t, EffKey::LightOverride, obj, None);
+                    if !self.units[t].dead() {
+                        self.emit_web(crate::web_events::WebEv::SpellRiderNote {
+                            src: u,
+                            tgt: t,
+                            message: "glitters with mystical light (next attack against it has Advantage)".to_string(),
+                        });
+                    }
                 }
                 Item::Force { pos, level, modifier, .. } => {
                     let key = (self.round, self.turn_idx);
@@ -2939,12 +2951,21 @@ impl Fight {
                     let was_down = self.units[t].hp <= 0 && !self.units[t].dead();
                     let mhp = self.max_hp_of(t);
                     self.units[t].hp = mhp.min(self.units[t].hp + bonus);
-                    if was_down && self.units[t].hp > 0 {
+                    let revived = was_down && self.units[t].hp > 0;
+                    if revived {
                         let unit = &mut self.units[t];
                         unit.death_saves = 0;
                         unit.death_fails = 0;
                         unit.statuses.retain(|s| *s != St::Unconscious && *s != St::Stable);
                     }
+                    let hp_after = self.units[t].hp;
+                    self.emit_web(crate::web_events::WebEv::AidApplied {
+                        tgt: t,
+                        bonus,
+                        hp_after,
+                        max_hp: mhp,
+                        revived,
+                    });
                 }
                 Item::Command { t, grovel, save_info } => {
                     let sp = self.units[u].pos;
@@ -2967,6 +2988,7 @@ impl Fight {
                         applied_damage: 0,
                         resisted: false,
                         immune: false,
+                        vulnerable: false,
                         rage_bonus: 0,
                         atk_roll_fmt: None,
                         dmg_roll_fmt: None,
@@ -3210,6 +3232,13 @@ impl Fight {
                         }
                         self.register_effect(t, EffKey::ViciousMockery, obj, Some(12));
                         self.register_hook(t, HookEv::EndOfTurn, HookKind::ViciousMockeryEnd, obj, Some(12));
+                        if !self.units[t].dead() {
+                            self.emit_web(crate::web_events::WebEv::SpellRiderNote {
+                                src: u,
+                                tgt: t,
+                                message: "has Disadvantage on its next attack roll".to_string(),
+                            });
+                        }
                     }
                 }
                 Item::StarryWisp { t } => {
@@ -3411,6 +3440,7 @@ impl Fight {
         let tp = self.units[t].pos;
         let resisted = self.damage_resisted(t, dt);
         let immune = self.damage_immune(t, dt);
+        let vulnerable = self.damage_vulnerable(t, dt);
         let ev_idx = self.web_events.as_ref().map(|b| b.len());
         if self.rule_version >= 6 && spell_style == "scorching_ray" && self.units[t].dead() {
             self.emit_web(crate::web_events::WebEv::RayAtCorpse { src, target: t });
@@ -3433,6 +3463,7 @@ impl Fight {
                 applied_damage: 0,
                 resisted,
                 immune,
+                vulnerable,
                 rage_bonus: 0,
                 atk_roll_fmt,
                 dmg_roll_fmt,
@@ -3683,6 +3714,7 @@ impl Fight {
                         applied_damage: 0,
                         resisted: false,
                         immune: false,
+                        vulnerable: false,
                         rage_bonus: 0,
                         atk_roll_fmt: atk_fmt,
                         dmg_roll_fmt: None,

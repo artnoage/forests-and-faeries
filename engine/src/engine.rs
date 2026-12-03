@@ -18,7 +18,7 @@ use crate::tape::{Ev, Placement, StateDigest, UnitDigest};
 use crate::trace::{RollMode, Trace};
 
 pub const MAX_ROUNDS: i32 = 50;
-pub const CURRENT_RULE_VERSION: i32 = 30;
+pub const CURRENT_RULE_VERSION: i32 = 31;
 
 /// Zero-allocation iterator over a creature's `s x s` grid cells in Natural20
 /// `Map.entity_squares_at_pos` order (`ox` outer `0..s`, `oy` inner `0..s`).
@@ -122,6 +122,8 @@ pub struct Memory {
     pub known: Vec<(usize, Pos)>,
     /// `investigate_location`: square -> age (priority is always 1.0 here).
     pub investigate: Vec<(Pos, i32)>,
+    /// `heard_enemy_positions` (Natural20 PR #13, rule_version >= 31).
+    pub heard: Vec<(usize, Pos)>,
     /// `visited_location` (one bit per cell).
     pub visited: Bits,
     /// `recent_destinations` (at most 4).
@@ -1838,6 +1840,9 @@ impl Fight {
         let (walls, creatures) = self.grid.cover_rays(origin, pos, |p| {
             self.token_at(p).is_some_and(|u| hidden & (1 << u) == 0 && (!exclude_self || u != target))
         });
+        if self.rule_version >= 31 && !self.clear_effect(origin, pos) {
+            return 0;
+        }
         if walls == 15 {
             let visible = if self.rule_version >= 11 { self.clear_effect(origin, pos) } else { self.clear_sight(origin, pos) };
             if !visible { return 0; }
@@ -1883,22 +1888,43 @@ impl Fight {
     }
 
     pub(crate) fn clear_effect(&self, a: Pos, b: Pos) -> bool {
+        if self.rule_version >= 31 {
+            if a == b {
+                return true;
+            }
+            if self.grid.is_wall(a.0, a.1)
+                || self.grid.is_wall(b.0, b.1)
+                || self.grid.corner_wall_grade(a, b) >= 4
+            {
+                return false;
+            }
+            return self.grid.los(a, b) || self.grid.wall_cover_mask(a, b) != 15;
+        }
         if self.grid.los(a, b) { return true; }
         self.rule_version >= 9 && !self.grid.is_wall(a.0, a.1) && !self.grid.is_wall(b.0, b.1)
             && self.grid.wall_cover_mask(a, b) != 15
     }
 
     /// `Map.partial_wall_sight(a, b)` (reciprocal): a gap seen from either
-    /// end, by the quadrant rays or the corner method.
+    /// end. At Rule 31+, grade 4 (all 16 corner-to-corner rays wall-blocked)
+    /// vetoes sight/effect before any quadrant-ray fallback.
     pub(crate) fn partial_wall_sight(&self, a: Pos, b: Pos) -> bool {
-        !self.grid.is_wall(a.0, a.1) && !self.grid.is_wall(b.0, b.1)
-            && (self.grid.wall_cover_mask(a, b) != 15
-                || self.grid.wall_cover_mask(b, a) != 15
-                || self.grid.corner_wall_grade(a, b) < 4)
+        if self.grid.is_wall(a.0, a.1) || self.grid.is_wall(b.0, b.1) {
+            return false;
+        }
+        if self.rule_version >= 31 {
+            return self.grid.corner_wall_grade(a, b) < 4;
+        }
+        self.grid.wall_cover_mask(a, b) != 15
+            || self.grid.wall_cover_mask(b, a) != 15
+            || self.grid.corner_wall_grade(a, b) < 4
     }
 
     /// Either creature can look through the same gap. An area has a fixed point of origin.
     pub(crate) fn clear_sight(&self, a: Pos, b: Pos) -> bool {
+        if self.rule_version >= 31 {
+            return a == b || self.partial_wall_sight(a, b);
+        }
         self.clear_effect(a, b) || (self.rule_version >= 10 && self.clear_effect(b, a))
             || (self.rule_version >= 11 && !self.grid.is_wall(a.0, a.1) && !self.grid.is_wall(b.0, b.1)
                 && self.grid.corner_wall_grade(a, b) < 4)
@@ -3458,6 +3484,7 @@ impl Fight {
                 cursor = index - 1;
             }
             let was_prone = self.units[mover].prone();
+            let was_turned = self.rule_version >= 31 && self.is_turned(mover);
             let original: Vec<Pos> = moves[cursor..index].to_vec();
             if let Some(act) = self.opportunity_attack_listener(reactor, mover) {
                 if let Act::Attack { atk, target, .. } = act {
@@ -3468,6 +3495,9 @@ impl Fight {
                 return original;
             }
             if self.units[mover].prone() && (!was_prone || !self.creature_space_rules) {
+                return original;
+            }
+            if was_turned && !self.is_turned(mover) {
                 return original;
             }
         }
@@ -3931,6 +3961,7 @@ impl Fight {
                         applied_damage: 0,
                         resisted: false,
                         immune: false,
+                        vulnerable: false,
                         rage_bonus: 0,
                         atk_roll_fmt: None,
                         dmg_roll_fmt: None,
@@ -3960,6 +3991,7 @@ impl Fight {
                     applied_damage: 0,
                     resisted: false,
                     immune: false,
+                    vulnerable: false,
                     rage_bonus: 0,
                     atk_roll_fmt: None,
                     dmg_roll_fmt: None,
@@ -4145,6 +4177,7 @@ impl Fight {
                     applied_damage: 0,
                     resisted: false,
                     immune: false,
+                    vulnerable: false,
                     rage_bonus: 0,
                     atk_roll_fmt,
                     dmg_roll_fmt: None,
@@ -4380,8 +4413,8 @@ impl Fight {
         let mut rider_applied = Vec::new();
         let mut rider_offset = self.web_events.as_ref().map(|events| events.len() + usize::from(!def.no_damage));
         let mut mastery_damage_dealt = 0i32;
-        let rider_mods: Vec<(bool, bool)> = if self.web_events.is_some() {
-            riders.iter().map(|&(_, dt, _)| (self.damage_resisted(tgt, dt), self.damage_immune(tgt, dt))).collect()
+        let rider_mods: Vec<(bool, bool, bool)> = if self.web_events.is_some() {
+            riders.iter().map(|&(_, dt, _)| (self.damage_resisted(tgt, dt), self.damage_immune(tgt, dt), self.damage_vulnerable(tgt, dt))).collect()
         } else {
             Vec::new()
         };
@@ -4407,6 +4440,7 @@ impl Fight {
                     applied_damage: 0,
                     resisted: false,
                     immune: false,
+                    vulnerable: false,
                     rage_bonus: 0,
                     atk_roll_fmt: None,
                     dmg_roll_fmt: None,
@@ -4418,6 +4452,7 @@ impl Fight {
             let tp = self.units[tgt].pos;
             let base_resisted = self.damage_resisted(tgt, def.damage_type);
             let base_immune = self.damage_immune(tgt, def.damage_type);
+            let base_vulnerable = self.damage_vulnerable(tgt, effective_damage_type);
             let rage_bonus = {
                 let unit = &self.units[src];
                 if unit.t.pc && unit.t.barbarian && self.is_raging(src) && def.melee_type {
@@ -4438,6 +4473,7 @@ impl Fight {
                     frenzy_rolls.as_deref(),
                     amount,
                     self.rule_version >= 5,
+                    self.web_replay_version >= 34,
                 ))
             } else {
                 None
@@ -4461,6 +4497,7 @@ impl Fight {
                 applied_damage: 0,
                 resisted: base_resisted,
                 immune: base_immune,
+                vulnerable: base_vulnerable,
                 rage_bonus,
                 atk_roll_fmt,
                 dmg_roll_fmt,
@@ -4577,9 +4614,9 @@ impl Fight {
             let applied = if combined { Some(rider_applied[index]) } else { self.take_damage(tgt, amount, dt, crit, Some(&mut hs), Some(src)) };
             if let (Some(before), Some(amount), Some(events)) = (before, applied, &mut self.web_events) {
                 let (plain_roll, advantage_roll) = if index < def.additional.len() { (roll, None) } else { (None, roll) };
-                let (resisted, immune) = rider_mods.get(index).copied().unwrap_or((false, false));
+                let (resisted, immune, vulnerable) = rider_mods.get(index).copied().unwrap_or((false, false, false));
                 let event = crate::web_events::WebEv::RiderDamage {
-                    tgt, applied_damage: amount.max(0), dt, plain_roll, advantage_roll, resisted, immune,
+                    tgt, applied_damage: amount.max(0), dt, plain_roll, advantage_roll, resisted, immune, vulnerable,
                 };
                 if self.rule_version >= 6 {
                     let next = rider_offset.as_mut().unwrap();
@@ -5047,6 +5084,11 @@ impl Fight {
 
     pub(crate) fn damage_immune(&self, u: usize, dt: Dmg) -> bool {
         self.units[u].t.immune & dt.bit() != 0
+    }
+
+    pub(crate) fn damage_vulnerable(&self, u: usize, dt: Dmg) -> bool {
+        let t = &self.units[u].t;
+        (t.immune & dt.bit() == 0) && (t.vulnerable & dt.bit() != 0) && !self.resists(u, dt)
     }
 
     fn adjusted_damage(&self, u: usize, dmg: i32, dt: Dmg) -> Option<i32> {
@@ -5825,6 +5867,7 @@ impl Fight {
                 continue;
             }
             if self.pfeg_wards(u, src) {
+                self.emit_web(crate::web_events::WebEv::PfegWarded { tgt: u, src, condition: "Frightened" });
                 continue;
             }
             let (total, roll_fmt) = self.save_with_dc(u, Ability::Wis, va.dc, false, 0, false, false, false);
@@ -5856,19 +5899,27 @@ impl Fight {
         }
         let spent = self.units[u].recharge_spent.clone();
         for name in spent {
-            let needed = self.units[u]
+            let found = self.units[u]
                 .t
                 .attacks
                 .iter()
                 .find(|a| a.name == name)
-                .and_then(|a| a.recharge)
-                .or_else(|| self.units[u].t.area_abilities.iter().find(|a| a.name == name).and_then(|a| a.recharge))
-                .or_else(|| self.units[u].t.teleports.iter().find(|a| a.name == name).and_then(|a| a.recharge));
-            let Some(min_roll) = needed else { continue };
+                .and_then(|a| a.recharge.map(|r| (r, crate::present_text::title_words(a.name))))
+                .or_else(|| self.units[u].t.area_abilities.iter().find(|a| a.name == name).and_then(|a| a.recharge.map(|r| (r, a.label.to_string()))))
+                .or_else(|| self.units[u].t.teleports.iter().find(|a| a.name == name).and_then(|a| a.recharge.map(|r| (r, a.label.to_string()))));
+            let Some((min_roll, ability)) = found else { continue };
             let roll = self.roll_dice(u, "recharge", 1, 6)[0];
-            if roll >= min_roll {
+            let recharged = roll >= min_roll;
+            if recharged {
                 self.units[u].recharge_spent.retain(|&n| n != name);
             }
+            self.emit_web(crate::web_events::WebEv::RechargeRoll {
+                src: u,
+                ability,
+                roll,
+                min_roll,
+                recharged,
+            });
         }
     }
 
@@ -5967,6 +6018,7 @@ impl Fight {
         // (`immune_to_condition('charmed', source=charmer)`): no Charmed
         // from a protected creature type (SRD 5.2.1 p. 157).
         if self.rule_version >= 26 && self.pfeg_wards(tgt, charmer) {
+            self.emit_web(crate::web_events::WebEv::PfegWarded { tgt, src: charmer, condition: "Charmed" });
             return false;
         }
         let gt = self.gt();
@@ -6233,12 +6285,14 @@ impl Fight {
                     applied_damage: 0,
                     resisted: false,
                     immune: false,
+                    vulnerable: false,
                 });
                 continue;
             }
             let amount = if passed { full.div_euclid(2) } else { full };
             let resisted = self.damage_resisted(t, db.damage_type);
             let immune = self.damage_immune(t, db.damage_type);
+            let vulnerable = self.damage_vulnerable(t, db.damage_type);
             let dmg_roll_fmt = self.web_events.is_some().then(|| {
                 crate::web_events::fmt_dice_roll(db.damage.sides, &rolls, db.damage.modifier, passed, amount)
             });
@@ -6255,6 +6309,7 @@ impl Fight {
                 applied_damage: 0,
                 resisted,
                 immune,
+                vulnerable,
             });
             let app = self.take_damage(t, amount, db.damage_type, false, None, Some(src));
             if let (Some(idx), Some(buf)) = (ev_idx, &mut self.web_events) {
@@ -6505,6 +6560,7 @@ impl Fight {
             if let Some(amount) = dmg {
                 let resisted = self.damage_resisted(t, def.damage_type);
                 let immune = self.damage_immune(t, def.damage_type);
+                let vulnerable = self.damage_vulnerable(t, def.damage_type);
                 let dmg_roll_fmt = self.web_events.is_some().then(|| {
                     crate::web_events::fmt_dice_roll(def.damage.sides, &rolls, def.damage.modifier, passed, amount)
                 });
@@ -6522,6 +6578,7 @@ impl Fight {
                     applied_damage: 0,
                     resisted,
                     immune,
+                    vulnerable,
                     speed_penalty: if !passed { def.speed_penalty } else { None },
                 });
                 let mut hs = HitState::default();
@@ -6545,6 +6602,7 @@ impl Fight {
                     applied_damage: 0,
                     resisted: false,
                     immune: false,
+                    vulnerable: false,
                     speed_penalty: None,
                 });
             }
@@ -6973,6 +7031,64 @@ mod srd_level_tests {
         f.execute_action(0, &Act::HideBonus);
         assert_eq!(f.units[0].bonus, 0);
         assert!(!f.available_moves(0).contains(&Act::HideBonus));
+    }
+
+    #[test]
+    fn rule31_codex_hold1_grade4_vetoes_quadrant_across_all_13_maps() {
+        use std::path::Path;
+        let maps_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../game/maps");
+        let mut map_count = 0usize;
+        let mut violations = 0usize;
+        let mut bell_rows: Vec<String> = Vec::new();
+        let mut tall_rows: Vec<String> = Vec::new();
+        for entry in std::fs::read_dir(&maps_dir).expect("game/maps exists") {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|s| s.to_str()) != Some("json") { continue; }
+            let doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            let rows: Vec<String> = doc["map"]["rows"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+            if path.file_name().unwrap() == "bell_court.json" { bell_rows = rows.clone(); }
+            else if path.file_name().unwrap() == "tall_ledges.json" { tall_rows = rows.clone(); }
+            let row_refs: Vec<&str> = rows.iter().map(|s| s.as_str()).collect();
+            let floors: Vec<(i32, i32)> = rows.iter().enumerate().flat_map(|(y, r)| {
+                r.chars().enumerate().filter(|&(_, ch)| ch != 'H').map(move |(x, _)| (x as i32, y as i32))
+            }).collect();
+            let f = fight(&row_refs, &[("guy", floors[0]), ("goblin_warrior-1", floors[1])]);
+            for &a in &floors {
+                for &b in &floors {
+                    if a == b { continue; }
+                    if f.grid.corner_wall_grade(a, b) == 4 {
+                        if f.partial_wall_sight(a, b) || f.clear_sight(a, b) || f.clear_effect(a, b) {
+                            violations += 1;
+                        }
+                    }
+                }
+            }
+            map_count += 1;
+        }
+        assert!(map_count >= 13, "expected >= 13 public maps, got {map_count}");
+        assert_eq!(violations, 0, "found {violations} grade-4 Total Cover leaks across {map_count} maps");
+
+        // Bell Court (1,4)->(7,5) masks 3/3; (1,1)->(4,9) masks 15/13
+        let bell_refs: Vec<&str> = bell_rows.iter().map(|s| s.as_str()).collect();
+        let f_bell = fight(&bell_refs, &[("vesper_l1", (1, 4)), ("ghoul-1", (7, 5))]);
+        assert_eq!(f_bell.grid.corner_wall_grade((1, 4), (7, 5)), 4);
+        assert_eq!(f_bell.grid.wall_cover_mask((1, 4), (7, 5)), 3);
+        assert_eq!(f_bell.grid.wall_cover_mask((7, 5), (1, 4)), 3);
+        assert!(!f_bell.can_see(0, 1) && !f_bell.can_see(1, 0));
+        assert!(!f_bell.partial_wall_sight((1, 4), (7, 5)));
+        assert!(!f_bell.clear_sight((1, 4), (7, 5)) && !f_bell.clear_effect((1, 4), (7, 5)));
+        assert_eq!(f_bell.cover_bonus_between(0, 1), 0);
+        assert_eq!(f_bell.known_point_cover((1, 4), 1, 0), 0);
+        assert!(!f_bell.sees_hider_clearly(0, 1));
+        assert!(!f_bell.clear_sight((1, 1), (4, 9)) && !f_bell.clear_sight((4, 9), (1, 1)));
+        assert!(!f_bell.clear_effect((1, 1), (4, 9)) && !f_bell.clear_effect((4, 9), (1, 1)));
+
+        // Tall Ledges (11,1)->(6,8) masks 15/7
+        let tall_refs: Vec<&str> = tall_rows.iter().map(|s| s.as_str()).collect();
+        let f_tall = fight(&tall_refs, &[("vesper_l1", (11, 1)), ("ghoul-1", (6, 8))]);
+        assert_eq!(f_tall.grid.corner_wall_grade((11, 1), (6, 8)), 4);
+        assert!(!f_tall.clear_sight((11, 1), (6, 8)) && !f_tall.clear_sight((6, 8), (11, 1)));
+        assert!(!f_tall.clear_effect((11, 1), (6, 8)) && !f_tall.clear_effect((6, 8), (11, 1)));
     }
 
     #[test]
@@ -7409,7 +7525,7 @@ mod srd_level_tests {
         // Web replay v21 omits token_size/cells/climb_speed (1x1) and rejects Large creatures; v22 includes them
         use crate::present::{LevelInput, WebArena, CURRENT_WEB_REPLAY_VERSION};
         use crate::tape::Placement;
-        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 33);
+        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 34);
         let level_skel = LevelInput {
             encounter_id: "test-skel".into(),
             preset_id: "test-skel".into(),

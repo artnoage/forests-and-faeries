@@ -106,7 +106,7 @@ fn native_chruna_fights() {
     let mut notes = Notes::default();
     for seed in 0..60u64 {
         let mut f = fight(
-            &[("chruna", 3, 5), ("elion", 2, 4), ("skeleton-1", 11, 4), ("skeleton-2", 11, 6), ("zombie-1", 12, 5), ("ghoul-1", 12, 3)],
+            &[("chruna", 3, 5), ("elion", 2, 4), ("skeleton-1", 11, 4), ("skeleton-2", 11, 6), ("zombie-1", 12, 5), ("ghoul-1", 12, 3), ("ghoul-2", 12, 6)],
             seed,
         );
         f.run();

@@ -807,6 +807,7 @@ impl Fight {
         let report = self.web_replay_version >= 32;
         let resisted = report && dt.is_some_and(|ty| self.damage_resisted(tgt, ty));
         let immune = report && dt.is_some_and(|ty| self.damage_immune(tgt, ty));
+        let vulnerable = report && dt.is_some_and(|ty| self.damage_vulnerable(tgt, ty));
         let damage_uses_save = save.is_some();
         let event_index = if report {
             let index = self.web_events.as_ref().map(Vec::len);
@@ -815,7 +816,7 @@ impl Fight {
                 src, tgt: Some(tgt), src_pos: self.units[src].pos, tgt_pos: self.units[tgt].pos,
                 attack_name: name, spell_style: SpellId::from_key(name).map(|s| s.key()), ranged_weapon: ranged,
                 hit, crit, reaction: false, save, save_info, dt, raw_damage, applied_damage: 0,
-                resisted, immune, rage_bonus: 0, atk_roll_fmt, dmg_roll_fmt,
+                resisted, immune, vulnerable, rage_bonus: 0, atk_roll_fmt, dmg_roll_fmt,
             });
             index
         } else { None };
@@ -917,6 +918,12 @@ impl Fight {
                     if !other.dead() && other.team == my_team && self.dist(u, i) <= 1 {
                         pool.push(i);
                     }
+                }
+                if self.rule_version >= 31 {
+                    pool.sort_by(|&a, &b| {
+                        self.units[a].t.name.cmp(&self.units[b].t.name)
+                            .then_with(|| self.units[a].id.cmp(&self.units[b].id))
+                    });
                 }
                 let need = at_level.max(1) as usize;
                 if need == 1 {

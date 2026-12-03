@@ -855,3 +855,67 @@ test('Campaign songs UI: VTT parsing, MP3 loop padding trim, unlock rules, and C
   assert.equal(finished.find(s => s.kind === 'ending').unlocked, true, 'ending unlocks once finished');
   assert.equal(finished.find(s => s.title === "Rattlecap's Broom").unlocked, true);
 });
+
+test('Rule 31 / Web v34: moveProvokers honors enemy melee_ft reach and setup-title uses storyRun.title', () => {
+  const app = read('static/app.js');
+  const fnMatch = app.match(/\n  function moveProvokers\([^)]*\) \{[\s\S]*?\n  \}/);
+  assert.ok(fnMatch, 'moveProvokers present in app.js');
+
+  const makeRunner = (state, actor) => Function(
+    'state', 'activeUnit', 'moveCostFeet', 'isDisengagedThisTurn',
+    `"use strict"; ${fnMatch[0]}; return moveProvokers;`
+  )(state, () => actor, a => (a.path.length - 1) * 5, () => false);
+
+  // Bugbear Warrior at (4,4) with 10-ft reach (2 squares); Goblin at (8,4) with 5-ft reach;
+  // Ranged-only foe at (4,6) with melee_ft: null.
+  const actor = { id: 'elion', team: 'heroes', width: 1, depth: 1 };
+  const bugbear = { id: 'bugbear-1', name: 'Bugbear Warrior', team: 'monsters', x: 4, y: 4, width: 1, depth: 1, melee_ft: 10, alive: true, dead: false, conditions: [] };
+  const goblin = { id: 'goblin-1', name: 'Goblin', team: 'monsters', x: 8, y: 4, width: 1, depth: 1, melee_ft: 5, alive: true, dead: false, conditions: [] };
+  const rangedOnly = { id: 'ranged-1', name: 'Ranged Foe', team: 'monsters', x: 4, y: 6, width: 1, depth: 1, melee_ft: null, alive: true, dead: false, conditions: [] };
+  const state = { units: [actor, bugbear, goblin, rangedOnly], resources: {} };
+  const moveProvokers = makeRunner(state, actor);
+
+  // Moving from (4,3) -> (4,2) stays within Bugbear's 10-ft reach (dist 1 -> dist 2): NO OA!
+  assert.deepEqual(moveProvokers({ kind: 'move', path: [[4, 3], [4, 2]] }), []);
+  // Moving from (4,2) -> (4,1) leaves Bugbear's 10-ft reach (dist 2 -> dist 3): PROVOKES!
+  assert.deepEqual(moveProvokers({ kind: 'move', path: [[4, 2], [4, 1]] }), ['Bugbear Warrior']);
+  // Moving away from ranged-only foe (melee_ft: null) never provokes.
+  assert.deepEqual(moveProvokers({ kind: 'move', path: [[4, 7], [4, 8]] }), []);
+  // Legacy replay without melee_ft defaults to 5 ft (1 square).
+  const legacyFoe = { id: 'orc-1', name: 'Legacy Foe', team: 'monsters', x: 1, y: 1, alive: true, dead: false, conditions: [] };
+  const legacyRun = makeRunner({ units: [actor, legacyFoe], resources: {} }, actor);
+  assert.deepEqual(legacyRun({ kind: 'move', path: [[1, 2], [1, 3]] }), ['Legacy Foe']);
+
+  // Item #21: setup-title uses storyRun.title when in a story chapter.
+  assert.match(app, /inStory && storyRun\.title \? storyRun\.title/, 'setup-title uses storyRun.title in story mode');
+});
+
+test('Rule 31 / Web v34: applyPoseOverlay drops stale cells on move and story loading never flashes start menu', () => {
+  const { mergePoseUnit } = appHelpers('mergePoseUnit');
+  const startUnit = { id: 'ghoul-3', x: 13, y: 4, width: 1, depth: 1, cells: [[13, 4]] };
+  // Pose snapshot without cells after moving to (7,3) must drop stale cells [[13,4]]
+  const movedNoCells = mergePoseUnit(startUnit, { id: 'ghoul-3', x: 7, y: 3, hp: 22 });
+  assert.equal(movedNoCells.x, 7);
+  assert.equal(movedNoCells.y, 3);
+  assert.equal(movedNoCells.cells, undefined, 'stale cells from starting square must be cleared');
+  // Pose snapshot WITH cells (v34+) preserves exact cells (including squeezed Large footprints)
+  const movedWithCells = mergePoseUnit(startUnit, { id: 'ghoul-3', x: 7, y: 3, cells: [[7, 3]] });
+  assert.deepEqual(movedWithCells.cells, [[7, 3]]);
+  // Stationary pose keeps existing cells
+  const stationary = mergePoseUnit(startUnit, { id: 'ghoul-3', x: 13, y: 4, hp: 18 });
+  assert.deepEqual(stationary.cells, [[13, 4]]);
+
+  // Defense-in-depth anchor guard in both app.js and scene3d.js
+  const app = read('static/app.js');
+  const scene = read('frontend/scene3d.js');
+  assert.ok(app.includes('if (minX === x && minY === y)'), 'app.js unitCellsOf validates anchor against cells');
+  assert.ok(scene.includes('if (minX === x && minY === y)'), 'scene3d.js unitCells validates anchor against cells');
+
+  // Story loading overlay covers start screen until launchStory finishes
+  const story = read('static/story.js');
+  const css = read('static/style.css');
+  assert.ok(story.includes('function renderLoading('), 'story.js renders story loading state');
+  assert.ok(css.includes('.story-loading'), 'style.css styles .story-loading');
+  assert.match(story, /renderLoading\([^)]*\);\s*const ok = await window\.FFGame\.launchStory\(run\);\s*if \(ok\)\s*\{\s*layer\.hidden = true;/,
+    'startLevel keeps story layer visible during launchStory');
+});

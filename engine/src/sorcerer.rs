@@ -1130,14 +1130,19 @@ impl Fight {
             }
             ViciousMockery => {
                 // SRD 5.2.1: "one creature you can see or hear within range" (60 ft)
-                // with an unobstructed path to the target (matching Natural20 `see_or_hear`
-                // + `clear_area_path`). Non-hidden invisible creatures within earshot can
-                // be heard; hidden creatures or targets behind total cover cannot.
+                // with an unobstructed path to the target. Non-hidden invisible creatures
+                // within earshot can be heard; hidden creatures or targets behind total
+                // cover cannot. Rule 31 uses full-footprint sight/partial-wall opening.
                 for t in 0..self.units.len() {
                     if t == u || self.units[t].dead() || !self.opposing(u, t) || self.feet(u, t) > 60 {
                         continue;
                     }
-                    if self.can_see_or_hear(u, t) && self.clear_effect(origin, self.units[t].pos) {
+                    let ok = if self.rule_version >= 31 {
+                        self.can_see(u, t) || (self.can_see_or_hear(u, t) && self.units_clear_sight(u, t))
+                    } else {
+                        self.can_see_or_hear(u, t) && self.clear_effect(origin, self.units[t].pos)
+                    };
+                    if ok {
                         out.push((vec![t], false, None, None));
                     }
                 }
@@ -1316,7 +1321,12 @@ impl Fight {
                     if t == u || self.units[t].dead() || !self.opposing(u, t) || self.feet(u, t) > 60 {
                         continue;
                     }
-                    if self.can_see_or_hear(u, t) && self.clear_effect(origin, self.units[t].pos) {
+                    let ok = if self.rule_version >= 31 {
+                        self.can_see(u, t) || (self.can_see_or_hear(u, t) && self.units_clear_sight(u, t))
+                    } else {
+                        self.can_see_or_hear(u, t) && self.clear_effect(origin, self.units[t].pos)
+                    };
+                    if ok {
                         out.push((vec![t], false, None, None));
                     }
                 }
@@ -2566,6 +2576,9 @@ impl Fight {
             }
             &Item::Push { t, to } => self.push_to(t, to),
             &Item::PushFrom { t, origin } => {
+                if self.rule_version >= 31 && self.units[t].dead() {
+                    return;
+                }
                 let from = self.units[t].pos;
                 let to = self.push_square(t, origin, &[]);
                 self.push_to(t, to);

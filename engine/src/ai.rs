@@ -290,6 +290,46 @@ impl Fight {
                     mem.investigate.push((loc, 0));
                 }
             }
+            if self.rule_version >= 31 {
+                // Natural20 PR #13 (`_investigate_heard_enemies`): seed investigation
+                // markers from heard opposing enemies (and track `mem.heard` so moved,
+                // seen, or dead heard enemies drop their stale markers).
+                let (entries, n_heard) = self.sensed_split(u);
+                let mut heard_now: Vec<(usize, Pos)> = Vec::new();
+                for &(enemy, pos) in &entries[..n_heard] {
+                    if enemies.iter().any(|(e, _, _)| *e == enemy)
+                        || !self.units[enemy].conscious()
+                        || !self.opposing(u, enemy)
+                    {
+                        continue;
+                    }
+                    heard_now.push((enemy, pos));
+                }
+                let existing_heard = self.units[u].mem.heard.clone();
+                let mut drop_heard: Vec<usize> = Vec::new();
+                let mut drop_heard_inv: Vec<Pos> = Vec::new();
+                for (enemy, old_loc) in existing_heard {
+                    let moved = heard_now.iter().any(|&(e, p)| e == enemy && p != old_loc);
+                    let seen = enemies.iter().any(|(e, _, _)| *e == enemy);
+                    if moved || seen || self.units[enemy].dead() {
+                        drop_heard_inv.push(old_loc);
+                        drop_heard.push(enemy);
+                    }
+                }
+                let mem = &mut self.units[u].mem;
+                mem.investigate.retain(|(p, _)| !drop_heard_inv.contains(p));
+                mem.heard.retain(|(e, _)| !drop_heard.contains(e));
+                for (enemy, loc) in heard_now {
+                    if let Some(entry) = mem.heard.iter_mut().find(|(e, _)| *e == enemy) {
+                        entry.1 = loc;
+                    } else {
+                        mem.heard.push((enemy, loc));
+                    }
+                    if !mem.investigate.iter().any(|(p, _)| *p == loc) {
+                        mem.investigate.push((loc, 0));
+                    }
+                }
+            }
             return Observed { enemies };
         }
         let mem = &mut self.units[u].mem;
@@ -1129,7 +1169,7 @@ impl Fight {
         let mut kind_enemy = !targets.is_empty();
         let mut kind_investigate = false;
         let sense_pursuit = self.rule_version >= 5 && !self.units[u].t.pc;
-        if sense_pursuit && (self.rule_version >= 6 || targets.is_empty()) {
+        if sense_pursuit && self.rule_version < 31 && (self.rule_version >= 6 || targets.is_empty()) {
             // Keep all perceived opponents across a sight boundary. Otherwise a
             // newly visible enemy can reverse the shortest path every square.
             for (enemy, pos) in self.sensed_split(u).0 {
@@ -1224,6 +1264,16 @@ impl Fight {
                         .filter(|&p| self.placeable(u, p) && targets.iter().any(|&t| self.within_reach(p, t, reach)
                             && if self.rule_version >= 16 { self.clear_sight(p, t) } else { self.clear_effect(p, t) })).collect();
                     cache.pursuit = self.pursuit_distances(u, &goals, &occupied);
+                    if self.rule_version >= 31
+                        && !targets.is_empty()
+                        && cache.pursuit[self.grid.index(upos.0, upos.1)] == u16::MAX
+                    {
+                        // When every open melee-reach square around heard/visible targets is
+                        // occupied or unreachable (e.g. packed corridor), fall back to seeding
+                        // reverse BFS from the target squares themselves so the actor advances
+                        // toward the fight instead of filtering out all moves and Dodging.
+                        cache.pursuit = self.pursuit_distances(u, &targets, &occupied);
+                    }
                     cache.occupied = occupied;
                     cache.landings = landings;
                     cache.reach = reach;

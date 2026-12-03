@@ -49,7 +49,7 @@ fn step_monster_if_needed(arena: &mut WebArena) {
 
 #[test]
 fn all_twelve_missing_monster_sheets_populated() {
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 33);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 34);
     let monsters = [
         ("blink_dog", "Fey"),
         ("bugbear_warrior", "Fey (goblinoid)"),

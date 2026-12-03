@@ -49,8 +49,8 @@ fn make_fight(rows: &[&str], units: &[(&str, (i32, i32))], rv: i32) -> Fight {
 
 #[test]
 fn rule30_version_pins() {
-    assert_eq!(CURRENT_RULE_VERSION, 30);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 33);
+    assert_eq!(CURRENT_RULE_VERSION, 31);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 34);
 }
 
 #[test]
@@ -549,14 +549,15 @@ fn rule30_web_heightened_spell_exposes_ally_and_hides_unseen_creature() {
 
 #[test]
 fn rule30_oracle_tapes_replay_with_zero_divergences() {
-    use ember_rs::batch::{natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_29};
+    use ember_rs::batch::{natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_29, NATURAL20_COMMIT_RULE_30};
     use ember_rs::replay::{replay_tape, Outcome};
     use ember_rs::tape::Tape;
     use std::path::Path;
 
     assert_eq!(natural20_commit_for_rule_version(29), NATURAL20_COMMIT_RULE_29);
-    assert_eq!(natural20_commit_for_rule_version(30), NATURAL20_COMMIT.trim());
-    assert_ne!(NATURAL20_COMMIT_RULE_29, NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(31), NATURAL20_COMMIT.trim());
+    assert_ne!(NATURAL20_COMMIT_RULE_29, NATURAL20_COMMIT_RULE_30);
+    assert_ne!(NATURAL20_COMMIT_RULE_30, NATURAL20_COMMIT.trim());
 
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/r30");
     let mut files: Vec<_> = std::fs::read_dir(&dir)
@@ -572,7 +573,7 @@ fn rule30_oracle_tapes_replay_with_zero_divergences() {
         let name = path.file_name().unwrap().to_string_lossy();
         let tape = Tape::load(path).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(tape.header.version, 30, "{name}: expected rule version 30");
-        assert_eq!(tape.header.n20_commit, NATURAL20_COMMIT.trim(), "{name}: expected pinned Rule 30 Natural20 commit");
+        assert_eq!(tape.header.n20_commit, NATURAL20_COMMIT_RULE_30, "{name}: expected pinned Rule 30 Natural20 commit");
         match replay_tape(&tape) {
             Outcome::Match { draws, .. } => {
                 total_draws += draws;

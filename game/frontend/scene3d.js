@@ -1460,7 +1460,9 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
   const unitSize = u => Math.max(1, Number(u?.token_size) || 1);
   const unitCells = (u, x = u?.x, y = u?.y) => {
     if (u && x === u.x && y === u.y && Array.isArray(u.cells) && u.cells.length) {
-      return u.cells.map(([cx, cy]) => [cx, cy]);
+      let minX = Infinity, minY = Infinity;
+      for (const [cx, cy] of u.cells) { if (cx < minX) minX = cx; if (cy < minY) minY = cy; }
+      if (minX === x && minY === y) return u.cells.map(([cx, cy]) => [cx, cy]);
     }
     const s = unitSize(u);
     const out = [];
@@ -3054,6 +3056,10 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       p.start = now;
       const entry = units.get(p.action.source_id), effect = p.primary;
       if (entry && effect) {
+        if (entry.moveEnd > 0) {
+          entry.root.position.copy(entry.end);
+          entry.moveEnd = 0;
+        }
         const dx = effect.target.x - effect.source.x, dz = effect.target.y - effect.source.y;
         if (dx || dz) {
           entry.body.rotation.y = Math.atan2(-dx, -dz);

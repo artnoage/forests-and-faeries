@@ -89,6 +89,9 @@ pub const NATURAL20_COMMIT_RULE_28: &str = "ddcb715090c134ffc9fd7ddc2c1ad8134962
 /// The natural20 commit for rule-29 (Step 5B: Druid L1-L5, Wild Shape, 6 Beasts, 12 Spells) tapes.
 pub const NATURAL20_COMMIT_RULE_29: &str = "5b5a19adc91b4062b67a2b8c45ba5789a5082c28";
 
+/// The natural20 commit for rule-30 (playtest fixes: Invisibility, Charmed OA, Heightened target, Large self-cover) tapes.
+pub const NATURAL20_COMMIT_RULE_30: &str = "afa3da430b23b292785ba9bb5e539c33ef6d45d0";
+
 /// Return the Natural20 reference commit corresponding to `rule_version`.
 pub fn natural20_commit_for_rule_version(version: i32) -> &'static str {
     if version < 18 {
@@ -115,6 +118,8 @@ pub fn natural20_commit_for_rule_version(version: i32) -> &'static str {
         NATURAL20_COMMIT_RULE_28
     } else if version < 30 {
         NATURAL20_COMMIT_RULE_29
+    } else if version < 31 {
+        NATURAL20_COMMIT_RULE_30
     } else {
         NATURAL20_COMMIT.trim()
     }
@@ -1006,6 +1011,8 @@ mod pin_tests {
             (27, natural20_commit_for_rule_version(27)),
             (28, natural20_commit_for_rule_version(28)),
             (29, natural20_commit_for_rule_version(29)),
+            (30, natural20_commit_for_rule_version(30)),
+            (31, natural20_commit_for_rule_version(31)),
         ];
         for (rv, sha) in pins {
             assert_eq!(sha.len(), 40, "rule {rv} pin must be 40 hex chars: {sha}");
@@ -1024,7 +1031,8 @@ mod pin_tests {
         assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT_RULE_27);
         assert_eq!(natural20_commit_for_rule_version(28), NATURAL20_COMMIT_RULE_28);
         assert_eq!(natural20_commit_for_rule_version(29), NATURAL20_COMMIT_RULE_29);
-        assert_eq!(natural20_commit_for_rule_version(30), ref_pin);
+        assert_eq!(natural20_commit_for_rule_version(30), NATURAL20_COMMIT_RULE_30);
+        assert_eq!(natural20_commit_for_rule_version(31), ref_pin);
         assert_ne!(NATURAL20_COMMIT_RULE_24, NATURAL20_COMMIT_RULE_25, "rule 25 re-pins Natural20 (escape-grapple estimate)");
         assert_ne!(NATURAL20_COMMIT_RULE_25, ref_pin, "rule 26 re-pins Natural20 (upstream catch-up)");
 

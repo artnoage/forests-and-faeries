@@ -185,7 +185,7 @@ pub fn unit_sheet(content: &str, pc: bool, hp: i32, ac: i32) -> Option<Value> {
 
 pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, replay_version: u8) -> Option<Value> {
     let legacy_replay = replay_version == 1;
-    if pc && content.contains("_l") {
+    if pc && (replay_version >= 34 || content.contains("_l")) {
         let pool = crate::content::ContentPool::global();
         let doc = &pool.docs[pool.tid(content)? as usize];
         let mut features: Vec<_> = doc.attacks.iter().filter(|a| !a.thrown).map(|a| {
@@ -575,12 +575,19 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
             ("Life Drain", "+4, 2d6 necrotic; the target's HP maximum drops by the damage taken."),
             ("Resistances", "Resists most physical and elemental damage. Immune to necrotic."),
         ],
-        "shadow" => &[
-            ("Draining Swipe", "+4, 1d6+2 necrotic; the target loses 1d4 Strength."),
-            ("Vulnerable: radiant", if replay_version >= 9 {
-                "Takes double radiant damage. Resists acid, cold, fire, lightning and thunder. Immune to necrotic and poison damage."
-            } else { "Takes double radiant damage. Resists acid, cold, fire, lightning and thunder." }),
-        ],
+        "shadow" => if replay_version >= 34 {
+            &[
+                ("Draining Swipe", "+4, 1d6+2 necrotic; the target loses 1d4 Strength."),
+                ("Defenses", "Vulnerable to radiant (double damage). Resists acid, cold, fire, lightning, and thunder. Immune to necrotic and poison damage, and to Exhaustion, Frightened, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, and Unconscious."),
+            ]
+        } else {
+            &[
+                ("Draining Swipe", "+4, 1d6+2 necrotic; the target loses 1d4 Strength."),
+                ("Vulnerable: radiant", if replay_version >= 9 {
+                    "Takes double radiant damage. Resists acid, cold, fire, lightning and thunder. Immune to necrotic and poison damage."
+                } else { "Takes double radiant damage. Resists acid, cold, fire, lightning and thunder." }),
+            ]
+        },
         "wight" => &[
             ("Necrotic Sword / Bow", "+4, 1d8+2 plus 1d8 necrotic. Two attacks per action."),
             ("Life Drain", "CON save or 1d8+2 necrotic and the HP maximum drops by that much."),

@@ -79,6 +79,7 @@ pub enum WebEv {
         applied_damage: i32,
         resisted: bool,
         immune: bool,
+        vulnerable: bool,
         rage_bonus: i32,
         atk_roll_fmt: Option<String>,
         dmg_roll_fmt: Option<String>,
@@ -107,6 +108,7 @@ pub enum WebEv {
         dt: Dmg,
         resisted: bool,
         immune: bool,
+        vulnerable: bool,
     },
     IncorporealDamage { target: usize, roll: i32, applied: i32, round: i32 },
     ShieldCast {
@@ -333,6 +335,7 @@ pub enum WebEv {
         applied_damage: i32,
         resisted: bool,
         immune: bool,
+        vulnerable: bool,
         speed_penalty: Option<i32>,
     },
     DeathBurstUse {
@@ -350,6 +353,7 @@ pub enum WebEv {
         applied_damage: i32,
         resisted: bool,
         immune: bool,
+        vulnerable: bool,
     },
     NpcTeleport {
         src: usize,
@@ -418,6 +422,30 @@ pub enum WebEv {
         tgt: usize,
     },
     ActionLimitReached,
+    SpellRiderNote {
+        src: usize,
+        tgt: usize,
+        message: String,
+    },
+    PfegWarded {
+        tgt: usize,
+        src: usize,
+        condition: &'static str,
+    },
+    AidApplied {
+        tgt: usize,
+        bonus: i32,
+        hp_after: i32,
+        max_hp: i32,
+        revived: bool,
+    },
+    RechargeRoll {
+        src: usize,
+        ability: String,
+        roll: i32,
+        min_roll: i32,
+        recharged: bool,
+    },
 }
 
 /// Format save roll and DC for combat log lines (`"WIS save d20(8) + 1 = 9 vs DC 13"`).
@@ -528,7 +556,15 @@ pub fn fmt_dice_roll(sides: i32, rolls: &[i32], modifier: i32, halved: bool, tot
 }
 
 /// Format `Arena._roll(item['damage'])` for weapon/NPC attacks (with optional Berserker Frenzy `+ d6(...)`).
-pub fn fmt_weapon_damage_roll(sides: i32, rolls: &[i32], modifier: i32, frenzy_rolls: Option<&[i32]>, total: i32, show_fixed: bool) -> String {
+pub fn fmt_weapon_damage_roll(
+    sides: i32,
+    rolls: &[i32],
+    modifier: i32,
+    frenzy_rolls: Option<&[i32]>,
+    total: i32,
+    show_fixed: bool,
+    label_frenzy: bool,
+) -> String {
     let fixed: i32 = rolls.iter().sum();
     let mut expr = if show_fixed && sides <= 0 && fixed != 0 {
         if modifier < 0 { format!("{fixed} - {}", modifier.abs()) } else { format!("{fixed} + {modifier}") }
@@ -537,7 +573,11 @@ pub fn fmt_weapon_damage_roll(sides: i32, rolls: &[i32], modifier: i32, frenzy_r
     };
     if let Some(fr) = frenzy_rolls {
         let fr_str = fr.iter().map(|r| r.to_string()).collect::<Vec<_>>().join(" + ");
-        expr.push_str(&format!(" + d6({fr_str})"));
+        if label_frenzy {
+            expr.push_str(&format!(" + d6({fr_str}) [Frenzy]"));
+        } else {
+            expr.push_str(&format!(" + d6({fr_str})"));
+        }
     }
     format!("{expr} = {total}")
 }

@@ -597,6 +597,9 @@
     delete layer.dataset.story;
     document.body.classList.remove('story-open');
   }
+  function renderLoading(title = 'Loading…') {
+    layer.innerHTML = `<div class="story-loading" role="status" aria-live="polite"><div class="story-loading-card"><p class="story-loading-eyebrow">Preparing chapter</p><h2>${escape(title)}</h2><p class="story-loading-sub">Setting the board and rolling initiative…</p></div></div>`;
+  }
 
   function ensureStyle(id, manifest) {
     if (!manifest.style) return;
@@ -618,6 +621,7 @@
     stopMapMusic(0.3);
     await unmountModule();
     openLayer(id);
+    renderLoading(story.title || 'Loading story…');
     const manifest = await loadManifest(id);
     if (!manifest) { renderSoon(story); return; }
     ensureStyle(id, manifest);
@@ -707,12 +711,16 @@
     stopMapMusic(0.35);
     if (active.mod) await safeUnmount(active);
     const story = active;
-    layer.hidden = true;
-    document.body.classList.remove('story-open');
+    openLayer(story.id);
+    renderLoading(run.title || story.manifest?.title || 'Loading chapter…');
     const ok = await window.FFGame.launchStory(run);
-    if (!ok) {
+    if (ok) {
+      layer.hidden = true;
+      document.body.classList.remove('story-open');
+    } else if (active === story) {
       // The error banner explains; the player gets the story back.
-      if (active === story) { openLayer(story.id); if (story.mod) mountModule(); else renderMap(); }
+      openLayer(story.id);
+      if (story.mod) mountModule(); else renderMap();
     }
     return ok;
   }
@@ -725,9 +733,9 @@
     stopMapMusic(0.35);
     const story = active;
     Promise.resolve(story?.mod ? safeUnmount(story) : null).finally(() => {
+      window.FFGame.closeStartScreen();
       layer.hidden = true;
       document.body.classList.remove('story-open');
-      window.FFGame.closeStartScreen();
     });
     return true;
   }
@@ -736,11 +744,18 @@
   async function showMap(id, result = null) {
     const storyId = id || active?.id || window.FFGame?.storyRun()?.story;
     if (!storyId) return;
+    if (listed(storyId)) {
+      openLayer(storyId);
+      if (!active || active.id !== storyId) {
+        const meta = STORIES.find(s => s.id === storyId);
+        renderLoading(meta?.title || 'Loading story…');
+      }
+    }
     window.FFGame?.openStartScreen('mode');
     if (!listed(storyId)) { closeLayer(); return; }   // a retired or unknown story: back to the mode picker
     if (!active || active.id !== storyId) {
       const manifest = await loadManifest(storyId);
-      if (!manifest) return;
+      if (!manifest) { closeLayer(); return; }
       ensureStyle(storyId, manifest);
       active = { id: storyId, manifest, progress: progressAPI(storyId), mod: null };
       if (manifest.module) {

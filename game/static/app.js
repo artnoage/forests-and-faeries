@@ -402,7 +402,9 @@
   const unitSize = obj => Math.max(1, Number(obj?.token_size) || 1);
   const unitCellsOf = (obj, x = obj?.x, y = obj?.y) => {
     if (obj && x === obj.x && y === obj.y && Array.isArray(obj.cells) && obj.cells.length) {
-      return obj.cells.map(([cx, cy]) => [cx, cy]);
+      let minX = Infinity, minY = Infinity;
+      for (const [cx, cy] of obj.cells) { if (cx < minX) minX = cx; if (cy < minY) minY = cy; }
+      if (minX === x && minY === y) return obj.cells.map(([cx, cy]) => [cx, cy]);
     }
     const sz = unitSize(obj);
     const out = [];
@@ -649,8 +651,12 @@
       if (u.team === actor.team || u.dead || u.alive === false) continue;
       const conds = (u.conditions || []).map(c => String(c || '').toLowerCase());
       if (conds.some(c => blocked.has(c))) continue;
+      if (u.melee_ft === null) continue;
+      const reach = Math.max(1, Math.floor((Number(u.melee_ft) || 5) / 5));
       const w = u.width || 1, d = u.depth || 1;
-      const near = p => p[0] >= u.x - 1 && p[0] <= u.x + w && p[1] >= u.y - 1 && p[1] <= u.y + d;
+      const aw = actor.width || 1, ad = actor.depth || 1;
+      const near = p => p[0] + aw - 1 >= u.x - reach && p[0] <= u.x + w - 1 + reach
+        && p[1] + ad - 1 >= u.y - reach && p[1] <= u.y + d - 1 + reach;
       for (let i = 0; i + 1 < a.path.length; i++) {
         if (near(a.path[i]) && !near(a.path[i + 1])) { out.push(u.name || u.id); break; }
       }
@@ -1267,8 +1273,10 @@
     select.value = state.level?.id || '';
     select.disabled = busy || presets.length < 2;
     $('setup-preset-blurb').textContent = state.level?.blurb || '';
+    const inStory = !!storyRun && state.level?.encounter === storyRun.encounter && state.level?.id === storyRun.preset;
     const levelName = state.level?.name || '';
     $('setup-title').textContent = !state.level ? 'Place the figures'
+      : inStory && storyRun.title ? storyRun.title
       : levelName.startsWith(state.level.encounter_name) ? levelName : `${state.level.encounter_name}: ${levelName}`;
     $('setup-monster-control').value = state.setup.monster_control;
     $('setup-monster-control').disabled = busy;
@@ -2195,13 +2203,24 @@
     if (!themeManualOverride) selectedTheme = data.theme || 'auto';
   }
 
+  function mergePoseUnit(u, p) {
+    if (!p) return u;
+    const merged = { ...u, ...p };
+    if (Array.isArray(p.cells) && p.cells.length) {
+      merged.cells = p.cells;
+    } else if (p.x !== u.x || p.y !== u.y) {
+      delete merged.cells;
+    }
+    return merged;
+  }
+
   function applyPoseOverlay(data, pose) {
     const uMap = new Map(pose.units.map(u => [u.id, u]));
     const oMap = new Map((pose.objects || []).map(o => [o.id, o]));
     state = {
       ...state, ...pose,
       objects: objects().map(o => ({ ...o, ...oMap.get(o.id) })),
-      units: state.units.map(u => ({ ...u, ...uMap.get(u.id) })),
+      units: state.units.map(u => mergePoseUnit(u, uMap.get(u.id))),
       actions: [],
       log: data.log.filter(e => e.id <= pose.log_id),
     };
@@ -2302,7 +2321,15 @@
               applyPoseOverlay(data, rec.after); soundImpact();
             },
             step: (id, x, y) => {
-              state = { ...state, units: state.units.map(u => u.id === id ? { ...u, x, y } : u) };
+              state = {
+                ...state,
+                units: state.units.map(u => {
+                  if (u.id !== id) return u;
+                  const next = { ...u, x, y };
+                  delete next.cells;
+                  return next;
+                }),
+              };
               renderBoard(true);
             },
           });
