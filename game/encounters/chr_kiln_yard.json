@@ -62,8 +62,8 @@
      4
     ],
     "steam_mephit-4": [
-     15,
-     4
+     12,
+     6
     ],
     "steam_mephit-5": [
      11,
@@ -82,8 +82,8 @@
      1
     ],
     "kobold_warrior-3": [
-     15,
-     2
+     10,
+     6
     ],
     "kobold_warrior-4": [
      12,
@@ -102,18 +102,18 @@
    "balance": {
     "story_measure": {
      "games": 200,
-     "native_hero_win_rate": 0.555,
-     "native_wins": 111,
-     "monster_wins": 84,
+     "native_hero_win_rate": 0.5,
+     "native_wins": 100,
+     "monster_wins": 92,
      "no_winner_at_round_cap": 0,
-     "no_winner_both_sides_down": 5,
+     "no_winner_both_sides_down": 8,
      "errors": 0,
-     "mean_rounds": 4.82,
-     "max_round_seen": 9,
-     "mean_heroes_down": 2.77,
+     "mean_rounds": 3.92,
+     "max_round_seen": 8,
+     "mean_heroes_down": 2.94,
      "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
-     "engine": "ember-rs a1de830 with the chruna_l4/l5 sheets (rule 26, web replay v28, Natural20 92ac9e92)",
-     "measured": "2026-12-01"
+     "engine": "ember-rs bb652946 (rule 30, web replay v33, Natural20 afa3da43)",
+     "measured": "2026-12-03"
     }
    }
   }
