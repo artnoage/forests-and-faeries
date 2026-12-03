@@ -762,3 +762,17 @@ test("Sanctuary: derived ward-end line is suppressed when engine logs it and kep
   const s3d = read("frontend/scene3d.js");
   assert.ok(s3d.includes("nextState.zones"), "3D scene renders active Entangle zone overlays");
 });
+
+test('Self-only actions highlight the active hero, execute on map/token tap, and order class features first', () => {
+  const app = read('static/app.js');
+  const css = read('static/style.css');
+  assert.ok(app.includes('const isSelfOnlyAction ='), 'isSelfOnlyAction helper present');
+  assert.ok(app.includes('const isSelfOnlyGroup ='), 'isSelfOnlyGroup helper present');
+  assert.ok(app.includes('function groupPriority(g)'), 'groupPriority ordering helper present');
+  assert.ok(app.includes('scrollStripToStart = true'), 'turn start resets card strip scroll to start');
+  assert.ok(app.includes('tap ${actorName} or the button above to use it.'), 'self-only hint names the active hero');
+  assert.ok(app.includes('if (isSelfOnlyGroup(cur))'), 'activateCell handles tapping the hero for self-only groups');
+  assert.ok(app.includes('selected.map(a => ({ ...a, target_id: actor.id }))'), 'syncViewer highlights hero for self-only groups');
+  assert.ok(css.includes('#battlefield .tile.self-tile .tile-face'), '2D map styles self-only tile highlight');
+  assert.ok(css.includes('.hotbar-popbar { position: sticky; top: 0; z-index: 4; }'), 'phone popbar stays sticky in view');
+});

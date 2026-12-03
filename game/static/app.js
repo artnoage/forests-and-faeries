@@ -316,7 +316,7 @@
   let builderOptions = null;     // cached GET /api/builder/options catalog
   let state = null;
   let busy = false, paused = false, watching = false, timer = null, playing = false;
-  let selectedGroup = null, activeCatFilter = 'all', setupFigure = null, inspectedId = null;
+  let selectedGroup = null, activeCatFilter = 'all', setupFigure = null, inspectedId = null, scrollStripToStart = false;
   let choices = [], focusCell = { x: 1, y: 1 }, lastLogIds = [], seenRevision = null, lastAutoRevision = null;
   let hadError = false, lastActionId = 0;
   const retiredEncounters = [];
@@ -440,6 +440,32 @@
   const actions = () => Array.isArray(state?.actions) ? state.actions : [];
   const displayRound = () => (Number(state?.round) || 0) + 1;
 
+  const GENERIC_DEFENSE = new Set(['dash', 'disengage', 'dodge', 'hide', 'first_aid', 'shake_awake']);
+  const CLASS_FEATURE_FIRST = new Set([
+    'rage', 'extend_rage', 'reckless_attack',
+    'action_surge', 'second_wind',
+    'channel_divinity_turn_undead', 'divine_spark', 'preserve_life',
+    'bardic_inspiration', 'font_of_inspiration',
+    'innate_sorcery', 'adrenaline_rush', 'steady_aim',
+    'lands_aid', 'wild_resurgence', 'revert_wild_shape',
+    'spiritual_weapon_attack', 'spiritual_weapon_move', 'dragons_breath_exhale',
+    'produce_flame_throw', 'call_lightning_bolt', 'cleave',
+    'dash_bonus', 'disengage_bonus', 'hide_bonus', 'first_aid_bonus',
+    'cunning_strike_attack', 'cunning_strike_withdraw',
+    'create_spell_slot', 'convert_spell_slot',
+  ]);
+  function groupPriority(g) {
+    const actKind = g.actions[0]?.kind || g.kind;
+    if (actKind === 'stand' || actKind === 'break_free' || actKind === 'escape_grapple') return 0;
+    if (CLASS_FEATURE_FIRST.has(actKind)) return 1;
+    if (g.kind === 'attack' && !/^unarmed attack$/i.test(g.label)) return 2;
+    if (g.kind === 'spell') return 3;
+    if (GENERIC_DEFENSE.has(actKind) || GENERIC_DEFENSE.has(g.kind)) return 6;
+    if (actKind === 'wild_shape' || g.kind === 'feature') return 4;
+    if (g.kind === 'attack') return 5;
+    if (g.kind === 'move') return 7;
+    return 4;
+  }
   const groupedActions = () => {
     const groups = new Map();
     for (const action of actions()) {
@@ -447,7 +473,7 @@
       if (!groups.has(key)) groups.set(key, { key, kind: catOf(action), label: variantOf(action).base, actions: [] });
       groups.get(key).actions.push(action);
     }
-    return [...groups.values()];
+    return [...groups.values()].sort((a, b) => groupPriority(a) - groupPriority(b));
   };
   // The selected card's actions of the chosen variant (the last one picked for that card this fight).
   const variantActions = () => {
@@ -643,6 +669,8 @@
   const allocationKey = ids => [...ids].sort().join(',');
   const hasPosition = a => Number.isInteger(a.x) && Number.isInteger(a.y);
   const hasTarget = a => a.target_id !== null && a.target_id !== undefined;
+  const isSelfOnlyAction = a => Boolean(a) && !hasTarget(a) && !(a.target_ids?.length) && !hasPosition(a) && !(a.cells?.length);
+  const isSelfOnlyGroup = list => Array.isArray(list) && list.length > 0 && list.every(isSelfOnlyAction);
   const targetsUnit = (a, u) => (hasTarget(a) && a.target_id === u.id) || (Array.isArray(a.target_ids) && a.target_ids.includes(u.id));
   const targetsCell = (a, x, y) => hasPosition(a) && a.x === x && a.y === y;
   const isTargeted = (a, x, y) => targetsCell(a, x, y) || targets().some(u => atCell(u, x, y) && targetsUnit(a, u));
@@ -864,8 +892,12 @@
     const actor = activeUnit();
     const cur = currentActions();
     const moves = movesTo(x, y);
+    const selfHover = Boolean(actor && isSelfOnlyGroup(cur))
+      && (hoveredUnit?.id === actor.id || coLocated.some(u => u.id === actor.id) || atCell(actor, x, y));
+    const selfAct = selfHover ? ((armed && cur.find(a => a.id === armed.id)) || (cur.length === 1 ? cur[0] : null)) : null;
     const matchingAct = moves.length ? cheapestMove(moves)
-      : cur.find(a => targetsCell(a, x, y) || (hoveredUnit && targetsUnit(a, hoveredUnit)))
+      : selfAct
+      || cur.find(a => targetsCell(a, x, y) || (hoveredUnit && targetsUnit(a, hoveredUnit)))
       || cur.find(a => coLocated.some(u => targetsUnit(a, u)));
     let pathCells = null, pathColor = '#6af7df', pathDotColor = '#a8fff0', arcFrom = null, arcTo = null, arcColor = '#ffd478', hoverColor = '#ffe194', areaCells = null, areaColor = '#ff7a3d';
     if (matchingAct && actor) {
@@ -881,6 +913,8 @@
         const force = (state.forces || []).find(f => f.owner_id === actor.id) || (state.forces || [])[0] || actor;
         arcFrom = { x: force.x, y: force.y };
         arcTo = { x, y };
+      } else if (isSelfOnlyAction(matchingAct)) {
+        hoverColor = hasWarning(matchingAct) ? '#ff6454' : '#ffd478';
       } else {
         hoverColor = hasWarning(matchingAct) ? '#ff6454' : (matchingAct.kind === 'spell' ? '#c29eff' : '#ff8c6e');
         arcColor = hoverColor;
@@ -1032,9 +1066,14 @@
     if (!v || sceneUnavailable || !state) return;
     try {
       const shown = { ...state, units: (state.units || []).map(u => { const vital = vitalOf(u); return vital ? { ...u, vital } : u; }) };
+      const selected = currentActions();
+      const actor = activeUnit();
+      const selfSelected = Boolean(actor && isSelfOnlyGroup(selected));
+      const sceneActions = selfSelected ? selected.map(a => ({ ...a, target_id: actor.id })) : selected;
+      const basePreview = previewCells();
       v.update(shown, {
-        selectedActions: currentActions(),
-        previewCells: previewCells(),
+        selectedActions: sceneActions,
+        previewCells: basePreview.length ? basePreview : (selfSelected ? unitCellsOf(actor) : basePreview),
         previewFriendlyFire: Boolean((preview || armed)?.allies?.length),
         inspectedId: state.phase === 'setup' ? setupFigure : inspectedId,
         setupFigure: state.phase === 'setup' ? setupFigure : null,
@@ -1144,6 +1183,8 @@
       if (set) for (const [x, y] of z.cells || []) set.add(`${x},${y}`);
     }
     const setup = state.phase === 'setup';
+    const actor = activeUnit();
+    const selfSelected = !setup && Boolean(actor && isSelfOnlyGroup(legal));
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         const ch = map.tiles[y]?.[x] || '.';
@@ -1153,7 +1194,8 @@
         if (wall) continue;
         if (fogSet.has(`${x},${y}`)) base.push(`<rect class="cell-fog" x="${x}" y="${y}" width="1" height="1"/>`);
         if (entangleSet.has(`${x},${y}`)) base.push(`<rect class="cell-entangle" x="${x}" y="${y}" width="1" height="1"/>`);
-        let isLeg = legal.some(a => isTargeted(a, x, y));
+        const isSelfTile = selfSelected && atCell(actor, x, y);
+        let isLeg = legal.some(a => isTargeted(a, x, y)) || isSelfTile;
         if (setup && setupFigure && placementFits(setupFigure, x, y)) isLeg = true;
         const isAtk = !setup && isLeg && legal[0]?.kind !== 'move';
         const tab = focusCell.x === x && focusCell.y === y ? 0 : -1;
@@ -1162,8 +1204,8 @@
         const oaTag = move && moveProvokers(move).length ? ', provokes opportunity attack' : '';
         const entTag = entangleSet.has(`${x},${y}`) ? ', difficult terrain (Entangle)' : '';
         const fogTag = fogSet.has(`${x},${y}`) ? ', Fog Cloud' : '';
-        const label = `${cellName(x, y)}${unit ? ', ' + unit.name : ''}${entTag}${fogTag}${move ? `, move here (${move.cost || ''}${oaTag})` : isLeg ? (setup ? ', place here' : ', target') : ''}`;
-        cells.push(`<g class="tile${isLeg ? ' is-legal' : ''}${isAtk ? ' target-tile' : ''}${previewSet.has(x + ',' + y) ? ' is-preview' : ''}" data-x="${x}" data-y="${y}" role="button" tabindex="${tab}" aria-label="${escape(label)}"><rect class="tile-face" x="${x}" y="${y}" width="1" height="1"/><rect class="focus-ring" x="${x + 0.05}" y="${y + 0.05}" width=".9" height=".9"/></g>`);
+        const label = `${cellName(x, y)}${unit ? ', ' + unit.name : ''}${entTag}${fogTag}${move ? `, move here (${move.cost || ''}${oaTag})` : isSelfTile ? `, use ${legal[0]?.label || 'action'}` : isLeg ? (setup ? ', place here' : ', target') : ''}`;
+        cells.push(`<g class="tile${isLeg ? ' is-legal' : ''}${isAtk ? ' target-tile' : ''}${isSelfTile ? ' self-tile' : ''}${previewSet.has(x + ',' + y) ? ' is-preview' : ''}" data-x="${x}" data-y="${y}" role="button" tabindex="${tab}" aria-label="${escape(label)}"><rect class="tile-face" x="${x}" y="${y}" width="1" height="1"/><rect class="focus-ring" x="${x + 0.05}" y="${y + 0.05}" width=".9" height=".9"/></g>`);
       }
     }
     const livingCells = new Set();
@@ -1633,7 +1675,12 @@
     }
     renderHotbarPopbar(groups);
     renderAbilityInfo();
-    keepSelectedCardInView();
+    if (scrollStripToStart && visibleGroups.length && canAct()) {
+      $('action-bar').scrollLeft = 0;
+      scrollStripToStart = false;
+    } else if (!scrollStripToStart) {
+      keepSelectedCardInView();
+    }
     updateStripCues();
   }
 
@@ -1851,19 +1898,32 @@
     toggle.setAttribute('aria-expanded', String(infoOpen));
     toggle.classList.toggle('selected', infoOpen);
     pop.hidden = !optParts.length && !chips.length && !infoOpen;
+    const selfOnly = isSelfOnlyGroup(cur);
+    const actor = activeUnit();
+    const actorName = actor?.name || 'the active hero';
+    const hasBoardHighlight = Boolean(
+      (selfOnly && actor)
+      || cur.some(a => hasPosition(a) || hasTarget(a) || a.target_ids?.length)
+    );
     $('action-hint').textContent = cur[0]?.ray_count
       ? `Choose a target for Scorching Ray ${cur[0].ray_number} of ${cur[0].ray_count}${cur[0].cost ? ` (${cur[0].cost})` : ''}.`
       : armed && armed.kind === 'move' && oaWarning(armed)
         ? `${oaWarning(armed)}. Press Confirm above (or click ${cellName(armed.x, armed.y)} again) to move anyway.`
         : armed && !armed.cells && actionWarnings(armed).length
-          ? `${actionWarnings(armed).join(' ')} Press Confirm above to proceed anyway.`
+          ? `${actionWarnings(armed).join(' ')} Press Confirm above${selfOnly && actor ? ` (or tap ${actorName})` : ''} to proceed anyway.`
           : group.kind === 'move'
             ? `${group.label}: click a highlighted square${sceneUnavailable ? ' on the map or a square below' : ''}.`
             : cur[0]?.kind === 'spiritual_weapon_move'
               ? `${group.label}: click a highlighted square on the map or a square above.`
-              : cur.some(a => a.square_attack)
-                ? `${group.label}: click a highlighted creature, or click any square in range to attack blindly (Disadvantage).`
-                : `${group.label}: click a highlighted creature or a choice above.`;
+              : selfOnly
+                ? (cur.length === 1 || (armed && cur.some(a => a.id === armed.id)))
+                  ? `${group.label}: tap ${actorName} or the button above to use it.`
+                  : `${group.label}: pick a choice above to use it.`
+                : cur.some(a => a.square_attack)
+                  ? `${group.label}: click a highlighted creature, or click any square in range to attack blindly (Disadvantage).`
+                  : hasBoardHighlight
+                    ? `${group.label}: click a highlighted creature or a choice above.`
+                    : `${group.label}: pick a choice above.`;
   }
 
   // The engine's log, with what the page reads from it set apart: Sanctuary saves and its end,
@@ -2119,6 +2179,7 @@
     if (prevTurn !== data.turn_id || reset || seenRevision === null) {
       selectedLevel = null; selectedOption = null; selectedVariant = null;
       selectedGroup = groupedActions().find(g => g.kind === 'move')?.key || null;
+      scrollStripToStart = true;
       const u = activeUnit();
       if (u) {
         focusCell = { x: u.x, y: u.y };
@@ -2316,7 +2377,7 @@
 
   function chooseGroup(key) {
     if (!canAct()) return;
-    watching = false; clearTimer(); choices = [];
+    watching = false; clearTimer(); choices = []; scrollStripToStart = false;
     const group = groupedActions().find(g => g.key === key);
     if (!group) return;
     if (selectedGroup === key) {
@@ -2387,6 +2448,25 @@
         return;
       }
       executeAction(move.id);
+      return;
+    }
+    if (isSelfOnlyGroup(cur)) {
+      const actor = activeUnit();
+      const tappedActor = Boolean(actor && (unit?.id === actor.id || coLocated.some(u => u.id === actor.id) || atCell(actor, x, y)));
+      if (tappedActor) {
+        const armedMatch = armed && cur.find(a => a.id === armed.id);
+        if (armedMatch) { executeAction(armedMatch.id); return; }
+        if (cur.length === 1) {
+          const act = cur[0];
+          if (needsConfirmAction(act)) { armed = act; preview = null; render(); $('target-options').scrollTop = 0; return; }
+          executeAction(act.id);
+          return;
+        }
+        choices = cur;
+        render();
+        return;
+      }
+      render();
       return;
     }
     let matches = cur.filter(a => targetsCell(a, x, y) || (unit && targetsUnit(a, unit)));
@@ -4770,7 +4850,7 @@
 
   $('cat-tabs').addEventListener('click', e => {
     const b = e.target.closest('[data-cat-filter]');
-    if (b) { activeCatFilter = b.dataset.catFilter; renderActions(); }
+    if (b) { activeCatFilter = b.dataset.catFilter; $('action-bar').scrollLeft = 0; renderActions(); }
   });
   $('action-bar').addEventListener('click', e => {
     const b = e.target.closest('[data-group]');
@@ -4879,6 +4959,11 @@
           pathDotColor: provokes ? '#ffc2ae' : '#a8fff0',
         });
       } else {
+        if (isSelfOnlyAction(act)) {
+          viewer.setTacticalPreview({
+            hoverCell: { x: actor.x, y: actor.y, color: hasWarning(act) ? '#ff6454' : '#ffd478' },
+          });
+        } else {
         const t = targets().find(u => u.id === act.target_id);
         const tx = t?.x ?? act.x, ty = t?.y ?? act.y;
         if (Number.isInteger(tx) && Number.isInteger(ty)) {
@@ -4892,6 +4977,7 @@
             areaCells: act.cells?.length ? act.cells : null,
             areaColor: act.allies?.length ? '#ff4a38' : '#ff7a3d',
           });
+        }
         }
       }
     } else {

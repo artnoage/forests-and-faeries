@@ -1395,6 +1395,7 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
 #battlefield .tile-face { fill: transparent; stroke: #d0c6a0; stroke-opacity: 0.14; stroke-width: 0.02; }
 #battlefield .tile.is-legal .tile-face { fill: rgba(94, 199, 178, 0.32); }
 #battlefield .tile.target-tile .tile-face { fill: rgba(222, 111, 89, 0.34); }
+#battlefield .tile.self-tile .tile-face { fill: rgba(240, 198, 102, 0.42); }
 #battlefield .tile.is-preview .tile-face { fill: rgba(255, 140, 66, 0.5); }
 #battlefield .focus-ring { fill: none; stroke: transparent; stroke-width: 0.05; pointer-events: none; }
 #battlefield .tile:focus { outline: none; }
@@ -1480,6 +1481,7 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
   .expedition-dock { display: none; }
   .hud-bottom { left: 6px; right: 6px; bottom: 6px; }
   .bottom-deck { max-height: 46vh; overflow-y: auto; padding: 7px 8px; }
+  .hotbar-popbar { position: sticky; top: 0; z-index: 4; }
   .hotbar-main { grid-template-columns: 1fr !important; gap: 6px; }
   .actor-medallion-pod { flex-direction: row; flex-wrap: wrap; align-items: center; }
   .turn-crest-pod { flex-direction: row; align-items: center; }
