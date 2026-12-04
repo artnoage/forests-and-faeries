@@ -51,11 +51,11 @@ fn find_unit(f: &Fight, id: &str) -> usize {
 
 #[test]
 fn rule29_version_pins_and_templates_load() {
-    assert_eq!(CURRENT_RULE_VERSION, 31);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 34);
+    assert_eq!(CURRENT_RULE_VERSION, 32);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 35);
     assert_eq!(natural20_commit_for_rule_version(28), NATURAL20_COMMIT_RULE_28);
     assert_eq!(natural20_commit_for_rule_version(29), NATURAL20_COMMIT_RULE_29);
-    assert_eq!(natural20_commit_for_rule_version(31), NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(32), NATURAL20_COMMIT.trim());
     assert_ne!(NATURAL20_COMMIT_RULE_28, NATURAL20_COMMIT.trim());
 
     let pool = ContentPool::global();

@@ -401,7 +401,7 @@ def test_v19_hidden_monsters_never_leak_on_wire_across_all_levels():
     levels = catalogue.load(include_private=False)
     hiding_contents = {'goblin_minion', 'goblin_warrior', 'goblin_boss', 'shadow'}
     targeted_seeds: dict[tuple[str, str], list[int]] = {
-        ('bell_court', 'l1_the_side_gate_v3'): [23, 5],
+        ('bell_court', 'l1_the_side_gate_v3'): [23, 5, 52],
         ('split_kiln', 'l3_the_shattered_glaze_v3'): [10, 5],
         ('reed_lock', 'l3_the_final_passage_v3'): [5, 1],
     }
@@ -540,9 +540,10 @@ def test_batch_env_rule_version_isolation_and_rule17_curogana_compat(tmp_path: P
         28: 'ddcb715090c134ffc9fd7ddc2c1ad81349626b49',
         29: '5b5a19adc91b4062b67a2b8c45ba5789a5082c28',
         30: 'afa3da430b23b292785ba9bb5e539c33ef6d45d0',
-        31: ember_rs.NATURAL20_COMMIT,
+        31: 'b0b083b77695574f8531a546224c712b07f9296b',
+        32: ember_rs.NATURAL20_COMMIT,
     }
-    for rv in (18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31):
+    for rv in (18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32):
         expected_commit = rule_pins[rv]
         env_v = ember_rs.BatchEnv(n_slots=1, catalog=[row], threads=1, rule_version=rv)
         assert env_v.rule_version == rv
@@ -556,7 +557,7 @@ def test_batch_env_rule_version_isolation_and_rule17_curogana_compat(tmp_path: P
     # Every rule-version pin must match real provenance / reference history (never a typo or made-up hash).
     repo_root = Path(__file__).resolve().parents[2]
     ref_pin = (repo_root / 'engine' / 'reference' / 'NATURAL20_COMMIT').read_text(encoding='utf-8').strip()
-    assert rule_pins[31] == ref_pin
+    assert rule_pins[32] == ref_pin
     srd_commits = {
         json.loads(p.read_text(encoding='utf-8')).get('provenance', {}).get('natural20_commit')
         for p in (repo_root / 'engine' / 'content' / 'srd').glob('*.json')

@@ -320,7 +320,7 @@
   let choices = [], focusCell = { x: 1, y: 1 }, lastLogIds = [], seenRevision = null, lastAutoRevision = null;
   let hadError = false, lastActionId = 0;
   const retiredEncounters = [];
-  let selectedLevel = null, selectedOption = null, allocation = new Map(), landsAidSel = null, preview = null, armed = null;
+  let selectedLevel = null, selectedOption = null, allocation = new Map(), allocationOrder = [], landsAidSel = null, preview = null, armed = null;
   let selectedVariant = null, variantMemory = new Map(), poolsSeen = new Map(), infoKey = null, infoOpen = false, sheetUnitId = null;
   let previewSet = new Set();
 
@@ -901,8 +901,10 @@
     const selfHover = Boolean(actor && isSelfOnlyGroup(cur))
       && (hoveredUnit?.id === actor.id || coLocated.some(u => u.id === actor.id) || atCell(actor, x, y));
     const selfAct = selfHover ? ((armed && cur.find(a => a.id === armed.id)) || (cur.length === 1 ? cur[0] : null)) : null;
+    const areaHoverAct = isMapAimedAreaGroup(cur) ? matchAreaActionForCell(cur, x, y, actor) : null;
     const matchingAct = moves.length ? cheapestMove(moves)
       : selfAct
+      || areaHoverAct
       || cur.find(a => targetsCell(a, x, y) || (hoveredUnit && targetsUnit(a, hoveredUnit)))
       || cur.find(a => coLocated.some(u => targetsUnit(a, u)));
     let pathCells = null, pathColor = '#6af7df', pathDotColor = '#a8fff0', arcFrom = null, arcTo = null, arcColor = '#ffd478', hoverColor = '#ffe194', areaCells = null, areaColor = '#ff7a3d';
@@ -981,7 +983,7 @@
   function setSceneMode(ready, reason = '') {
     $('board-scroll').classList.toggle('is-fallback', !ready);
     $('scene-viewport').setAttribute('aria-hidden', String(!ready));
-    $('reset-view-button').disabled = !ready;
+    if ($('reset-view-button')) $('reset-view-button').disabled = !ready;
     $('render-status').textContent = ready ? '3D tabletop' : `2D map · ${reason || 'WebGL unavailable'}`;
     renderBoardVisibility();
   }
@@ -1353,7 +1355,9 @@
     } else if (name === 'Shield' && !/next turn/i.test(text)) {
       text = 'Level 1 reaction: +5 AC (including against the triggering attack) until the start of your next turn, and you take no damage from Magic Missile. This build spends the reaction automatically on eligible attacks.';
     } else if (name === 'Scorching Ray' && /split them as you like/i.test(text)) {
-      text = 'Level 2. Three fire rays (2d6 fire each), aimed one ray at a time after seeing the previous ray resolve.';
+      text = (state?.replay_version && state.replay_version <= 34)
+        ? 'Level 2. Three fire rays (2d6 fire each), aimed one ray at a time after seeing the previous ray resolve.'
+        : 'Level 2. Three fire rays (2d6 fire each); pick each ray\u2019s target in order up front. If a ray\u2019s target falls before it lands, that ray retargets the nearest visible living enemy within 120 ft.';
     }
     return { name, text };
   }
@@ -1627,6 +1631,34 @@
   const allocationIds = () => [...allocation].flatMap(([id, count]) => Array(count).fill(id));
   const allocationMatch = list => list.find(a => allocationKey(a.target_ids || []) === allocationKey(allocationIds()));
   const SPLIT_NOUNS = { magic_missile: 'darts', scorching_ray: 'rays', bless: 'targets', aid: 'targets', command: 'targets' };
+  const DIRECTIONAL_AREA_SPELLS = new Set(['burning_hands', 'thunderwave', 'lightning_bolt']);
+  const isDirectionalAreaAction = a => Boolean(a && a.cells?.length && (DIRECTIONAL_AREA_SPELLS.has(a.spell) || a.kind === 'dragons_breath_exhale'));
+  const isPointAreaAction = a => Boolean(a && a.cells?.length && hasPosition(a) && !hasTarget(a) && !isDirectionalAreaAction(a));
+  const isMapAimedAreaGroup = list => Boolean(list.length && list.every(a => isPointAreaAction(a) || isDirectionalAreaAction(a)));
+  const isSingleRayGroup = list => Boolean(list.length && list.every(a => Number(a.ray_count) > 0) && !isSplit(list));
+  function matchAreaActionForCell(list, x, y, actor) {
+    if (!list.length) return null;
+    if (list.every(isPointAreaAction)) {
+      return list.find(a => a.x === x && a.y === y) || null;
+    }
+    if (list.every(isDirectionalAreaAction)) {
+      const exact = list.find(a => a.x === x && a.y === y);
+      if (exact) return exact;
+      if (!actor) return null;
+      const dx = x - actor.x, dy = y - actor.y;
+      if (dx === 0 && dy === 0) return null;
+      const len = Math.hypot(dx, dy);
+      let best = null, bestDot = -Infinity;
+      for (const a of list) {
+        const adx = a.x - actor.x, ady = a.y - actor.y;
+        const alen = Math.hypot(adx, ady) || 1;
+        const dot = (dx * adx + dy * ady) / (len * alen);
+        if (dot > bestDot) { bestDot = dot; best = a; }
+      }
+      return bestDot > 0.35 ? best : null;
+    }
+    return null;
+  }
 
   function aimLabel(action) {
     const actor = activeUnit();
@@ -1810,14 +1842,29 @@
       const ids = [...new Set(cur.flatMap(a => a.target_ids))].sort();
       const cap = id => Math.max(...cur.map(a => a.target_ids.filter(x => x === id).length));
       const used = allocationIds().length;
+      const isRaySplit = cur[0].spell === 'scorching_ray';
       const noun = SPLIT_NOUNS[cur[0].spell] || 'targets';
+      const counterText = isRaySplit ? `rays left: ${Math.max(0, total - used)}` : `${noun} ${used}/${total}`;
       const match = allocationMatch(cur);
       const splitWarns = match ? actionWarnings(match) : [];
       for (const w of splitWarns) optParts.push(`<span class="option-row option-warn">${escape(w)}</span>`);
-      optParts.push(`<span class="allocation"><span class="option-name">${noun} ${used}/${total}</span>${ids.map(id => {
+      const orderNote = isRaySplit && allocationOrder.length
+        ? `<span class="alloc-order">${allocationOrder.map((id, i) => `${i + 1}: ${escape(nameOf(id))}`).join(' → ')}</span><button class="option-pill" data-alloc-undo="1" aria-label="Undo last ray">↩ Undo</button>`
+        : '';
+      optParts.push(`<span class="allocation${isRaySplit ? ' ray-allocation' : ''}"><span class="option-name">${counterText}</span>${ids.map(id => {
         const c = allocation.get(id) || 0;
         return `<span class="alloc-row"><span>${escape(nameOf(id))}</span><button class="alloc-step" data-alloc-dec="${escape(id)}" aria-label="One fewer on ${escape(nameOf(id))}" ${!c ? 'disabled' : ''}>−</button><b>${c}</b><button class="alloc-step" data-alloc-inc="${escape(id)}" aria-label="One more on ${escape(nameOf(id))}" ${used >= total || c >= cap(id) ? 'disabled' : ''}>+</button></span>`;
-      }).join('')}<button class="button primary${splitWarns.length ? ' friendly-fire' : ''}" data-alloc-confirm="1" ${!match ? 'disabled' : ''}>Cast ${escape(group.label)}${match?.cost ? ' · ' + escape(match.cost) : ''}</button></span>`);
+      }).join('')}${orderNote}<button class="button primary${splitWarns.length ? ' friendly-fire' : ''}" data-alloc-confirm="1" ${!match ? 'disabled' : ''}>Cast ${escape(group.label)}${match?.cost ? ' · ' + escape(match.cost) : ''}</button></span>`);
+    } else if (isSingleRayGroup(cur)) {
+      const rayNum = Number(cur[0].ray_number) || 1;
+      const rayTotal = Number(cur[0].ray_count) || 3;
+      const raysLeft = Math.max(1, rayTotal - rayNum + 1);
+      optParts.push(`<span class="allocation ray-allocation"><span class="option-name">rays left: ${raysLeft} (${rayNum}/${rayTotal})</span>${cur.map(a => {
+        const tName = chipTargetText(a) || a.label;
+        const cov = coverText(a);
+        const warnCls = hasWarning(a) ? ' friendly-fire' : '';
+        return `<span class="alloc-row${warnCls}"><span>${escape(tName)}${cov ? ' · ' + escape(cov) : ''}</span><button class="alloc-step ray-fire-btn" data-ray-fire="${escape(a.id)}" aria-label="Fire ray at ${escape(tName)}" title="Fire ray ${rayNum} at ${escape(tName)}">⚡</button></span>`;
+      }).join('')}</span>`);
     }
     optBox.innerHTML = optParts.join('');
 
@@ -1862,27 +1909,34 @@
       }
     } else if (!isSplit(cur)) {
       const seen = new Set();
+      const mapAimed = isMapAimedAreaGroup(cur);
+      const singleRay = isSingleRayGroup(cur);
       if (armed && cur.some(a => a.id === armed.id)) {
         const tgt = armed.cells ? aimLabel(armed) : chipTargetText(armed);
         const cov = coverText(armed);
         const defTxt = defenseText(armed);
         const warns = actionWarnings(armed);
         const bits = [
-          tgt ? `Confirm ${armed.label} → ${tgt}` : `Confirm ${armed.label}`,
+          tgt ? `Cast ${armed.label} → ${tgt}` : `Confirm ${armed.label}`,
           hitsLabel(armed),
           defTxt,
           cov,
           ...warns,
           armed.cost,
         ].filter(Boolean);
-        chips.push(`<button class="target-chip confirm${hasWarning(armed) ? ' friendly-fire' : ''}" data-action="${escape(armed.id)}">${escape(bits.join(' · '))}</button>`);
+        if (armed.kind !== 'lands_aid') {
+          chips.push(`<button class="target-chip confirm${hasWarning(armed) ? ' friendly-fire' : ''}" data-action="${escape(armed.id)}">${escape(bits.join(' · '))}</button>`);
+        }
       }
       const mine = choices.filter(c => list.some(a => a.id === c.id));
       const heardInvisibleAt = a => (state.units || []).find(u => isInvisibleHeard(u) && hasPosition(a) && atCell(u, a.x, a.y)) || null;
-      const rawTargetActs = mine.length ? mine : cur.filter(a => {
-        if (a.square_attack) return Boolean(heardInvisibleAt(a)) || sceneUnavailable;
-        return hasTarget(a) || a.target_ids?.length || !hasPosition(a) || a.cells || hasPosition(a);
-      });
+      const rawTargetActs = (mapAimed || singleRay)
+        ? []
+        : (mine.length ? mine : cur.filter(a => {
+            if (a.square_attack) return Boolean(heardInvisibleAt(a)) || sceneUnavailable;
+            if (a.cells && !a.hits?.length && !a.allies?.length) return false;
+            return hasTarget(a) || a.target_ids?.length || !hasPosition(a) || a.cells || hasPosition(a);
+          }));
       const targetActs = rawTargetActs.length > 16 && rawTargetActs.every(a => hasPosition(a) && !hasTarget(a) && !a.cells)
         ? [...rawTargetActs].sort((a, b) => nearestFoe(a).dist - nearestFoe(b).dist || (a.y - b.y) || (a.x - b.x)).slice(0, 12)
         : rawTargetActs;
@@ -1913,8 +1967,22 @@
       (selfOnly && actor)
       || cur.some(a => hasPosition(a) || hasTarget(a) || a.target_ids?.length)
     );
+    const _isDirArea = isMapAimedAreaGroup(cur) && cur.every(isDirectionalAreaAction);
+    const _isPtArea = isMapAimedAreaGroup(cur) && cur.every(isPointAreaAction);
     $('action-hint').textContent = cur[0]?.ray_count
-      ? `Choose a target for Scorching Ray ${cur[0].ray_number} of ${cur[0].ray_count}${cur[0].cost ? ` (${cur[0].cost})` : ''}.`
+      ? `Tap a target to fire Scorching Ray ${cur[0].ray_number} of ${cur[0].ray_count} (rays left: ${Math.max(1, cur[0].ray_count - cur[0].ray_number + 1)})${cur[0].cost ? ` · ${cur[0].cost}` : ''}.`
+      : (isSplit(cur) && cur[0]?.spell === 'scorching_ray')
+        ? `Scorching Ray: tap creatures on the map or use + / − above (rays left: ${Math.max(0, Math.max(...cur.map(a => a.target_ids.length)) - allocationIds().length)}), then press Cast.`
+      : _isDirArea
+        ? (armed && cur.some(a => a.id === armed.id)
+            ? `${group.label} (${aimLabel(armed)}): tap again or press Cast to fire.`
+            : `${group.label}: tap a square on the map in the direction to aim.`)
+        : _isPtArea
+          ? (armed && cur.some(a => a.id === armed.id)
+              ? (armed.kind === 'lands_aid'
+                  ? `Land's Aid (${aimLabel(armed)}): adjust damage/heal above, then press Invoke Land's Aid.`
+                  : `${group.label} (${aimLabel(armed)}): tap the same square again or press Cast to confirm.`)
+              : `${group.label}: tap a centre square on the map to aim (occupied squares allowed).`)
       : armed && armed.kind === 'move' && oaWarning(armed)
         ? `${oaWarning(armed)}. Press Confirm above (or click ${cellName(armed.x, armed.y)} again) to move anyway.`
         : armed && !armed.cells && actionWarnings(armed).length
@@ -2108,7 +2176,7 @@
     const actor = (data.units || []).find(u => u.id === data.turn_id);
     data.actions = data.actions.map(row => {
       const action = { ...(data.action_defs[row.d] || {}), id: row.id };
-      for (const k of ['target_ids', 'x', 'y', 'hits', 'allies', 'path', 'cost', 'cover', 'aid_no_hp_targets', 'sphere_units', 'damage_target_ids', 'heal_target_id']) if (row[k] !== undefined) action[k] = row[k];
+      for (const k of ['target_ids', 'x', 'y', 'hits', 'allies', 'path', 'cost', 'cover', 'aid_no_hp_targets', 'sphere_units', 'damage_target_ids', 'heal_target_id', 'ray_target_idx']) if (row[k] !== undefined) action[k] = row[k];
       if (action.target_ids?.length) action.target_id = action.target_ids[0];
       if (row.area && data.areas?.[row.area]) action.cells = data.areas[row.area];
       const counts = new Map();
@@ -2183,7 +2251,7 @@
     // The game sends spell slots and uses only for the creature acting now; the sheet keeps the
     // last ones it saw for everyone else.
     if (data.turn_id && Array.isArray(data.resources?.pools)) poolsSeen.set(data.turn_id, { pools: data.resources.pools, round: Number(data.round) || 0 });
-    armed = null; preview = null; allocation = new Map(); landsAidSel = null;
+    armed = null; preview = null; allocation = new Map(); allocationOrder = []; landsAidSel = null;
     if (prevTurn !== data.turn_id || reset || seenRevision === null) {
       selectedLevel = null; selectedOption = null; selectedVariant = null;
       selectedGroup = groupedActions().find(g => g.kind === 'move')?.key || null;
@@ -2414,7 +2482,7 @@
       return;
     }
     selectedGroup = key; selectedLevel = null; selectedOption = null; selectedVariant = null;
-    allocation = new Map(); landsAidSel = null; armed = null; preview = null;
+    allocation = new Map(); allocationOrder = []; landsAidSel = null; armed = null; preview = null;
     const immediate = group.actions.filter(a => !hasTarget(a) && !hasPosition(a));
     const confirmFirst = immediate.some(a => NEEDS_CONFIRM.has(a.kind) || hasWarning(a));
     if (immediate.length === 1 && group.actions.length === 1 && !confirmFirst) {
@@ -2427,8 +2495,9 @@
 
   function executeAction(id) {
     const isCustomLa = typeof id === 'string' && id.startsWith('la:') && actions().some(a => a.kind === 'lands_aid');
-    if (!canAct() || (!isCustomLa && !actions().some(a => a.id === id))) return;
-    armed = null; preview = null; allocation = new Map(); landsAidSel = null;
+    const isCustomSr = typeof id === 'string' && id.startsWith('sr:') && actions().some(a => a.spell === 'scorching_ray');
+    if (!canAct() || (!isCustomLa && !isCustomSr && !actions().some(a => a.id === id))) return;
+    armed = null; preview = null; allocation = new Map(); allocationOrder = []; landsAidSel = null;
     viewer?.clearHoverPreview?.();
     request('action', { action_id: id });
   }
@@ -2461,6 +2530,7 @@
         : coLocated.find(u => cap(u.id) > (allocation.get(u.id) || 0));
       if (splitTarget && allocationIds().length < total) {
         allocation.set(splitTarget.id, (allocation.get(splitTarget.id) || 0) + 1);
+        allocationOrder.push(splitTarget.id);
       }
       render();
       return;
@@ -2496,11 +2566,36 @@
       render();
       return;
     }
+    if (isMapAimedAreaGroup(cur)) {
+      const areaAct = matchAreaActionForCell(cur, x, y, activeUnit());
+      if (!areaAct) { render(); return; }
+      if (areaAct.kind === 'lands_aid') {
+        armed = areaAct;
+        landsAidSel = null;
+        preview = areaAct;
+        previewChipTarget(areaAct);
+        render();
+        return;
+      }
+      if (armed && armed.id === areaAct.id) {
+        executeAction(areaAct.id);
+        return;
+      }
+      armed = areaAct;
+      preview = areaAct;
+      previewChipTarget(areaAct);
+      render();
+      $('target-options').scrollTop = 0;
+      return;
+    }
     let matches = cur.filter(a => targetsCell(a, x, y) || (unit && targetsUnit(a, unit)));
     if (!matches.length && coLocated.length) {
       matches = cur.filter(a => coLocated.some(u => targetsUnit(a, u)));
     }
-    if (matches.length === 1 && matches[0].cells) { armed = matches[0]; preview = null; render(); $('target-options').scrollTop = 0; return; }
+    if (matches.length === 1 && matches[0].cells) {
+      if (armed && armed.id === matches[0].id) { executeAction(matches[0].id); return; }
+      armed = matches[0]; preview = matches[0]; previewChipTarget(matches[0]); render(); $('target-options').scrollTop = 0; return;
+    }
     if (matches.length === 1) {
       const act = matches[0];
       if (needsConfirmAction(act) && armed?.id !== act.id) { armed = act; preview = null; render(); $('target-options').scrollTop = 0; return; }
@@ -4753,38 +4848,38 @@
   $('close-start-btn').addEventListener('click', () => closeStartScreen());
   $('result-levels-button').addEventListener('click', () => openStartScreen());
 
-  document.querySelector('.cam-modes').addEventListener('click', e => {
-    const btn = e.target.closest('[data-cam]');
-    if (btn) applyCameraPreset(btn.dataset.cam);
-  });
-  $('orbit-left').addEventListener('click', () => viewer?.orbitBy?.(-Math.PI / 2, 380));
-  $('orbit-right').addEventListener('click', () => viewer?.orbitBy?.(Math.PI / 2, 380));
-  $('reset-view-button').addEventListener('click', () => { applyCameraPreset('tactical'); viewer?.resetCamera?.(true); });
-  try { followCamEnabled = window.localStorage.getItem('ff-cam-follow') === 'on'; } catch { /* storage blocked */ }
-  $('follow-cam-toggle').classList.toggle('is-on', followCamEnabled);
-  $('follow-cam-toggle').setAttribute('aria-pressed', String(followCamEnabled));
-  $('follow-cam-toggle').addEventListener('click', e => {
-    followCamEnabled = !followCamEnabled;
-    try { window.localStorage.setItem('ff-cam-follow', followCamEnabled ? 'on' : 'off'); } catch { /* storage blocked */ }
-    e.currentTarget.classList.toggle('is-on', followCamEnabled);
-    e.currentTarget.setAttribute('aria-pressed', String(followCamEnabled));
-    viewer?.setAutoCamera?.(followCamEnabled);
-    if (followCamEnabled && activeUnit()) viewer?.directTurn?.(activeUnit().id, { player: false });
-  });
-  // Zoom on action (camera director): ease in on movers and attacks, back out after. Remembered.
-  try { actionZoom = window.localStorage.getItem('ff-cam-zoom') !== 'off'; } catch { /* storage blocked */ }
-  function syncActionZoom() {
-    const b = $('action-zoom-toggle');
-    b.classList.toggle('is-on', actionZoom);
-    b.setAttribute('aria-pressed', String(actionZoom));
-    viewer?.setActionZoom?.(actionZoom);
+  const overviewBtn = $('overview-toggle');
+  if (overviewBtn) {
+    overviewBtn.addEventListener('click', () => {
+      const next = activeCamPreset === 'tactical' ? 'heroic' : 'tactical';
+      applyCameraPreset(next, next === 'heroic' ? (activeUnit()?.id || null) : null);
+    });
   }
-  $('action-zoom-toggle').addEventListener('click', () => {
-    actionZoom = !actionZoom;
-    try { window.localStorage.setItem('ff-cam-zoom', actionZoom ? 'on' : 'off'); } catch { /* storage blocked */ }
-    syncActionZoom();
+  // Bottom-left hero card toggle (default off, remembered in localStorage)
+  const HERO_CARD_KEY = 'ff-hero-card';
+  let heroCardVisible = false;
+  try { heroCardVisible = window.localStorage.getItem(HERO_CARD_KEY) === 'on'; } catch { /* storage blocked */ }
+  function syncHeroCard(remember = false) {
+    const pod = $('active-actor-pod');
+    const main = $('hotbar-main');
+    const btn = $('hero-card-toggle');
+    if (pod) pod.hidden = !heroCardVisible;
+    if (main) main.classList.toggle('hero-card-hidden', !heroCardVisible);
+    if (btn) {
+      btn.classList.toggle('is-on', heroCardVisible);
+      btn.setAttribute('aria-pressed', String(heroCardVisible));
+      btn.setAttribute('aria-expanded', String(heroCardVisible));
+    }
+    if (remember) {
+      try { window.localStorage.setItem(HERO_CARD_KEY, heroCardVisible ? 'on' : 'off'); } catch { /* storage blocked */ }
+    }
+  }
+  $('hero-card-toggle')?.addEventListener('click', () => {
+    heroCardVisible = !heroCardVisible;
+    syncHeroCard(true);
+    updateStripCues?.();
   });
-  syncActionZoom();
+  syncHeroCard(false);
   $('zoom-inspected-btn').addEventListener('click', () => {
     const id = inspectedId || activeUnit()?.id;
     if (id) applyCameraPreset('heroic', id);
@@ -4928,21 +5023,61 @@
   });
   $('action-options').addEventListener('click', e => {
     const lv = e.target.closest('[data-level]'), op = e.target.closest('[data-option]'), vr = e.target.closest('[data-variant]');
-    const inc = e.target.closest('[data-alloc-inc]'), dec = e.target.closest('[data-alloc-dec]'), cf = e.target.closest('[data-alloc-confirm]');
+    const inc = e.target.closest('[data-alloc-inc]'), dec = e.target.closest('[data-alloc-dec]'), undo = e.target.closest('[data-alloc-undo]'), cf = e.target.closest('[data-alloc-confirm]');
     if (vr) {
       selectedVariant = vr.dataset.variant; variantMemory.set(selectedGroup, selectedVariant);
-      allocation = new Map(); landsAidSel = null; armed = null; preview = null; viewer?.clearHoverPreview?.(); render();
-    } else if (lv) { selectedLevel = lv.dataset.level; allocation = new Map(); armed = null; render(); }
-    else if (op) { selectedOption = op.dataset.option; allocation = new Map(); armed = null; render(); }
-    else if (inc && !inc.disabled) { allocation.set(inc.dataset.allocInc, (allocation.get(inc.dataset.allocInc) || 0) + 1); render(); }
-    else if (dec && !dec.disabled) {
+      allocation = new Map(); allocationOrder = []; landsAidSel = null; armed = null; preview = null; viewer?.clearHoverPreview?.(); render();
+    } else if (lv) { selectedLevel = lv.dataset.level; allocation = new Map(); allocationOrder = []; armed = null; render(); }
+    else if (op) { selectedOption = op.dataset.option; allocation = new Map(); allocationOrder = []; armed = null; render(); }
+    else if (inc && !inc.disabled) {
+      const id = inc.dataset.allocInc;
+      allocation.set(id, (allocation.get(id) || 0) + 1);
+      allocationOrder.push(id);
+      render();
+    } else if (dec && !dec.disabled) {
       const id = dec.dataset.allocDec, n = (allocation.get(id) || 0) - 1;
       if (n > 0) allocation.set(id, n); else allocation.delete(id);
+      const lastIdx = allocationOrder.lastIndexOf(id);
+      if (lastIdx >= 0) allocationOrder.splice(lastIdx, 1);
+      render();
+    } else if (undo && !undo.disabled) {
+      const id = allocationOrder.pop();
+      if (id) {
+        const n = (allocation.get(id) || 0) - 1;
+        if (n > 0) allocation.set(id, n); else allocation.delete(id);
+      }
       render();
     } else if (cf && !cf.disabled) {
-      const m = allocationMatch(currentActions());
-      if (m) executeAction(m.id);
+      const curList = currentActions();
+      const m = allocationMatch(curList);
+      if (m) {
+        let actId = m.id;
+        if (m.spell === 'scorching_ray' && allocationOrder.length === (m.target_ids || []).length) {
+          const sameOrder = allocationOrder.every((id, i) => id === m.target_ids[i]);
+          if (!sameOrder) {
+            const idxMap = Object.assign({}, ...curList.map(a => a.ray_target_idx || {}));
+            const idxs = allocationOrder.map(id => idxMap[id]);
+            if (idxs.every(v => Number.isInteger(v))) {
+              actId = `sr:${m.id}:${idxs.join(',')}`;
+            }
+          }
+        }
+        executeAction(actId);
+      }
     } else {
+      const rayBtn = e.target.closest('[data-ray-fire]');
+      if (rayBtn) {
+        const act = actions().find(a => a.id === rayBtn.dataset.rayFire);
+        if (act) {
+          if (hasWarning(act) && armed?.id !== act.id) {
+            armed = act; preview = null; render();
+            $('target-options').scrollTop = 0;
+          } else {
+            executeAction(act.id);
+          }
+        }
+        return;
+      }
       const laDmg = e.target.closest('[data-la-dmg]');
       const laHeal = e.target.closest('[data-la-heal]');
       const laCf = e.target.closest('[data-la-confirm]');
@@ -5146,9 +5281,9 @@
     const key = e.key.toLowerCase();
     const bindings = {
       q: () => viewer?.orbitBy?.(-Math.PI / 2, 380), e: () => viewer?.orbitBy?.(Math.PI / 2, 380),
-      v: () => applyCameraPreset('tactical'), c: () => applyCameraPreset('heroic'),
-      x: () => applyCameraPreset('skirmish'), z: () => $('action-zoom-toggle').click(),
-      r: () => $('reset-view-button').click(), f: () => $('follow-cam-toggle').click(), m: () => $('minimap-toggle').click(),
+      v: () => $('overview-toggle')?.click(),
+      r: () => { applyCameraPreset('tactical'); viewer?.resetCamera?.(true); },
+      m: () => $('minimap-toggle')?.click(),
     };
     if (bindings[key]) { e.preventDefault(); bindings[key](); }
   });

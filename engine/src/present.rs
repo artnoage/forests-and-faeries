@@ -32,7 +32,7 @@ use crate::tape::{DrawVal, Ev, Placement};
 use crate::trace::Trace;
 use crate::web_events::{DeathSave, SaveOutcome, WebEv};
 
-pub const CURRENT_WEB_REPLAY_VERSION: u8 = 34;
+pub const CURRENT_WEB_REPLAY_VERSION: u8 = 35;
 
 pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
     match replay_version {
@@ -53,12 +53,14 @@ pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
         30 => 28,
         31 | 32 => 29,
         33 => 30,
-        _ => 31,
+        34 => 31,
+        _ => 32,
     }
 }
 
 fn min_web_replay_version_for_rule(min_rule: i32) -> u8 {
     match min_rule {
+        32 => 35,
         31 => 34,
         30 => 33,
         29 => 31,
@@ -990,6 +992,42 @@ impl WebArena {
         })
     }
 
+    /// Rule 32 / Web Replay v35: parse ordered Scorching Ray allocation `sr:<base_id>:<u0>,<u1>,...`
+    /// so player tap order (e.g. A,B,A vs A,A,B) is preserved through legal action ID, execution, and tape.
+    fn parse_scorching_ray_ordered_action(&self, action_id: &str) -> Option<HumanCandidate> {
+        if self.replay_version < 35 {
+            return None;
+        }
+        let rest = action_id.strip_prefix("sr:")?;
+        let (base_id, seq) = rest.split_once(':')?;
+        let base = self.candidates.get(base_id)?;
+        let Act::Spell(ref base_cast) = base.act else { return None };
+        if base_cast.spell != SpellId::ScorchingRay {
+            return None;
+        }
+        let f = self.fight.as_ref()?;
+        let actor = self.acting_unit(f);
+        let expected_len = crate::spells::ScorchingRays::count(base_cast.at_level) as usize;
+        let legal_pool = f.acquire_targets(actor, 120, crate::spells::TargetTypes::Enemies);
+        let mut ordered = Vec::with_capacity(expected_len);
+        for tok in seq.split(',') {
+            let idx: usize = tok.parse().ok()?;
+            if !legal_pool.contains(&idx) {
+                return None;
+            }
+            ordered.push(idx);
+        }
+        if ordered.len() != expected_len {
+            return None;
+        }
+        let mut new_cast = (**base_cast).clone();
+        new_cast.targets = ordered;
+        new_cast.multi = true;
+        let mut cand = base.clone();
+        cand.act = Act::Spell(Box::new(new_cast));
+        Some(cand)
+    }
+
     pub fn perform(&mut self, action_id: &str) -> Result<Value, String> {
         if !self.can_act() {
             return Err("It is not a human-controlled combat turn.".to_string());
@@ -998,6 +1036,8 @@ impl WebArena {
         let cand = if let Some(c) = self.candidates.get(action_id).cloned() {
             c
         } else if let Some(c) = self.parse_lands_aid_custom_action(action_id) {
+            c
+        } else if let Some(c) = self.parse_scorching_ray_ordered_action(action_id) {
             c
         } else {
             return Err("Unknown or unavailable action.".to_string());
@@ -2094,12 +2134,118 @@ impl WebArena {
                     let name = self.unit_display_name(target);
                     self.push_log(&format!("{caster}'s next Scorching Ray strikes {name}, who is already dead."), "info", round);
                 }
+                WebEv::SpellRayRetarget { src, from, to } if self.replay_version >= 35 => {
+                    let who = self.unit_display_name(src);
+                    let old_name = self.unit_display_name(from);
+                    let new_name = self.unit_display_name(to);
+                    self.push_log(
+                        &format!("{who}'s Scorching Ray retargets from fallen {old_name} to {new_name}."),
+                        "spell",
+                        round,
+                    );
+                }
+                WebEv::SpellRayRetarget { .. } => {}
                 WebEv::WildShape { u, pos, form, temp_hp } => {
                     self.push_wild_shape_effect(u, pos, Some((&form, temp_hp)));
                 }
-                WebEv::WildShapeRevert { u, pos } => {
+                WebEv::WildShapeRevert { u, pos, involuntary } => {
                     self.push_wild_shape_effect(u, pos, None);
+                    if self.replay_version >= 35 && involuntary && !self.concealed_from_heroes(u) {
+                        let who = self.unit_display_name(u);
+                        self.push_log(&format!("{who} reverts from Wild Shape."), "status", round);
+                    }
                 }
+                WebEv::RelentlessEndurance { u, pos } if self.replay_version >= 35 => {
+                    if !self.concealed_from_heroes(u) {
+                        let who = self.unit_display_name(u).to_string();
+                        self.push_log(&format!("{who} drops to 1 HP instead (Relentless Endurance)."), "status", round);
+                        let uid = self.fight.as_ref().unwrap().units[u].id.clone();
+                        let mut m = Map::new();
+                        m.insert("type".into(), json!("attack"));
+                        m.insert("style".into(), json!("buff"));
+                        m.insert("variant".into(), json!("relentless_endurance"));
+                        m.insert("source_id".into(), json!(uid));
+                        m.insert("target_id".into(), json!(uid));
+                        m.insert("outcome".into(), json!("hit"));
+                        m.insert("amount".into(), json!(0));
+                        m.insert("text".into(), json!("RELENTLESS ENDURANCE"));
+                        m.insert("source".into(), json!({"x": pos.0, "y": pos.1}));
+                        m.insert("target".into(), json!({"x": pos.0, "y": pos.1}));
+                        self.push_effect(m);
+                    }
+                }
+                WebEv::UncannyDodge { tgt, src, before, after } if self.replay_version >= 35 => {
+                    if !self.concealed_from_heroes(tgt) {
+                        let who = self.unit_display_name(tgt);
+                        let att = if self.concealed_from_heroes(src) { "something unseen".to_string() } else { self.unit_display_name(src).to_string() };
+                        self.push_log(
+                            &format!("{who} uses Uncanny Dodge (Reaction) against {att}, halving the damage from {before} to {after}."),
+                            "status",
+                            round,
+                        );
+                    }
+                }
+                WebEv::HomunculusBiteSave { src, tgt, dc, total, passed, fail_by_5, unconscious_applied } if self.replay_version >= 35 => {
+                    if !self.concealed_from_heroes(tgt) {
+                        let who = self.unit_display_name(tgt);
+                        let att = if self.concealed_from_heroes(src) { "something unseen".to_string() } else { self.unit_display_name(src).to_string() };
+                        if passed {
+                            self.push_log(&format!("{who} makes its CON save ({total} vs DC {dc}) against {att}'s bite venom."), "miss", round);
+                        } else if fail_by_5 && unconscious_applied {
+                            self.push_log(&format!("{who} fails its CON save by 5 or more ({total} vs DC {dc}) against {att}'s bite venom and is Poisoned and Unconscious (wakes on damage)."), "status", round);
+                        } else {
+                            self.push_log(&format!("{who} fails its CON save ({total} vs DC {dc}) against {att}'s bite venom and is Poisoned."), "status", round);
+                        }
+                    }
+                }
+                WebEv::CunningStrikeResult { src, tgt, strike, dc, save_total, passed, immune, withdraw_ft } if self.replay_version >= 35 => {
+                    if !self.concealed_from_heroes(tgt) {
+                        let who = self.unit_display_name(src);
+                        let foe = self.unit_display_name(tgt);
+                        if strike == "Withdraw" {
+                            self.push_log(&format!("{who} uses Cunning Strike: Withdraw (up to {withdraw_ft} ft without provoking Opportunity Attacks)."), "status", round);
+                        } else if immune {
+                            self.push_log(&format!("{foe} is immune to {who}'s Cunning Strike ({strike})."), "miss", round);
+                        } else if let Some(tot) = save_total {
+                            let ab = if strike == "Trip" { "DEX" } else { "CON" };
+                            let eff = if strike == "Trip" { "falls Prone" } else { "is Poisoned" };
+                            if passed {
+                                self.push_log(&format!("{foe} makes its {ab} save ({tot} vs DC {dc}) against {who}'s Cunning Strike ({strike})."), "miss", round);
+                            } else {
+                                self.push_log(&format!("{foe} fails its {ab} save ({tot} vs DC {dc}) against {who}'s Cunning Strike ({strike}) and {eff}."), "status", round);
+                            }
+                        }
+                    }
+                }
+                WebEv::SleepImmune { src, tgt, reason } if self.replay_version >= 35 => {
+                    if !self.concealed_from_heroes(tgt) {
+                        let who = self.unit_display_name(tgt);
+                        let caster = if self.concealed_from_heroes(src) { "something unseen".to_string() } else { self.unit_display_name(src).to_string() };
+                        self.push_log(&format!("{who} automatically succeeds on its save against {caster}'s Sleep ({reason})."), "miss", round);
+                    }
+                }
+                WebEv::RepeatConditionSave { tgt, spell, ability, dc, total, passed, ended, next_effect } if self.replay_version >= 35 => {
+                    if !self.concealed_from_heroes(tgt) {
+                        let who = self.unit_display_name(tgt);
+                        let ab = match ability {
+                            crate::content::Ability::Str => "STR", crate::content::Ability::Dex => "DEX", crate::content::Ability::Con => "CON",
+                            crate::content::Ability::Int => "INT", crate::content::Ability::Wis => "WIS", crate::content::Ability::Cha => "CHA",
+                        };
+                        if passed && ended {
+                            self.push_log(&format!("{who} makes its end-of-turn {ab} save ({total} vs DC {dc}) and shakes off {spell}."), "status", round);
+                        } else if let Some(eff) = next_effect {
+                            self.push_log(&format!("{who} fails its end-of-turn {ab} save ({total} vs DC {dc}) against {spell} and becomes {eff}."), "status", round);
+                        } else {
+                            self.push_log(&format!("{who} fails its end-of-turn {ab} save ({total} vs DC {dc}) against {spell}."), "info", round);
+                        }
+                    }
+                }
+                WebEv::RelentlessEndurance { .. }
+                | WebEv::UncannyDodge { .. }
+                | WebEv::HomunculusBiteSave { .. }
+                | WebEv::CunningStrikeResult { .. }
+                | WebEv::SleepImmune { .. }
+                | WebEv::RepeatConditionSave { .. } => {}
                 WebEv::FirstAid { src, tgt, src_pos, tgt_pos, roll_fmt, dc, success } => {
                     let who = self.unit_display_name(src).to_string();
                     let ally = self.unit_display_name(tgt).to_string();
@@ -3777,6 +3923,21 @@ impl WebArena {
                         }
                         visible_target_squares.extend(f.unit_cells(t));
                         non_spell.push(Act::Attack { atk: ai, target: t, reaction: false });
+                        if self.replay_version >= 35
+                            && f.rule_version() >= 32
+                            && f.units[actor].t.cunning_strike
+                            && f.preview_sneak_attack_eligible(actor, t, ai)
+                        {
+                            for strike in [
+                                crate::rogue::CunningStrike::Trip,
+                                crate::rogue::CunningStrike::Withdraw,
+                                crate::rogue::CunningStrike::Poison,
+                            ] {
+                                if f.can_cunning_strike(actor, t, strike) {
+                                    non_spell.push(Act::CunningStrikeAttack { atk: ai, target: t, strike });
+                                }
+                            }
+                        }
                     }
                     if self.replay_version >= 19 {
                         if def.save_attack.is_none() && !def.no_damage {
@@ -3832,6 +3993,7 @@ impl WebArena {
                                     && !f.units[t].dead()
                                     && f.units[t].unconscious()
                                     && !f.units[t].has(St::Stable)
+                                    && (f.rule_version() < 32 || f.units[t].hp <= 0)
                                     && (f.dist(actor, t) == 1 || (f.rule_version() >= 28 && f.dist(actor, t) == 0))
                                     && f.can_see(actor, t)
                                 {
@@ -4433,7 +4595,7 @@ impl WebArena {
         }
 
         let f = self.fight.as_ref().unwrap();
-        let ray = spell_opt.filter(|c| self.replay_version >= 15 && c.spell == SpellId::ScorchingRay).map(|c| {
+        let ray = spell_opt.filter(|c| (15..35).contains(&self.replay_version) && c.spell == SpellId::ScorchingRay).map(|c| {
             let number = f.pending_rays(actor).map_or(1, |rays| rays.next);
             (number, crate::spells::ScorchingRays::count(c.at_level))
         });
@@ -4602,6 +4764,15 @@ impl WebArena {
         if let Some((number, count)) = ray {
             view.insert("ray_number".into(), json!(number));
             view.insert("ray_count".into(), json!(count));
+        }
+        if self.replay_version >= 35 {
+            if let Some(c) = spell_opt.filter(|c| c.spell == SpellId::ScorchingRay) {
+                let mut map = Map::new();
+                for &t in &c.targets {
+                    map.insert(f.units[t].id.clone(), json!(t));
+                }
+                view.insert("ray_target_idx".into(), Value::Object(map));
+            }
         }
         if !aid_no_hp.is_empty() {
             view.insert("aid_no_hp_targets".into(), json!(aid_no_hp.iter().map(|&t| &f.units[t].id).collect::<Vec<_>>()));
@@ -5310,7 +5481,10 @@ impl WebArena {
         if self.replay_version >= 34 {
             m.insert("melee_ft".into(), json!(unit.t.melee_ft));
         }
-        let sheet_opt = if let Some(ref cm) = ru.custom {
+        let sheet_opt = if self.replay_version >= 35 && f.wild_shape_form(u).is_some() {
+            let form = f.wild_shape_form(u).unwrap();
+            Some(present_text::wild_shape_sheet_for_replay(form, &unit.t, hp, ac, unit.temp_hp, self.replay_version))
+        } else if let Some(ref cm) = ru.custom {
             Some(present_text::custom_hero_sheet_for_replay(cm, &ru.t, hp, ac, self.replay_version))
         } else {
             present_text::unit_sheet_for_replay(&ru.content, ru.t.pc, hp, ac, self.replay_version)
@@ -5472,7 +5646,7 @@ impl WebArena {
         let Some(actions) = obj.get("actions").and_then(Value::as_array).cloned() else { return state };
 
         let static_keys = ["kind", "category", "label", "cost", "spell", "spell_level", "at_level", "free_cast", "metamagic", "mode", "option", "ray_number", "ray_count", "square_attack", "disadvantage"];
-        let row_keys = ["target_ids", "x", "y", "area", "hits", "allies", "path", "cover", "aid_no_hp_targets", "sphere_units", "damage_target_ids", "heal_target_id"];
+        let row_keys = ["target_ids", "x", "y", "area", "hits", "allies", "path", "cover", "aid_no_hp_targets", "sphere_units", "damage_target_ids", "heal_target_id", "ray_target_idx"];
 
         let mut defs: Vec<Value> = Vec::new();
         let mut def_index: HashMap<String, usize> = HashMap::new();

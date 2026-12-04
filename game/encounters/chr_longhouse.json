@@ -1,164 +1,164 @@
 {
- "id": "chr_longhouse",
- "name": "The Redhearth Longhouse",
- "order": 46,
- "map": "tall_hall",
- "map_name": "The Redhearth Longhouse",
- "theme": "forged_hall",
- "blurb": "The clan's great hall on the longest night: one hearth, and the doors on the fells.",
- "presets": [
-  {
-   "id": "hc7_the_longest_night",
-   "name": "The Longest Night",
-   "difficulty": "Medium",
-   "blurb": "The barrow dead come down to the Redhearth for its fire, and the whole company stands at the hearth.",
-   "party": [
-    "chruna_l5",
-    "guy",
-    "vesper",
-    "curogana",
-    "ilyra_l3",
-    "elion",
-    "mara_l3"
-   ],
-   "roster": [
-    "wight",
-    "wight",
-    "wight",
-    "wight",
-    "ghast",
-    "ghast",
-    "ghast",
-    "ghast",
-    "ghast",
-    "ghoul",
-    "ghoul",
-    "ghoul",
-    "ghoul",
-    "ghoul",
-    "ghoul",
-    "ghoul",
-    "ghoul"
-   ],
-   "names": {
-    "wight-1": "The Barrow-Thane"
-   },
-   "placements": {
-    "chruna_l5": [
-     8,
-     3
-    ],
-    "guy": [
-     7,
-     3
-    ],
-    "vesper": [
-     7,
-     2
-    ],
-    "curogana": [
-     10,
-     2
-    ],
-    "ilyra_l3": [
-     6,
-     1
-    ],
-    "elion": [
-     9,
-     3
-    ],
-    "mara_l3": [
-     10,
-     3
-    ],
-    "wight-1": [
-     8,
-     12
-    ],
-    "wight-2": [
-     9,
-     12
-    ],
-    "wight-3": [
-     7,
-     12
-    ],
-    "wight-4": [
-     10,
-     12
-    ],
-    "ghast-1": [
-     8,
-     13
-    ],
-    "ghast-2": [
-     9,
-     13
-    ],
-    "ghast-3": [
-     7,
-     13
-    ],
-    "ghast-4": [
-     10,
-     13
-    ],
-    "ghast-5": [
-     6,
-     11
-    ],
-    "ghoul-1": [
-     11,
-     11
-    ],
-    "ghoul-2": [
-     1,
-     10
-    ],
-    "ghoul-3": [
-     16,
-     10
-    ],
-    "ghoul-4": [
-     1,
-     6
-    ],
-    "ghoul-5": [
-     16,
-     6
-    ],
-    "ghoul-6": [
-     5,
-     10
-    ],
-    "ghoul-7": [
-     12,
-     10
-    ],
-    "ghoul-8": [
-     2,
-     11
-    ]
-   },
-   "story": "colours",
-   "balance": {
-    "story_measure": {
-     "games": 200,
-     "native_hero_win_rate": 0.395,
-     "native_wins": 79,
-     "monster_wins": 121,
-     "no_winner_at_round_cap": 0,
-     "no_winner_both_sides_down": 0,
-     "errors": 0,
-     "mean_rounds": 7.36,
-     "max_round_seen": 17,
-     "mean_heroes_down": 4.88,
-     "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
-     "engine": "ember-rs a1de830 with the chruna_l4/l5 sheets (rule 26, web replay v28, Natural20 92ac9e92)",
-     "measured": "2026-12-01"
+  "id": "chr_longhouse",
+  "name": "The Redhearth Longhouse",
+  "order": 46,
+  "map": "tall_hall",
+  "map_name": "The Redhearth Longhouse",
+  "theme": "forged_hall",
+  "blurb": "The clan's great hall on the longest night: one hearth, and the doors on the fells.",
+  "presets": [
+    {
+      "id": "hc7_the_longest_night",
+      "name": "The Longest Night",
+      "difficulty": "Hard",
+      "blurb": "The barrow dead come down to the Redhearth for its fire, and the whole company stands at the hearth.",
+      "party": [
+        "chruna_l5",
+        "guy",
+        "vesper",
+        "curogana",
+        "ilyra_l3",
+        "elion",
+        "mara_l3"
+      ],
+      "roster": [
+        "wight",
+        "wight",
+        "wight",
+        "wight",
+        "ghast",
+        "ghast",
+        "ghast",
+        "ghast",
+        "ghast",
+        "ghoul",
+        "ghoul",
+        "ghoul",
+        "ghoul",
+        "ghoul",
+        "ghoul",
+        "ghoul",
+        "ghoul"
+      ],
+      "names": {
+        "wight-1": "The Barrow-Thane"
+      },
+      "placements": {
+        "chruna_l5": [
+          8,
+          3
+        ],
+        "guy": [
+          7,
+          3
+        ],
+        "vesper": [
+          7,
+          2
+        ],
+        "curogana": [
+          10,
+          2
+        ],
+        "ilyra_l3": [
+          6,
+          1
+        ],
+        "elion": [
+          9,
+          3
+        ],
+        "mara_l3": [
+          10,
+          3
+        ],
+        "wight-1": [
+          8,
+          12
+        ],
+        "wight-2": [
+          9,
+          12
+        ],
+        "wight-3": [
+          7,
+          12
+        ],
+        "wight-4": [
+          10,
+          12
+        ],
+        "ghast-1": [
+          8,
+          13
+        ],
+        "ghast-2": [
+          9,
+          13
+        ],
+        "ghast-3": [
+          7,
+          13
+        ],
+        "ghast-4": [
+          10,
+          13
+        ],
+        "ghast-5": [
+          6,
+          11
+        ],
+        "ghoul-1": [
+          11,
+          11
+        ],
+        "ghoul-2": [
+          1,
+          10
+        ],
+        "ghoul-3": [
+          16,
+          10
+        ],
+        "ghoul-4": [
+          1,
+          6
+        ],
+        "ghoul-5": [
+          16,
+          6
+        ],
+        "ghoul-6": [
+          5,
+          10
+        ],
+        "ghoul-7": [
+          12,
+          10
+        ],
+        "ghoul-8": [
+          2,
+          11
+        ]
+      },
+      "story": "colours",
+      "balance": {
+        "story_measure": {
+          "games": 200,
+          "native_hero_win_rate": 0.395,
+          "native_wins": 79,
+          "monster_wins": 121,
+          "no_winner_at_round_cap": 0,
+          "no_winner_both_sides_down": 0,
+          "errors": 0,
+          "mean_rounds": 7.36,
+          "max_round_seen": 17,
+          "mean_heroes_down": 4.88,
+          "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
+          "engine": "ember-rs a1de830 with the chruna_l4/l5 sheets (rule 26, web replay v28, Natural20 92ac9e92)",
+          "measured": "2026-12-01"
+        }
+      }
     }
-   }
-  }
- ]
+  ]
 }

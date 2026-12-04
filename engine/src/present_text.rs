@@ -296,6 +296,29 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
                     "scholar" => "Gain Expertise in one academic skill you are proficient in.",
                     "memorize_spell" => "Swap one prepared Wizard spell after finishing a Short Rest.",
                     "spellcasting" => "Prepare and cast spells using your class spell slots and spellcasting ability.",
+                    _ if replay_version < 35 => "",
+                    "sneak_attack" => "Once per turn on a Finesse or Ranged hit with Advantage (or an ally within 5 ft, no Disadvantage), deal extra Sneak Attack d6 damage.",
+                    "thieves_cant" => "Secret mix of dialect, jargon, and code understood by rogues.",
+                    "cunning_action" => "Bonus Action: Dash, Disengage, or Hide.",
+                    "steady_aim" => "Bonus Action (if you haven't moved this turn): gain Advantage on your next attack roll this turn; your Speed becomes 0 until the turn ends.",
+                    "cunning_strike" => "When dealing Sneak Attack damage, forgo 1d6 to add Trip (DEX save or Prone), Withdraw (move half Speed without Opportunity Attacks), or Poison (Poisoner's Kit, CON save or Poisoned).",
+                    "uncanny_dodge" => "Reaction when hit by an attacker you can see: halve the attack's damage against you.",
+                    "fast_hands" => "Thief: use a Healer's Kit to stabilize a 0-HP ally as a Bonus Action.",
+                    "second_story_work" => "Thief: gain a Climb Speed equal to your Speed (jump distance uses DEX).",
+                    "druidic" => "You know Druidic and always have Speak with Animals prepared.",
+                    "primal_order" => "Druid Primal Order: Magician (+1 cantrip, +WIS to Arcana/Nature) or Warden (Medium armor, Martial weapons).",
+                    "wild_shape" => "Bonus Action: transform into a known Beast form, gaining Temporary HP equal to your Druid level.",
+                    "wild_companion" => "Expend a Wild Shape use to cast Find Familiar without material components.",
+                    "druid_subclass" => "Druid Subclass (Level 3): Circle of the Land — always-prepared terrain spells and Land's Aid.",
+                    "circle_of_the_land" => "Druid subclass: Circle of the Land (always-prepared land spells and Land's Aid).",
+                    "circle_of_the_land_spells" => "Always have your chosen land terrain's Circle spells prepared.",
+                    "lands_aid" => "Action (1 Wild Shape use): 10-ft sphere within 60 ft deals 2d6 necrotic (CON save for half) to enemies and heals one chosen creature for 2d6 HP.",
+                    "wild_resurgence" => "Once per turn, expend a spell slot to regain a Wild Shape use, or expend a Wild Shape use to gain a level 1 spell slot.",
+                    "adrenaline_rush" => "Orc Bonus Action (PB/Short or Long Rest): Dash and gain Temporary HP equal to your Proficiency Bonus.",
+                    "relentless_endurance" => "Orc (1/Long Rest): when reduced to 0 HP but not killed outright, drop to 1 HP instead.",
+                    "skilled" => "Gain proficiency in three chosen skills.",
+                    "tough" => "Your Hit Point maximum increases by 2 for every character level.",
+                    "lucky" => "Luck Points equal to your Proficiency Bonus to gain Advantage on a D20 Test or impose Disadvantage on an attack roll against you.",
                     _ => "",
                 };
                 s.to_string()
@@ -685,6 +708,49 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
             ("Incorporeal Movement", "Moves through creatures and objects as difficult terrain; 1d10 force damage if ending its turn inside an object. Fly 50 ft (hover). Darkvision 120 ft."),
             ("Defenses", "Immune to lightning and poison; resists acid, cold, fire, necrotic, bludgeoning, piercing, and slashing. Immune to Exhaustion, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, and Unconscious."),
         ],
+        "homunculus" if replay_version >= 35 => &[
+            ("Bite", "+4 to hit, 1 piercing damage. DC 12 CON save: Failure -> Poisoned until end of homunculus's next turn; Failure by 5 or more -> Poisoned for 1 minute and Unconscious while Poisoned (ends early on damage)."),
+            ("Telepathic Bond", "While on the same plane as its master, communicates telepathically. Fly 40 ft. Darkvision 60 ft."),
+            ("Defenses", "Immune to poison damage; immune to Charmed and Poisoned."),
+        ],
+        "animated_flying_sword" if replay_version >= 35 => &[
+            ("Slash", "+4 to hit, 1d8+2 slashing damage."),
+            ("Hovering Blade", "Fly 50 ft (hover). Blindsight 60 ft."),
+            ("Defenses", "Immune to poison and psychic damage; immune to Charmed, Deafened, Exhaustion, Frightened, Paralyzed, Petrified, and Poisoned."),
+        ],
+        "flesh_golem" if replay_version >= 35 => &[
+            ("Multiattack", "Makes two Slam attacks."),
+            ("Slam", "+7 to hit, 2d8+4 bludgeoning damage plus 1d8 lightning damage."),
+            ("Lightning Absorption", "Whenever subjected to Lightning damage, regains HP equal to the Lightning damage dealt."),
+            ("Aversion to Fire", "If it takes Fire damage, has Disadvantage on attack rolls and ability checks until the end of its next turn."),
+            ("Berserk", "When Bloodied at the start of its turn, roll 1d6: on a 6, goes berserk and attacks the nearest creature it can see."),
+            ("Magic Resistance & Immutable Form", "Advantage on saving throws against spells and magical effects; cannot shape-shift."),
+            ("Defenses", "Immune to lightning and poison damage; immune to Charmed, Exhaustion, Frightened, Paralyzed, Petrified, and Poisoned."),
+        ],
+        _ if replay_version >= 35 => {
+            // Generic ContentPool fallback so no SRD creature ever renders an empty sheet.
+            let pool = crate::content::ContentPool::global();
+            let doc = &pool.docs[pool.tid(content)? as usize];
+            let mut gen_features: Vec<Value> = Vec::new();
+            if !doc.multiattack.is_empty() {
+                gen_features.push(json!({"name": "Multiattack", "text": format!("Makes {} attacks.", doc.multiattack[0].len())}));
+            }
+            for a in doc.attacks.iter().filter(|a| !a.thrown) {
+                let mut text = format!("{:+} to hit, {} {}.", a.to_hit.unwrap_or_default(), a.damage, a.damage_type.as_deref().unwrap_or(""));
+                for add in &a.additional {
+                    text.push_str(&format!(" Plus {} {}.", add.damage, add.damage_type));
+                }
+                gen_features.push(json!({"name": title_words(&a.name), "text": text}));
+            }
+            let ab = |k: &str| doc.abilities.get(k).copied().unwrap_or(10);
+            let stats = format!(
+                "{} · HP {hp} · AC {ac} · STR {} DEX {} CON {} INT {} WIS {} CHA {} · Speed {} ft",
+                creature_type_label(content),
+                ab("str"), ab("dex"), ab("con"), ab("int"), ab("wis"), ab("cha"),
+                doc.speed,
+            );
+            return Some(json!({"stats": stats, "features": gen_features, "spells": []}));
+        }
         _ => return None,
     };
     let mut features = pairs(features);
@@ -1063,5 +1129,72 @@ pub(crate) fn custom_hero_sheet_for_replay(
         "stats": stats,
         "features": features,
         "spells": spells,
+    })
+}
+
+/// Build a live character sheet for a Wild-Shaped Druid (SRD 5.2.1 p. 43:
+/// Beast AC, Speed, STR/DEX/CON, attacks/Multiattack, Beast traits + retained
+/// Druid HP, Temp HP, INT/WIS/CHA, and class features).
+pub(crate) fn wild_shape_sheet_for_replay(
+    form: &str,
+    t: &crate::content::Template,
+    hp: i32,
+    ac: i32,
+    temp_hp: i32,
+    _replay_version: u8,
+) -> Value {
+    let form_label = title_words(form);
+    let mut stats = format!(
+        "Wild Shape: {form_label} (Beast) · HP {hp}{} · AC {ac} · STR {} DEX {} CON {} INT {} WIS {} CHA {} · Speed {} ft",
+        if temp_hp > 0 { format!(" (+{temp_hp} temp)") } else { String::new() },
+        t.abil[0], t.abil[1], t.abil[2], t.abil[3], t.abil[4], t.abil[5],
+        t.speed,
+    );
+    if t.climb_speed > 0 {
+        stats.push_str(&format!(" · Climb {} ft", t.climb_speed));
+    }
+    let mut features: Vec<Value> = Vec::new();
+    if !t.multiattack.is_empty() {
+        let names: Vec<String> = t.multiattack[0].iter().map(|s| title_words(s)).collect();
+        features.push(json!({
+            "name": "Multiattack",
+            "text": format!("Makes {} attacks ({}).", names.len(), names.join(", ")),
+        }));
+    }
+    let fmt_dice = |d: crate::content::Dice| -> String {
+        if d.sides <= 0 {
+            format!("{}", d.count + d.modifier)
+        } else if d.modifier > 0 {
+            format!("{}d{}+{}", d.count, d.sides, d.modifier)
+        } else if d.modifier < 0 {
+            format!("{}d{}{}", d.count, d.sides, d.modifier)
+        } else {
+            format!("{}d{}", d.count, d.sides)
+        }
+    };
+    for a in t.attacks.iter().filter(|a| !a.thrown) {
+        let mut text = format!("{:+} to hit, {} {}.", a.to_hit, fmt_dice(a.damage), a.damage_type.name());
+        for add in &a.additional {
+            text.push_str(&format!(" Plus {} {}.", fmt_dice(add.0), add.1.name()));
+        }
+        features.push(json!({"name": title_words(a.name), "text": text}));
+    }
+    if t.pack_tactics {
+        features.push(json!({"name": "Pack Tactics", "text": "Advantage on an attack roll against a creature if at least one non-Incapacitated ally is within 5 ft of it."}));
+    }
+    if t.bloodied_fury {
+        features.push(json!({"name": "Bloodied Fury", "text": "While Bloodied, has Advantage on attack rolls."}));
+    }
+    if t.nimble_escape.is_some() {
+        features.push(json!({"name": "Nimble Escape", "text": "Bonus Action: Disengage or Hide."}));
+    }
+    features.push(json!({
+        "name": "Wild Shape Rules (SRD p. 43)",
+        "text": "Retains Druid HP, creature type, INT/WIS/CHA, and class features. Cannot cast spells while transformed (existing Concentration persists). Reverts early as a Bonus Action or if Incapacitated / at 0 HP.",
+    }));
+    json!({
+        "stats": stats,
+        "features": features,
+        "spells": [],
     })
 }

@@ -109,8 +109,8 @@ fn find_action(state: &Value, pred: impl Fn(&Value) -> bool) -> Option<String> {
 
 #[test]
 fn rule31_version_pins() {
-    assert_eq!(CURRENT_RULE_VERSION, 31);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 34);
+    assert_eq!(CURRENT_RULE_VERSION, 32);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 35);
 }
 
 #[test]
@@ -606,14 +606,14 @@ fn rule31_pr13_heard_enemy_pursuit_moves_when_melee_ring_is_packed() {
 
 #[test]
 fn rule31_oracle_tapes_replay_with_zero_divergences() {
-    use ember_rs::batch::{natural20_commit_for_rule_version, NATURAL20_COMMIT_RULE_30};
+    use ember_rs::batch::{natural20_commit_for_rule_version, NATURAL20_COMMIT_RULE_30, NATURAL20_COMMIT_RULE_31};
     use ember_rs::replay::{replay_tape, Outcome};
     use ember_rs::tape::Tape;
     use ember_rs::batch::NATURAL20_COMMIT;
     use std::path::Path;
 
     assert_eq!(natural20_commit_for_rule_version(30), NATURAL20_COMMIT_RULE_30);
-    assert_eq!(natural20_commit_for_rule_version(31), NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(32), NATURAL20_COMMIT.trim());
     assert_ne!(NATURAL20_COMMIT_RULE_30, NATURAL20_COMMIT.trim());
 
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/r31");
@@ -632,7 +632,7 @@ fn rule31_oracle_tapes_replay_with_zero_divergences() {
         assert_eq!(tape.header.version, 31, "{name}: expected rule version 31");
         assert_eq!(
             tape.header.n20_commit,
-            NATURAL20_COMMIT.trim(),
+            NATURAL20_COMMIT_RULE_31,
             "{name}: expected pinned Rule 31 Natural20 commit"
         );
         match replay_tape(&tape) {

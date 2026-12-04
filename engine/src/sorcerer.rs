@@ -1829,7 +1829,7 @@ impl Fight {
             }),
             ScorchingRay => {
                 let volley;
-                let targets = if self.rule_version >= 14 && self.pending_rays(u).is_none() {
+                let targets = if (14..32).contains(&self.rule_version) && self.pending_rays(u).is_none() {
                     volley = vec![c.targets[0]; crate::spells::ScorchingRays::count(c.at_level) as usize];
                     &volley
                 } else {

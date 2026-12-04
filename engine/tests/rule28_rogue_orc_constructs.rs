@@ -42,10 +42,10 @@ fn find_unit(f: &Fight, id: &str) -> usize {
 
 #[test]
 fn rule28_pins_and_all_12_templates_load() {
-    assert_eq!(CURRENT_RULE_VERSION, 31);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 34);
+    assert_eq!(CURRENT_RULE_VERSION, 32);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 35);
     assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT_RULE_27);
-    assert_eq!(natural20_commit_for_rule_version(31), NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(32), NATURAL20_COMMIT.trim());
 
     let pool = ContentPool::global();
     // 5 Rogue levels

@@ -166,7 +166,11 @@ impl Fight {
         }
         self.units[src].healers_kit_uses -= 1;
         self.units[src].bonus = (self.units[src].bonus - 1).max(0);
-        if !self.units[tgt].dead() && self.units[tgt].unconscious() && !self.units[tgt].has(St::Stable) {
+        if !self.units[tgt].dead()
+            && self.units[tgt].unconscious()
+            && !self.units[tgt].has(St::Stable)
+            && (self.rule_version < 32 || self.units[tgt].hp <= 0)
+        {
             let unit = &mut self.units[tgt];
             unit.add_status(St::Stable);
             unit.death_saves = 0;
@@ -183,24 +187,53 @@ impl Fight {
                     return;
                 }
                 let total = self.save_with_dc(tgt, Ability::Dex, dc, false, 0, false, false, false).0;
-                if total < dc {
+                let passed = total >= dc;
+                if !passed {
                     self.units[tgt].do_prone();
+                }
+                if self.web_replay_version >= 35 {
+                    self.emit_web(crate::web_events::WebEv::CunningStrikeResult {
+                        src, tgt, strike: "Trip", dc, save_total: Some(total),
+                        passed, immune: false, withdraw_ft: 0,
+                    });
                 }
             }
             CunningStrike::Poison => {
-                if self.units[tgt].dead() || self.units[tgt].t.immune_poisoned {
+                if self.units[tgt].dead() {
+                    return;
+                }
+                if self.units[tgt].t.immune_poisoned {
+                    if self.web_replay_version >= 35 {
+                        self.emit_web(crate::web_events::WebEv::CunningStrikeResult {
+                            src, tgt, strike: "Poison", dc, save_total: None,
+                            passed: true, immune: true, withdraw_ft: 0,
+                        });
+                    }
                     return;
                 }
                 let total = self.save_with_dc(tgt, Ability::Con, dc, false, 0, false, false, false).0;
-                if total < dc {
+                let passed = total >= dc;
+                if !passed {
                     self.units[tgt].add_status(St::Poisoned);
                     self.units[tgt].cunning_strike_poison.push(dc);
+                }
+                if self.web_replay_version >= 35 {
+                    self.emit_web(crate::web_events::WebEv::CunningStrikeResult {
+                        src, tgt, strike: "Poison", dc, save_total: Some(total),
+                        passed, immune: false, withdraw_ft: 0,
+                    });
                 }
             }
             CunningStrike::Withdraw => {
                 let half = ((self.speed_of(src) / 2) / 5) * 5;
                 if half >= 5 {
                     self.units[src].cunning_strike_withdraw_ft = half;
+                }
+                if self.web_replay_version >= 35 {
+                    self.emit_web(crate::web_events::WebEv::CunningStrikeResult {
+                        src, tgt, strike: "Withdraw", dc, save_total: None,
+                        passed: false, immune: false, withdraw_ft: half,
+                    });
                 }
             }
         }
@@ -258,18 +291,30 @@ impl Fight {
         }
         let total = self.save_with_dc(tgt, Ability::Con, dc, false, 0, false, false, false).0;
         if total >= dc {
+            if self.web_replay_version >= 35 {
+                self.emit_web(crate::web_events::WebEv::HomunculusBiteSave {
+                    src, tgt, dc, total, passed: true, fail_by_5: false, unconscious_applied: false,
+                });
+            }
             return;
         }
         let fail_by_5 = (dc - total) >= 5;
         self.units[tgt].add_status(St::Poisoned);
+        let mut unconscious_applied = false;
         if fail_by_5 && !self.units[tgt].t.immune_unconscious {
             self.units[tgt].add_status(St::Unconscious);
             self.units[tgt].do_prone();
             self.units[tgt].homunculus_sleep = true;
             self.units[tgt].homunculus_poison_from = Some((tgt, 10));
+            unconscious_applied = true;
         } else {
             let own = !self.order.is_empty() && self.current() == src;
             self.units[tgt].homunculus_poison_from = Some((src, if own { 2 } else { 1 }));
+        }
+        if self.web_replay_version >= 35 {
+            self.emit_web(crate::web_events::WebEv::HomunculusBiteSave {
+                src, tgt, dc, total, passed: false, fail_by_5, unconscious_applied,
+            });
         }
     }
 
@@ -323,8 +368,21 @@ impl Fight {
             let mut keep = Vec::new();
             for dc in dcs {
                 let total = self.save_with_dc(u, Ability::Con, dc, false, 0, false, false, false).0;
-                if total < dc {
+                let passed = total >= dc;
+                if !passed {
                     keep.push(dc);
+                }
+                if self.web_replay_version >= 35 {
+                    self.emit_web(crate::web_events::WebEv::RepeatConditionSave {
+                        tgt: u,
+                        spell: "Cunning Strike (Poison)",
+                        ability: Ability::Con,
+                        dc,
+                        total,
+                        passed,
+                        ended: passed,
+                        next_effect: None,
+                    });
                 }
             }
             let cleared = keep.is_empty();
@@ -339,8 +397,12 @@ impl Fight {
             if let Some((owner, rem)) = self.units[i].homunculus_poison_from {
                 if owner == u {
                     if rem <= 1 {
+                        let was_sleep = self.units[i].homunculus_sleep;
                         self.units[i].homunculus_poison_from = None;
                         self.units[i].homunculus_sleep = false;
+                        if self.rule_version >= 32 && was_sleep && self.units[i].hp > 0 {
+                            self.units[i].remove_status(St::Unconscious);
+                        }
                         if self.units[i].cunning_strike_poison.is_empty() {
                             self.units[i].remove_status(St::Poisoned);
                         }
@@ -387,7 +449,9 @@ impl Fight {
         if unit.t.fast_hands && unit.bonus > 0 && unit.healers_kit_uses > 0 {
             for (i, other) in self.units.iter().enumerate() {
                 if i != u && !other.dead() && other.unconscious()
-                    && !other.has(St::Stable) && (self.dist(u, i) * 5) <= 5 && self.can_see(u, i)
+                    && !other.has(St::Stable)
+                    && (self.rule_version < 32 || other.hp <= 0)
+                    && (self.dist(u, i) * 5) <= 5 && self.can_see(u, i)
                 {
                     out.push(Act::FirstAidBonus { target: i });
                 }

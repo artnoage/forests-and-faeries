@@ -142,6 +142,12 @@ pub enum WebEv {
     ConcentrationSave { target: usize, spell: SpellId, label: Option<&'static str>, roll: String, dc: i32, passed: bool },
     OrbLeap { from: usize, to: usize },
     RayAtCorpse { src: usize, target: usize },
+    /// Rule 32 / v35: Scorching Ray retargeted from a dead target to nearest living visible enemy (Joseph 8296f66a wizard_spells.py:389-472).
+    SpellRayRetarget {
+        src: usize,
+        from: usize,
+        to: usize,
+    },
     Graze {
         src: usize,
         tgt: usize,
@@ -166,6 +172,51 @@ pub enum WebEv {
     WildShapeRevert {
         u: usize,
         pos: Pos,
+        involuntary: bool,
+    },
+    RelentlessEndurance {
+        u: usize,
+        pos: Pos,
+    },
+    UncannyDodge {
+        tgt: usize,
+        src: usize,
+        before: i32,
+        after: i32,
+    },
+    HomunculusBiteSave {
+        src: usize,
+        tgt: usize,
+        dc: i32,
+        total: i32,
+        passed: bool,
+        fail_by_5: bool,
+        unconscious_applied: bool,
+    },
+    CunningStrikeResult {
+        src: usize,
+        tgt: usize,
+        strike: &'static str,
+        dc: i32,
+        save_total: Option<i32>,
+        passed: bool,
+        immune: bool,
+        withdraw_ft: i32,
+    },
+    SleepImmune {
+        src: usize,
+        tgt: usize,
+        reason: &'static str,
+    },
+    RepeatConditionSave {
+        tgt: usize,
+        spell: &'static str,
+        ability: Ability,
+        dc: i32,
+        total: i32,
+        passed: bool,
+        ended: bool,
+        next_effect: Option<&'static str>,
     },
     FirstAid {
         src: usize,
@@ -565,6 +616,21 @@ pub fn fmt_weapon_damage_roll(
     show_fixed: bool,
     label_frenzy: bool,
 ) -> String {
+    fmt_weapon_damage_roll_ex(sides, rolls, modifier, frenzy_rolls, None, None, total, show_fixed, label_frenzy)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn fmt_weapon_damage_roll_ex(
+    sides: i32,
+    rolls: &[i32],
+    modifier: i32,
+    frenzy_rolls: Option<&[i32]>,
+    sneak_rolls: Option<&[i32]>,
+    uncanny_before: Option<i32>,
+    total: i32,
+    show_fixed: bool,
+    label_frenzy: bool,
+) -> String {
     let fixed: i32 = rolls.iter().sum();
     let mut expr = if show_fixed && sides <= 0 && fixed != 0 {
         if modifier < 0 { format!("{fixed} - {}", modifier.abs()) } else { format!("{fixed} + {modifier}") }
@@ -579,5 +645,15 @@ pub fn fmt_weapon_damage_roll(
             expr.push_str(&format!(" + d6({fr_str})"));
         }
     }
-    format!("{expr} = {total}")
+    if let Some(sr) = sneak_rolls {
+        if !sr.is_empty() {
+            let sr_str = sr.iter().map(|r| r.to_string()).collect::<Vec<_>>().join(" + ");
+            expr.push_str(&format!(" + {}d6({sr_str}) [Sneak Attack]", sr.len()));
+        }
+    }
+    if let Some(before) = uncanny_before {
+        format!("{expr} = {before} (halved to {total} by Uncanny Dodge)")
+    } else {
+        format!("{expr} = {total}")
+    }
 }

@@ -1,62 +1,62 @@
 {
- "id": "chr_cairn_hollow",
- "name": "The Cairn Hollow",
- "order": 40,
- "map": "bramble_hollow",
- "map_name": "The Cairn Hollow",
- "theme": "woodland",
- "blurb": "A hollow under the clan cairns at the edge of the fells, between two fallen trunks.",
- "presets": [
-  {
-   "id": "hc1_the_kindling",
-   "name": "The Kindling",
-   "difficulty": "Easy",
-   "blurb": "Chruna alone on the cairn path, the night she would not burn her cape, and the dead are walking.",
-   "party": [
-    "chruna_l1"
-   ],
-   "roster": [
-    "zombie",
-    "zombie",
-    "zombie"
-   ],
-   "hero_level": 1,
-   "placements": {
-    "chruna_l1": [
-     2,
-     6
-    ],
-    "zombie-1": [
-     13,
-     5
-    ],
-    "zombie-2": [
-     13,
-     6
-    ],
-    "zombie-3": [
-     14,
-     4
-    ]
-   },
-   "story": "colours",
-   "balance": {
-    "story_measure": {
-     "games": 200,
-     "native_hero_win_rate": 0.725,
-     "native_wins": 145,
-     "monster_wins": 55,
-     "no_winner_at_round_cap": 0,
-     "no_winner_both_sides_down": 0,
-     "errors": 0,
-     "mean_rounds": 5.68,
-     "max_round_seen": 11,
-     "mean_heroes_down": 0.28,
-     "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
-     "engine": "ember-rs a1de830 with the chruna_l4/l5 sheets (rule 26, web replay v28, Natural20 92ac9e92)",
-     "measured": "2026-12-01"
+  "id": "chr_cairn_hollow",
+  "name": "The Cairn Hollow",
+  "order": 40,
+  "map": "bramble_hollow",
+  "map_name": "The Cairn Hollow",
+  "theme": "woodland",
+  "blurb": "A hollow under the clan cairns at the edge of the fells, between two fallen trunks.",
+  "presets": [
+    {
+      "id": "hc1_the_kindling",
+      "name": "The Kindling",
+      "difficulty": "Medium",
+      "blurb": "Chruna alone on the cairn path, the night she would not burn her cape, and the dead are walking.",
+      "party": [
+        "chruna_l1"
+      ],
+      "roster": [
+        "zombie",
+        "zombie",
+        "zombie"
+      ],
+      "hero_level": 1,
+      "placements": {
+        "chruna_l1": [
+          2,
+          6
+        ],
+        "zombie-1": [
+          13,
+          5
+        ],
+        "zombie-2": [
+          13,
+          6
+        ],
+        "zombie-3": [
+          14,
+          4
+        ]
+      },
+      "story": "colours",
+      "balance": {
+        "story_measure": {
+          "games": 200,
+          "native_hero_win_rate": 0.725,
+          "native_wins": 145,
+          "monster_wins": 55,
+          "no_winner_at_round_cap": 0,
+          "no_winner_both_sides_down": 0,
+          "errors": 0,
+          "mean_rounds": 5.68,
+          "max_round_seen": 11,
+          "mean_heroes_down": 0.28,
+          "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
+          "engine": "ember-rs a1de830 with the chruna_l4/l5 sheets (rule 26, web replay v28, Natural20 92ac9e92)",
+          "measured": "2026-12-01"
+        }
+      }
     }
-   }
-  }
- ]
+  ]
 }

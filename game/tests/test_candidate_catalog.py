@@ -123,7 +123,12 @@ def test_off_the_map_levels_are_its_own_and_out_of_practice(monkeypatch):
         assert row['layout']['placements'] == parent['layout']['placements'][:-1]
     toll, parent = by_id['reed_lock/l3_the_sunken_toll_story'], v3['reed_lock/l3_the_sunken_toll_v3']
     assert toll['party'] == ['curogana', 'mara_l3', 'elion'] and toll['roster'] == parent['roster']
-    assert [dict(p, id='elion' if p['id'] == 'chruna' else p['id']) for p in parent['layout']['placements']] == toll['layout']['placements']
+    expected_toll = [
+        dict(p, id='elion' if p['id'] == 'chruna' else p['id'], x=4, y=9) if p['id'] == 'mummy-4'
+        else dict(p, id='elion' if p['id'] == 'chruna' else p['id'])
+        for p in parent['layout']['placements']
+    ]
+    assert expected_toll == toll['layout']['placements']
     # Every chapter level has its measured numbers.
     recorded = {**{k: r['recorded'] for k, r in v3.items()}, **{k: r['recorded'] for k, r in by_id.items()}}
     assert len(chapters) == 8 and all(recorded.get(c) for c in chapters)

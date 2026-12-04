@@ -308,12 +308,32 @@ impl Fight {
             0.0
         };
         let movement = unit.available_movement();
+        let reachable: Option<Vec<crate::map::Pos>> = if self.rule_version >= 32 {
+            let mut pts = vec![self.units[u].pos];
+            let budget_sq = movement / 5;
+            if budget_sq > 0 {
+                for path in crate::batch::movement_paths_with_budget(self, u, 0, false, None, budget_sq) {
+                    if let Some(&last) = path.last() {
+                        pts.push(last);
+                    }
+                }
+            }
+            Some(pts)
+        } else {
+            None
+        };
         let mut plain: Option<f64> = None;
         let mut reckless: Option<f64> = None;
         for &(to_hit, damage, reach) in &profiles {
             for foe in self.opponents_of(u) {
                 if !self.units[foe].conscious() || self.feet(u, foe) > reach + movement {
                     continue;
+                }
+                if let Some(ref pts) = reachable {
+                    let fpos = self.units[foe].pos;
+                    if !pts.iter().any(|&p| self.within_reach(p, fpos, reach) && self.clear_sight(p, fpos)) {
+                        continue;
+                    }
                 }
                 let ac = self.armor_class(foe);
                 let p = attack_hit_crit(to_hit, ac, false, false).0 * damage;

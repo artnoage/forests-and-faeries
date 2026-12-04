@@ -166,7 +166,7 @@ fn see_invisibility_replaces_burning_hands_only_at_v18_and_shows_per_active_hero
         custom_heroes: Vec::new(),
     };
     let mut game = WebArena::new(level, 5, 0, "csrf".into(), "enc".into()).unwrap();
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 34);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 35);
     game.start().unwrap();
 
     // Advance to Curogana's turn via public API? We can use Fight directly via WebArena state by forcing turns cleanly:
@@ -915,7 +915,7 @@ fn batch_defaults_to_rule_17_and_maps_n20_commit_per_rule_version() {
         NATURAL20_COMMIT_RULE_25, NATURAL20_COMMIT_RULE_26, NATURAL20_COMMIT_RULE_27,
     };
     assert_eq!(DEFAULT_BATCH_RULE_VERSION, 17);
-    assert_eq!(CURRENT_RULE_VERSION, 31);
+    assert_eq!(CURRENT_RULE_VERSION, 32);
     assert_eq!(natural20_commit_for_rule_version(17), NATURAL20_COMMIT_RULE_17);
     assert_eq!(natural20_commit_for_rule_version(18), NATURAL20_COMMIT_RULE_18_19);
     assert_eq!(natural20_commit_for_rule_version(19), NATURAL20_COMMIT_RULE_18_19);
@@ -927,7 +927,7 @@ fn batch_defaults_to_rule_17_and_maps_n20_commit_per_rule_version() {
     assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);
     assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT_RULE_26);
     assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT_RULE_27);
-    assert_eq!(natural20_commit_for_rule_version(31), NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(32), NATURAL20_COMMIT.trim());
     assert_ne!(NATURAL20_COMMIT_RULE_17, NATURAL20_COMMIT_RULE_18_19);
     assert_ne!(NATURAL20_COMMIT_RULE_18_19, NATURAL20_COMMIT_RULE_20);
     assert_ne!(NATURAL20_COMMIT_RULE_20, NATURAL20_COMMIT_RULE_21);

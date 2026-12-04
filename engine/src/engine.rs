@@ -18,7 +18,7 @@ use crate::tape::{Ev, Placement, StateDigest, UnitDigest};
 use crate::trace::{RollMode, Trace};
 
 pub const MAX_ROUNDS: i32 = 50;
-pub const CURRENT_RULE_VERSION: i32 = 31;
+pub const CURRENT_RULE_VERSION: i32 = 32;
 
 /// Zero-allocation iterator over a creature's `s x s` grid cells in Natural20
 /// `Map.entity_squares_at_pos` order (`ox` outer `0..s`, `oy` inner `0..s`).
@@ -2591,7 +2591,10 @@ impl Fight {
         }
         self.turns += 1;
         if (8..26).contains(&self.rule_version) { self.units[u].dodge = false; }
-        if self.units[u].unconscious() && !self.units[u].has(St::Stable) {
+        if self.units[u].unconscious()
+            && !self.units[u].has(St::Stable)
+            && (self.rule_version < 32 || self.units[u].hp <= 0)
+        {
             self.death_saving_throw(u);
         }
         if self.units[u].dead() {
@@ -3626,6 +3629,22 @@ impl Fight {
         (advantageous, disadvantageous)
     }
 
+    /// Side-effect-free preview of whether weapon attack `atk` from `src` against
+    /// `tgt` currently qualifies for Sneak Attack (used by human UI to offer
+    /// Cunning Strike variants without rolling dice).
+    pub(crate) fn preview_sneak_attack_eligible(&self, src: usize, tgt: usize, atk: usize) -> bool {
+        let Some(def) = self.units[src].t.attacks.get(atk) else { return false };
+        if def.save_attack.is_some() || def.no_damage {
+            return false;
+        }
+        let str_attack = self.strength_attack(src, def);
+        let wk = WeaponKind { melee: def.melee_type, ranged: def.ranged, range: def.range, str_attack, spell: false, adv_if_grappled_by_source: def.advantage_if == Some(AdvCond::TargetGrappledBySource) };
+        let (adv, dis) = self.attack_modifiers(src, tgt, wk, |_| {}, |_| {});
+        let had_adv = adv && !dis;
+        let had_dis = dis && !adv;
+        self.can_sneak_attack(src, tgt, def, had_adv, had_dis)
+    }
+
     pub(crate) fn benefits_from_dodge(&self, u: usize) -> bool {
         self.units[u].dodge
             && !self.units[u].incapacitated()
@@ -3902,6 +3921,7 @@ impl Fight {
         #[allow(unused_assignments)]
         let mut had_dis = false;
         let mut sneak_damage: i32 = 0;
+        let mut sneak_rolls: Option<Vec<i32>> = None;
         let mut applied_cunning_strike: Option<crate::rogue::CunningStrike> = None;
         if self.units[src].hidden() {
             self.notes.hidden_attacks += 1;
@@ -4117,7 +4137,7 @@ impl Fight {
             if self.rule_version >= 28 && self.can_sneak_attack(src, tgt, def, had_adv, had_dis) {
                 let mut dice = self.units[src].t.sneak_attack_dice as i32;
                 if let Some(cs) = cunning_strike {
-                    if self.can_cunning_strike(src, tgt, cs) && dice > 1 {
+                    if self.can_cunning_strike(src, tgt, cs) && (dice > 1 || (self.rule_version >= 32 && dice >= 1)) {
                         dice -= 1;
                         applied_cunning_strike = Some(cs);
                     }
@@ -4126,6 +4146,7 @@ impl Fight {
                     let n = if crit { dice * 2 } else { dice };
                     let rolls = self.roll_dice(src, "sneak_attack", n, 6);
                     sneak_damage = rolls.iter().sum::<i32>();
+                    sneak_rolls = Some(rolls);
                 }
             }
             count = if dmg.sides > 0 && crit { dmg.count * 2 } else { dmg.count };
@@ -4388,12 +4409,24 @@ impl Fight {
                 weapon_amount = new_amount;
             }
         }
+        let mut uncanny_before: Option<i32> = None;
         if self.rule_version >= 28 && !def.no_damage && (weapon_amount + sneak_damage) > 0 && def.save_attack.is_none() {
             if self.try_uncanny_dodge(src, tgt) {
+                let raw_before = weapon_amount + sneak_damage;
                 weapon_amount /= 2;
                 sneak_damage /= 2;
                 for r in riders.iter_mut() {
                     r.0 /= 2;
+                }
+                if self.web_replay_version >= 35 {
+                    let raw_after = weapon_amount + sneak_damage;
+                    uncanny_before = Some(raw_before);
+                    self.emit_web(crate::web_events::WebEv::UncannyDodge {
+                        tgt,
+                        src,
+                        before: raw_before,
+                        after: raw_after,
+                    });
                 }
             }
         }
@@ -4466,11 +4499,13 @@ impl Fight {
                 }
             };
             let dmg_roll_fmt = if self.web_events.is_some() {
-                Some(crate::web_events::fmt_weapon_damage_roll(
+                Some(crate::web_events::fmt_weapon_damage_roll_ex(
                     dmg.sides,
                     &base,
                     dmg.modifier,
                     frenzy_rolls.as_deref(),
+                    if self.web_replay_version >= 35 { sneak_rolls.as_deref() } else { None },
+                    if self.web_replay_version >= 35 { uncanny_before } else { None },
                     amount,
                     self.rule_version >= 5,
                     self.web_replay_version >= 34,
@@ -5124,7 +5159,17 @@ impl Fight {
         {
             self.units[u].pools_init = true;
         }
-        let already_down = self.units[u].unconscious() || self.units[u].dead();
+        let hp_before = self.units[u].hp;
+        let already_down = if self.rule_version >= 32 {
+            self.units[u].dead() || (self.units[u].unconscious() && hp_before <= 0)
+        } else {
+            self.units[u].unconscious() || self.units[u].dead()
+        };
+        let already_dying = if self.rule_version >= 32 {
+            !self.units[u].dead() && self.units[u].unconscious() && hp_before <= 0
+        } else {
+            self.units[u].unconscious()
+        };
         // `kill_at_zero` (a mummy's Rotting Fist): only a drop from above 0
         let kill_at_zero = !already_down && hit_state.as_deref().is_some_and(|h| h.kill_at_zero);
         self.units[u].hp -= total;
@@ -5169,6 +5214,10 @@ impl Fight {
                 if let Some(h) = hs.as_deref_mut() {
                     h.overflow = 0;
                 }
+                if self.web_replay_version >= 35 {
+                    let pos = self.units[u].pos;
+                    self.emit_web(crate::web_events::WebEv::RelentlessEndurance { u, pos });
+                }
             }
         }
         let counted = hs.as_deref().map(|h| h.death_fail_counted).unwrap_or(false);
@@ -5177,7 +5226,7 @@ impl Fight {
                 h.death_fail_counted = true;
             }
         }
-        if self.units[u].unconscious() && !counted {
+        if already_dying && !counted {
             self.units[u].remove_status(St::Stable);
             let failures = if critical { 2 } else { 1 };
             self.units[u].death_fails += failures;
@@ -6354,7 +6403,10 @@ impl Fight {
     fn do_first_aid(&mut self, src: usize, tgt: usize) {
         if self.rule_version >= 28 && self.units[src].healers_kit_uses > 0 {
             self.units[src].healers_kit_uses -= 1;
-            let success = !self.units[tgt].dead() && self.units[tgt].unconscious() && !self.units[tgt].has(St::Stable);
+            let success = !self.units[tgt].dead()
+                && self.units[tgt].unconscious()
+                && !self.units[tgt].has(St::Stable)
+                && (self.rule_version < 32 || self.units[tgt].hp <= 0);
             if success {
                 let unit = &mut self.units[tgt];
                 unit.add_status(St::Stable);
@@ -6392,7 +6444,11 @@ impl Fight {
             total = lowered;
             roll_fmt = format!("{roll_fmt} − Cutting Words({cw}) = {total}");
         }
-        let success = total >= 10 && !self.units[tgt].dead() && self.units[tgt].unconscious() && !self.units[tgt].has(St::Stable);
+        let success = total >= 10
+            && !self.units[tgt].dead()
+            && self.units[tgt].unconscious()
+            && !self.units[tgt].has(St::Stable)
+            && (self.rule_version < 32 || self.units[tgt].hp <= 0);
         if success {
             let unit = &mut self.units[tgt];
             unit.add_status(St::Stable);
@@ -7525,7 +7581,7 @@ mod srd_level_tests {
         // Web replay v21 omits token_size/cells/climb_speed (1x1) and rejects Large creatures; v22 includes them
         use crate::present::{LevelInput, WebArena, CURRENT_WEB_REPLAY_VERSION};
         use crate::tape::Placement;
-        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 34);
+        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 35);
         let level_skel = LevelInput {
             encounter_id: "test-skel".into(),
             preset_id: "test-skel".into(),

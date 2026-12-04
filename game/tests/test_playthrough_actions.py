@@ -200,22 +200,26 @@ def test_attack_preview_reports_only_the_intervening_creatures_cover():
 
 
 def test_scorching_ray_offers_fresh_targets_and_pays_once():
+    # Rule 32 / Web v35: Scorching Ray commits all 3 rays up front in one cast, pays 1 slot,
+    # and accepts custom ordered ray sequences via sr:<base_id>:<u0>,<u1>,<u2>.
     game, state = arena('curogana', foe='wight')
 
     def slots(s):
         return next(p['value'] for p in s['resources']['pools'] if p['label'] == 'Level 2 slots')
     before = slots(state)
-    first = next(a for a in state['actions'] if a.get('spell') == 'scorching_ray'
-                 and a['at_level'] == 2 and not a.get('metamagic'))
-    assert first['ray_number'] == 1 and first['ray_count'] == 3
-    game.perform(first['id'])
-    for number in (2, 3):
-        state = game.state()
-        assert slots(state) == before - 1 and state['resources']['action'] == 0
-        assert state['actions'] and all(a['spell'] == 'scorching_ray' and a['ray_number'] == number
-                                        and a['cost'] == 'part of the same cast' for a in state['actions'])
-        eligible = {u['id'] for u in state['units'] if u['id'].startswith('wight') and u['hp'] > 0}
-        assert {a['target_id'] for a in state['actions']} == eligible
-        game.perform(state['actions'][0]['id'])
-    assert slots(game.state()) == before - 1
-    assert not any(a.get('ray_number', 0) > 1 for a in game.state()['actions'])
+    sr_actions = [a for a in state['actions'] if a.get('spell') == 'scorching_ray'
+                  and a['at_level'] == 2 and not a.get('metamagic')]
+    assert sr_actions
+    upfront = next(a for a in sr_actions if len(set(a['target_ids'])) == 2)
+    assert len(upfront['target_ids']) == 3
+    assert 'ray_number' not in upfront and 'ray_count' not in upfront
+    idx_map = {}
+    for a in sr_actions:
+        idx_map.update(a.get('ray_target_idx') or {})
+    assert 'wight-1' in idx_map and 'wight-2' in idx_map
+    # Fire custom non-sorted order (wight-1, wight-2, wight-1) in ONE POST
+    custom_id = f"sr:{upfront['id']}:{idx_map['wight-1']},{idx_map['wight-2']},{idx_map['wight-1']}"
+    game.perform(custom_id)
+    after = game.state()
+    assert slots(after) == before - 1 and after['resources']['action'] == 0
+    assert not any(a.get('ray_number', 0) > 1 for a in after['actions'])

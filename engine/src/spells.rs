@@ -927,7 +927,7 @@ impl Fight {
         let extra = (at_level - spell.level()).max(0);
         let _ = u;
         match spell {
-            ScorchingRay if self.rule_version >= 14 => (120, TargetTypes::Enemies, 1, 1),
+            ScorchingRay if (14..32).contains(&self.rule_version) => (120, TargetTypes::Enemies, 1, 1),
             SacredFlame => (60, TargetTypes::Enemies, 1, 1),
             GuidingBolt => (120, TargetTypes::Enemies, 1, 1),
             SpiritualWeapon => (65, TargetTypes::Enemies, 1, 1),
@@ -2727,7 +2727,7 @@ impl Fight {
                     items.push(Item::SpellMiss { t, save: None, save_info: None, atk_roll_fmt: atk_fmt });
                 }
             }
-            ScorchingRay if self.rule_version >= 14 => {}
+            ScorchingRay if (14..32).contains(&self.rule_version) => {}
             ChromaticOrb if self.rule_version >= 13 => {}
             _ => rerolled = self.resolve_sorcerer(u, c, &mut items, &mut rolls),
         }
@@ -2758,7 +2758,7 @@ impl Fight {
         } else {
             None
         };
-        if self.rule_version >= 14 && c.spell == ScorchingRay {
+        if (14..32).contains(&self.rule_version) && c.spell == ScorchingRay {
             let rerolls_left = if c.mm == Some(Mm::Empowered) {
                 ability_mod(self.units[u].t.abil[Ability::Cha.idx()]).max(1) as usize
             } else { 0 };
@@ -2774,6 +2774,99 @@ impl Fight {
             }
         }
         self.commit_spell_items(u, c, items, &mut rolls, spell_obj);
+    }
+
+    /// Joseph 8296f66a `ScorchingRaySpell.apply` (`natural20/spell/wizard_spells.py:389-472`):
+    /// nearest visible, living, opposing enemy within 120 ft without total cover; ties by unit id.
+    fn scorching_ray_retarget(&self, caster: usize, old_target: usize) -> Option<usize> {
+        let mut cands: Vec<usize> = (0..self.units.len())
+            .filter(|&o| {
+                o != caster
+                    && o != old_target
+                    && !self.units[o].dead()
+                    && self.opposing(caster, o)
+                    && self.feet(caster, o) <= 120
+                    && self.can_see(caster, o)
+            })
+            .collect();
+        cands.sort_by(|&a, &b| {
+            self.dist(caster, a)
+                .cmp(&self.dist(caster, b))
+                .then_with(|| self.units[a].id.cmp(&self.units[b].id))
+        });
+        cands.first().copied()
+    }
+
+    fn apply_retargeted_scorching_ray(
+        &mut self,
+        u: usize,
+        old_t: usize,
+        new_t: usize,
+        spell_atk_name: &'static str,
+        spell_style_name: &'static str,
+    ) {
+        let (hit, nat20, dismiss, new_t, atk_fmt) = self.evaluate_spell_attack(
+            u,
+            new_t,
+            SpellId::ScorchingRay,
+            WeaponKind::spell_ranged(120),
+        );
+        self.emit_web(crate::web_events::WebEv::SpellRayRetarget { src: u, from: old_t, to: new_t });
+        for d in dismiss {
+            self.dismiss_effect(d.0, d.1);
+        }
+        if hit {
+            let n = if nat20 { 4 } else { 2 };
+            let faces = self.roll_dice(u, "spells.scorching_ray", n, 6);
+            let amount: i32 = faces.iter().sum();
+            let dmg_fmt = self.web_events.is_some().then(|| {
+                crate::web_events::fmt_dice_roll(6, &faces, 0, false, amount)
+            });
+            let mut h = HitState::default();
+            self.spell_damage_with_web(
+                u,
+                new_t,
+                amount,
+                false,
+                false,
+                Dmg::Fire,
+                nat20,
+                true,
+                None,
+                None,
+                spell_atk_name,
+                spell_style_name,
+                atk_fmt,
+                dmg_fmt,
+                &mut h,
+            );
+        } else {
+            let sp = self.units[u].pos;
+            let tp = self.units[new_t].pos;
+            self.emit_web(crate::web_events::WebEv::AttackOutcome {
+                src: u,
+                tgt: Some(new_t),
+                src_pos: sp,
+                tgt_pos: tp,
+                attack_name: spell_atk_name,
+                spell_style: Some(spell_style_name),
+                ranged_weapon: false,
+                hit: false,
+                crit: false,
+                reaction: false,
+                save: None,
+                save_info: None,
+                dt: None,
+                raw_damage: 0,
+                applied_damage: 0,
+                resisted: false,
+                immune: false,
+                vulnerable: false,
+                rage_bonus: 0,
+                atk_roll_fmt: atk_fmt,
+                dmg_roll_fmt: None,
+            });
+        }
     }
 
     pub(crate) fn commit_spell_items(&mut self, u: usize, c: &Cast, items: Vec<Item>, rolls: &mut [RollObj], spell_obj: Option<u32>) {
@@ -2811,6 +2904,19 @@ impl Fight {
                     );
                 }
                 Item::RDamage(d) => {
+                    // Rule 32 (Joseph 8296f66a wizard_spells.py:389-472): if an earlier ray killed d.t,
+                    // retarget to the nearest living visible enemy within 120 ft (tiebreak: unit id)
+                    // and make a fresh attack + damage roll.
+                    if self.rule_version >= 32
+                        && c.spell == ScorchingRay
+                        && self.units[d.t].dead()
+                        && !self.units[u].dead()
+                    {
+                        if let Some(new_t) = self.scorching_ray_retarget(u, d.t) {
+                            self.apply_retargeted_scorching_ray(u, d.t, new_t, spell_atk_name, spell_style_name);
+                            continue;
+                        }
+                    }
                     // Shared simultaneous-save damage rolls apply Cutting Words once before halving (SRD 5.2.1 p. 16 & p. 35).
                     let orig = Fight::canonical_roll(rolls, d.droll);
                     if !cw_checked[orig] {
@@ -2843,6 +2949,18 @@ impl Fight {
                     );
                 }
                 Item::SpellMiss { t, save, save_info, atk_roll_fmt } => {
+                    // Rule 32 (Joseph 8296f66a wizard_spells.py:389-472): a rolled miss ALSO retargets
+                    // when its original target is already dead at application time!
+                    if self.rule_version >= 32
+                        && c.spell == ScorchingRay
+                        && self.units[t].dead()
+                        && !self.units[u].dead()
+                    {
+                        if let Some(new_t) = self.scorching_ray_retarget(u, t) {
+                            self.apply_retargeted_scorching_ray(u, t, new_t, spell_atk_name, spell_style_name);
+                            continue;
+                        }
+                    }
                     let sp = self.units[u].pos;
                     let tp = self.units[t].pos;
                     self.emit_web(crate::web_events::WebEv::AttackOutcome {

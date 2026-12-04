@@ -110,9 +110,17 @@ pub fn is_shillelagh_weapon(name: &str) -> bool {
     lo == "club" || lo == "quarterstaff"
 }
 
-/// True if a creature auto-succeeds on 2024 Sleep (Elves / Fey Ancestry / Exhaustion immunity).
+/// True if a creature auto-succeeds on 2024 Sleep (SRD 5.2.1 p. 163: Elves / Fey Ancestry / Exhaustion immunity).
 pub fn immune_to_sleep_2024(t: &Template) -> bool {
     t.fey_ancestry || t.elf || t.undead || t.construct || t.immune_exhaustion || t.immune_incapacitated
+}
+
+pub fn immune_to_sleep_2024_for_rule(t: &Template, rule_version: i32) -> bool {
+    if rule_version >= 32 {
+        t.fey_ancestry || t.elf || t.immune_exhaustion
+    } else {
+        immune_to_sleep_2024(t)
+    }
 }
 
 /// Build the merged 2024 Wild Shape `TemplateRef` for a Druid assuming `beast`:
@@ -266,7 +274,7 @@ impl Fight {
         self.populate_multiattack_state(src);
         let pos = self.units[src].pos;
         if let Some(ev) = &mut self.web_events {
-            ev.push(WebEv::WildShapeRevert { u: src, pos });
+            ev.push(WebEv::WildShapeRevert { u: src, pos, involuntary: !consume_bonus });
         }
     }
 
@@ -556,7 +564,8 @@ impl Fight {
             }
             let save = self.r29_roll_save(u, Ability::Wis, hp_dc, true, false);
             self.heightened = prev_ht;
-            if save >= hp_dc {
+            let passed = save >= hp_dc;
+            if passed {
                 self.units[u].statuses.retain(|&s| s != St::Paralyzed);
                 if self.druid_state(u).map_or(true, |s| s.sleep_stage == 0) {
                     self.units[u].statuses.retain(|&s| s != St::Incapacitated);
@@ -565,8 +574,19 @@ impl Fight {
                     ds.hold_person_dc = 0;
                     ds.hold_person_src = None;
                     ds.hold_person_heightened = false;
-                    ds.hold_person_heightened = false;
                 }
+            }
+            if self.web_replay_version >= 35 {
+                self.emit_web(WebEv::RepeatConditionSave {
+                    tgt: u,
+                    spell: "Hold Person",
+                    ability: Ability::Wis,
+                    dc: hp_dc,
+                    total: save,
+                    passed,
+                    ended: passed,
+                    next_effect: None,
+                });
             }
         }
         let (sl_stage, sl_dc, sl_src, sl_ht) = self.druid_state(u).map_or((0, 0, None, false), |s| {
@@ -579,7 +599,8 @@ impl Fight {
             }
             let save = self.r29_roll_save(u, Ability::Wis, sl_dc, true, false);
             self.heightened = prev_ht;
-            if save >= sl_dc {
+            let passed = save >= sl_dc;
+            if passed {
                 self.units[u].statuses.retain(|&s| s != St::Incapacitated);
                 if let Some(ds) = self.units[u].druid_state.as_mut() {
                     ds.sleep_stage = 0;
@@ -599,6 +620,18 @@ impl Fight {
                 if let Some(ds) = self.units[u].druid_state.as_mut() {
                     ds.sleep_stage = 2;
                 }
+            }
+            if self.web_replay_version >= 35 {
+                self.emit_web(WebEv::RepeatConditionSave {
+                    tgt: u,
+                    spell: "Sleep",
+                    ability: Ability::Wis,
+                    dc: sl_dc,
+                    total: save,
+                    passed,
+                    ended: passed,
+                    next_effect: if passed { None } else { Some("Unconscious") },
+                });
             }
         }
     }
@@ -873,7 +906,7 @@ impl Fight {
     pub(crate) fn sleep_2024_save_targets(&self, u: usize, center: Pos) -> Vec<usize> {
         self.sleep_2024_area_targets(u, center)
             .into_iter()
-            .filter(|&i| !immune_to_sleep_2024(&self.units[i].t))
+            .filter(|&i| !immune_to_sleep_2024_for_rule(&self.units[i].t, self.rule_version))
             .collect()
     }
 
@@ -976,6 +1009,7 @@ impl Fight {
                 }
             }
             HoldPerson => {
+                let mut pool: Vec<usize> = Vec::new();
                 for (i, other) in self.units.iter().enumerate() {
                     if !other.dead()
                         && other.team != my_team
@@ -983,7 +1017,55 @@ impl Fight {
                         && self.dist(u, i) <= 12
                         && self.can_see(u, i)
                     {
-                        out.push(mk(vec![i], None));
+                        pool.push(i);
+                    }
+                }
+                let max_targets = if self.rule_version >= 32 {
+                    (1 + (at_level - 2).max(0)) as usize
+                } else {
+                    1
+                };
+                if max_targets == 1 {
+                    for &t in &pool {
+                        out.push(mk(vec![t], None));
+                    }
+                } else {
+                    pool.sort_by(|&a, &b| {
+                        self.units[a].t.name.cmp(&self.units[b].t.name)
+                            .then_with(|| self.units[a].id.cmp(&self.units[b].id))
+                    });
+                    for &t in &pool {
+                        out.push(mk(vec![t], None));
+                    }
+                    let upper = max_targets.min(pool.len());
+                    for need in 2..=upper {
+                        let mut idx: Vec<usize> = (0..need).collect();
+                        loop {
+                            let combo: Vec<usize> = idx.iter().map(|&k| pool[k]).collect();
+                            let within_30 = combo.iter().enumerate().all(|(a, &ua)| {
+                                combo[a + 1..].iter().all(|&ub| self.dist(ua, ub) * 5 <= 30)
+                            });
+                            if within_30 {
+                                out.push(Act::Spell(Box::new(Cast {
+                                    spell,
+                                    at_level,
+                                    free,
+                                    targets: combo,
+                                    multi: true,
+                                    point: None,
+                                    mm: None,
+                                    heightened_target: None,
+                                    dt: None,
+                                })));
+                            }
+                            let mut k = need;
+                            while k > 0 && idx[k - 1] == pool.len() - (need - (k - 1)) {
+                                k -= 1;
+                            }
+                            if k == 0 { break; }
+                            idx[k - 1] += 1;
+                            for j in k..need { idx[j] = idx[j - 1] + 1; }
+                        }
                     }
                 }
             }
@@ -1230,7 +1312,11 @@ impl Fight {
                         let tier = cantrip_tier(lvl);
                         let (mut dmg, roll) = self.r29_roll_dice(u, "spells.shocking_grasp", Dice::new(tier, 8, 0), crit);
                         if self.rule_version >= 28 && dmg > 0 && self.try_uncanny_dodge(u, t) {
+                            let before = dmg;
                             dmg /= 2;
+                            if self.web_replay_version >= 35 {
+                                self.emit_web(WebEv::UncannyDodge { tgt: t, src: u, before, after: dmg });
+                            }
                         }
                         self.r29_report_attack(u, t, "shocking_grasp", true, crit, Some((dmg, Dmg::Lightning)), atk_fmt, roll, None, false);
                         // SRD 5.2.1 p. 162: can't make Opportunity Attacks until start of its next turn
@@ -1306,8 +1392,15 @@ impl Fight {
                 let center = c.point.unwrap_or(self.units[u].pos);
                 let targets = self.sleep_2024_area_targets(u, center);
                 for t in targets {
-                    if immune_to_sleep_2024(&self.units[t].t) {
-                        if self.web_replay_version >= 32 {
+                    if immune_to_sleep_2024_for_rule(&self.units[t].t, self.rule_version) {
+                        if self.web_replay_version >= 35 {
+                            let reason = if self.units[t].t.immune_exhaustion {
+                                "immune to Exhaustion"
+                            } else {
+                                "doesn't sleep"
+                            };
+                            self.emit_web(WebEv::SleepImmune { src: u, tgt: t, reason });
+                        } else if self.web_replay_version >= 32 {
                             self.emit_web(WebEv::SpellConditionSave { src: u, tgt: t, spell: "Sleep",
                                 save: SaveOutcome::Made, save_info: None, immune: true,
                                 afflicted: false, effect: "Incapacitated" });

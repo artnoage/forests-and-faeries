@@ -49,8 +49,8 @@ fn make_fight(rows: &[&str], units: &[(&str, (i32, i32))], rv: i32) -> Fight {
 
 #[test]
 fn rule30_version_pins() {
-    assert_eq!(CURRENT_RULE_VERSION, 31);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 34);
+    assert_eq!(CURRENT_RULE_VERSION, 32);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 35);
 }
 
 #[test]
@@ -555,7 +555,7 @@ fn rule30_oracle_tapes_replay_with_zero_divergences() {
     use std::path::Path;
 
     assert_eq!(natural20_commit_for_rule_version(29), NATURAL20_COMMIT_RULE_29);
-    assert_eq!(natural20_commit_for_rule_version(31), NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(32), NATURAL20_COMMIT.trim());
     assert_ne!(NATURAL20_COMMIT_RULE_29, NATURAL20_COMMIT_RULE_30);
     assert_ne!(NATURAL20_COMMIT_RULE_30, NATURAL20_COMMIT.trim());
 

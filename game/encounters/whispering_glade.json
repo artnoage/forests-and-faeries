@@ -1,372 +1,372 @@
 {
- "id": "whispering_glade",
- "name": "Whispering Glade",
- "order": 20,
- "map": "whispering_glade",
- "theme": "woodland",
- "blurb": "A bright clearing ringed by old oaks and mossy boulders.",
- "presets": [
-  {
-   "id": "l1_spore_ring",
-   "name": "The Spore Ring",
-   "difficulty": "Easy",
-   "hero_level": 1,
-   "blurb": "A ring of violet mushrooms, and sprites who want a gift before anyone crosses.",
-   "party": [
-    "guy_l1",
-    "elion_l1",
-    "vesper_l1"
-   ],
-   "roster": [
-    "violet_fungus",
-    "violet_fungus",
-    "violet_fungus",
-    "sprite",
-    "sprite"
-   ],
-   "placements": {
-    "guy_l1": [
-     2,
-     4
-    ],
-    "elion_l1": [
-     2,
-     5
-    ],
-    "vesper_l1": [
-     2,
-     6
-    ],
-    "violet_fungus-1": [
-     12,
-     4
-    ],
-    "violet_fungus-2": [
-     12,
-     5
-    ],
-    "violet_fungus-3": [
-     12,
-     6
-    ],
-    "sprite-1": [
-     11,
-     3
-    ],
-    "sprite-2": [
-     11,
-     7
-    ]
-   },
-   "variant_of": "whispering_glade/l1_spore_ring",
-   "story": "claude-faery",
-   "balance": {
-    "graded": {
-     "games": 500,
-     "native": {
-      "hero_win_rate": 0.902,
-      "ci95": [
-       0.8728,
-       0.9251
+  "id": "whispering_glade",
+  "name": "Whispering Glade",
+  "order": 20,
+  "map": "whispering_glade",
+  "theme": "woodland",
+  "blurb": "A bright clearing ringed by old oaks and mossy boulders.",
+  "presets": [
+    {
+      "id": "l1_spore_ring",
+      "name": "The Spore Ring",
+      "difficulty": "Easy",
+      "hero_level": 1,
+      "blurb": "A ring of violet mushrooms, and sprites who want a gift before anyone crosses.",
+      "party": [
+        "guy_l1",
+        "elion_l1",
+        "vesper_l1"
       ],
-      "wins": 451,
-      "losses": 49,
-      "draws": 0,
-      "horizon": 0,
-      "truncations": 0,
-      "mean_rounds": 4.54,
-      "mean_heroes_down": 0.68,
-      "mean_heroes_dead": 0.16,
-      "native_band": "Easy (>=60%)"
-     }
-    },
-    "story_measure": {
-     "games": 200,
-     "native_hero_win_rate": 0.91,
-     "native_wins": 182,
-     "monster_wins": 18,
-     "no_winner_at_round_cap": 0,
-     "unfinished": 0,
-     "errors": 0,
-     "mean_rounds": 3.62,
-     "max_round_seen": 10,
-     "mean_heroes_down": 0.65,
-     "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
-     "engine": "ember-rs 4d591d8 (rules v17, Natural20 02570506)",
-     "measured": "2026-11-26"
-    }
-   }
-  },
-  {
-   "id": "l1_pipes_and_stingers",
-   "name": "Pipes and Stingers",
-   "difficulty": "Medium",
-   "hero_level": 1,
-   "blurb": "Satyrs who cannot stop dancing, and the wasps their pipes wake.",
-   "party": [
-    "guy_l1",
-    "elion_l1",
-    "vesper_l1"
-   ],
-   "roster": [
-    "satyr",
-    "satyr",
-    "giant_wasp",
-    "giant_wasp"
-   ],
-   "placements": {
-    "guy_l1": [
-     2,
-     4
-    ],
-    "elion_l1": [
-     2,
-     5
-    ],
-    "vesper_l1": [
-     2,
-     6
-    ],
-    "satyr-1": [
-     12,
-     4
-    ],
-    "satyr-2": [
-     12,
-     5
-    ],
-    "giant_wasp-1": [
-     12,
-     6
-    ],
-    "giant_wasp-2": [
-     11,
-     3
-    ]
-   },
-   "variant_of": "whispering_glade/l1_pipes_and_stingers",
-   "story": "claude-faery",
-   "balance": {
-    "graded": {
-     "games": 500,
-     "native": {
-      "hero_win_rate": 0.374,
-      "ci95": [
-       0.3327,
-       0.4172
+      "roster": [
+        "violet_fungus",
+        "violet_fungus",
+        "violet_fungus",
+        "sprite",
+        "sprite"
       ],
-      "wins": 187,
-      "losses": 313,
-      "draws": 0,
-      "horizon": 0,
-      "truncations": 0,
-      "mean_rounds": 6.8,
-      "mean_heroes_down": 2.31,
-      "mean_heroes_dead": 0.58,
-      "native_band": "Medium (30-59%)"
-     }
+      "placements": {
+        "guy_l1": [
+          2,
+          4
+        ],
+        "elion_l1": [
+          2,
+          5
+        ],
+        "vesper_l1": [
+          2,
+          6
+        ],
+        "violet_fungus-1": [
+          12,
+          4
+        ],
+        "violet_fungus-2": [
+          12,
+          5
+        ],
+        "violet_fungus-3": [
+          12,
+          6
+        ],
+        "sprite-1": [
+          11,
+          3
+        ],
+        "sprite-2": [
+          11,
+          7
+        ]
+      },
+      "variant_of": "whispering_glade/l1_spore_ring",
+      "story": "claude-faery",
+      "balance": {
+        "graded": {
+          "games": 500,
+          "native": {
+            "hero_win_rate": 0.902,
+            "ci95": [
+              0.8728,
+              0.9251
+            ],
+            "wins": 451,
+            "losses": 49,
+            "draws": 0,
+            "horizon": 0,
+            "truncations": 0,
+            "mean_rounds": 4.54,
+            "mean_heroes_down": 0.68,
+            "mean_heroes_dead": 0.16,
+            "native_band": "Easy (>=60%)"
+          }
+        },
+        "story_measure": {
+          "games": 200,
+          "native_hero_win_rate": 0.91,
+          "native_wins": 182,
+          "monster_wins": 18,
+          "no_winner_at_round_cap": 0,
+          "unfinished": 0,
+          "errors": 0,
+          "mean_rounds": 3.62,
+          "max_round_seen": 10,
+          "mean_heroes_down": 0.65,
+          "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
+          "engine": "ember-rs 4d591d8 (rules v17, Natural20 02570506)",
+          "measured": "2026-11-26"
+        }
+      }
     },
-    "story_measure": {
-     "games": 200,
-     "native_hero_win_rate": 0.395,
-     "native_wins": 79,
-     "monster_wins": 121,
-     "no_winner_at_round_cap": 0,
-     "unfinished": 0,
-     "errors": 0,
-     "mean_rounds": 5.34,
-     "max_round_seen": 16,
-     "mean_heroes_down": 2.19,
-     "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
-     "engine": "ember-rs 4d591d8 (rules v17, Natural20 02570506)",
-     "measured": "2026-11-26"
+    {
+      "id": "l1_pipes_and_stingers",
+      "name": "Pipes and Stingers",
+      "difficulty": "Medium",
+      "hero_level": 1,
+      "blurb": "Satyrs who cannot stop dancing, and the wasps their pipes wake.",
+      "party": [
+        "guy_l1",
+        "elion_l1",
+        "vesper_l1"
+      ],
+      "roster": [
+        "satyr",
+        "satyr",
+        "giant_wasp",
+        "giant_wasp"
+      ],
+      "placements": {
+        "guy_l1": [
+          2,
+          4
+        ],
+        "elion_l1": [
+          2,
+          5
+        ],
+        "vesper_l1": [
+          2,
+          6
+        ],
+        "satyr-1": [
+          12,
+          4
+        ],
+        "satyr-2": [
+          12,
+          5
+        ],
+        "giant_wasp-1": [
+          12,
+          6
+        ],
+        "giant_wasp-2": [
+          11,
+          3
+        ]
+      },
+      "variant_of": "whispering_glade/l1_pipes_and_stingers",
+      "story": "claude-faery",
+      "balance": {
+        "graded": {
+          "games": 500,
+          "native": {
+            "hero_win_rate": 0.374,
+            "ci95": [
+              0.3327,
+              0.4172
+            ],
+            "wins": 187,
+            "losses": 313,
+            "draws": 0,
+            "horizon": 0,
+            "truncations": 0,
+            "mean_rounds": 6.8,
+            "mean_heroes_down": 2.31,
+            "mean_heroes_dead": 0.58,
+            "native_band": "Medium (30-59%)"
+          }
+        },
+        "story_measure": {
+          "games": 200,
+          "native_hero_win_rate": 0.395,
+          "native_wins": 79,
+          "monster_wins": 121,
+          "no_winner_at_round_cap": 0,
+          "unfinished": 0,
+          "errors": 0,
+          "mean_rounds": 5.34,
+          "max_round_seen": 16,
+          "mean_heroes_down": 2.19,
+          "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
+          "engine": "ember-rs 4d591d8 (rules v17, Natural20 02570506)",
+          "measured": "2026-11-26"
+        }
+      }
+    },
+    {
+      "id": "vesper_sprite_ring",
+      "name": "Sprite Ring",
+      "difficulty": "Easy",
+      "hero_level": 1,
+      "blurb": "Invisible sprites flit between mossy oaks with a blink dog \u2014 Vesper's Faerie Fire reveals them in violet light.",
+      "party": [
+        "guy_l1",
+        "elion_l1",
+        "vesper_l1"
+      ],
+      "roster": [
+        "sprite",
+        "sprite",
+        "sprite",
+        "blink_dog"
+      ],
+      "placements": {
+        "guy_l1": [
+          2,
+          4
+        ],
+        "elion_l1": [
+          2,
+          5
+        ],
+        "vesper_l1": [
+          2,
+          6
+        ],
+        "sprite-1": [
+          11,
+          3
+        ],
+        "sprite-2": [
+          12,
+          4
+        ],
+        "sprite-3": [
+          11,
+          7
+        ],
+        "blink_dog-1": [
+          12,
+          5
+        ]
+      }
+    },
+    {
+      "id": "vesper_glade_ambush",
+      "name": "Unseen Glade",
+      "difficulty": "Easy",
+      "hero_level": 2,
+      "blurb": "Sprites vanish under a dryad's canopy while a blink dog circles \u2014 outline the unseen before their arrows drop the party.",
+      "party": [
+        "guy_l2",
+        "curogana_l2",
+        "vesper_l2"
+      ],
+      "roster": [
+        "sprite",
+        "sprite",
+        "sprite",
+        "dryad",
+        "blink_dog"
+      ],
+      "placements": {
+        "guy_l2": [
+          2,
+          4
+        ],
+        "curogana_l2": [
+          2,
+          5
+        ],
+        "vesper_l2": [
+          2,
+          6
+        ],
+        "sprite-1": [
+          11,
+          3
+        ],
+        "sprite-2": [
+          12,
+          4
+        ],
+        "sprite-3": [
+          11,
+          7
+        ],
+        "dryad-1": [
+          12,
+          5
+        ],
+        "blink_dog-1": [
+          12,
+          6
+        ]
+      }
+    },
+    {
+      "id": "glade_owlbear",
+      "name": "The Glade Owlbear",
+      "difficulty": "Hard",
+      "hero_level": 2,
+      "blurb": "A territorial owlbear stalks the mossy clearing \u2014 watch its twin claws.",
+      "party": [
+        "mara",
+        "ilyra"
+      ],
+      "roster": [
+        "owlbear"
+      ],
+      "placements": {
+        "mara": [
+          2,
+          4
+        ],
+        "ilyra": [
+          2,
+          6
+        ],
+        "owlbear-1": [
+          11,
+          4
+        ]
+      },
+      "balance": {
+        "hero_win_rate": 0.395,
+        "games": 200,
+        "wins": 79,
+        "losses": 121,
+        "truncations": 0,
+        "mean_rounds": 4.23,
+        "method": "ember-rs rule 20 native AI on both sides, seeds 0-199, these placements"
+      }
+    },
+    {
+      "id": "twin_owlbears",
+      "name": "Twin Owlbears",
+      "difficulty": "Easy",
+      "hero_level": 3,
+      "blurb": "A mated pair of owlbears defends the glade against Guy, Elion and Vesper.",
+      "party": [
+        "guy",
+        "elion",
+        "vesper"
+      ],
+      "roster": [
+        "owlbear",
+        "owlbear"
+      ],
+      "placements": {
+        "guy": [
+          2,
+          4
+        ],
+        "elion": [
+          2,
+          5
+        ],
+        "vesper": [
+          2,
+          6
+        ],
+        "owlbear-1": [
+          11,
+          3
+        ],
+        "owlbear-2": [
+          11,
+          6
+        ]
+      },
+      "balance": {
+        "hero_win_rate": 0.78,
+        "games": 200,
+        "wins": 156,
+        "losses": 44,
+        "truncations": 0,
+        "mean_rounds": 6.68,
+        "method": "ember-rs rule 20 native AI on both sides, seeds 0-199, these placements"
+      }
     }
-   }
-  },
-  {
-   "id": "vesper_sprite_ring",
-   "name": "Sprite Ring",
-   "difficulty": "Easy",
-   "hero_level": 1,
-   "blurb": "Invisible sprites flit between mossy oaks with a blink dog \u2014 Vesper's Faerie Fire reveals them in violet light.",
-   "party": [
-    "guy_l1",
-    "elion_l1",
-    "vesper_l1"
-   ],
-   "roster": [
-    "sprite",
-    "sprite",
-    "sprite",
-    "blink_dog"
-   ],
-   "placements": {
-    "guy_l1": [
-     2,
-     4
-    ],
-    "elion_l1": [
-     2,
-     5
-    ],
-    "vesper_l1": [
-     2,
-     6
-    ],
-    "sprite-1": [
-     11,
-     3
-    ],
-    "sprite-2": [
-     12,
-     4
-    ],
-    "sprite-3": [
-     11,
-     7
-    ],
-    "blink_dog-1": [
-     12,
-     5
-    ]
-   }
-  },
-  {
-   "id": "vesper_glade_ambush",
-   "name": "Unseen Glade",
-   "difficulty": "Medium",
-   "hero_level": 2,
-   "blurb": "Sprites vanish under a dryad's canopy while a blink dog circles \u2014 outline the unseen before their arrows drop the party.",
-   "party": [
-    "guy_l2",
-    "curogana_l2",
-    "vesper_l2"
-   ],
-   "roster": [
-    "sprite",
-    "sprite",
-    "sprite",
-    "dryad",
-    "blink_dog"
-   ],
-   "placements": {
-    "guy_l2": [
-     2,
-     4
-    ],
-    "curogana_l2": [
-     2,
-     5
-    ],
-    "vesper_l2": [
-     2,
-     6
-    ],
-    "sprite-1": [
-     11,
-     3
-    ],
-    "sprite-2": [
-     12,
-     4
-    ],
-    "sprite-3": [
-     11,
-     7
-    ],
-    "dryad-1": [
-     12,
-     5
-    ],
-    "blink_dog-1": [
-     12,
-     6
-    ]
-   }
-  },
-  {
-   "id": "glade_owlbear",
-   "name": "The Glade Owlbear",
-   "difficulty": "Medium",
-   "hero_level": 2,
-   "blurb": "A territorial owlbear stalks the mossy clearing \u2014 watch its twin claws.",
-   "party": [
-    "mara",
-    "ilyra"
-   ],
-   "roster": [
-    "owlbear"
-   ],
-   "placements": {
-    "mara": [
-     2,
-     4
-    ],
-    "ilyra": [
-     2,
-     6
-    ],
-    "owlbear-1": [
-     11,
-     4
-    ]
-   },
-   "balance": {
-    "hero_win_rate": 0.395,
-    "games": 200,
-    "wins": 79,
-    "losses": 121,
-    "truncations": 0,
-    "mean_rounds": 4.23,
-    "method": "ember-rs rule 20 native AI on both sides, seeds 0-199, these placements"
-   }
-  },
-  {
-   "id": "twin_owlbears",
-   "name": "Twin Owlbears",
-   "difficulty": "Easy",
-   "hero_level": 3,
-   "blurb": "A mated pair of owlbears defends the glade against Guy, Elion and Vesper.",
-   "party": [
-    "guy",
-    "elion",
-    "vesper"
-   ],
-   "roster": [
-    "owlbear",
-    "owlbear"
-   ],
-   "placements": {
-    "guy": [
-     2,
-     4
-    ],
-    "elion": [
-     2,
-     5
-    ],
-    "vesper": [
-     2,
-     6
-    ],
-    "owlbear-1": [
-     11,
-     3
-    ],
-    "owlbear-2": [
-     11,
-     6
-    ]
-   },
-   "balance": {
-    "hero_win_rate": 0.78,
-    "games": 200,
-    "wins": 156,
-    "losses": 44,
-    "truncations": 0,
-    "mean_rounds": 6.68,
-    "method": "ember-rs rule 20 native AI on both sides, seeds 0-199, these placements"
-   }
-  }
- ]
+  ]
 }

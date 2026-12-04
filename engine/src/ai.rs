@@ -707,7 +707,9 @@ impl Fight {
             acts.push(Act::HideBonus);
         }
         self.move_candidates(u, &mut acts);
-        if self.rule_version >= 6 && !self.units[u].t.pc {
+        let uses_npc_pursuit = !self.units[u].t.pc
+            || (self.rule_version >= 32 && self.units[u].team == 1);
+        if self.rule_version >= 6 && uses_npc_pursuit {
             if self.rule_version >= 26 {
                 // `_compute_available_moves`: a crossing path the move
                 // autobuilder already offers (a pass-through run) once.
@@ -752,6 +754,7 @@ impl Fight {
                             && !self.units[t].dead()
                             && self.units[t].unconscious()
                             && !self.units[t].has(crate::engine::St::Stable)
+                            && (self.rule_version < 32 || self.units[t].hp <= 0)
                             && (self.dist(u, t) == 1 || (self.rule_version >= 28 && self.dist(u, t) == 0))
                             && self.can_see(u, t)
                         {
@@ -1168,7 +1171,9 @@ impl Fight {
         let mut targets: Vec<Pos> = observed.enemies.iter().filter(|e| e.2).map(|e| e.1).collect();
         let mut kind_enemy = !targets.is_empty();
         let mut kind_investigate = false;
-        let sense_pursuit = self.rule_version >= 5 && !self.units[u].t.pc;
+        let uses_npc_pursuit = !self.units[u].t.pc
+            || (self.rule_version >= 32 && self.units[u].team == 1);
+        let sense_pursuit = self.rule_version >= 5 && uses_npc_pursuit;
         if sense_pursuit && self.rule_version < 31 && (self.rule_version >= 6 || targets.is_empty()) {
             // Keep all perceived opponents across a sight boundary. Otherwise a
             // newly visible enemy can reverse the shortest path every square.
@@ -1204,7 +1209,7 @@ impl Fight {
             cache.steps.clear();
             cache.steps.resize(self.grid.cells(), None);
         }
-        let pursuit = self.rule_version >= 4 && !self.units[u].t.pc
+        let pursuit = self.rule_version >= 4 && uses_npc_pursuit
             && cands.iter().any(|a| matches!(a, Act::Dash | Act::Move(_)));
         let exploring = sense_pursuit && targets.is_empty();
         if pursuit {
@@ -1421,6 +1426,7 @@ impl Fight {
                     } else if !self.units[*target].dead()
                         && self.units[*target].unconscious()
                         && !self.units[*target].has(crate::engine::St::Stable)
+                        && (self.rule_version < 32 || self.units[*target].hp <= 0)
                     {
                         if self.rule_version >= 17 { 0.0 } else { 5.0 }
                     } else {
@@ -1595,6 +1601,7 @@ impl Fight {
                 } else if self.units[target].dead()
                     || !self.units[target].unconscious()
                     || self.units[target].has(crate::engine::St::Stable)
+                    || (self.rule_version >= 32 && self.units[target].hp > 0)
                 {
                     scores[i] = -0.5;
                 } else {

@@ -405,7 +405,7 @@ test('release copy covers Unbeatable tier, reaction refresh, engine credits, and
       assert.doesNotMatch(p.name, /\(\+[12] monsters?\)/i, `${e.id}/${p.id} has no dev suffix`);
     }
   }
-  assert.deepEqual(rankedCounts, { Easy: 12, Medium: 13, Hard: 15, Unbeatable: 3 });
+  assert.deepEqual(rankedCounts, { Easy: 10, Medium: 11, Hard: 19, Unbeatable: 3 });
   assert.equal(classicCount, 11);
   assert.match(app, /const LEGACY_PRESETS = new Set\(/, 'app.js classifies the 11 legacy Classic presets individually');
   assert.match(app, /isLegacyPreset\(level\?\.group, p\) \? 'Classic · ungraded' : p\.difficulty/, 'setup preset dropdown classifies per preset');
@@ -423,15 +423,15 @@ test('camera: no top-down mode; the director, its zoom option and the HUD-free f
   const html = read('static/index.html'), app = read('static/app.js'), scene = read('frontend/scene3d.js');
   assert.doesNotMatch(html, /data-cam="overhead"|Top-down/, 'the top-down button is gone');
   assert.doesNotMatch(app + scene, /'overhead'|'topdown'/, 'the top-down mode is gone');
-  assert.match(html, /id="action-zoom-toggle"/);
-  assert.match(html, /<kbd>Z<\/kbd> zoom on action/);
+  assert.match(html, /id="overview-toggle"/);
+  assert.match(html, /<kbd>V<\/kbd> toggle overview/);
   for (const name of ['directTurn', 'setAutoCamera', 'setActionZoom', 'getDirectorState', 'setSafeArea']) {
     assert.match(scene, new RegExp(`function ${name}\\(`), name);
     assert.match(scene, new RegExp(`\\b${name},`), `${name} is exported`);
   }
   assert.match(app, /viewer\.directTurn\?\.\(u\.id/, 'turn starts go to the director');
   assert.match(app, /viewer\.setSafeArea\?\.\(sceneSafeArea\(\)\)/, 'the HUD-free area reaches the camera');
-  assert.match(app, /localStorage\.setItem\('ff-cam-zoom'/, 'the zoom option is remembered');
+  assert.match(app, /localStorage\.setItem\(HERO_CARD_KEY/, 'the hero card toggle is remembered');
   // The player's drag or wheel takes the camera; reduced motion never zooms in on action.
   assert.match(scene, /function wheelInterrupt\(\) \{ takeCamera\(\); \}/);
   assert.match(scene, /const zoom = actionZoom && !reducedMotion/);
@@ -617,7 +617,7 @@ test('Practice preset classification grades both Vault Ogre fights while keeping
       counts[b] = (counts[b] || 0) + 1;
     }
   }
-  assert.deepEqual(counts, { Easy: 12, Medium: 13, Hard: 15, Unbeatable: 3, Classic: 11 });
+  assert.deepEqual(counts, { Easy: 10, Medium: 11, Hard: 19, Unbeatable: 3, Classic: 11 });
 
   for (const e of privEncounters) {
     for (const p of e.presets) {
@@ -774,7 +774,7 @@ test('Self-only actions highlight the active hero, execute on map/token tap, and
   assert.ok(app.includes('if (isSelfOnlyGroup(cur))'), 'activateCell handles tapping the hero for self-only groups');
   assert.ok(app.includes('selected.map(a => ({ ...a, target_id: actor.id }))'), 'syncViewer highlights hero for self-only groups');
   assert.ok(css.includes('#battlefield .tile.self-tile .tile-face'), '2D map styles self-only tile highlight');
-  assert.ok(css.includes('.hotbar-popbar { position: sticky; top: 0; z-index: 4; }'), 'phone popbar stays sticky in view');
+  assert.ok(css.includes('.hotbar-popbar { position: sticky; top: 0; z-index: 4;'), 'phone popbar stays sticky in view');
 });
 
 test('Campaign songs UI: VTT parsing, MP3 loop padding trim, unlock rules, and CSP safety', async () => {
@@ -918,4 +918,30 @@ test('Rule 31 / Web v34: applyPoseOverlay drops stale cells on move and story lo
   assert.ok(css.includes('.story-loading'), 'style.css styles .story-loading');
   assert.match(story, /renderLoading\([^)]*\);\s*const ok = await window\.FFGame\.launchStory\(run\);\s*if \(ok\)\s*\{\s*layer\.hidden = true;/,
     'startLevel keeps story layer visible during launchStory');
+});
+
+test('Rule 32 / Web v35 UI: compact dock, collapsed settings with single Overview toggle, hero card default off, area map aiming, Scorching Ray unified panel', () => {
+  const html = read('static/index.html');
+  const css = read('static/style.css');
+  const app = read('static/app.js');
+
+  assert.match(html, /id="view-toggle"/);
+  assert.match(html, /id="overview-toggle"/);
+  assert.doesNotMatch(html, /id="orbit-left"|id="orbit-right"|id="follow-cam-toggle"|id="action-zoom-toggle"|data-cam="heroic"|data-cam="skirmish"/);
+  assert.match(css, /\.camera-pod \{\s*display: none;/);
+  assert.match(css, /\.view-toggle \{ display: inline-flex; \}/);
+
+  assert.match(html, /id="active-actor-pod" hidden/);
+  assert.match(html, /id="hero-card-toggle"/);
+  assert.ok(app.includes("HERO_CARD_KEY = 'ff-hero-card'"), 'hero card localStorage key present');
+  assert.ok(app.includes("let heroCardVisible = false;"), 'hero card defaults to off');
+
+  assert.ok(app.includes('isMapAimedAreaGroup') && app.includes('matchAreaActionForCell'), 'area map aiming helpers present');
+  assert.ok(app.includes('allocationOrder') && app.includes('data-alloc-undo=') && app.includes('sr:${m.id}:'), 'Scorching Ray ordered upfront allocation panel present');
+
+  assert.match(css, /\.cat-tab \{ min-width: 40px; min-height: 40px;/);
+  assert.match(css, /\.target-chip \{ min-width: 40px; min-height: 40px;/);
+  assert.match(css, /\.alloc-step \{ min-width: 40px; min-height: 40px;/);
+  assert.match(css, /\.hotbar-popbar \.button, \.info-toggle \{ min-width: 40px; min-height: 40px;/);
+  assert.match(css, /\.strip-arrow \{ min-width: 40px;/);
 });
