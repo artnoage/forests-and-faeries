@@ -1,0 +1,92 @@
+{
+  "id": "nan_felled_rows",
+  "name": "The Felled Rows",
+  "order": 58,
+  "map": "tall_orchard",
+  "map_name": "The Felled Rows",
+  "theme": "woodland",
+  "blurb": "The east side of the wood, where the cutting has started.",
+  "presets": [
+    {
+      "id": "nk9_the_felled_rows",
+      "name": "The Felled Rows",
+      "difficulty": "Hard",
+      "blurb": "Captain Hrask's company is cutting the east side, and a fire-keeper has quit to stand in their way.",
+      "party": [
+        "rogue_l5",
+        "druid_l5",
+        "guy",
+        "ilyra_l3",
+        "curogana"
+      ],
+      "roster": [
+        "orc_chief_l5",
+        "orc_barbarian_l3",
+        "orc_barbarian_l3",
+        "orc_barbarian_l3"
+      ],
+      "names": {
+        "orc_chief_l5-1": "Captain Hrask",
+        "orc_barbarian_l3-1": "Orc Berserker 1",
+        "orc_barbarian_l3-2": "Orc Berserker 2",
+        "orc_barbarian_l3-3": "Orc Berserker 3"
+      },
+      "placements": {
+        "rogue_l5": [
+          2,
+          4
+        ],
+        "druid_l5": [
+          2,
+          3
+        ],
+        "guy": [
+          2,
+          6
+        ],
+        "ilyra_l3": [
+          1,
+          5
+        ],
+        "curogana": [
+          1,
+          6
+        ],
+        "orc_chief_l5-1": [
+          13,
+          4
+        ],
+        "orc_barbarian_l3-1": [
+          13,
+          3
+        ],
+        "orc_barbarian_l3-2": [
+          13,
+          7
+        ],
+        "orc_barbarian_l3-3": [
+          12,
+          4
+        ]
+      },
+      "story": "twentyfive",
+      "balance": {
+        "story_measure": {
+          "games": 200,
+          "native_hero_win_rate": 0.4,
+          "native_wins": 80,
+          "monster_wins": 120,
+          "no_winner_at_round_cap": 0,
+          "no_winner_both_sides_down": 0,
+          "errors": 0,
+          "mean_rounds": 4.98,
+          "max_round_seen": 9,
+          "mean_heroes_down": 3.92,
+          "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
+          "engine": "ember-rs ce44507 (rule 30, web replay v33, Natural20 afa3da43), wheel 88e9ef59",
+          "measured": "2026-12-03"
+        }
+      }
+    }
+  ]
+}

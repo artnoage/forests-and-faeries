@@ -1,0 +1,32 @@
+/* Twenty-Five Words (Story mode, the bracken tale): beech green, bracken gold and one wine-red accent over the shared story shell. */
+.story-layer[data-story="twentyfive"] {
+  background: radial-gradient(circle at 50% 18%, #26301f 0%, #10140c 72%);
+}
+.story-layer[data-story="twentyfive"] .story-head { border-bottom-color: rgba(206, 170, 90, 0.28); }
+.story-layer[data-story="twentyfive"] .story-head h1 { color: #f1e6d0; letter-spacing: 0.03em; }
+.story-layer[data-story="twentyfive"] .story-head p { color: #c8c4a4; font-style: italic; }
+.story-layer[data-story="twentyfive"] .story-map { border: 2px solid #4a5638; box-shadow: 0 22px 60px rgba(0, 0, 0, 0.75), inset 0 0 40px rgba(60, 70, 40, 0.35); background: #e6dcc0; }
+.story-layer[data-story="twentyfive"] .story-route polyline { stroke: rgba(122, 32, 48, 0.75); stroke-width: 3; stroke-dasharray: 2 9; }
+.story-layer[data-story="twentyfive"] .story-node { font-family: var(--font-display); background: #eee8da; border-color: #47404f; color: #2b2630; }
+.story-layer[data-story="twentyfive"] .story-node.is-open { background: #f0c46a; border-color: #7a2030; }
+.story-layer[data-story="twentyfive"] .story-node.is-done { background: #c6d0b8; border-color: #4a5a48; }
+.story-layer[data-story="twentyfive"] .story-node.is-locked { background: #bcb6ae; border-color: #66606a; color: #4c4650; }
+.story-layer[data-story="twentyfive"] .story-node-label { color: #2b2630; text-shadow: 0 0 3px #f2ecdc, 0 0 6px #f2ecdc, 0 0 9px #f2ecdc; }
+.story-layer[data-story="twentyfive"] .story-marker { background: #7a2030; box-shadow: 0 0 10px rgba(255, 210, 130, 0.9); }
+.story-layer[data-story="twentyfive"] .story-panel {
+  background: linear-gradient(180deg, #f0ebde, #ded6c2); color: #2b2630; border: 1px solid #6e6474;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+}
+.story-layer[data-story="twentyfive"] .story-panel .eyebrow { color: #7a2030; }
+.story-layer[data-story="twentyfive"] .story-panel h2 { color: #2b2630; }
+.story-layer[data-story="twentyfive"] .story-place { color: #5a5a3c; }
+.story-layer[data-story="twentyfive"] .story-blurb { color: #3a3440; }
+.story-layer[data-story="twentyfive"] .story-party { color: #3c4a5c; }
+.story-layer[data-story="twentyfive"] .story-the-end { color: #7a2030; }
+.story-layer[data-story="twentyfive"] .story-panel-foot { border-top-color: rgba(71, 64, 79, 0.3); }
+.story-layer[data-story="twentyfive"] .story-panel .button.quiet { background: rgba(255, 252, 244, 0.55); color: #2b2630; border-color: rgba(71, 64, 79, 0.45); }
+.story-layer[data-story="twentyfive"] .story-panel .button.danger { color: #8a2b1b; }
+.story-layer[data-story="twentyfive"] .scene-caption { background: linear-gradient(180deg, rgba(14, 12, 20, 0) 0%, rgba(14, 12, 20, 0.74) 40%, rgba(10, 9, 14, 0.9) 100%); }
+.story-layer[data-story="twentyfive"] .scene-title { color: #f1e6d0; letter-spacing: 0.04em; }
+.story-layer[data-story="twentyfive"] .scene-label { color: #d9b35a; }
+.story-layer[data-story="twentyfive"] .scene-text { color: #f6f1e8; font-size: clamp(16px, 1.8vw, 20px); }

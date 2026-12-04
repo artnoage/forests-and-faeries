@@ -1,0 +1,140 @@
+{
+  "id": "nan_foundry",
+  "name": "The Valecourt Foundry",
+  "order": 59,
+  "map": "tall_hall",
+  "map_name": "The Valecourt Foundry",
+  "theme": "forged_hall",
+  "blurb": "The great foundry on the hill above Brasswick, and what is built in it.",
+  "presets": [
+    {
+      "id": "nk10_everything_given_back",
+      "name": "Everything Given Back",
+      "difficulty": "Hard",
+      "blurb": "Uncle Orrin in his foundry beside his golem, asking his niece to come home.",
+      "party": [
+        "rogue_l5",
+        "druid_l5",
+        "guy",
+        "ilyra_l3",
+        "curogana"
+      ],
+      "roster": [
+        "orrin_valecourt",
+        "flesh_golem",
+        "animated_armor",
+        "animated_armor",
+        "animated_armor",
+        "animated_armor",
+        "homunculus",
+        "homunculus",
+        "homunculus",
+        "homunculus",
+        "homunculus",
+        "homunculus",
+        "homunculus",
+        "homunculus"
+      ],
+      "names": {
+        "orrin_valecourt-1": "Uncle Orrin",
+        "flesh_golem-1": "Orrin's Golem"
+      },
+      "placements": {
+        "rogue_l5": [
+          9,
+          11
+        ],
+        "druid_l5": [
+          8,
+          11
+        ],
+        "guy": [
+          10,
+          11
+        ],
+        "ilyra_l3": [
+          7,
+          12
+        ],
+        "curogana": [
+          10,
+          12
+        ],
+        "orrin_valecourt-1": [
+          8,
+          2
+        ],
+        "flesh_golem-1": [
+          8,
+          4
+        ],
+        "animated_armor-1": [
+          5,
+          5
+        ],
+        "animated_armor-2": [
+          11,
+          5
+        ],
+        "animated_armor-3": [
+          6,
+          4
+        ],
+        "animated_armor-4": [
+          10,
+          4
+        ],
+        "homunculus-1": [
+          2,
+          2
+        ],
+        "homunculus-2": [
+          15,
+          2
+        ],
+        "homunculus-3": [
+          1,
+          4
+        ],
+        "homunculus-4": [
+          16,
+          4
+        ],
+        "homunculus-5": [
+          5,
+          2
+        ],
+        "homunculus-6": [
+          11,
+          2
+        ],
+        "homunculus-7": [
+          7,
+          5
+        ],
+        "homunculus-8": [
+          9,
+          5
+        ]
+      },
+      "story": "twentyfive",
+      "balance": {
+        "story_measure": {
+          "games": 200,
+          "native_hero_win_rate": 0.365,
+          "native_wins": 73,
+          "monster_wins": 127,
+          "no_winner_at_round_cap": 0,
+          "no_winner_both_sides_down": 0,
+          "errors": 0,
+          "mean_rounds": 5.08,
+          "max_round_seen": 11,
+          "mean_heroes_down": 4.01,
+          "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
+          "engine": "ember-rs ce44507 (rule 30, web replay v33, Natural20 afa3da43), wheel 88e9ef59",
+          "measured": "2026-12-03"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+ "id": "nan_ford",
+ "name": "The Drovers' Ford",
+ "order": 56,
+ "map": "mire_crossing",
+ "map_name": "The Drovers' Ford",
+ "theme": "woodland",
+ "blurb": "Where the old drove road crosses Fernhallow by two fords.",
+ "presets": [
+  {
+   "id": "nk7_the_drovers_ford",
+   "name": "The Drovers' Ford",
+   "difficulty": "Medium",
+   "blurb": "The orcs have shut the drove road, and one drover is holding the ford for cattle that are not his.",
+   "party": [
+    "rogue_l4",
+    "druid_l4",
+    "guy"
+   ],
+   "roster": [
+    "orc_barbarian_l3",
+    "orc_fighter_l2",
+    "homunculus",
+    "homunculus"
+   ],
+   "names": {
+    "orc_barbarian_l3-1": "Orc Berserker 1",
+    "orc_fighter_l2-1": "Orc Warrior 1"
+   },
+   "placements": {
+    "guy": [
+     4,
+     5
+    ],
+    "rogue_l4": [
+     2,
+     3
+    ],
+    "druid_l4": [
+     2,
+     7
+    ],
+    "orc_barbarian_l3-1": [
+     11,
+     5
+    ],
+    "orc_fighter_l2-1": [
+     13,
+     3
+    ],
+    "homunculus-1": [
+     13,
+     5
+    ],
+    "homunculus-2": [
+     12,
+     3
+    ]
+   },
+   "story": "twentyfive",
+   "balance": {
+    "story_measure": {
+     "games": 200,
+     "native_hero_win_rate": 0.475,
+     "native_wins": 95,
+     "monster_wins": 105,
+     "no_winner_at_round_cap": 0,
+     "no_winner_both_sides_down": 0,
+     "errors": 0,
+     "mean_rounds": 5.43,
+     "max_round_seen": 11,
+     "mean_heroes_down": 1.89,
+     "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
+     "engine": "ember-rs ce44507 (rule 30, web replay v33, Natural20 afa3da43), wheel 88e9ef59",
+     "measured": "2026-12-03"
+    }
+   }
+  }
+ ]
+}

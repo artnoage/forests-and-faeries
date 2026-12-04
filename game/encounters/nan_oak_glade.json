@@ -1,0 +1,67 @@
+{
+ "id": "nan_oak_glade",
+ "name": "The Old Oak Glade",
+ "order": 52,
+ "map": "whispering_glade",
+ "map_name": "The Old Oak Glade",
+ "theme": "woodland",
+ "blurb": "The glade of the oldest oak in Fernhallow.",
+ "presets": [
+  {
+   "id": "nk3_the_oldest_oak",
+   "name": "The Oldest Oak",
+   "difficulty": "Medium",
+   "blurb": "The walking armour comes to mark the oldest oak, and IAK turns into a wolf for the first time.",
+   "party": [
+    "rogue_l2",
+    "druid_l2"
+   ],
+   "roster": [
+    "animated_armor",
+    "homunculus",
+    "homunculus"
+   ],
+   "hero_level": 2,
+   "placements": {
+    "rogue_l2": [
+     2,
+     5
+    ],
+    "druid_l2": [
+     2,
+     6
+    ],
+    "animated_armor-1": [
+     12,
+     5
+    ],
+    "homunculus-1": [
+     12,
+     4
+    ],
+    "homunculus-2": [
+     12,
+     6
+    ]
+   },
+   "story": "twentyfive",
+   "balance": {
+    "story_measure": {
+     "games": 200,
+     "native_hero_win_rate": 0.63,
+     "native_wins": 126,
+     "monster_wins": 74,
+     "no_winner_at_round_cap": 0,
+     "no_winner_both_sides_down": 0,
+     "errors": 0,
+     "mean_rounds": 5.25,
+     "max_round_seen": 10,
+     "mean_heroes_down": 0.91,
+     "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
+     "engine": "ember-rs ce44507 (rule 30, web replay v33, Natural20 afa3da43), wheel 88e9ef59",
+     "measured": "2026-12-03"
+    }
+   }
+  }
+ ]
+}

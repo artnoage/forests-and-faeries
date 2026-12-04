@@ -169,6 +169,32 @@ def test_her_own_colours_is_seven_story_only_chapters():
     assert 'claude' not in shown.lower() and 'gemini' not in shown.lower()
 
 
+def test_twenty_five_words_is_ten_story_only_chapters():
+    from game import catalogue
+    manifest = stories.load('twentyfive')
+    assert manifest is not None and manifest['title'] == 'Twenty-Five Words' and len(manifest['chapters']) == 10
+    levels = catalogue.load(include_private=False)
+    for chapter in manifest['chapters']:
+        level = levels[(chapter['encounter'], chapter['preset'])]
+        assert level.preset['story'] == 'twentyfive'
+        assert level.preset['balance']['story_measure']['games'] == 200
+        assert level.preset['balance']['story_measure']['no_winner_at_round_cap'] == 0
+    first = levels[(manifest['chapters'][0]['encounter'], manifest['chapters'][0]['preset'])]
+    assert first.preset['party'] == ['rogue_l1']
+    finale = levels[(manifest['chapters'][-1]['encounter'], manifest['chapters'][-1]['preset'])]
+    assert finale.preset['party'][:2] == ['rogue_l5', 'druid_l5'] and 'orrin_valecourt' in finale.preset['roster']
+    # monster-side character sheets are roster content, never Practice heroes
+    assert {'orc_fighter_l2', 'orrin_valecourt'} <= catalogue.monster_ids()
+    assert not {h['default_content'] for h in catalogue.practice_heroes()} & set(catalogue.MONSTER_SIDE_SHEETS)
+    practice = {(g['id'], p['id']) for g in catalogue.catalogue_view() for p in g['presets']}
+    assert not any(c['preset'] == p for c in manifest['chapters'] for _, p in practice)
+    html = (STATIC / 'index.html').read_text(encoding='utf-8')
+    assert 'data-story="twentyfive"' in html
+    assert "{ id: 'twentyfive', label: 'Love story' }" in (STATIC / 'story.js').read_text(encoding='utf-8')
+    shown = ' '.join(str(manifest.get(k, '')) for k in ('title', 'subtitle', 'tagline', 'ending_note'))
+    assert 'claude' not in shown.lower() and 'gemini' not in shown.lower()
+
+
 def test_every_committed_story_manifest_passes():
     assert stories.check_all() == []
 

@@ -1,0 +1,57 @@
+{
+ "id": "nan_workshops",
+ "name": "The Valecourt Workshops",
+ "order": 50,
+ "map": "split_kiln",
+ "map_name": "The Valecourt Workshops",
+ "theme": "crucible",
+ "blurb": "Uncle Orrin's workshop yard at night, between the banks of furnaces.",
+ "presets": [
+  {
+   "id": "nk1_under_the_workbench",
+   "name": "Under the Workbench",
+   "difficulty": "Easy",
+   "blurb": "Naniya alone in her uncle's workshop at night, and his little brass helpers have seen her.",
+   "party": [
+    "rogue_l1"
+   ],
+   "roster": [
+    "homunculus",
+    "homunculus"
+   ],
+   "hero_level": 1,
+   "placements": {
+    "rogue_l1": [
+     14,
+     6
+    ],
+    "homunculus-1": [
+     4,
+     6
+    ],
+    "homunculus-2": [
+     4,
+     1
+    ]
+   },
+   "story": "twentyfive",
+   "balance": {
+    "story_measure": {
+     "games": 200,
+     "native_hero_win_rate": 0.715,
+     "native_wins": 143,
+     "monster_wins": 57,
+     "no_winner_at_round_cap": 0,
+     "no_winner_both_sides_down": 0,
+     "errors": 0,
+     "mean_rounds": 2.27,
+     "max_round_seen": 7,
+     "mean_heroes_down": 0.28,
+     "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
+     "engine": "ember-rs ce44507 (rule 30, web replay v33, Natural20 afa3da43), wheel 88e9ef59",
+     "measured": "2026-12-03"
+    }
+   }
+  }
+ ]
+}

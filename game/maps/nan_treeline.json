@@ -1,0 +1,60 @@
+{
+ "version": 1,
+ "map": {
+  "name": "nan_treeline",
+  "display_name": "IAK's Hut",
+  "rows": [
+   "HHHHHHHHHHHHHHHHHH",
+   "H.....T.dTd....T.H",
+   "H.T.....dTd.....dH",
+   "H.......d.d.....dH",
+   "H....T..d.d..T...H",
+   "H.......dTd......H",
+   "H..T....dTd....T.H",
+   "H.......dTd......H",
+   "H.......dTd..T...H",
+   "HHHH....dTd......H",
+   "HHHH....dTd....T.H",
+   "HHHH....dTd......H",
+   "HHHHHHHHHHHHHHHHHH"
+  ]
+ },
+ "scene": {
+  "theme": "woodland",
+  "wall_height": 0.95,
+  "props": [
+   {
+    "kind": "barrel",
+    "x": 1,
+    "y": 9,
+    "width": 1,
+    "depth": 1,
+    "height": 0.54
+   },
+   {
+    "kind": "lantern_post",
+    "x": 3,
+    "y": 9,
+    "width": 1,
+    "depth": 1,
+    "height": 1.36
+   },
+   {
+    "kind": "bench",
+    "x": 3,
+    "y": 10,
+    "width": 1,
+    "depth": 1,
+    "height": 0.28
+   },
+   {
+    "kind": "crate",
+    "x": 1,
+    "y": 11,
+    "width": 2,
+    "depth": 1,
+    "height": 0.58
+   }
+  ]
+ }
+}

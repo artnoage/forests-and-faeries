@@ -1,0 +1,62 @@
+{
+ "id": "nan_water_gate",
+ "name": "The Brasswick Water-Gate",
+ "order": 54,
+ "map": "reed_lock",
+ "map_name": "The Brasswick Water-Gate",
+ "theme": "catacombs",
+ "blurb": "The old canal lock under the town wall, the one way out nobody guards.",
+ "presets": [
+  {
+   "id": "nk5_the_water_gate",
+   "name": "The Water-Gate",
+   "difficulty": "Medium",
+   "blurb": "Every door has a guard now, so Naniya leaves by the old water-gate, alone.",
+   "party": [
+    "rogue_l3"
+   ],
+   "roster": [
+    "animated_flying_sword",
+    "homunculus",
+    "homunculus"
+   ],
+   "hero_level": 3,
+   "placements": {
+    "rogue_l3": [
+     5,
+     2
+    ],
+    "animated_flying_sword-1": [
+     10,
+     9
+    ],
+    "homunculus-1": [
+     6,
+     9
+    ],
+    "homunculus-2": [
+     11,
+     9
+    ]
+   },
+   "story": "twentyfive",
+   "balance": {
+    "story_measure": {
+     "games": 200,
+     "native_hero_win_rate": 0.555,
+     "native_wins": 111,
+     "monster_wins": 89,
+     "no_winner_at_round_cap": 0,
+     "no_winner_both_sides_down": 0,
+     "errors": 0,
+     "mean_rounds": 3.7,
+     "max_round_seen": 11,
+     "mean_heroes_down": 0.45,
+     "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
+     "engine": "ember-rs ce44507 (rule 30, web replay v33, Natural20 afa3da43), wheel 88e9ef59",
+     "measured": "2026-12-03"
+    }
+   }
+  }
+ ]
+}

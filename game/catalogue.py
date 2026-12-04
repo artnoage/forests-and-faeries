@@ -104,8 +104,14 @@ def practice_heroes():
     return out
 
 
+# Character sheets built to fight on the monster side (rule 28: the orcs and Orrin; content side "monsters"):
+# roster content like any monster (unit ids <sheet>-<n>), never party heroes.
+MONSTER_SIDE_SHEETS = ('orc_fighter_l2', 'orc_barbarian_l3', 'orc_chief_l5', 'orrin_valecourt')
+
+
 def monster_ids():
-    return frozenset(_pool().monsters)
+    pool = _pool()
+    return frozenset(pool.monsters) | frozenset(s for s in MONSTER_SIDE_SHEETS if s in pool.heroes)
 
 
 @lru_cache(maxsize=None)

@@ -1,0 +1,812 @@
+{
+ "version": 1,
+ "id": "twentyfive",
+ "title": "Twenty-Five Words",
+ "subtitle": "Naniya Valecourt takes things and always gives them back. Her uncle means to take a whole forest, and there is a boy in it.",
+ "tagline": "A girl who takes things, a boy who talks to badgers, a much-loved uncle and one very brave frog. Ten chapters.",
+ "style": "story.css",
+ "map": {
+  "image": "media/map.webp",
+  "width": 1536,
+  "height": 1024,
+  "alt": "A hand-drawn map of Brasswick and Fernhallow Wood: the Valecourt house, workshops, kennels and foundry, the water-gate, the bracken edge, the old oak, IAK's hut behind its beeches, the drovers' ford, the copper pits and the felled rows",
+  "route": [
+   [
+    0.19,
+    0.215
+   ],
+   [
+    0.2,
+    0.29
+   ],
+   [
+    0.21,
+    0.45
+   ],
+   [
+    0.215,
+    0.58
+   ],
+   [
+    0.25,
+    0.67
+   ],
+   [
+    0.3,
+    0.71
+   ],
+   [
+    0.4,
+    0.67
+   ],
+   [
+    0.43,
+    0.575
+   ],
+   [
+    0.36,
+    0.42
+   ],
+   [
+    0.28,
+    0.32
+   ],
+   [
+    0.245,
+    0.27
+   ],
+   [
+    0.19,
+    0.36
+   ],
+   [
+    0.17,
+    0.48
+   ],
+   [
+    0.13,
+    0.64
+   ],
+   [
+    0.25,
+    0.6
+   ],
+   [
+    0.42,
+    0.64
+   ],
+   [
+    0.52,
+    0.62
+   ],
+   [
+    0.59,
+    0.575
+   ],
+   [
+    0.56,
+    0.67
+   ],
+   [
+    0.575,
+    0.765
+   ],
+   [
+    0.66,
+    0.8
+   ],
+   [
+    0.76,
+    0.74
+   ],
+   [
+    0.85,
+    0.82
+   ],
+   [
+    0.91,
+    0.77
+   ],
+   [
+    0.935,
+    0.68
+   ],
+   [
+    0.88,
+    0.5
+   ],
+   [
+    0.7,
+    0.4
+   ],
+   [
+    0.5,
+    0.32
+   ],
+   [
+    0.4,
+    0.26
+   ],
+   [
+    0.295,
+    0.19
+   ]
+  ]
+ },
+ "prologue": "prologue",
+ "epilogue": "epilogue",
+ "ending_note": "Fernhallow still stands, and every message got through in the end. Every chapter stays open: play any of them again.",
+ "chapters": [
+  {
+   "id": "c1",
+   "title": "Under the Workbench",
+   "place": "The Valecourt Workshops",
+   "encounter": "nan_workshops",
+   "preset": "nk1_under_the_workbench",
+   "blurb": "Naniya alone in her uncle's workshop at night, and his little brass helpers have seen her.",
+   "node": [
+    0.19,
+    0.215
+   ],
+   "before": "c1-before",
+   "after": "c1-after"
+  },
+  {
+   "id": "c2",
+   "title": "Brass in the Bracken",
+   "place": "The Fernhallow Edge",
+   "encounter": "nan_bracken",
+   "preset": "nk2_brass_in_the_bracken",
+   "blurb": "A flying blade marking trees, its helper painting crosses, and a stranger fighting them with a stick.",
+   "node": [
+    0.25,
+    0.67
+   ],
+   "before": "c2-before",
+   "after": "c2-after"
+  },
+  {
+   "id": "c3",
+   "title": "The Oldest Oak",
+   "place": "The Old Oak Glade",
+   "encounter": "nan_oak_glade",
+   "preset": "nk3_the_oldest_oak",
+   "blurb": "The walking armour comes to mark the oldest oak, and IAK turns into a wolf for the first time.",
+   "node": [
+    0.43,
+    0.575
+   ],
+   "before": "c3-before",
+   "after": "c3-after"
+  },
+  {
+   "id": "c4",
+   "title": "Twenty-Five Words",
+   "place": "The Valecourt Kennels",
+   "encounter": "nan_kennels",
+   "preset": "nk4_twenty_five_words",
+   "blurb": "Seven messengers caged in the kennels, two rescuers who are not speaking, and the guards awake.",
+   "node": [
+    0.245,
+    0.27
+   ],
+   "before": "c4-before",
+   "after": "c4-after"
+  },
+  {
+   "id": "c5",
+   "title": "The Water-Gate",
+   "place": "The Brasswick Water-Gate",
+   "encounter": "nan_water_gate",
+   "preset": "nk5_the_water_gate",
+   "blurb": "Every door has a guard now, so Naniya leaves by the old water-gate, alone.",
+   "node": [
+    0.13,
+    0.64
+   ],
+   "before": "c5-before",
+   "after": "c5-after"
+  },
+  {
+   "id": "c6",
+   "title": "The Gap in the Trees",
+   "place": "IAK's Hut",
+   "encounter": "nan_hut",
+   "preset": "nk6_the_gap_in_the_trees",
+   "blurb": "Armour at his door, an orc at her back, and one gap in the line of beeches between them.",
+   "node": [
+    0.59,
+    0.575
+   ],
+   "before": "c6-before",
+   "after": "c6-after"
+  },
+  {
+   "id": "c7",
+   "title": "The Drovers' Ford",
+   "place": "The Drovers' Ford",
+   "encounter": "nan_ford",
+   "preset": "nk7_the_drovers_ford",
+   "blurb": "The orcs have shut the drove road, and one drover is holding the ford for cattle that are not his.",
+   "node": [
+    0.575,
+    0.765
+   ],
+   "before": "c7-before",
+   "after": "c7-after"
+  },
+  {
+   "id": "c8",
+   "title": "The Copper Pits",
+   "place": "The Copper Pits",
+   "encounter": "nan_copper_pits",
+   "preset": "nk8_the_copper_pits",
+   "blurb": "A scholar with a notebook in the uncle's test mine, and every machine he left there waking at once.",
+   "node": [
+    0.76,
+    0.74
+   ],
+   "before": "c8-before",
+   "after": "c8-after"
+  },
+  {
+   "id": "c9",
+   "title": "The Felled Rows",
+   "place": "The Felled Rows",
+   "encounter": "nan_felled_rows",
+   "preset": "nk9_the_felled_rows",
+   "blurb": "Captain Hrask's company is cutting the east side, and a fire-keeper has quit to stand in their way.",
+   "node": [
+    0.935,
+    0.68
+   ],
+   "before": "c9-before",
+   "after": "c9-after"
+  },
+  {
+   "id": "c10",
+   "title": "Everything Given Back",
+   "place": "The Valecourt Foundry",
+   "encounter": "nan_foundry",
+   "preset": "nk10_everything_given_back",
+   "blurb": "Uncle Orrin in his foundry beside his golem, asking his niece to come home.",
+   "node": [
+    0.295,
+    0.19
+   ],
+   "before": "c10-before",
+   "after": "c10-after"
+  }
+ ],
+ "scenes": {
+  "prologue": {
+   "shots": [
+    {
+     "title": "Twenty-Five Words",
+     "image": "media/stills/p1.webp",
+     "text": "This is not a very original love story. This is not even a long one. I can tell you all of it in twenty-five words.",
+     "audio": "media/voice/p1.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/p2.webp",
+     "text": "Rich girl meets forest boy. Her beloved uncle wants the forest. There are machines, orcs and a frog. The uncle loses. Nobody kisses the frog.",
+     "audio": "media/voice/p2.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/p3.webp",
+     "text": "But it's my story. I came by it honestly, which isn't like me. I am Naniya Valecourt. I climb things, I hide, and I take things. I always give them back, usually by dinner.",
+     "audio": "media/voice/p3.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/p4.webp",
+     "text": "My uncle Orrin built marvels: singing kettles, walking clocks, a brass dog for every child in Brasswick. Half the town worked for him and the other half owed him a favour. Everybody loves him still. So did I.",
+     "audio": "media/voice/p4.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/town.mp3",
+   "music_volume": 0.22
+  },
+  "c1-before": {
+   "shots": [
+    {
+     "title": "Chapter 1 · Under the Workbench",
+     "image": "media/stills/c1a.webp",
+     "text": "One night I borrowed my uncle's pocket watch and hid under his workbench, to see how long he'd take to notice. He never did. He had a visitor.",
+     "audio": "media/voice/c1a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c1b.webp",
+     "text": "There's copper under Fernhallow Wood, he said. By midsummer the trees come down. Then he laughed, and it wasn't his toy-shop laugh. I had never once asked where all his brass came from.",
+     "audio": "media/voice/c1b.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c1c.webp",
+     "text": "I must have gasped. Two of his little helpers turned their heads and looked under the bench, straight at me. I had always thought they were sweet.",
+     "audio": "media/voice/c1c.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/dread.mp3",
+   "music_volume": 0.2
+  },
+  "c1-after": {
+   "shots": [
+    {
+     "image": "media/stills/c1d.webp",
+     "text": "I ran, with the watch still in my pocket. It was the first thing I had ever taken that I couldn't give back by dinner.",
+     "audio": "media/voice/c1d.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c1e.webp",
+     "text": "By dawn I was at the edge of Fernhallow. I meant to stop his machines myself. I had two daggers, a borrowed watch and no plan. I have managed on less.",
+     "audio": "media/voice/c1e.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/wood.mp3",
+   "music_volume": 0.22
+  },
+  "c2-before": {
+   "shots": [
+    {
+     "title": "Chapter 2 · Brass in the Bracken",
+     "image": "media/stills/c2a.webp",
+     "text": "My uncle's machines were already in the wood. His little helpers were painting a white cross on every tree to come down, and a flying blade stood guard.",
+     "audio": "media/voice/c2a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c2b.webp",
+     "text": "One young man was fighting the lot of them with a stick, and shouting the proper name of every tree they had marked. They were very long names.",
+     "audio": "media/voice/c2b.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c2c.webp",
+     "text": "He took one look at my velvet and decided I was with them. I took one look at his stick and decided he was mad. Then the blade came for both of us.",
+     "audio": "media/voice/c2c.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/wood.mp3",
+   "music_volume": 0.22
+  },
+  "c2-after": {
+   "shots": [
+    {
+     "image": "media/stills/c2d.webp",
+     "text": "His name is IAK. He lives in the wood and talks to badgers. He is also very handsome. Nobody had ever told him, and I wasn't going to be the first. I did warn you about this story.",
+     "audio": "media/voice/c2d.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c2e.webp",
+     "text": "I had lifted his notebook in the fight, out of habit, so I gave it back. He stared at it, then at me. People from Brasswick, he said, never give the wood anything back.",
+     "audio": "media/voice/c2e.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c2f.webp",
+     "text": "It was full of drawings: every leaf, beetle and bird in Fernhallow. Four hundred and twelve kinds, he said, and a notch on his staff for each. I said that was a lot of beetles. He said it wasn't nearly enough.",
+     "audio": "media/voice/c2f.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/wood.mp3",
+   "music_volume": 0.22
+  },
+  "c3-before": {
+   "shots": [
+    {
+     "title": "Chapter 3 · The Oldest Oak",
+     "image": "media/stills/c3a.webp",
+     "text": "For three days he showed me the wood. He knows every badger by name, and their grandmothers. He introduced me to a beech, and I said, how do you do. I had never met anyone who loved anything so much.",
+     "audio": "media/voice/c3a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c3b.webp",
+     "text": "On the fourth day my uncle's walking armour came, with a pot of white paint, for the oldest oak in Fernhallow. IAK went very quiet.",
+     "audio": "media/voice/c3b.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c3c.webp",
+     "text": "He turned into a wolf! A whole wolf! I caught his spectacles before they hit the ground. That isn't stealing. That's being a good friend.",
+     "audio": "media/voice/c3c.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/wood.mp3",
+   "music_volume": 0.22
+  },
+  "c3-after": {
+   "shots": [
+    {
+     "image": "media/stills/c3d.webp",
+     "text": "That night I told him about my uncle. He listened, and he did not say a single fact. That's how I knew he was really listening.",
+     "audio": "media/voice/c3d.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c3e.webp",
+     "text": "I had to go back. Somebody had to watch my uncle, and nobody hides in that house like I do. IAK walked me to the garden wall and gave me an acorn from the oak. I'll write, he said. I should have asked how.",
+     "audio": "media/voice/c3e.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c3f.webp",
+     "text": "At home my uncle scolded me for two broken helpers. He had not noticed that I'd been gone most of a week.",
+     "audio": "media/voice/c3f.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c3g.webp",
+     "text": "Four nights later a raven landed on my window-sill and spoke in IAK's voice: Naniya. It's IAK, from the wood. The oak has forty-one new leaves. The badgers send regards. I am well. What I wanted to say was—",
+     "audio": "media/voice/c3g.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/heart.mp3",
+   "music_volume": 0.24
+  },
+  "c4-before": {
+   "shots": [
+    {
+     "title": "Chapter 4 · Twenty-Five Words",
+     "image": "media/stills/c4a.webp",
+     "text": "His letter stopped there. The spell only carries twenty-five words, and he had spent them on badgers. So he sent the rest by owl, by two bats, by weasel and by hawk. They found me at breakfast. Not one got to the point.",
+     "audio": "media/voice/c4a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c4b.webp",
+     "text": "The seventh was a frog. By then IAK had given up on his letter and written me a poem. But he had told the frog to find the Valecourt who takes things. It hopped past my plate, looked my uncle in the eye, and recited this.",
+     "audio": "media/voice/c4b.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c4c.webp",
+     "text": "Moss has no flowers, no roots and no hurry. It finds something it loves, and it holds on. Naniya, I am a kind of moss.",
+     "audio": "media/voice/c4c.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c4d.webp",
+     "text": "My uncle laughed, called it a marvel, and had all seven caged and under guard by supper. That night I went to the kennels to let them out. IAK was already there, apologising to the weasel. We were not speaking.",
+     "audio": "media/voice/c4d.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/town.mp3",
+   "music_volume": 0.22
+  },
+  "c4-after": {
+   "shots": [
+    {
+     "image": "media/stills/c4e.webp",
+     "text": "Afterwards we spoke. Seven animals in cages, IAK, and now my uncle knows all about you. He said he'd only wanted one to get through. I said the frog got through beautifully. To my uncle.",
+     "audio": "media/voice/c4e.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c4f.webp",
+     "text": "I sent him home and stayed angry for two whole weeks. It was hard work. I kept his acorn on my window-sill, and I did not think about moss. I did not think about it several times a day.",
+     "audio": "media/voice/c4f.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/town.mp3",
+   "music_volume": 0.22
+  },
+  "c5-before": {
+   "shots": [
+    {
+     "title": "Chapter 5 · The Water-Gate",
+     "image": "media/stills/c5a.webp",
+     "text": "Then I overheard my uncle again. I was on the beam above his study, borrowing his best pen. Below me an orc captain called Hrask counted my uncle's gold, twice. She didn't trust him either. I liked her for that.",
+     "audio": "media/voice/c5a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c5b.webp",
+     "text": "Take your company into Fernhallow tonight, my uncle said. Begin with the hut behind the beeches, and the boy who talks to animals. He was smiling. He smiled at everything.",
+     "audio": "media/voice/c5b.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c5c.webp",
+     "text": "I stopped being angry all at once and was frightened instead, which is much worse. Every door had one of his machines on it by then. For my safety, he said. So I left by the water-gate.",
+     "audio": "media/voice/c5c.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/dread.mp3",
+   "music_volume": 0.2
+  },
+  "c5-after": {
+   "shots": [
+    {
+     "image": "media/stills/c5d.webp",
+     "text": "I ran all night. I've run away from a lot of people in my life. I had never run towards anyone before.",
+     "audio": "media/voice/c5d.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/wood.mp3",
+   "music_volume": 0.22
+  },
+  "c6-before": {
+   "shots": [
+    {
+     "title": "Chapter 6 · The Gap in the Trees",
+     "image": "media/stills/c6a.webp",
+     "text": "At dawn I came to the row of beeches that hides his hut. His grandmother planted them, to keep the wind off, and left one gap, two steps wide, for company. No company ever came. I was the first, and I had brought orcs.",
+     "audio": "media/voice/c6a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c6b.webp",
+     "text": "On his side of the trees, my uncle's walking armour was already at his door. On my side, the first of the orcs had caught up. I saw him through the gap. He saw me.",
+     "audio": "media/voice/c6b.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "video": "media/clips/c6c.mp4",
+     "poster": "media/stills/c6c.webp",
+     "text": "He didn't even look at the armour. He just ran.",
+     "audio": "media/voice/c6c.mp3"
+    }
+   ],
+   "music": "media/music/dread.mp3",
+   "music_volume": 0.2
+  },
+  "c6-after": {
+   "shots": [
+    {
+     "image": "media/stills/c6d.webp",
+     "text": "You came, he said. I was worried, I said. I'm still a bit angry. He said that was fair, and started to explain the poem. So I kissed him on the cheek, to stop him. It worked for almost a minute.",
+     "audio": "media/voice/c6d.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c6e.webp",
+     "text": "My uncle has gold, orcs and machines, I said. We have a hut, a notebook and one very brave frog. We were going to need friends.",
+     "audio": "media/voice/c6e.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/heart.mp3",
+   "music_volume": 0.24
+  },
+  "c7-before": {
+   "shots": [
+    {
+     "title": "Chapter 7 · The Drovers' Ford",
+     "image": "media/stills/c7a.webp",
+     "text": "The old drove road crosses Fernhallow at a ford. My uncle's orcs had shut it, and one young man was holding it open on his own, for cattle that weren't even his.",
+     "audio": "media/voice/c7a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c7b.webp",
+     "text": "His name is Guy. Do you two have a plan? he asked. IAK said he had four. Good, said Guy, because I'm terrible at plans.",
+     "audio": "media/voice/c7b.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c7c.webp",
+     "text": "The orcs came across the water all at once, the biggest one howling in front. That was not in any of the four plans.",
+     "audio": "media/voice/c7c.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/wood.mp3",
+   "music_volume": 0.22
+  },
+  "c7-after": {
+   "shots": [
+    {
+     "image": "media/stills/c7d.webp",
+     "text": "Afterwards Guy asked how long we two had been married. We both said we weren't, at exactly the same moment. He laughed so hard he had to sit down in the stream.",
+     "audio": "media/voice/c7d.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c7e.webp",
+     "text": "He came with us. Somebody has to carry the heavy things, he said. And the cows know their own way home.",
+     "audio": "media/voice/c7e.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/wood.mp3",
+   "music_volume": 0.22
+  },
+  "c8-before": {
+   "shots": [
+    {
+     "title": "Chapter 8 · The Copper Pits",
+     "image": "media/stills/c8a.webp",
+     "text": "In my uncle's test pits we found Ilyra, a scholar who had followed his machines into the wood with a notebook, to find out how they worked. So far she had learned that they bite.",
+     "audio": "media/voice/c8a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c8b.webp",
+     "text": "She and IAK compared notebooks for an hour. I threw a pine cone at him. It was a friendly pine cone. Mostly.",
+     "audio": "media/voice/c8b.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c8c.webp",
+     "text": "Then the pits woke up. Every machine my uncle had left down there came out of the dark at once.",
+     "audio": "media/voice/c8c.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/dread.mp3",
+   "music_volume": 0.2
+  },
+  "c8-after": {
+   "shots": [
+    {
+     "image": "media/stills/c8d.webp",
+     "text": "Ilyra had found my uncle's drawings. His machines come from the foundry, she said, and the biggest is still in it: a golem. It drinks lightning, and it cannot bear fire.",
+     "audio": "media/voice/c8d.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c8e.webp",
+     "text": "She came with us. On the road she told me that IAK had spent forty minutes of that hour talking about me. She had made a note of it. I was sorry about the pine cone. Slightly.",
+     "audio": "media/voice/c8e.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/wood.mp3",
+   "music_volume": 0.22
+  },
+  "c9-before": {
+   "shots": [
+    {
+     "title": "Chapter 9 · The Felled Rows",
+     "image": "media/stills/c9a.webp",
+     "text": "On the east side of the wood the cutting had begun. Rows and rows of stumps. IAK walked along them without a word. He had known every one of those trees by name.",
+     "audio": "media/voice/c9a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c9b.webp",
+     "text": "One person stood between the orcs and the next row: Curogana, the fire-keeper my uncle had hired for his furnaces. She quit the day she saw where his charcoal came from.",
+     "audio": "media/voice/c9b.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c9c.webp",
+     "text": "IAK asked her, very politely, whether fire was wise in a forest. She said she only burns brass, axes and rude people. Across the stumps, Captain Hrask raised her axe.",
+     "audio": "media/voice/c9c.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/dread.mp3",
+   "music_volume": 0.2
+  },
+  "c9-after": {
+   "shots": [
+    {
+     "image": "media/stills/c9d.webp",
+     "text": "When Hrask was beaten, her orcs put down their axes. We were paid to cut trees, she said, not to die for them. She took her company home, and she kept the gold. She had earned it.",
+     "audio": "media/voice/c9d.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c9e.webp",
+     "text": "That night Curogana kept the fire small, for IAK. I borrowed his staff and counted the notches. Four hundred and thirteen. I asked what the new one was. He went red and said it was a beetle. It was not a beetle.",
+     "audio": "media/voice/c9e.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c9f.webp",
+     "text": "Then I took out my uncle's watch and wound it. Tomorrow I would give it back.",
+     "audio": "media/voice/c9f.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/heart.mp3",
+   "music_volume": 0.24
+  },
+  "c10-before": {
+   "shots": [
+    {
+     "title": "Chapter 10 · Everything Given Back",
+     "image": "media/stills/c10a.webp",
+     "text": "I have got into my uncle's foundry by the coal chute, by the skylight and once in a crate. That morning I walked in at the front door, with four friends behind me. He was waiting, beside the biggest thing he had ever built.",
+     "audio": "media/voice/c10a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c10b.webp",
+     "text": "He smiled the smile all Brasswick loves. Naniya, darling, he said, it's only trees. Come home. I held up his watch. He hadn't even missed it. I said I had come to give it back, and then to give back everything he had taken.",
+     "audio": "media/voice/c10b.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c10c.webp",
+     "text": "No lightning, IAK told Curogana. The golem drinks it. She looked heartbroken. But fire, he said, as much as you like. I have never seen anyone so happy. Then the golem began to move.",
+     "audio": "media/voice/c10c.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/dread.mp3",
+   "music_volume": 0.2
+  },
+  "c10-after": {
+   "shots": [
+    {
+     "image": "media/stills/c10d.webp",
+     "text": "When it was over, my uncle did not get up again. He looked like the man who made brass dogs for children. He had been that man too. I knelt and put the watch back in his hand. I always give things back. Even to him.",
+     "audio": "media/voice/c10d.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c10e.webp",
+     "text": "IAK held me while I cried, and he did not say a single fact. When I looked up, the sun was on Fernhallow, and it was still there.",
+     "audio": "media/voice/c10e.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/heart.mp3",
+   "music_volume": 0.24
+  },
+  "epilogue": {
+   "shots": [
+    {
+     "image": "media/stills/e1.webp",
+     "text": "My uncle left everything to me. So I gave it back: the money to the town, the copper to the ground, and Fernhallow to everyone, forever, in writing. I signed with his best pen. Taking things runs in my family. Giving them back starts with me.",
+     "audio": "media/voice/e1.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/e2.webp",
+     "text": "Guy still comes through with other people's cattle. Ilyra comes every summer to argue with IAK about beetles, and Curogana comes to be told not to light things. In the end I told IAK he was handsome. He wrote it down, with the date.",
+     "audio": "media/voice/e2.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/e3.webp",
+     "text": "Last spring a frog hopped onto my window-sill. A girl, a window and a frog: I did tell you this wasn't original. And no, I didn't kiss the frog. This time IAK had told him to find the Valecourt who gives things back.",
+     "audio": "media/voice/e3.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "video": "media/clips/e4.mp4",
+     "poster": "media/stills/e4.webp",
+     "speaker": "IAK",
+     "text": "Naniya. What I wanted to say was: I've counted four hundred and thirteen kinds of living thing. You are my favourite. Marry me. Say yes.",
+     "audio": "media/voice/e4.mp3"
+    },
+    {
+     "image": "media/stills/e5.webp",
+     "text": "I said yes. IAK had needed twenty-five words to ask. I only needed one. I gave the frog back, of course. I kept the boy.",
+     "audio": "media/voice/e5.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "title": "Twenty-Five Words",
+     "image": "media/stills/e6.webp",
+     "text": "The end.",
+     "motion": "zoom-in",
+     "duration": 6
+    }
+   ],
+   "music": "media/music/heart.mp3",
+   "music_volume": 0.24
+  }
+ }
+}

@@ -1,0 +1,70 @@
+{
+ "id": "nan_hut",
+ "name": "IAK's Hut",
+ "order": 55,
+ "map": "nan_treeline",
+ "map_name": "IAK's Hut",
+ "theme": "woodland",
+ "blurb": "A clearing ringed by old beeches, with one gap in the line.",
+ "presets": [
+  {
+   "id": "nk6_the_gap_in_the_trees",
+   "name": "The Gap in the Trees",
+   "difficulty": "Medium",
+   "blurb": "Armour at his door, an orc at her back, and one gap in the line of beeches between them.",
+   "party": [
+    "rogue_l4",
+    "druid_l4"
+   ],
+   "roster": [
+    "animated_armor",
+    "orc_fighter_l2",
+    "homunculus"
+   ],
+   "hero_level": 4,
+   "names": {
+    "orc_fighter_l2-1": "Orc Warrior 1"
+   },
+   "placements": {
+    "druid_l4": [
+     4,
+     10
+    ],
+    "rogue_l4": [
+     12,
+     4
+    ],
+    "animated_armor-1": [
+     6,
+     10
+    ],
+    "orc_fighter_l2-1": [
+     16,
+     7
+    ],
+    "homunculus-1": [
+     14,
+     1
+    ]
+   },
+   "story": "twentyfive",
+   "balance": {
+    "story_measure": {
+     "games": 200,
+     "native_hero_win_rate": 0.495,
+     "native_wins": 99,
+     "monster_wins": 101,
+     "no_winner_at_round_cap": 0,
+     "no_winner_both_sides_down": 0,
+     "errors": 0,
+     "mean_rounds": 8.83,
+     "max_round_seen": 21,
+     "mean_heroes_down": 1.01,
+     "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
+     "engine": "ember-rs ce44507 (rule 30, web replay v33, Natural20 afa3da43), wheel 88e9ef59",
+     "measured": "2026-12-03"
+    }
+   }
+  }
+ ]
+}
