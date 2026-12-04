@@ -165,7 +165,7 @@ pub enum ObjKind {
     /// A `Spell` object used as its own effect; `targets` is `action.target`.
     Spell,
     Aid { target: usize, bonus: i32 },
-    Command { target: usize, grovel: bool, due: bool, obeyed: bool, added_incap: bool },
+    Command { target: usize, grovel: bool, word: crate::reactions::CommandWord, due: bool, obeyed: bool, added_incap: bool },
     Sanctuary { target: usize, dc: i32 },
     /// Spiritual Weapon's `SpiritualForce`.
     Force { level: i32, pos: Pos, modifier: i32, cast_turn: (i32, usize), last_attack_turn: Option<(i32, usize)>, expires_at: i32 },
@@ -203,6 +203,8 @@ pub enum ObjKind {
     ProtectionFromEnergy { target: usize, dt: crate::content::Dmg },
     /// Rule 27: Hypnotic Pattern (Concentration on caster; Charmed + Incapacitated + Speed 0).
     HypnoticPattern,
+    /// Rule 33: Ready Spell Concentration marker (SRD 5.2.1 p. 187).
+    HeldSpell { spell: SpellId },
 }
 
 #[derive(Clone, Debug)]
@@ -223,6 +225,7 @@ impl EffObj {
         match self.kind {
             ObjKind::LuringSong { .. } => Some("Luring Song"),
             ObjKind::Vanish => Some("Vanish"),
+            ObjKind::HeldSpell { .. } => Some("Held Spell"),
             _ => None,
         }
     }
@@ -233,6 +236,7 @@ impl EffObj {
             ObjKind::LuringSong { .. } => "luring_song",
             ObjKind::Invisibility => "invisibility",
             ObjKind::Entangle { .. } => "entangle",
+            ObjKind::HeldSpell { .. } => "held_spell",
             _ => self.spell.key(),
         }
     }
@@ -383,6 +387,7 @@ impl Fight {
     fn obj_dismiss(&mut self, obj: u32, entity: usize) {
         let kind = self.objs[obj as usize].kind.clone();
         match kind {
+            ObjKind::HeldSpell { .. } => {}
             ObjKind::Spell | ObjKind::BeaconOfHope | ObjKind::ProtectionFromEnergy { .. } | ObjKind::HypnoticPattern => {}
             ObjKind::Aid { target, .. } => {
                 if self.objs[obj as usize].ended {
@@ -701,24 +706,58 @@ impl Fight {
 
     /// `CommandEffect.on_turn_start`.
     fn command_turn_start(&mut self, u: usize, obj: u32) {
-        let ObjKind::Command { grovel, due, obeyed, .. } = self.objs[obj as usize].kind else { return };
+        let ObjKind::Command { grovel, word, due, obeyed, .. } = self.objs[obj as usize].kind else { return };
         if !due || obeyed || self.objs[obj as usize].ended {
             return;
         }
-        if grovel {
-            let unit = &mut self.units[u];
-            if !unit.t.immune_prone && !unit.has(St::Prone) {
-                unit.statuses.push(St::Prone);
-            }
-        }
-        let unit = &mut self.units[u];
-        unit.action = 0;
-        unit.bonus = 0;
-        unit.movement = 0;
+        let caster = self.objs[obj as usize].source;
         let mut added = false;
-        if !unit.has(St::Incapacitated) {
-            unit.statuses.push(St::Incapacitated);
-            added = true;
+        if self.rule_version >= 33 {
+            use crate::reactions::CommandWord;
+            match word {
+                CommandWord::Grovel => {
+                    if grovel {
+                        let unit = &mut self.units[u];
+                        if !unit.t.immune_prone && !unit.has(St::Prone) {
+                            unit.statuses.push(St::Prone);
+                        }
+                    }
+                    self.units[u].command_word = Some((CommandWord::Grovel, caster));
+                }
+                CommandWord::Halt => {
+                    self.units[u].command_word = Some((CommandWord::Halt, caster));
+                }
+                CommandWord::Drop => {
+                    let unit = &mut self.units[u];
+                    for (idx, (_, hand)) in unit.t.gear.iter().enumerate() {
+                        if *hand > 0.0 && idx < 32 {
+                            unit.gear_off |= 1u32 << idx;
+                        }
+                    }
+                    self.units[u].command_word = Some((CommandWord::Drop, caster));
+                }
+                CommandWord::Approach => {
+                    self.units[u].command_word = Some((CommandWord::Approach, caster));
+                }
+                CommandWord::Flee => {
+                    self.units[u].command_word = Some((CommandWord::Flee, caster));
+                }
+            }
+        } else {
+            if grovel {
+                let unit = &mut self.units[u];
+                if !unit.t.immune_prone && !unit.has(St::Prone) {
+                    unit.statuses.push(St::Prone);
+                }
+            }
+            let unit = &mut self.units[u];
+            unit.action = 0;
+            unit.bonus = 0;
+            unit.movement = 0;
+            if !unit.has(St::Incapacitated) {
+                unit.statuses.push(St::Incapacitated);
+                added = true;
+            }
         }
         if let ObjKind::Command { obeyed, added_incap, .. } = &mut self.objs[obj as usize].kind {
             *obeyed = true;
@@ -741,6 +780,7 @@ impl Fight {
             }
         }
         let unit = &mut self.units[entity];
+        unit.command_word = None;
         if let Some((_, list)) = unit.effects.iter_mut().find(|(k, _)| *k == EffKey::Commanded) {
             list.retain(|e| e.obj != obj);
         }

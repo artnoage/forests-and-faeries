@@ -32,7 +32,7 @@ use crate::tape::{DrawVal, Ev, Placement};
 use crate::trace::Trace;
 use crate::web_events::{DeathSave, SaveOutcome, WebEv};
 
-pub const CURRENT_WEB_REPLAY_VERSION: u8 = 35;
+pub const CURRENT_WEB_REPLAY_VERSION: u8 = 36;
 
 pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
     match replay_version {
@@ -54,12 +54,14 @@ pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
         31 | 32 => 29,
         33 => 30,
         34 => 31,
-        _ => 32,
+        35 => 32,
+        _ => 33,
     }
 }
 
 fn min_web_replay_version_for_rule(min_rule: i32) -> u8 {
     match min_rule {
+        33 => 36,
         32 => 35,
         31 => 34,
         30 => 33,
@@ -180,12 +182,40 @@ struct FFArenaKey {
     path: String,
 }
 
+#[derive(Clone)]
 struct InterruptedMove {
     champion: usize,
     mover: usize,
     requested: Vec<Pos>,
     moves: Vec<Pos>,
     opportunities: Vec<(usize, usize)>,
+}
+
+/// Rule 33 / Web Replay v36 pre-action snapshot so mid-action reaction windows
+/// (OA, Shield, Uncanny Dodge, Cutting Words, DefenderSaveChoice, Ready, and any
+/// nested chain) replay cleanly with identical deterministic RNG draws and zero
+/// double-rolls or double-spends.
+struct WebArenaCheckpoint {
+    fight_before: Box<Fight>,
+    interrupted_move: Option<InterruptedMove>,
+    finished: bool,
+    winner: Option<String>,
+    pending_draws: Vec<Value>,
+    recorded_draws: Vec<Value>,
+    pending_effects: Vec<Value>,
+    effects: VecDeque<Value>,
+    effect_counter: i64,
+    timeline: VecDeque<Value>,
+    action_counter: i64,
+    log: VecDeque<Value>,
+    log_counter: i64,
+    hidden_turn_log: Option<(usize, i32, i64)>,
+    src: usize,
+    cand: HumanCandidate,
+    from_human_perform: bool,
+    was_interrupt: bool,
+    resolved_steps: Vec<crate::reactions::ReplayStep>,
+    deferred_pref_edits: Vec<(usize, crate::reactions::ReactionPref)>,
 }
 
 pub struct WebArena {
@@ -230,6 +260,14 @@ pub struct WebArena {
     candidates: HashMap<String, HumanCandidate>,
     action_views: Vec<Value>,
     areas: BTreeMap<String, Vec<[i32; 2]>>,
+    /// Rule 33 / Web Replay v36: pre-action checkpoint while a `PendingDecision` is open.
+    pending_checkpoint: Option<Box<WebArenaCheckpoint>>,
+    /// Rule 33 / Web Replay v36: resolved reaction choices (accept + decline) in order.
+    recorded_reactions: Vec<crate::reactions::ReactionReply>,
+    /// Rule 33 / Web Replay v36: deterministic input log for save/reload & replay.
+    recorded_inputs: Vec<crate::reactions::WebInputRecord>,
+    /// Initial seed (if free-RNG mode) for deterministic session replay export.
+    initial_seed: Option<u64>,
 }
 
 fn py_point_str(p: Option<Pos>) -> String {
@@ -312,7 +350,9 @@ impl WebArena {
         csrf_token: String,
         encounter_token: String,
     ) -> Result<Self, String> {
-        Self::with_trace(level, Trace::web_free(seed), revision, csrf_token, encounter_token, CURRENT_WEB_REPLAY_VERSION)
+        let mut a = Self::with_trace(level, Trace::web_free(seed), revision, csrf_token, encounter_token, CURRENT_WEB_REPLAY_VERSION)?;
+        a.initial_seed = Some(seed);
+        Ok(a)
     }
 
     pub fn with_replay_draws(
@@ -484,6 +524,10 @@ impl WebArena {
             candidates: HashMap::new(),
             action_views: Vec::new(),
             areas: BTreeMap::new(),
+            pending_checkpoint: None,
+            recorded_reactions: Vec::new(),
+            recorded_inputs: Vec::new(),
+            initial_seed: None,
         };
         arena.validate_placements_struct(&arena.placements.clone(), "ai")?;
         arena.push_log("Place figures, then Start combat. Each square is 5 feet.", "info", 0);
@@ -890,6 +934,18 @@ impl WebArena {
         fight.set_rule_version(web_replay_rule_version(self.replay_version));
         fight.web_events = Some(Vec::new());
         fight.web_replay_version = self.replay_version;
+        for (fi, &ri) in fight_to_roster.iter().enumerate() {
+            fight.units[fi].display_name = self.roster[ri].name.clone();
+        }
+        if self.replay_version >= 36 {
+            fight.web_human_reactions = true;
+            fight.web_manual_monsters = self.monster_control == "manual";
+            for u in &mut fight.units {
+                if u.team == 0 || fight.web_manual_monsters {
+                    u.reaction_pref = crate::reactions::ReactionPref::Ask;
+                }
+            }
+        }
         self.in_setup = false;
         self.fight_to_roster = fight_to_roster;
         self.roster_to_fight = roster_to_fight;
@@ -1029,6 +1085,9 @@ impl WebArena {
     }
 
     pub fn perform(&mut self, action_id: &str) -> Result<Value, String> {
+        if self.fight.as_ref().is_some_and(|f| f.pending_decision.is_some()) {
+            return Err("Answer the pending reaction prompt before acting.".to_string());
+        }
         if !self.can_act() {
             return Err("It is not a human-controlled combat turn.".to_string());
         }
@@ -1048,9 +1107,18 @@ impl WebArena {
         if self.replay_version >= 19 {
             self.fight.as_mut().unwrap().web_human_blind_attack = true;
         }
-        self.execute_candidate(actor, &cand);
+        if self.replay_version >= 36 {
+            self.recorded_inputs.push(crate::reactions::WebInputRecord::Perform {
+                action_id: action_id.to_string(),
+            });
+        }
+        self.execute_candidate_with_checkpoint(actor, &cand, true, interrupt);
         if let Some(f) = self.fight.as_mut() {
             f.web_human_blind_attack = prev_blind;
+        }
+        if self.fight.as_ref().is_some_and(|f| f.pending_decision.is_some()) {
+            self.revision += 1;
+            return Ok(self.state());
         }
         if interrupt {
             self.resume_interrupted_move();
@@ -1063,6 +1131,9 @@ impl WebArena {
     }
 
     pub fn end_turn(&mut self) -> Result<Value, String> {
+        if self.fight.as_ref().is_some_and(|f| f.pending_decision.is_some()) {
+            return Err("Answer the pending reaction prompt before ending the turn.".to_string());
+        }
         if !self.can_act() {
             return Err("It is not a human-controlled combat turn.".to_string());
         }
@@ -1070,6 +1141,14 @@ impl WebArena {
             if f.pending_rays(self.acting_unit(f)).is_some() {
                 return Err("Choose a target for the next Scorching Ray.".to_string());
             }
+            if self.replay_version >= 36 {
+                if let Some(msg) = f.command_blocks_end_turn(self.acting_unit(f)) {
+                    return Err(msg.to_string());
+                }
+            }
+        }
+        if self.replay_version >= 36 {
+            self.recorded_inputs.push(crate::reactions::WebInputRecord::EndTurn);
         }
         if self.interrupted_move.is_some() {
             self.resume_interrupted_move();
@@ -1080,12 +1159,259 @@ impl WebArena {
         Ok(self.state())
     }
 
+    /// Rule 33 / Web v36: answer an open `PendingDecision` (reaction or defender save choice).
+    /// Replays from the pre-action `WebArenaCheckpoint` with identical deterministic RNG draws
+    /// so OA, Shield, Uncanny Dodge, Cutting Words, Ready, DefenderSaveChoice, and any nested
+    /// continuations resolve cleanly with zero double-rolls or double-spends.
+    pub fn react(&mut self, window_id: u64, choice_id: &str) -> Result<Value, String> {
+        if self.in_setup || self.finished {
+            return Err("Combat is not active.".to_string());
+        }
+        let dec = {
+            let Some(f) = self.fight.as_ref() else {
+                return Err("No active fight.".to_string());
+            };
+            let Some(pd) = f.pending_decision.clone() else {
+                return Err("No pending reaction prompt.".to_string());
+            };
+            if pd.window_id != window_id {
+                return Err("That reaction prompt is no longer active.".to_string());
+            }
+            let is_decline = choice_id == "decline";
+            if is_decline && !pd.can_decline {
+                return Err("This choice cannot be declined; pick one of the available options.".to_string());
+            }
+            if !is_decline && !pd.options.iter().any(|o| o.id == choice_id) {
+                return Err(format!("Unknown reaction choice {choice_id:?}."));
+            }
+            if !f.decision_budget_valid(pd.actor, pd.class) {
+                return Err("Reactor is no longer eligible for this decision.".to_string());
+            }
+            pd
+        };
+
+        let actor_id = self.fight.as_ref().unwrap().units[dec.actor].id.clone();
+        let reply = crate::reactions::ReactionReply {
+            actor_id: actor_id.clone(),
+            window_kind: dec.window_key.clone(),
+            choice_id: choice_id.to_string(),
+        };
+        self.recorded_reactions.push(reply.clone());
+        if self.replay_version >= 36 {
+            self.recorded_inputs.push(crate::reactions::WebInputRecord::React {
+                actor_id,
+                window_kind: dec.window_key.clone(),
+                choice_id: choice_id.to_string(),
+            });
+        }
+
+        if let Some(mut cp) = self.pending_checkpoint.take() {
+            cp.resolved_steps.push(crate::reactions::ReplayStep::Reply(reply));
+            for (unit, pref) in cp.deferred_pref_edits.drain(..) {
+                cp.resolved_steps.push(crate::reactions::ReplayStep::SetPref { unit, pref });
+            }
+            let next_wid = self.fight.as_ref().unwrap().next_window_id;
+            let mut restored_fight = (*cp.fight_before).clone();
+            restored_fight.pending_checkpoint = None;
+            restored_fight.next_window_id = next_wid;
+            restored_fight.reaction_replay_queue = VecDeque::from(cp.resolved_steps.clone());
+            self.fight = Some(restored_fight);
+            self.interrupted_move = cp.interrupted_move.clone();
+            self.finished = cp.finished;
+            self.winner = cp.winner.clone();
+            self.pending_draws = cp.pending_draws.clone();
+            self.recorded_draws = cp.recorded_draws.clone();
+            self.pending_effects = cp.pending_effects.clone();
+            self.effects = cp.effects.clone();
+            self.effect_counter = cp.effect_counter;
+            self.timeline = cp.timeline.clone();
+            self.action_counter = cp.action_counter;
+            self.log = cp.log.clone();
+            self.log_counter = cp.log_counter;
+            self.hidden_turn_log = cp.hidden_turn_log;
+
+            let prev_blind = self.fight.as_ref().unwrap().web_human_blind_attack;
+            if cp.from_human_perform && self.replay_version >= 19 {
+                self.fight.as_mut().unwrap().web_human_blind_attack = true;
+            }
+            self.execute_candidate_inner(cp.src, &cp.cand);
+            if let Some(f) = self.fight.as_mut() {
+                f.web_human_blind_attack = prev_blind;
+                f.drain_replay_pref_edits();
+            }
+
+            if self.fight.as_ref().is_some_and(|f| f.pending_decision.is_some()) {
+                self.pending_checkpoint = Some(cp);
+            } else {
+                if cp.from_human_perform {
+                    if cp.was_interrupt {
+                        self.resume_interrupted_move();
+                    }
+                    if !self.finished && !self.fight.as_ref().unwrap().units[cp.src].conscious() {
+                        self.end_turn_flow();
+                    }
+                }
+            }
+        } else {
+            let f = self.fight.as_mut().unwrap();
+            f.answer_pending_decision(window_id, choice_id)?;
+            let events = self.fight.as_mut().unwrap().take_web_events();
+            self.process_non_action_events(events);
+            self.finish_if_needed();
+        }
+        self.revision += 1;
+        Ok(self.state())
+    }
+
+    /// Rule 33 / Web v36: update per-hero Always / Ask / Never reaction preference.
+    pub fn set_reaction_pref(&mut self, unit_id: &str, pref_str: &str) -> Result<Value, String> {
+        let Some(pref) = crate::reactions::ReactionPref::parse(pref_str) else {
+            return Err(format!("Invalid reaction preference {pref_str:?}; expected always, ask, or never."));
+        };
+        let Some(f) = self.fight.as_mut() else {
+            return Err("Combat has not started.".to_string());
+        };
+        let Some(u) = f.units.iter().position(|x| x.id == unit_id) else {
+            return Err(format!("Unknown unit {unit_id:?}."));
+        };
+        f.set_reaction_pref(u, pref);
+        if let Some(cp) = self.pending_checkpoint.as_mut() {
+            cp.deferred_pref_edits.push((u, pref));
+        }
+        if self.replay_version >= 36 {
+            self.recorded_inputs.push(crate::reactions::WebInputRecord::SetReactionPref {
+                unit_id: unit_id.to_string(),
+                pref: pref_str.to_string(),
+            });
+        }
+        self.revision += 1;
+        Ok(self.state())
+    }
+
+    /// Rule 33 / Web Replay v36: return all resolved reaction choices (accept + decline).
+    pub fn recorded_reactions(&self) -> Value {
+        json!(self.recorded_reactions)
+    }
+
+    /// Rule 33 / Web Replay v36: export deterministic session replay / save JSON.
+    /// Per `docs/REACTIONS.md`, live mid-prompt `PendingDecision` state is NEVER
+    /// serialized: reloading replays committed inputs + resolved reaction choices
+    /// and cleanly re-asks any still-open prompt with identical deterministic dice.
+    pub fn export_session_replay(&self) -> Value {
+        let placements: Vec<Value> = self.placements.iter()
+            .map(|p| json!({ "id": p.id, "x": p.x, "y": p.y }))
+            .collect();
+        json!({
+            "replay_version": self.replay_version,
+            "seed": self.initial_seed,
+            "placements": placements,
+            "monster_control": self.monster_control,
+            "inputs": self.recorded_inputs,
+            "reactions": self.recorded_reactions,
+        })
+    }
+
+    /// Rule 33 / Web Replay v36: rebuild a `WebArena` from an exported session replay
+    /// (including saves captured mid-prompt or at an inner nested decision prompt).
+    pub fn from_session_replay(
+        level: LevelInput,
+        replay: &Value,
+        csrf_token: String,
+        encounter_token: String,
+    ) -> Result<Self, String> {
+        let seed = replay.get("seed").and_then(Value::as_u64)
+            .ok_or_else(|| "Session replay missing integer seed.".to_string())?;
+        let rv = replay.get("replay_version").and_then(Value::as_u64)
+            .map(|v| v as u8)
+            .unwrap_or(CURRENT_WEB_REPLAY_VERSION);
+        let placements = replay.get("placements")
+            .ok_or_else(|| "Session replay missing placements.".to_string())?;
+        let mc = replay.get("monster_control")
+            .ok_or_else(|| "Session replay missing monster_control.".to_string())?;
+        let mut arena = Self::with_trace(level, Trace::web_free(seed), 0, csrf_token, encounter_token, rv)?;
+        arena.initial_seed = Some(seed);
+        arena.configure(placements, mc)?;
+        arena.start()?;
+        let inputs_val = replay.get("inputs").cloned().unwrap_or_else(|| json!([]));
+        let inputs: Vec<crate::reactions::WebInputRecord> = serde_json::from_value(inputs_val)
+            .map_err(|e| format!("Invalid session replay inputs: {e}"))?;
+        for inp in inputs {
+            match inp {
+                crate::reactions::WebInputRecord::Perform { action_id } => {
+                    arena.perform(&action_id)?;
+                }
+                crate::reactions::WebInputRecord::EndTurn => {
+                    arena.end_turn()?;
+                }
+                crate::reactions::WebInputRecord::Advance { autoplay } => {
+                    arena.advance(autoplay)?;
+                }
+                crate::reactions::WebInputRecord::SetReactionPref { unit_id, pref } => {
+                    arena.set_reaction_pref(&unit_id, &pref)?;
+                }
+                crate::reactions::WebInputRecord::React { actor_id, window_kind, choice_id } => {
+                    let wid = arena.fight.as_ref()
+                        .and_then(|f| f.pending_decision.as_ref())
+                        .ok_or_else(|| format!("Replay expected open {window_kind} prompt for {actor_id}, but none was open."))?
+                        .window_id;
+                    arena.react(wid, &choice_id)?;
+                }
+            }
+        }
+        Ok(arena)
+    }
+
+    fn autoplay_choice_for_pending(&self, pd: &crate::reactions::PendingDecision) -> String {
+        if pd.window_key == "shield" {
+            if let Some(o) = pd.options.iter().find(|o| o.id != "decline" && o.blocks_attack == Some(true)) {
+                return o.id.clone();
+            }
+            if pd.can_decline {
+                return "decline".to_string();
+            }
+        }
+        if pd.window_key == "grapple_shove_save" {
+            if let Some(f) = &self.fight {
+                let str_b = f.units[pd.actor].save_mod(crate::content::Ability::Str);
+                let dex_b = f.units[pd.actor].save_mod(crate::content::Ability::Dex);
+                let pick = if dex_b > str_b { "dex" } else { "str" };
+                if pd.options.iter().any(|o| o.id == pick) {
+                    return pick.to_string();
+                }
+            }
+        }
+        pd.options
+            .iter()
+            .find(|o| o.id != "decline")
+            .or_else(|| pd.options.first())
+            .map(|o| o.id.clone())
+            .unwrap_or_else(|| "decline".to_string())
+    }
+
     pub fn advance(&mut self, autoplay: bool) -> Result<Value, String> {
         if self.in_setup {
             return Err("Start combat before advancing turns.".to_string());
         }
         if self.finished {
             return Err("The battle has finished.".to_string());
+        }
+        if self.fight.as_ref().is_some_and(|f| f.pending_decision.is_some()) {
+            if !autoplay {
+                return Err("Answer the pending reaction prompt before advancing.".to_string());
+            }
+            // Run Watch / autoplay reaction choices through the exact same checkpoint
+            // continuation and input recording path as explicit user answers so multi-reactor
+            // chains complete cleanly and save/reload reproduces them bit-for-bit.
+            let mut guard = 0usize;
+            while let Some(pd) = self.fight.as_ref().and_then(|f| f.pending_decision.clone()) {
+                guard += 1;
+                if guard > 32 {
+                    break;
+                }
+                let cid = self.autoplay_choice_for_pending(&pd);
+                self.react(pd.window_id, &cid)?;
+            }
+            return Ok(self.state());
         }
         if self.interrupted_move.is_some() {
             if !autoplay {
@@ -1105,6 +1431,13 @@ impl WebArena {
                 self.hidden_turn_log = self.concealed_from_heroes(actor).then_some((actor, round, self.log_counter));
             }
         }
+        if self.replay_version >= 36 {
+            self.recorded_inputs.push(crate::reactions::WebInputRecord::Advance { autoplay });
+        }
+        let prev_human_react = self.fight.as_ref().unwrap().web_human_reactions;
+        if autoplay {
+            self.fight.as_mut().unwrap().web_human_reactions = false;
+        }
         let mut hit_cap = true;
         let mut actions_taken = 0;
         while actions_taken < ACTION_CAP || self.fight.as_ref().unwrap().pending_rays(actor).is_some() {
@@ -1120,15 +1453,40 @@ impl WebArena {
             }
             let chosen = self.fight.as_mut().unwrap().move_for(actor);
             let Some(act) = chosen else {
+                if self.replay_version >= 36 && actions_taken == 1 {
+                    let cmd_opt = self.fight.as_ref().and_then(|f| f.units[actor].command_word);
+                    if let Some((word, caster)) = cmd_opt {
+                        let who = self.unit_display_name(actor).to_string();
+                        let cname = self.unit_display_name(caster).to_string();
+                        let r = self.current_round();
+                        let msg = match word {
+                            crate::reactions::CommandWord::Approach => format!("{who} obeys Command (Approach) and ends its turn (within 5 ft of {cname})."),
+                            crate::reactions::CommandWord::Halt => format!("{who} obeys Command (Halt) and takes no actions or movement."),
+                            crate::reactions::CommandWord::Grovel => format!("{who} obeys Command (Grovel) and ends its turn Prone."),
+                            crate::reactions::CommandWord::Drop => format!("{who} obeys Command (Drop) and ends its turn."),
+                            crate::reactions::CommandWord::Flee => format!("{who} obeys Command (Flee) with no further route away from {cname}."),
+                        };
+                        self.push_log(&msg, "status", r);
+                    }
+                }
                 hit_cap = false;
                 break;
             };
             let cand = HumanCandidate { act, exhale_aim: None };
-            self.execute_candidate(actor, &cand);
-            if self.interrupted_move.is_some() {
+            self.execute_candidate_with_checkpoint(actor, &cand, false, false);
+            if self.fight.as_ref().is_some_and(|f| f.pending_decision.is_some()) {
+                self.fight.as_mut().unwrap().web_human_reactions = prev_human_react;
                 self.revision += 1;
                 return Ok(self.state());
             }
+            if self.interrupted_move.is_some() {
+                self.fight.as_mut().unwrap().web_human_reactions = prev_human_react;
+                self.revision += 1;
+                return Ok(self.state());
+            }
+        }
+        if let Some(f) = self.fight.as_mut() {
+            f.web_human_reactions = prev_human_react;
         }
         if hit_cap && !self.finished {
             let r = self.current_round();
@@ -1152,6 +1510,30 @@ impl WebArena {
 
     fn unit_content<'a>(&'a self, u: usize) -> &'a str {
         &self.roster[self.fight_to_roster[u]].content
+    }
+
+    fn format_ready_prepared(&self, actor: usize, prepared_key: &str) -> String {
+        if let Some(rest) = prepared_key.strip_prefix("atk:") {
+            let idx = rest.split(':').next().and_then(|s| s.parse::<usize>().ok());
+            if let Some(name) = idx.and_then(|i| {
+                self.fight.as_ref()
+                    .and_then(|f| f.units.get(actor))
+                    .and_then(|u| u.t.attacks.get(i))
+                    .map(|a| present_text::title_words(&a.name))
+            }) {
+                return name;
+            }
+        } else if let Some(rest) = prepared_key.strip_prefix("spell:") {
+            if let Some(skey) = rest.split(':').next() {
+                return self.spell_display_name(skey);
+            }
+        } else if let Some(rest) = prepared_key.strip_prefix("move:") {
+            let mut it = rest.split(',');
+            if let (Some(x), Some(y)) = (it.next(), it.next()) {
+                return format!("Move to [{x}, {y}]");
+            }
+        }
+        present_text::title_words(prepared_key)
     }
 
     fn spell_display_name(&self, key: &str) -> String {
@@ -1246,7 +1628,51 @@ impl WebArena {
         self.open_turn_loop();
     }
 
-    fn execute_candidate(&mut self, src: usize, cand: &HumanCandidate) {
+    fn execute_candidate_with_checkpoint(
+        &mut self,
+        src: usize,
+        cand: &HumanCandidate,
+        from_human_perform: bool,
+        was_interrupt: bool,
+    ) {
+        if self.replay_version >= 36
+            && self.fight.as_ref().is_some_and(|f| f.web_human_reactions)
+            && self.pending_checkpoint.is_none()
+        {
+            let mut fight_snap = self.fight.as_ref().unwrap().clone();
+            fight_snap.pending_checkpoint = None;
+            let cp = WebArenaCheckpoint {
+                fight_before: Box::new(fight_snap),
+                interrupted_move: self.interrupted_move.clone(),
+                finished: self.finished,
+                winner: self.winner.clone(),
+                pending_draws: self.pending_draws.clone(),
+                recorded_draws: self.recorded_draws.clone(),
+                pending_effects: self.pending_effects.clone(),
+                effects: self.effects.clone(),
+                effect_counter: self.effect_counter,
+                timeline: self.timeline.clone(),
+                action_counter: self.action_counter,
+                log: self.log.clone(),
+                log_counter: self.log_counter,
+                hidden_turn_log: self.hidden_turn_log,
+                src,
+                cand: cand.clone(),
+                from_human_perform,
+                was_interrupt,
+                resolved_steps: Vec::new(),
+                deferred_pref_edits: Vec::new(),
+            };
+            self.execute_candidate_inner(src, cand);
+            if self.fight.as_ref().is_some_and(|f| f.pending_decision.is_some()) {
+                self.pending_checkpoint = Some(Box::new(cp));
+            }
+            return;
+        }
+        self.execute_candidate_inner(src, cand);
+    }
+
+    fn execute_candidate_inner(&mut self, src: usize, cand: &HumanCandidate) {
         let round = self.current_round();
         let who = self.unit_display_name(src).to_string();
         let was_hidden = self.replay_version >= 19 && self.concealed_from_heroes(src);
@@ -1382,16 +1808,43 @@ impl WebArena {
                 self.fight.as_mut().unwrap().do_exhale_at(src, aim);
                 self.fight.as_mut().unwrap().expire_timed_conditions();
             } else {
-                self.fight.as_mut().unwrap().execute_action(src, &cand.act);
+                if self.replay_version >= 36 && self.fight.as_ref().is_some_and(|f| f.web_human_reactions) {
+                    self.fight.as_mut().unwrap().execute_action_inner(src, &cand.act);
+                } else {
+                    self.fight.as_mut().unwrap().execute_action(src, &cand.act);
+                }
+            }
+            if self.fight.as_ref().is_some_and(|f| f.pending_decision.is_some()) {
+                if self.replay_version >= 36 {
+                    if let Some(line) = deferred_spell_log {
+                        if !self.concealed_from_heroes(src) {
+                            self.push_log(&line, "spell", round);
+                        }
+                    }
+                    let evs = self.fight.as_mut().unwrap().take_web_events();
+                    if !evs.is_empty() {
+                        let _ = self.process_action_events(src, &cand.act, cand.exhale_aim, evs, was_hidden);
+                    }
+                }
+                return;
             }
             if let Some(line) = deferred_spell_log {
                 if !self.concealed_from_heroes(src) {
                     self.push_log(&line, "spell", round);
                 }
             }
-            let evs = self.fight.as_mut().unwrap().take_web_events();
+            let mut evs = self.fight.as_mut().unwrap().take_web_events();
+            let ready_split = if self.replay_version >= 36 {
+                evs.iter().position(|e| matches!(e, WebEv::ReadyFired { .. }))
+            } else {
+                None
+            };
+            let ready_tail = ready_split.map(|idx| evs.split_off(idx));
             let (moves, blind_hit_tgt) = self.process_action_events(src, &cand.act, cand.exhale_aim, evs, was_hidden);
             self.record_action(src, &cand.act, cand.exhale_aim, blind_hit_tgt, before, first_effect, moves, false);
+            if let Some(tail) = ready_tail {
+                self.process_ready_events(tail);
+            }
         }
 
         self.finish_if_needed();
@@ -1432,7 +1885,296 @@ impl WebArena {
         self.continue_move(mover, path, moves, oas);
     }
 
-    fn continue_move(&mut self, mover: usize, path: &[Pos], mut moves: Vec<Pos>, oas: Vec<(usize, usize)>) {
+    fn continue_move(&mut self, mover: usize, path: &[Pos], moves: Vec<Pos>, oas: Vec<(usize, usize)>) {
+        if self.replay_version >= 36 {
+            self.continue_move_v36(mover, path, moves, oas);
+            return;
+        }
+        self.continue_move_legacy(mover, path, moves, oas);
+    }
+
+    /// Web Replay v36: interleave Opportunity Attacks (before leaving `moves[step - 1]`)
+    /// and Readied movement/visibility triggers (immediately upon stepping into `moves[step]`),
+    /// pausing cleanly via checkpoint-replay and resuming the legal remainder of the path.
+    fn continue_move_v36(&mut self, mover: usize, path: &[Pos], mut moves: Vec<Pos>, oas: Vec<(usize, usize)>) {
+        let mut cursor = 0usize;
+        let mut oa_pos = 0usize;
+        let mut step_idx = 1usize;
+
+        while step_idx < moves.len() {
+            // Phase A: Opportunity Attacks triggered by leaving moves[step_idx - 1].
+            let mut stopped = false;
+            while oa_pos < oas.len() && oas[oa_pos].1 == step_idx {
+                let (reactor, index) = oas[oa_pos];
+                oa_pos += 1;
+                if index - 1 > cursor {
+                    let before = self.presentation_snapshot();
+                    let effect = self.effect_counter;
+                    let prefix = moves[cursor..index].to_vec();
+                    let action = Act::Move(prefix.clone());
+                    let f = self.fight.as_mut().unwrap();
+                    f.commit_move_prefix(mover, prefix, true);
+                    let events = f.take_web_events();
+                    let (trail, hidden) = self.process_action_events(mover, &action, None, events, false);
+                    self.record_action(mover, &action, None, hidden, before, effect, trail, false);
+                    cursor = index - 1;
+                }
+                let original: Vec<Pos> = moves[cursor..index].to_vec();
+                let (was_prone, was_turned) = {
+                    let f = self.fight.as_ref().unwrap();
+                    (f.units[mover].prone(), f.is_turned(mover))
+                };
+                let (skip, replayed, ask_opts) = {
+                    let f = self.fight.as_mut().unwrap();
+                    if !f.units[mover].conscious()
+                        || !f.units[reactor].conscious()
+                        || f.units[reactor].incapacitated()
+                        || f.units[reactor].reaction <= 0
+                    {
+                        (true, None, None)
+                    } else {
+                        let pref = f.effective_reaction_pref(reactor);
+                        if pref == crate::reactions::ReactionPref::Never {
+                            (true, None, None)
+                        } else if let Some(rep) = f.take_replayed_reply(reactor, "oa") {
+                            (false, Some(rep), None)
+                        } else if f.is_interactive_reactor(reactor) && pref == crate::reactions::ReactionPref::Ask {
+                            let opts = f.oa_options_for_reactor(reactor, mover);
+                            if opts.is_empty() { (true, None, None) } else { (false, None, Some(opts)) }
+                        } else {
+                            (false, None, None)
+                        }
+                    }
+                };
+                if skip {
+                    continue;
+                }
+                if let Some(opts) = ask_opts {
+                    let mname = self.unit_display_name(mover).to_string();
+                    let turn_idx = self.fight.as_ref().unwrap().turn_idx;
+                    let dec = crate::reactions::PendingDecision {
+                        window_id: 0,
+                        window_key: "oa".into(),
+                        class: crate::reactions::DecisionClass::GenuineReaction,
+                        actor: reactor,
+                        active_turn_idx: turn_idx,
+                        title: "Opportunity Attack".into(),
+                        prompt: format!("{mname} leaves your reach. Take an Opportunity Attack?"),
+                        trigger_unit: Some(mover),
+                        options: opts,
+                        decline_label: "Decline".into(),
+                        can_decline: true,
+                        kind: crate::reactions::PendingWindowKind::OpportunityAttack {
+                            mover,
+                            path: moves.clone(),
+                            step_index: index,
+                            remaining_reactors: oas[oa_pos..].to_vec(),
+                            cursor,
+                        },
+                    };
+                    self.fight.as_mut().unwrap().open_pending_decision(dec);
+                    return;
+                }
+                if let Some(rep) = replayed {
+                    if rep == "decline" {
+                        continue;
+                    }
+                    let oa_before = self.presentation_snapshot();
+                    let oa_first_effect = self.effect_counter;
+                    let oa_act_opt: Option<Act> = if let Some(rest) = rep.strip_prefix("oa_atk:") {
+                        rest.parse::<usize>().ok().map(|atk| Act::Attack { atk, target: mover, reaction: true })
+                    } else if rep == "oa_grapple" {
+                        Some(Act::Grapple { target: mover, reaction: true })
+                    } else if rep == "oa_shove_prone" {
+                        Some(Act::Shove { target: mover, push: false, reaction: true })
+                    } else if rep == "oa_shove_push" {
+                        Some(Act::Shove { target: mover, push: true, reaction: true })
+                    } else {
+                        None
+                    };
+                    if let Some(oa) = oa_act_opt {
+                        if !self.concealed_from_heroes(mover) && !self.concealed_from_heroes(reactor) {
+                            let (x, y) = moves[index - 1];
+                            let name = self.unit_display_name(mover);
+                            let enemy = self.unit_display_name(reactor);
+                            self.push_log(&format!("{enemy} makes an opportunity attack as {name} tries to leave [{x}, {y}]."), "info", self.current_round());
+                        }
+                        let interactive = self.human_controlled_fight(reactor);
+                        {
+                            let f = self.fight.as_mut().unwrap();
+                            f.interactive_champion = interactive.then_some(reactor);
+                            match oa {
+                                Act::Attack { atk, target, .. } => f.execute_oa_attack(reactor, atk, target),
+                                Act::Grapple { target, .. } => f.do_grapple(reactor, target, true),
+                                Act::Shove { target, push, .. } => f.do_shove(reactor, target, push, true),
+                                _ => {}
+                            }
+                            f.interactive_champion = None;
+                        }
+                        if self.fight.as_ref().is_some_and(|f| f.pending_decision.is_some()) {
+                            return;
+                        }
+                        let oa_evs = self.fight.as_mut().unwrap().take_web_events();
+                        let (oa_moves, oa_blind_tgt) = self.process_action_events(reactor, &oa, None, oa_evs, false);
+                        self.record_action(reactor, &oa, None, oa_blind_tgt, oa_before, oa_first_effect, oa_moves, true);
+                    }
+                } else {
+                    let oa_act = self.fight.as_mut().unwrap().opportunity_attack_listener(reactor, mover);
+                    if let Some(Act::Attack { atk, target, .. }) = oa_act {
+                        let oa = Act::Attack { atk, target, reaction: true };
+                        if !self.concealed_from_heroes(mover) && !self.concealed_from_heroes(reactor) {
+                            let (x, y) = moves[index - 1];
+                            let name = self.unit_display_name(mover);
+                            let enemy = self.unit_display_name(reactor);
+                            self.push_log(&format!("{enemy} makes an opportunity attack as {name} tries to leave [{x}, {y}]."), "info", self.current_round());
+                        }
+                        let oa_before = self.presentation_snapshot();
+                        let oa_first_effect = self.effect_counter;
+                        let interactive = self.human_controlled_fight(reactor);
+                        let f = self.fight.as_mut().unwrap();
+                        f.interactive_champion = interactive.then_some(reactor);
+                        f.execute_oa_attack(reactor, atk, target);
+                        f.interactive_champion = None;
+                        if self.fight.as_ref().is_some_and(|f| f.pending_decision.is_some()) {
+                            return;
+                        }
+                        let oa_evs = self.fight.as_mut().unwrap().take_web_events();
+                        let (oa_moves, oa_blind_tgt) = self.process_action_events(reactor, &oa, None, oa_evs, false);
+                        self.record_action(reactor, &oa, None, oa_blind_tgt, oa_before, oa_first_effect, oa_moves, true);
+                    }
+                }
+                let stop = {
+                    let f = self.fight.as_ref().unwrap();
+                    !f.units[mover].conscious()
+                        || (f.units[mover].prone() && (!was_prone || !f.creature_space_rules))
+                        || (was_turned && !f.is_turned(mover))
+                        || f.units[mover].is_grappled()
+                };
+                if self.fight.as_ref().unwrap().units[reactor].champion_movement > 0 {
+                    let remaining = if stop {
+                        Vec::new()
+                    } else {
+                        oas[oa_pos..].iter().map(|&(r, i)| (r, i - cursor)).collect()
+                    };
+                    self.interrupted_move = Some(InterruptedMove {
+                        champion: reactor,
+                        mover,
+                        requested: path.to_vec(),
+                        moves: if stop { original } else { moves[cursor..].to_vec() },
+                        opportunities: remaining,
+                    });
+                    let name = self.unit_display_name(reactor).to_owned();
+                    self.push_log(&format!("{name} can move up to half speed after the critical hit."), "info", self.current_round());
+                    return;
+                }
+                if stop {
+                    moves.truncate(index);
+                    stopped = true;
+                    break;
+                }
+            }
+            if stopped {
+                break;
+            }
+
+            // Phase B: Step into moves[step_idx] and check Ready triggers right at the qualifying square!
+            let prev_sq = moves[step_idx - 1];
+            let cur_sq = moves[step_idx];
+            if self.fight.as_ref().is_some_and(|f| f.step_has_ready_trigger(mover, prev_sq, cur_sq)) {
+                let seen_at_prev: Vec<bool> = {
+                    let f = self.fight.as_ref().unwrap();
+                    (0..f.units.len()).map(|r| f.can_see_unit_at(r, mover, prev_sq)).collect()
+                };
+                let before = self.presentation_snapshot();
+                let effect = self.effect_counter;
+                let seg = moves[cursor..=step_idx].to_vec();
+                let action = Act::Move(seg.clone());
+                let in_transit = step_idx + 1 < moves.len();
+                {
+                    let f = self.fight.as_mut().unwrap();
+                    f.lapse_cleave(mover);
+                    f.commit_move_prefix(mover, seg, in_transit);
+                }
+                let events = self.fight.as_mut().unwrap().take_web_events();
+                let (trail, hidden) = self.process_action_events(mover, &action, None, events, false);
+                self.record_action(mover, &action, None, hidden, before, effect, trail, false);
+                cursor = step_idx;
+
+                let (pos_at_step, was_prone, was_turned) = {
+                    let f = self.fight.as_ref().unwrap();
+                    (f.units[mover].pos, f.units[mover].prone(), f.is_turned(mover))
+                };
+                let step_pair = [prev_sq, cur_sq];
+                self.fight.as_mut().unwrap().dispatch_ready_triggers_with_prev_sight("movement", mover, Some(&step_pair), &seen_at_prev);
+                let r_evs = self.fight.as_mut().unwrap().take_web_events();
+                if !r_evs.is_empty() {
+                    self.process_ready_events(r_evs);
+                }
+                if self.fight.as_ref().is_some_and(|f| f.pending_decision.is_some()) {
+                    return;
+                }
+                if self.fight.as_ref().is_some_and(|f| f.units[mover].conscious() && f.units[mover].pos == pos_at_step) {
+                    self.fight.as_mut().unwrap().dispatch_ready_triggers_with_prev_sight("becomes_visible", mover, Some(&step_pair), &seen_at_prev);
+                    let r_evs2 = self.fight.as_mut().unwrap().take_web_events();
+                    if !r_evs2.is_empty() {
+                        self.process_ready_events(r_evs2);
+                    }
+                    if self.fight.as_ref().is_some_and(|f| f.pending_decision.is_some()) {
+                        return;
+                    }
+                }
+                let ready_stopped = {
+                    let f = self.fight.as_ref().unwrap();
+                    !f.units[mover].conscious()
+                        || f.units[mover].pos != pos_at_step
+                        || f.units[mover].movement <= 0
+                        || (f.units[mover].prone() && (!was_prone || !f.creature_space_rules))
+                        || (was_turned && !f.is_turned(mover))
+                        || f.units[mover].is_grappled()
+                };
+                if ready_stopped {
+                    {
+                        let f = self.fight.as_mut().unwrap();
+                        if f.units[mover].unconscious() {
+                            f.units[mover].movement = 0;
+                        }
+                        f.expire_timed_conditions();
+                    }
+                    return;
+                }
+            }
+
+            step_idx += 1;
+        }
+
+        // Phase C: Commit any remaining movement tail after the last OA/Ready split.
+        {
+            let f = self.fight.as_mut().unwrap();
+            if f.units[mover].unconscious() {
+                f.units[mover].movement = 0;
+            }
+        }
+        if cursor + 1 < moves.len() {
+            let move_before = self.presentation_snapshot();
+            let move_first_effect = self.effect_counter;
+            {
+                let f = self.fight.as_mut().unwrap();
+                f.lapse_cleave(mover);
+                f.commit_move_segment(mover, moves[cursor..].to_vec());
+                f.expire_timed_conditions();
+            }
+            let mv_evs = self.fight.as_mut().unwrap().take_web_events();
+            let mv_act = Act::Move(path.to_vec());
+            let (executed_moves, mv_blind_tgt) = self.process_action_events(mover, &mv_act, None, mv_evs, false);
+            self.record_action(mover, &mv_act, None, mv_blind_tgt, move_before, move_first_effect, executed_moves, false);
+        } else {
+            let f = self.fight.as_mut().unwrap();
+            f.lapse_cleave(mover);
+            f.expire_timed_conditions();
+        }
+    }
+
+    fn continue_move_legacy(&mut self, mover: usize, path: &[Pos], mut moves: Vec<Pos>, oas: Vec<(usize, usize)>) {
         let mut cursor = 0;
         let mut oas = oas.into_iter();
         while let Some((reactor, index)) = oas.next() {
@@ -1453,31 +2195,154 @@ impl WebArena {
                 let f = self.fight.as_ref().unwrap();
                 (f.units[mover].prone(), f.rule_version >= 31 && f.is_turned(mover))
             };
-            let oa_act = self.fight.as_mut().unwrap().opportunity_attack_listener(reactor, mover);
-            if let Some(Act::Attack { atk, target, .. }) = oa_act {
-                let oa = Act::Attack { atk, target, reaction: true };
-                if self.replay_version >= 7 && !self.concealed_from_heroes(mover) && !self.concealed_from_heroes(reactor) {
-                    let (x, y) = moves[index - 1];
-                    let name = self.unit_display_name(mover);
-                    let enemy = self.unit_display_name(reactor);
-                    self.push_log(&format!("{enemy} makes an opportunity attack as {name} tries to leave [{x}, {y}]."), "info", self.current_round());
+            if self.replay_version >= 36 {
+                let (skip, replayed, ask_opts) = {
+                    let f = self.fight.as_mut().unwrap();
+                    if !f.units[mover].conscious()
+                        || !f.units[reactor].conscious()
+                        || f.units[reactor].incapacitated()
+                        || f.units[reactor].reaction <= 0
+                    {
+                        (true, None, None)
+                    } else {
+                        let pref = f.effective_reaction_pref(reactor);
+                        if pref == crate::reactions::ReactionPref::Never {
+                            (true, None, None)
+                        } else if let Some(rep) = f.take_replayed_reply(reactor, "oa") {
+                            (false, Some(rep), None)
+                        } else if f.is_interactive_reactor(reactor) && pref == crate::reactions::ReactionPref::Ask {
+                            let opts = f.oa_options_for_reactor(reactor, mover);
+                            if opts.is_empty() { (true, None, None) } else { (false, None, Some(opts)) }
+                        } else {
+                            (false, None, None)
+                        }
+                    }
+                };
+                if skip {
+                    continue;
                 }
-                let oa_before = self.presentation_snapshot();
-                let oa_first_effect = self.effect_counter;
-                let interactive = self.human_controlled_fight(reactor);
-                let f = self.fight.as_mut().unwrap();
-                f.interactive_champion = interactive.then_some(reactor);
-                f.execute_oa_attack(reactor, atk, target);
-                f.interactive_champion = None;
-                let oa_evs = self.fight.as_mut().unwrap().take_web_events();
-                let (oa_moves, oa_blind_tgt) = self.process_action_events(reactor, &oa, None, oa_evs, false);
-                self.record_action(reactor, &oa, None, oa_blind_tgt, oa_before, oa_first_effect, oa_moves, true);
+                if let Some(opts) = ask_opts {
+                    let mname = self.unit_display_name(mover).to_string();
+                    let turn_idx = self.fight.as_ref().unwrap().turn_idx;
+                    let dec = crate::reactions::PendingDecision {
+                        window_id: 0,
+                        window_key: "oa".into(),
+                        class: crate::reactions::DecisionClass::GenuineReaction,
+                        actor: reactor,
+                        active_turn_idx: turn_idx,
+                        title: "Opportunity Attack".into(),
+                        prompt: format!("{mname} leaves your reach. Take an Opportunity Attack?"),
+                        trigger_unit: Some(mover),
+                        options: opts,
+                        decline_label: "Decline".into(),
+                        can_decline: true,
+                        kind: crate::reactions::PendingWindowKind::OpportunityAttack {
+                            mover,
+                            path: moves.clone(),
+                            step_index: index,
+                            remaining_reactors: oas.collect(),
+                            cursor,
+                        },
+                    };
+                    self.fight.as_mut().unwrap().open_pending_decision(dec);
+                    return;
+                }
+                if let Some(rep) = replayed {
+                    if rep == "decline" {
+                        continue;
+                    }
+                    let oa_before = self.presentation_snapshot();
+                    let oa_first_effect = self.effect_counter;
+                    let oa_act_opt: Option<Act> = if let Some(rest) = rep.strip_prefix("oa_atk:") {
+                        rest.parse::<usize>().ok().map(|atk| Act::Attack { atk, target: mover, reaction: true })
+                    } else if rep == "oa_grapple" {
+                        Some(Act::Grapple { target: mover, reaction: true })
+                    } else if rep == "oa_shove_prone" {
+                        Some(Act::Shove { target: mover, push: false, reaction: true })
+                    } else if rep == "oa_shove_push" {
+                        Some(Act::Shove { target: mover, push: true, reaction: true })
+                    } else {
+                        None
+                    };
+                    if let Some(oa) = oa_act_opt {
+                        if !self.concealed_from_heroes(mover) && !self.concealed_from_heroes(reactor) {
+                            let (x, y) = moves[index - 1];
+                            let name = self.unit_display_name(mover);
+                            let enemy = self.unit_display_name(reactor);
+                            self.push_log(&format!("{enemy} makes an opportunity attack as {name} tries to leave [{x}, {y}]."), "info", self.current_round());
+                        }
+                        let interactive = self.human_controlled_fight(reactor);
+                        {
+                            let f = self.fight.as_mut().unwrap();
+                            f.interactive_champion = interactive.then_some(reactor);
+                            match oa {
+                                Act::Attack { atk, target, .. } => f.execute_oa_attack(reactor, atk, target),
+                                Act::Grapple { target, .. } => f.do_grapple(reactor, target, true),
+                                Act::Shove { target, push, .. } => f.do_shove(reactor, target, push, true),
+                                _ => {}
+                            }
+                            f.interactive_champion = None;
+                        }
+                        if self.fight.as_ref().is_some_and(|f| f.pending_decision.is_some()) {
+                            return;
+                        }
+                        let oa_evs = self.fight.as_mut().unwrap().take_web_events();
+                        let (oa_moves, oa_blind_tgt) = self.process_action_events(reactor, &oa, None, oa_evs, false);
+                        self.record_action(reactor, &oa, None, oa_blind_tgt, oa_before, oa_first_effect, oa_moves, true);
+                    }
+                } else {
+                    let oa_act = self.fight.as_mut().unwrap().opportunity_attack_listener(reactor, mover);
+                    if let Some(Act::Attack { atk, target, .. }) = oa_act {
+                        let oa = Act::Attack { atk, target, reaction: true };
+                        if !self.concealed_from_heroes(mover) && !self.concealed_from_heroes(reactor) {
+                            let (x, y) = moves[index - 1];
+                            let name = self.unit_display_name(mover);
+                            let enemy = self.unit_display_name(reactor);
+                            self.push_log(&format!("{enemy} makes an opportunity attack as {name} tries to leave [{x}, {y}]."), "info", self.current_round());
+                        }
+                        let oa_before = self.presentation_snapshot();
+                        let oa_first_effect = self.effect_counter;
+                        let interactive = self.human_controlled_fight(reactor);
+                        let f = self.fight.as_mut().unwrap();
+                        f.interactive_champion = interactive.then_some(reactor);
+                        f.execute_oa_attack(reactor, atk, target);
+                        f.interactive_champion = None;
+                        if self.fight.as_ref().is_some_and(|f| f.pending_decision.is_some()) {
+                            return;
+                        }
+                        let oa_evs = self.fight.as_mut().unwrap().take_web_events();
+                        let (oa_moves, oa_blind_tgt) = self.process_action_events(reactor, &oa, None, oa_evs, false);
+                        self.record_action(reactor, &oa, None, oa_blind_tgt, oa_before, oa_first_effect, oa_moves, true);
+                    }
+                }
+            } else {
+                let oa_act = self.fight.as_mut().unwrap().opportunity_attack_listener(reactor, mover);
+                if let Some(Act::Attack { atk, target, .. }) = oa_act {
+                    let oa = Act::Attack { atk, target, reaction: true };
+                    if self.replay_version >= 7 && !self.concealed_from_heroes(mover) && !self.concealed_from_heroes(reactor) {
+                        let (x, y) = moves[index - 1];
+                        let name = self.unit_display_name(mover);
+                        let enemy = self.unit_display_name(reactor);
+                        self.push_log(&format!("{enemy} makes an opportunity attack as {name} tries to leave [{x}, {y}]."), "info", self.current_round());
+                    }
+                    let oa_before = self.presentation_snapshot();
+                    let oa_first_effect = self.effect_counter;
+                    let interactive = self.human_controlled_fight(reactor);
+                    let f = self.fight.as_mut().unwrap();
+                    f.interactive_champion = interactive.then_some(reactor);
+                    f.execute_oa_attack(reactor, atk, target);
+                    f.interactive_champion = None;
+                    let oa_evs = self.fight.as_mut().unwrap().take_web_events();
+                    let (oa_moves, oa_blind_tgt) = self.process_action_events(reactor, &oa, None, oa_evs, false);
+                    self.record_action(reactor, &oa, None, oa_blind_tgt, oa_before, oa_first_effect, oa_moves, true);
+                }
             }
             let stop = {
                 let f = self.fight.as_ref().unwrap();
                 !f.units[mover].conscious()
                     || (f.units[mover].prone() && (!was_prone || !f.creature_space_rules))
                     || (was_turned && !f.is_turned(mover))
+                    || (self.replay_version >= 36 && f.units[mover].is_grappled())
             };
             if self.fight.as_ref().unwrap().units[reactor].champion_movement > 0 {
                 let remaining = if stop { Vec::new() } else { oas.map(|(r, i)| (r, i - cursor)).collect() };
@@ -1515,6 +2380,20 @@ impl WebArena {
         let mv_act = Act::Move(path.to_vec());
         let (executed_moves, mv_blind_tgt) = self.process_action_events(mover, &mv_act, None, mv_evs, false);
         self.record_action(mover, &mv_act, None, mv_blind_tgt, move_before, move_first_effect, executed_moves, false);
+        if self.replay_version >= 36 && self.fight.as_ref().is_some_and(|f| f.pending_decision.is_none()) && moves.len() >= 2 {
+            self.fight.as_mut().unwrap().dispatch_ready_triggers("movement", mover, Some(&moves));
+            let r_evs = self.fight.as_mut().unwrap().take_web_events();
+            if !r_evs.is_empty() {
+                self.process_non_action_events(r_evs);
+            }
+            if self.fight.as_ref().is_some_and(|f| f.pending_decision.is_none()) {
+                self.fight.as_mut().unwrap().dispatch_ready_triggers("becomes_visible", mover, Some(&moves));
+                let r_evs2 = self.fight.as_mut().unwrap().take_web_events();
+                if !r_evs2.is_empty() {
+                    self.process_non_action_events(r_evs2);
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------
@@ -1589,6 +2468,84 @@ impl WebArena {
                 });
                 self.push_effect(effect.as_object().unwrap().clone());
             }
+        }
+    }
+
+    /// Process events emitted by Ready trigger dispatches so released attacks,
+    /// spells, and moves log their full hit/miss/damage/save lines and timeline entries.
+    fn process_ready_events(&mut self, evs: Vec<WebEv>) {
+        if evs.is_empty() {
+            return;
+        }
+        let mut split_indices: Vec<usize> = evs
+            .iter()
+            .enumerate()
+            .filter_map(|(i, e)| matches!(e, WebEv::ReadyFired { .. }).then_some(i))
+            .collect();
+        if split_indices.is_empty() {
+            self.process_non_action_events(evs);
+            return;
+        }
+        split_indices.push(evs.len());
+        let mut iter = evs.into_iter().enumerate().peekable();
+        // Any non-Ready events before the first ReadyFired
+        let first_idx = split_indices[0];
+        if first_idx > 0 {
+            let mut prefix = Vec::with_capacity(first_idx);
+            while let Some(&(i, _)) = iter.peek() {
+                if i >= first_idx { break; }
+                prefix.push(iter.next().unwrap().1);
+            }
+            self.process_non_action_events(prefix);
+        }
+        for win in split_indices.windows(2) {
+            let end_idx = win[1];
+            let mut seg = Vec::new();
+            while let Some(&(i, _)) = iter.peek() {
+                if i >= end_idx { break; }
+                seg.push(iter.next().unwrap().1);
+            }
+            if seg.is_empty() {
+                continue;
+            }
+            let (readier, trigger_unit, prepared_key) = match &seg[0] {
+                WebEv::ReadyFired { actor, trigger_unit, prepared_key } => (*actor, *trigger_unit, prepared_key.clone()),
+                _ => {
+                    self.process_non_action_events(seg);
+                    continue;
+                }
+            };
+            let synth_act = if let Some(rest) = prepared_key.strip_prefix("atk:") {
+                let atk = rest.split(':').next().and_then(|s| s.parse::<usize>().ok()).unwrap_or(0);
+                Act::Attack { atk, target: trigger_unit, reaction: true }
+            } else if let Some(rest) = prepared_key.strip_prefix("spell:") {
+                let mut parts = rest.split(':');
+                let sp_key = parts.next().unwrap_or("");
+                let lv = parts.next().and_then(|s| s.parse::<i32>().ok()).unwrap_or(0);
+                if let Some(sp) = SpellId::from_key(sp_key) {
+                    let point = self.fight.as_ref().and_then(|f| f.units.get(trigger_unit).map(|u| u.pos));
+                    Act::Spell(Box::new(Cast {
+                        spell: sp,
+                        at_level: lv,
+                        free: true,
+                        targets: vec![trigger_unit],
+                        multi: false,
+                        point,
+                        mm: None,
+                        heightened_target: None,
+                        dt: None,
+                        cmd: None,
+                    }))
+                } else {
+                    Act::Attack { atk: 0, target: trigger_unit, reaction: true }
+                }
+            } else {
+                Act::Move(Vec::new())
+            };
+            let before = self.presentation_snapshot();
+            let first_effect = self.effect_counter;
+            let (moves, blind_tgt) = self.process_action_events(readier, &synth_act, None, seg, false);
+            self.record_action(readier, &synth_act, None, blind_tgt, before, first_effect, moves, true);
         }
     }
 
@@ -2075,8 +3032,22 @@ impl WebArena {
                             self.push_log_raw(&format!("{who} attempts to hide, and slips out of sight."), "status", round);
                         }
                     } else if !(self.replay_version >= 19 && was_hidden) {
-                        let who = self.unit_display_name(actor);
-                        let result = if seen { "an enemy can see the attempt" } else if total < 15 { "the check falls short" } else { "the creature is hidden" };
+                        let who = self.unit_display_name(actor).to_string();
+                        let result = if self.replay_version >= 36 {
+                            if seen {
+                                "fails — an enemy can see the attempt".to_string()
+                            } else if total < 15 {
+                                "fails — the check falls short".to_string()
+                            } else {
+                                format!("{who} is hidden")
+                            }
+                        } else if seen {
+                            "an enemy can see the attempt".to_string()
+                        } else if total < 15 {
+                            "the check falls short".to_string()
+                        } else {
+                            "the creature is hidden".to_string()
+                        };
                         self.push_log(&format!("{who} attempts to hide (Stealth {total} vs DC 15), and {result}."), "status", round);
                     }
                 }
@@ -2349,6 +3320,8 @@ impl WebArena {
                         && !self.concealed_from_heroes(src);
                     let pretty_atk = if self.replay_version >= 7 && spell_style.is_some() {
                         self.spell_display_name(spell_style.unwrap())
+                    } else if self.replay_version >= 36 {
+                        present_text::title_words(attack_name)
                     } else { attack_name.replace('_', " ") };
                     let check = atk_roll_fmt.as_deref().map(|r| format!(" (attack {r})")).unwrap_or_default();
                     let mod_note = if self.replay_version >= 29 {
@@ -2375,7 +3348,11 @@ impl WebArena {
                         };
                         let damage = dt.map(|ty| {
                             let roll = dmg_roll_fmt.as_deref().map(|r| format!(" ({r})")).unwrap_or_default();
-                            format!(" and takes {applied_damage} {} damage{roll}{mod_note}", ty.name())
+                            if self.replay_version >= 36 && resisted && !immune && raw_damage > applied_damage && matches!(result, SaveOutcome::Made) {
+                                format!(" and takes {applied_damage} {} damage{roll} (half on save, then resisted)", ty.name())
+                            } else {
+                                format!(" and takes {applied_damage} {} damage{roll}{mod_note}", ty.name())
+                            }
                         }).unwrap_or_default();
                         let potent = self.replay_version >= 15 && matches!(result, SaveOutcome::Made)
                             && matches!(spell_style, Some("acid_splash" | "sacred_flame"))
@@ -2409,6 +3386,8 @@ impl WebArena {
                             "already has Aid of equal or greater strength"
                         } else { "is unaffected by Aid" };
                         self.push_log(&format!("{tgt_name} {reason}."), "info", round);
+                    } else if self.replay_version >= 36 && spell_style == Some("magic_missile") {
+                        self.push_log(&format!("{tgt_name}'s Shield blocks {src_name}'s Magic Missile dart."), "miss", round);
                     } else {
                         self.push_log(&format!("{src_name}: {pretty_atk} misses {tgt_name}{check}."), "miss", round);
                     }
@@ -2513,7 +3492,12 @@ impl WebArena {
                         let name = self.unit_display_name(u);
                         let source = self.unit_display_name(attacker);
                         let attack = present_text::title_words(attack_name);
-                        self.push_log(&format!("{name} casts Shield against {source}'s {attack} (attack {total} vs AC {ac}), spending a level {slot_level} slot. AC rises to {}.", ac + 5), "status", round);
+                        if self.replay_version >= 36 && (attack_name == "magic_missile" || (total == 0 && ac == 0)) {
+                            let new_ac = self.fight.as_ref().map(|f| f.units[u].t.ac + 5).unwrap_or(ac + 5);
+                            self.push_log(&format!("{name} casts Shield against {source}'s Magic Missile, spending a level {slot_level} slot. AC rises to {new_ac} and Magic Missile deals no damage."), "status", round);
+                        } else {
+                            self.push_log(&format!("{name} casts Shield against {source}'s {attack} (attack {total} vs AC {ac}), spending a level {slot_level} slot. AC rises to {}.", ac + 5), "status", round);
+                        }
                     } else if self.replay_version >= 5 {
                         let name = self.unit_display_name(u);
                         self.push_log(&format!("{name} casts Shield as a reaction, spending a level {slot_level} slot for +5 AC."), "status", round);
@@ -2555,7 +3539,12 @@ impl WebArena {
                 }
                 WebEv::ConcentrationLost { caster, spell, reason } => {
                     let who = self.unit_display_name(caster);
-                    self.push_log(&format!("{who} loses concentration on {} ({reason}).", spell.name()), "status", round);
+                    let sname = if self.replay_version >= 36 {
+                        self.spell_display_name(spell.key())
+                    } else {
+                        spell.name().to_string()
+                    };
+                    self.push_log(&format!("{who} loses concentration on {sname} ({reason})."), "status", round);
                 }
                 WebEv::ConcentrationReplaced { caster, prior, label } => {
                     if !self.concealed_from_heroes(caster) {
@@ -2678,7 +3667,19 @@ impl WebArena {
                         } else { present_text::title_words(style_key) };
                         let show_roll = style_key != "divine_spark" || self.replay_version >= 29;
                         let roll = roll.filter(|_| show_roll).map(|r| format!(" ({r})")).unwrap_or_default();
-                        self.push_log(&format!("{name} regains {healed} HP from {spell}{roll}."), "spell", round);
+                        let capped_msg = if self.replay_version >= 36 && healed == 0 {
+                            format!("{name} is already at full HP ({spell}{roll}).")
+                        } else if self.replay_version >= 36 {
+                            let rolled_gt = roll.rsplit('=').next().and_then(|s| s.trim().trim_end_matches(')').parse::<i32>().ok()).is_some_and(|raw| raw > healed);
+                            if rolled_gt {
+                                format!("{name} regains {healed} HP from {spell}{roll} (capped at max HP).")
+                            } else {
+                                format!("{name} regains {healed} HP from {spell}{roll}.")
+                            }
+                        } else {
+                            format!("{name} regains {healed} HP from {spell}{roll}.")
+                        };
+                        self.push_log(&capped_msg, "spell", round);
                     }
                     let style = match style_key {
                         "divine_spark" => "divine_spark",
@@ -2701,6 +3702,73 @@ impl WebArena {
                     m.insert("source".into(), json!({"x": src_pos.0, "y": src_pos.1}));
                     m.insert("target".into(), json!({"x": tgt_pos.0, "y": tgt_pos.1}));
                     self.push_effect(m);
+                }
+                WebEv::UnarmedOptionResult { src, tgt, opt_key, dc, save_ability, save_total, success, immune, pushed_to, reaction } => {
+                    let sname = self.unit_display_name(src).to_string();
+                    let tname = self.unit_display_name(tgt).to_string();
+                    let label = match opt_key {
+                        "grapple" => "Grapple",
+                        "shove_push" => "Shove (Push 5 ft)",
+                        _ => "Shove (Knock Prone)",
+                    };
+                    let rx = if reaction { " as an Opportunity Attack" } else { "" };
+                    let save_str = match (save_ability, save_total) {
+                        (Some(ab), Some(tot)) => format!(" ({ab} save {tot} vs DC {dc})"),
+                        _ => format!(" (auto-fail vs DC {dc})"),
+                    };
+                    let outcome = if immune {
+                        format!("{tname} is immune")
+                    } else if success {
+                        match opt_key {
+                            "grapple" => format!("{tname} is Grappled"),
+                            "shove_push" => match pushed_to {
+                                Some((x, y)) => format!("{tname} is pushed to [{x}, {y}]"),
+                                None => format!("{tname} cannot be pushed further"),
+                            },
+                            _ => format!("{tname} is knocked Prone"),
+                        }
+                    } else {
+                        format!("{tname} resists")
+                    };
+                    self.push_log(&format!("{sname} attempts {label} on {tname}{rx}{save_str}: {outcome}."), if success && !immune { "hit" } else { "miss" }, round);
+                }
+                WebEv::HelpAction { src, target, mode, skill, woke } => {
+                    let sname = self.unit_display_name(src).to_string();
+                    let tname = self.unit_display_name(target).to_string();
+                    let msg = if woke {
+                        format!("{sname} uses Help to wake {tname} from sleep.")
+                    } else if mode == "attack" {
+                        format!("{sname} uses Help to distract {tname} (next ally attack roll has Advantage).")
+                    } else {
+                        let sk = skill.unwrap_or("ability");
+                        format!("{sname} uses Help to assist {tname} ({sk} check Advantage until {sname}'s next turn).")
+                    };
+                    self.push_log(&msg, "status", round);
+                }
+                WebEv::ReadyDeclared { actor, trigger_label, prepared_key } => {
+                    let who = self.unit_display_name(actor).to_string();
+                    let prep = if self.replay_version >= 36 {
+                        self.format_ready_prepared(actor, &prepared_key)
+                    } else {
+                        prepared_key
+                    };
+                    self.push_log(&format!("{who} takes the Ready action ({trigger_label} -> {prep})."), "status", round);
+                }
+                WebEv::ReadyFired { actor, trigger_unit, prepared_key } => {
+                    let who = self.unit_display_name(actor).to_string();
+                    let trig = self.unit_display_name(trigger_unit).to_string();
+                    let prep = if self.replay_version >= 36 {
+                        self.format_ready_prepared(actor, &prepared_key)
+                    } else {
+                        prepared_key
+                    };
+                    self.push_log(&format!("{who} releases their Readied action ({prep}) triggered by {trig}."), "status", round);
+                }
+                WebEv::TempHpAbsorbed { target, absorbed } => {
+                    if self.replay_version >= 36 && absorbed > 0 {
+                        let who = self.unit_display_name(target).to_string();
+                        self.push_log(&format!("{who}'s Temporary HP absorbs {absorbed} damage."), "status", round);
+                    }
                 }
                 WebEv::TurnUndeadNoTargets { cleric } => {
                     let who = self.unit_display_name(cleric).to_string();
@@ -2904,11 +3972,12 @@ impl WebArena {
                     let tname = self.unit_display_name(target).to_string();
                     let outcome = if turned_miss { "turning the hit into a miss" } else { "the attack still hits" };
                     let margin = (old_total - ac).max(0);
-                    self.push_log(
-                        &format!("{bname} auto-triggers Cutting Words reaction (non-crit hit beat AC by {margin} ≤ 5) against {aname}'s attack on {tname}: −1d6({roll}) lowers {old_total} to {new_total} vs AC {ac} ({outcome})."),
-                        "status",
-                        round,
-                    );
+                    let msg = if self.replay_version >= 36 {
+                        format!("{bname} uses Cutting Words against {aname}'s attack on {tname}: −1d6({roll}) lowers {old_total} to {new_total} vs AC {ac} ({outcome}).")
+                    } else {
+                        format!("{bname} auto-triggers Cutting Words reaction (non-crit hit beat AC by {margin} ≤ 5) against {aname}'s attack on {tname}: −1d6({roll}) lowers {old_total} to {new_total} vs AC {ac} ({outcome}).")
+                    };
+                    self.push_log(&msg, "status", round);
                     let (bard_id, atk_id) = {
                         let f = self.fight.as_ref().unwrap();
                         (f.units[bard].id.clone(), f.units[attacker].id.clone())
@@ -2936,11 +4005,12 @@ impl WebArena {
                     } else {
                         format!("{aname}'s damage on {tname}")
                     };
-                    self.push_log(
-                        &format!("{bname} auto-triggers Cutting Words reaction (lethal damage) against {scope}: −1d6({roll}) reduces {old_damage} to {new_damage} damage."),
-                        "status",
-                        round,
-                    );
+                    let msg = if self.replay_version >= 36 {
+                        format!("{bname} uses Cutting Words against {scope}: −1d6({roll}) reduces {old_damage} to {new_damage} damage.")
+                    } else {
+                        format!("{bname} auto-triggers Cutting Words reaction (lethal damage) against {scope}: −1d6({roll}) reduces {old_damage} to {new_damage} damage.")
+                    };
+                    self.push_log(&msg, "status", round);
                     let (bard_id, tgt_id) = {
                         let f = self.fight.as_ref().unwrap();
                         (f.units[bard].id.clone(), f.units[target].id.clone())
@@ -2964,11 +4034,12 @@ impl WebArena {
                     let rname = self.unit_display_name(roller).to_string();
                     let outcome = if turned_fail { "turning the success into a failure" } else { "the check still succeeds" };
                     let margin = (old_total - threshold).max(0);
-                    self.push_log(
-                        &format!("{bname} auto-triggers Cutting Words reaction (check beat DC by {margin} ≤ 5) against {rname}'s {check_kind}: −1d6({roll}) lowers {old_total} to {new_total} vs DC {threshold} ({outcome})."),
-                        "status",
-                        round,
-                    );
+                    let msg = if self.replay_version >= 36 {
+                        format!("{bname} uses Cutting Words against {rname}'s {check_kind}: −1d6({roll}) lowers {old_total} to {new_total} vs DC {threshold} ({outcome}).")
+                    } else {
+                        format!("{bname} auto-triggers Cutting Words reaction (check beat DC by {margin} ≤ 5) against {rname}'s {check_kind}: −1d6({roll}) lowers {old_total} to {new_total} vs DC {threshold} ({outcome}).")
+                    };
+                    self.push_log(&msg, "status", round);
                     let (bard_id, roller_id) = {
                         let f = self.fight.as_ref().unwrap();
                         (f.units[bard].id.clone(), f.units[roller].id.clone())
@@ -4053,6 +5124,9 @@ impl WebArena {
                         non_spell.retain(|a| !matches!(a, Act::LandsAid { .. }));
                         non_spell.extend(f.human_lands_aid_candidates(actor));
                     }
+                    if f.rule_version() >= 33 {
+                        f.push_rule33_human_candidates(actor, &mut non_spell);
+                    }
                 }
                 if self.replay_version >= 32 && self.monster_control == "manual" {
                     f.npc_special_candidates(actor, &mut non_spell, true);
@@ -4092,6 +5166,15 @@ impl WebArena {
             // 4. Movement (`_movement_actions`)
             for m in self.movement_candidates(actor) {
                 raw_cands.push(HumanCandidate { act: m, exhale_aim: None });
+            }
+            // 5. Rule 33 / Web v36: enforce Command (Flee / Approach / etc.) on manual turns too!
+            if self.replay_version >= 36 {
+                let f = self.fight.as_ref().unwrap();
+                if f.units[actor].command_word.is_some() {
+                    let mut acts: Vec<Act> = raw_cands.iter().map(|c| c.act.clone()).collect();
+                    f.filter_command_human_candidates(actor, &mut acts);
+                    raw_cands = acts.into_iter().map(|act| HumanCandidate { act, exhale_aim: None }).collect();
+                }
             }
         }
 
@@ -4371,7 +5454,47 @@ impl WebArena {
                         "None".into(),
                         "None".into(),
                     ),
-                    Act::FirstAid { target }
+                    Act::Shove { target, push, .. } => (
+                        vec![*target],
+                        vec![f.units[*target].id.clone()],
+                        None,
+                        "",
+                        None,
+                        None,
+                        "None".into(),
+                        "None".into(),
+                        if *push { "push".into() } else { "prone".into() },
+                        "None".into(),
+                        "None".into(),
+                    ),
+                    Act::Help { target, skill } => (
+                        vec![*target],
+                        vec![f.units[*target].id.clone()],
+                        None,
+                        "",
+                        None,
+                        None,
+                        "None".into(),
+                        "None".into(),
+                        skill.unwrap_or("none").into(),
+                        "None".into(),
+                        "None".into(),
+                    ),
+                    Act::Ready { trigger, prepared } => (
+                        Vec::new(),
+                        Vec::new(),
+                        None,
+                        "",
+                        None,
+                        None,
+                        "None".into(),
+                        "None".into(),
+                        format!("{}:{}", trigger.key(), prepared.key()),
+                        "None".into(),
+                        "None".into(),
+                    ),
+                    Act::Grapple { target, .. }
+                    | Act::FirstAid { target }
                     | Act::FirstAidBonus { target }
                     | Act::EscapeGrapple { target }
                     | Act::BardicInspiration { target }
@@ -4525,9 +5648,71 @@ impl WebArena {
             Act::DashBonus => label = "Dash (Cunning Action)".into(),
             Act::SteadyAim => label = "Steady Aim (Bonus: Advantage, Speed 0)".into(),
             Act::AdrenalineRush => label = "Adrenaline Rush (Bonus: Dash + Temp HP)".into(),
-            Act::TwoWeaponAttack { nick, .. } => {
+            Act::TwoWeaponAttack { atk, nick, .. } => {
                 let w = present_text::title_words(weapon);
-                label = if *nick { format!("{w} (Nick)") } else { format!("{w} (Off-Hand Bonus)") };
+                let is_thrown = self.replay_version >= 36
+                    && self.fight.as_ref().is_some_and(|f| f.units[actor].t.attacks.get(*atk).is_some_and(|a| a.thrown));
+                label = match (is_thrown, *nick) {
+                    (true, true) => format!("{w} (thrown, Nick)"),
+                    (true, false) => format!("{w} (thrown, Off-Hand Bonus)"),
+                    (false, true) => format!("{w} (Nick)"),
+                    (false, false) => format!("{w} (Off-Hand Bonus)"),
+                };
+            }
+            Act::Grapple { target, .. } => {
+                let t = self.unit_display_name(*target);
+                label = format!("Grapple ({t})");
+            }
+            Act::Shove { target, push, .. } => {
+                let t = self.unit_display_name(*target);
+                label = if *push { format!("Shove: Push 5 ft ({t})") } else { format!("Shove: Knock Prone ({t})") };
+            }
+            Act::Help { target, skill } => {
+                let t = self.unit_display_name(*target);
+                label = match skill {
+                    Some(sk) => format!("Help: {} ({t})", present_text::title_words(sk)),
+                    None => format!("Help ({t})"),
+                };
+            }
+            Act::Hide => label = "Hide (Action)".into(),
+            Act::Spell(c) if self.replay_version >= 36 && c.spell == SpellId::Command => {
+                if let Some(word) = c.cmd {
+                    label = format!("Command ({})", present_text::title_words(word.key()));
+                }
+            }
+            Act::Ready { trigger, prepared } => {
+                let prep_label = match prepared {
+                    crate::reactions::ReadyPrepared::Attack { atk, .. } => {
+                        let a_opt = self.fight.as_ref().unwrap().units[actor].t.attacks.get(*atk);
+                        let w = a_opt.map(|a| a.name).unwrap_or("attack");
+                        let base = present_text::title_words(w);
+                        if a_opt.is_some_and(|a| a.thrown) { format!("{base} (Thrown)") } else { base }
+                    }
+                    crate::reactions::ReadyPrepared::Spell { spell, .. } => self.spell_display_name(spell.key()),
+                    crate::reactions::ReadyPrepared::Move { .. } => "Move".to_string(),
+                };
+                let target_hint = match prepared {
+                    crate::reactions::ReadyPrepared::Move { .. } => "",
+                    crate::reactions::ReadyPrepared::Spell { spell, .. }
+                        if crate::engine::Fight::is_healing_ready_spell(*spell) =>
+                    {
+                        " [targets downed ally]"
+                    }
+                    _ => match trigger {
+                        crate::reactions::ReadyTriggerKind::AllyAttacks => " [targets attacked enemy]",
+                        crate::reactions::ReadyTriggerKind::GoesDown { allies_only: true } => " [targets attacker/enemy]",
+                        crate::reactions::ReadyTriggerKind::GoesDown { allies_only: false } => " [targets next enemy]",
+                        _ => " [targets triggering enemy]",
+                    },
+                };
+                let conc_warn = if matches!(prepared, crate::reactions::ReadyPrepared::Spell { .. })
+                    && self.fight.as_ref().is_some_and(|f| f.units[actor].concentration.is_some())
+                {
+                    " [ends Concentration]"
+                } else {
+                    ""
+                };
+                label = format!("Ready: {} → {prep_label}{target_hint}{conc_warn}", trigger.label());
             }
             Act::CunningStrikeAttack { strike, .. } => {
                 let w = present_text::title_words(weapon);
@@ -4839,7 +6024,10 @@ impl WebArena {
                 view.insert("area".into(), json!(akey));
                 let f = self.fight.as_ref().unwrap();
                 let caught = if self.replay_version >= 3 {
-                    let exclude = if matches!(&cand.act, Act::LandsAid { .. }) || matches!(&cand.act, Act::Spell(c) if matches!(c.spell, SpellId::AcidSplash | SpellId::Shatter | SpellId::FaerieFire)) {
+                    let exclude = if matches!(&cand.act, Act::LandsAid { .. })
+                        || matches!(&cand.act, Act::Spell(c) if matches!(c.spell, SpellId::AcidSplash | SpellId::Shatter | SpellId::FaerieFire))
+                        || (self.replay_version >= 36 && matches!(&cand.act, Act::Spell(c) if c.spell == SpellId::IceKnife))
+                    {
                         None
                     } else {
                         Some(actor)
@@ -4861,7 +6049,16 @@ impl WebArena {
                 let hits: Vec<String> = affected.iter()
                     .filter(|&&u| f.opposing(actor, u) && (self.replay_version < 6 || !f.units[u].hidden() || f.can_see(actor, u)))
                     .map(|&u| f.units[u].id.clone()).collect();
-                let allies: Vec<String> = affected.iter().filter(|&&u| !f.opposing(actor, u)).map(|&u| f.units[u].id.clone()).collect();
+                let allies: Vec<String> = if self.replay_version >= 36 {
+                    match &cand.act {
+                        Act::LandsAid { damage_targets, .. } => damage_targets.iter()
+                            .filter(|&&u| !f.opposing(actor, u))
+                            .map(|&u| f.units[u].id.clone()).collect(),
+                        _ => affected.iter().filter(|&&u| !f.opposing(actor, u)).map(|&u| f.units[u].id.clone()).collect(),
+                    }
+                } else {
+                    affected.iter().filter(|&&u| !f.opposing(actor, u)).map(|&u| f.units[u].id.clone()).collect()
+                };
                 if self.replay_version >= 7 || !hits.is_empty() {
                     view.insert("hits".into(), json!(hits));
                 }
@@ -4911,6 +6108,40 @@ impl WebArena {
                     }
                 }
                 if !bonuses.is_empty() { view.insert("cover".into(), Value::Object(bonuses)); }
+            }
+        }
+        if self.replay_version >= 36 {
+            let f = self.fight.as_ref().unwrap();
+            let unit = &f.units[actor];
+            match &cand.act {
+                Act::SecondWind => {
+                    view.insert("uses_left".into(), json!(unit.second_wind_count));
+                    view.insert("uses_max".into(), json!(unit.t.second_wind_uses));
+                }
+                Act::ActionSurge => {
+                    view.insert("uses_left".into(), json!(unit.action_surge_count));
+                    view.insert("uses_max".into(), json!(unit.t.action_surge_uses));
+                }
+                Act::Spell(c) if c.spell == SpellId::Sleep => {
+                    let immune_targets: Vec<String> = target_ids.iter().filter_map(|id| {
+                        let u = f.units.iter().find(|x| &x.id == id)?;
+                        if u.t.immune_exhaustion || u.t.immune_incapacitated {
+                            Some(id.clone())
+                        } else {
+                            None
+                        }
+                    }).collect();
+                    if !immune_targets.is_empty() {
+                        view.insert("immune_targets".into(), json!(immune_targets));
+                        view.insert("immune_note".into(), json!("Target immune to Exhaustion/Sleep"));
+                    }
+                }
+                Act::Spell(c) if c.spell == SpellId::Command => {
+                    if let Some(word) = c.cmd {
+                        view.insert("command_word".into(), json!(word.key()));
+                    }
+                }
+                _ => {}
             }
         }
         Value::Object(view)
@@ -5097,9 +6328,11 @@ impl WebArena {
             }
         }
         if unit.t.fighter {
-            pools.push(json!({"label": "Second Wind", "value": unit.second_wind_count, "max": null}));
+            let sw_max = if self.replay_version >= 36 { json!(unit.t.second_wind_uses) } else { Value::Null };
+            pools.push(json!({"label": "Second Wind", "value": unit.second_wind_count, "max": sw_max}));
             if self.replay_version < 29 || unit.t.action_surge_uses > 0 {
-                pools.push(json!({"label": "Action Surge", "value": unit.action_surge_count, "max": null}));
+                let as_max = if self.replay_version >= 36 { json!(unit.t.action_surge_uses) } else { Value::Null };
+                pools.push(json!({"label": "Action Surge", "value": unit.action_surge_count, "max": as_max}));
             }
         }
         if unit.t.channel_divinity {
@@ -5633,6 +6866,39 @@ impl WebArena {
         if self.replay_version >= 32 {
             payload["replay_version"] = json!(self.replay_version);
         }
+        if self.replay_version >= 36 {
+            if let Some(f) = &self.fight {
+                let prefs: serde_json::Map<String, Value> = f.units.iter()
+                    .filter(|u| u.team == 0 || f.web_manual_monsters)
+                    .map(|u| (u.id.clone(), json!(u.reaction_pref.as_str())))
+                    .collect();
+                payload["reaction_prefs"] = Value::Object(prefs);
+                let cmd_must_act = !self.in_setup
+                    && !self.finished
+                    && !f.order.is_empty()
+                    && f.command_blocks_end_turn(self.acting_unit(f)).is_some();
+                payload["command_must_act"] = json!(cmd_must_act);
+                if let Some(pd) = &f.pending_decision {
+                    payload["pending_decision"] = json!({
+                        "window_id": pd.window_id,
+                        "window_key": pd.window_key,
+                        "decision_class": pd.class,
+                        "class": pd.class,
+                        "actor_id": f.units[pd.actor].id,
+                        "actor_name": self.unit_display_name(pd.actor),
+                        "active_turn_id": f.order.get(pd.active_turn_idx).map(|&u| f.units[u].id.clone()),
+                        "title": pd.title,
+                        "prompt": pd.prompt,
+                        "trigger_unit_id": pd.trigger_unit.map(|u| f.units[u].id.clone()),
+                        "options": pd.options,
+                        "decline_label": pd.decline_label,
+                        "can_decline": pd.can_decline,
+                    });
+                } else {
+                    payload["pending_decision"] = Value::Null;
+                }
+            }
+        }
         if !hidden_ids.is_empty() {
             if let Some(obj) = payload.as_object_mut() {
                 scrub_hidden_from_wire(obj, &hidden_ids);
@@ -5645,8 +6911,8 @@ impl WebArena {
         let Some(obj) = state.as_object_mut() else { return state };
         let Some(actions) = obj.get("actions").and_then(Value::as_array).cloned() else { return state };
 
-        let static_keys = ["kind", "category", "label", "cost", "spell", "spell_level", "at_level", "free_cast", "metamagic", "mode", "option", "ray_number", "ray_count", "square_attack", "disadvantage"];
-        let row_keys = ["target_ids", "x", "y", "area", "hits", "allies", "path", "cover", "aid_no_hp_targets", "sphere_units", "damage_target_ids", "heal_target_id", "ray_target_idx"];
+        let static_keys = ["kind", "category", "label", "cost", "spell", "spell_level", "at_level", "free_cast", "metamagic", "mode", "option", "ray_number", "ray_count", "square_attack", "disadvantage", "uses_left", "uses_max", "command_word"];
+        let row_keys = ["target_ids", "x", "y", "area", "hits", "allies", "path", "cover", "aid_no_hp_targets", "sphere_units", "damage_target_ids", "heal_target_id", "ray_target_idx", "immune_targets", "immune_note"];
 
         let mut defs: Vec<Value> = Vec::new();
         let mut def_index: HashMap<String, usize> = HashMap::new();

@@ -110,7 +110,7 @@ impl Fight {
             // size_rank: tiny=0, small=1, medium=2, large=3, huge=4, gargantuan=5
             CunningStrike::Trip => self.units[tgt].t.size_rank <= 3,
             CunningStrike::Withdraw => self.speed_of(src) >= 10,
-            CunningStrike::Poison => u.t.has_poisoners_kit,
+            CunningStrike::Poison => u.t.has_poisoners_kit && (self.rule_version < 33 || !self.units[tgt].t.immune_poisoned),
         }
     }
 
@@ -241,19 +241,103 @@ impl Fight {
 
     /// SRD 5.2.1 p. 63: Uncanny Dodge (Reaction; halves attack damage against an
     /// attacker you can see; follows upstream automatic trigger timing).
+    /// True if `u` holds at least 2 copies of `def`'s weapon (allowing dual-wielding same weapon name).
+    pub fn has_second_weapon_copy(&self, u: usize, def: &crate::content::AttackDef) -> bool {
+        let unit = &self.units[u];
+        if let Some(item_idx) = def.item {
+            if let Some(k) = unit.t.spares.iter().position(|s| s.0 == item_idx) {
+                if unit.spares.get(k).copied().unwrap_or(0) >= 2 {
+                    return true;
+                }
+            }
+            let same_gear = unit.t.gear.iter().enumerate().filter(|&(idx, (name, _))| {
+                *name == unit.t.gear[item_idx as usize].0 && (unit.gear_off & (1u32 << idx)) == 0
+            }).count();
+            return same_gear >= 2;
+        }
+        false
+    }
+
     pub fn try_uncanny_dodge(&mut self, src: usize, tgt: usize) -> bool {
+        matches!(self.try_uncanny_dodge_ex(src, tgt, 0), crate::reactions::UncannyOutcome::Yes)
+    }
+
+    pub fn try_uncanny_dodge_ex(&mut self, src: usize, tgt: usize, raw_damage: i32) -> crate::reactions::UncannyOutcome {
+        use crate::reactions::{DecisionClass, PendingDecision, PendingWindowKind, ReactionOption, ReactionPref, UncannyOutcome};
         if self.rule_version < 28 || src == tgt {
-            return false;
+            return UncannyOutcome::No;
         }
         let u = &self.units[tgt];
-        if !u.t.uncanny_dodge || !u.has_reaction() || !u.conscious() {
-            return false;
+        if !u.t.uncanny_dodge || !u.has_reaction() || !u.conscious() || u.incapacitated() {
+            return UncannyOutcome::No;
         }
         if !self.can_see_for_uncanny_dodge(tgt, src) {
-            return false;
+            return UncannyOutcome::No;
+        }
+        if self.rule_version >= 33 {
+            let pref = self.effective_reaction_pref(tgt);
+            if pref == ReactionPref::Never {
+                return UncannyOutcome::No;
+            }
+            if let Some(rep) = self.take_replayed_reply(tgt, "uncanny_dodge") {
+                if rep == "decline" {
+                    return UncannyOutcome::No;
+                }
+            } else if self.is_interactive_reactor(tgt) && pref == ReactionPref::Ask {
+                let aname = self.units[src].prompt_name().to_string();
+                let halved = raw_damage / 2;
+                let prompt = if raw_damage > 0 {
+                    format!("{aname} hits for {raw_damage} damage. Spend your Reaction for Uncanny Dodge to halve damage to {halved}?")
+                } else {
+                    format!("{aname} hits you with an attack. Spend your Reaction for Uncanny Dodge to halve the damage?")
+                };
+                let dec = PendingDecision {
+                    window_id: 0,
+                    window_key: "uncanny_dodge".into(),
+                    class: DecisionClass::GenuineReaction,
+                    actor: tgt,
+                    active_turn_idx: self.turn_idx,
+                    title: "Uncanny Dodge".into(),
+                    prompt,
+                    trigger_unit: Some(src),
+                    options: vec![ReactionOption {
+                        id: "uncanny_dodge".into(),
+                        label: if raw_damage > 0 {
+                            format!("Uncanny Dodge (Halve {raw_damage} -> {halved})")
+                        } else {
+                            "Uncanny Dodge (Halve Damage)".into()
+                        },
+                        detail: "Spend your Reaction to halve this attack's damage".into(),
+                        blocks_attack: None,
+                        kind: "uncanny_dodge".into(),
+                    }],
+                    decline_label: "Decline".into(),
+                    can_decline: true,
+                    kind: PendingWindowKind::UncannyDodge {
+                        attacker: src,
+                        defender: tgt,
+                        raw_damage,
+                    },
+                };
+                self.open_pending_decision(dec);
+                return UncannyOutcome::Pending;
+            }
+        }
+        if self.rule_version >= 33 && self.trace.on() {
+            self.trace.emit(crate::tape::Ev::Dec {
+                ctx: String::from("select_reaction"),
+                who: self.units[tgt].id.clone(),
+                cands: Vec::new(),
+                scores: Vec::new(),
+                order: Vec::new(),
+                adj: Vec::new(),
+                chosen: String::from("uncanny_dodge:reaction"),
+                multi_sort: false,
+                ext: None,
+            });
         }
         self.units[tgt].reaction = (self.units[tgt].reaction - 1).max(0);
-        true
+        UncannyOutcome::Yes
     }
 
     pub fn can_see_for_uncanny_dodge(&self, viewer: usize, target: usize) -> bool {
@@ -278,6 +362,13 @@ impl Fight {
         }
         let a1 = u.t.attacks.get(first_atk);
         let a2 = u.t.attacks.get(second_atk);
+        if self.rule_version >= 33 {
+            if let (Some(d1), Some(d2)) = (a1, a2) {
+                if d1.name == d2.name && !self.has_second_weapon_copy(src, d2) {
+                    return false;
+                }
+            }
+        }
         let has_nick = a1.is_some_and(|a| a.light && a.nick) || a2.is_some_and(|a| a.light && a.nick);
         has_nick && a2.is_some_and(|a| a.light)
     }
@@ -460,9 +551,17 @@ impl Fight {
         // Light weapon Two-Weapon Fighting / Nick extra attack (mirrors Natural20 TwoWeaponAttackAction)
         if let Some(first_atk) = unit.two_weapon_atk {
             if !unit.light_extra_attack_used {
+                let first_def = unit.t.attacks.get(first_atk);
                 for (atk_i, def) in unit.t.attacks.iter().enumerate() {
                     if !def.light || !self.attack_available(u, atk_i) {
                         continue;
+                    }
+                    if self.rule_version >= 33 {
+                        if let Some(d1) = first_def {
+                            if d1.name == def.name && !self.has_second_weapon_copy(u, def) {
+                                continue;
+                            }
+                        }
                     }
                     let is_nick = self.can_use_nick(u, first_atk, atk_i);
                     if !is_nick && unit.bonus <= 0 {

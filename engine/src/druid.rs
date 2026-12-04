@@ -494,13 +494,18 @@ impl Fight {
         let tier = cantrip_tier(self.units[src].t.level);
         let wk = self.kind_for_spell(src, SpellId::ProduceFlame, WeaponKind::spell_ranged(60));
         let (hit, nat20, dismiss, target, atk_fmt) = self.evaluate_spell_attack(src, target, SpellId::ProduceFlame, wk);
+        if self.pending_decision.is_some() { return; }
         for d in dismiss { self.dismiss_effect(d.0, d.1); }
         if hit {
             let crit = nat20 || (self.units[target].unconscious() && self.dist(src, target) <= 1);
             let dice = Dice::new(tier, 8, 0);
             let (mut dmg, roll) = self.r29_roll_dice(src, "spells.produce_flame", dice, crit);
-            if self.rule_version >= 28 && dmg > 0 && self.try_uncanny_dodge(src, target) {
-                dmg /= 2;
+            if self.rule_version >= 28 && dmg > 0 {
+                match self.try_uncanny_dodge_ex(src, target, dmg) {
+                    crate::reactions::UncannyOutcome::Pending => return,
+                    crate::reactions::UncannyOutcome::Yes => { dmg /= 2; }
+                    crate::reactions::UncannyOutcome::No => {}
+                }
             }
             self.r29_report_attack(src, target, "produce_flame", true, crit, Some((dmg, Dmg::Fire)), atk_fmt, roll, None, true);
         } else {
@@ -930,7 +935,7 @@ impl Fight {
                 multi: false,
                 point,
                 mm: None, heightened_target: None,
-                dt: None,
+                dt: None, cmd: None
             }))
         };
         let my_team = self.units[u].team;
@@ -959,31 +964,42 @@ impl Fight {
                     });
                 }
                 let need = at_level.max(1) as usize;
-                if need == 1 {
-                    for &t in &pool {
-                        out.push(mk(vec![t], None));
-                    }
+                let sizes: Vec<usize> = if self.rule_version >= 33 {
+                    (1..=need.min(pool.len())).collect()
+                } else if need == 1 {
+                    if pool.is_empty() { Vec::new() } else { vec![1] }
                 } else if pool.len() >= need {
-                    let mut idx: Vec<usize> = (0..need).collect();
-                    loop {
-                        let combo: Vec<usize> = idx.iter().map(|&k| pool[k]).collect();
-                        out.push(Act::Spell(Box::new(Cast {
-                            spell,
-                            at_level,
-                            free,
-                            targets: combo,
-                            multi: true,
-                            point: None,
-                            mm: None, heightened_target: None,
-                            dt: None,
-                        })));
-                        let mut k = need;
-                        while k > 0 && idx[k - 1] == pool.len() - (need - (k - 1)) {
-                            k -= 1;
+                    vec![need]
+                } else {
+                    Vec::new()
+                };
+                for k_size in sizes {
+                    if k_size == 1 {
+                        for &t in &pool {
+                            out.push(mk(vec![t], None));
                         }
-                        if k == 0 { break; }
-                        idx[k - 1] += 1;
-                        for j in k..need { idx[j] = idx[j - 1] + 1; }
+                    } else {
+                        let mut idx: Vec<usize> = (0..k_size).collect();
+                        loop {
+                            let combo: Vec<usize> = idx.iter().map(|&k| pool[k]).collect();
+                            out.push(Act::Spell(Box::new(Cast {
+                                spell,
+                                at_level,
+                                free,
+                                targets: combo,
+                                multi: true,
+                                point: None,
+                                mm: None, heightened_target: None,
+                                dt: None, cmd: None
+                            })));
+                            let mut k = k_size;
+                            while k > 0 && idx[k - 1] == pool.len() - (k_size - (k - 1)) {
+                                k -= 1;
+                            }
+                            if k == 0 { break; }
+                            idx[k - 1] += 1;
+                            for j in k..k_size { idx[j] = idx[j - 1] + 1; }
+                        }
                     }
                 }
             }
@@ -1055,7 +1071,7 @@ impl Fight {
                                     point: None,
                                     mm: None,
                                     heightened_target: None,
-                                    dt: None,
+                                    dt: None, cmd: None
                                 })));
                             }
                             let mut k = need;
@@ -1271,12 +1287,17 @@ impl Fight {
                 if let Some(&t) = c.targets.first() {
                     let wk = self.kind_for_spell(u, IceKnife, WeaponKind::spell_ranged(60));
                     let (hit, nat20, dismiss, t, atk_fmt) = self.evaluate_spell_attack(u, t, IceKnife, wk);
+                    if self.pending_decision.is_some() { return; }
                     for d in dismiss { self.dismiss_effect(d.0, d.1); }
                     if hit {
                         let crit = nat20 || (self.units[t].unconscious() && self.dist(u, t) <= 1);
                         let (mut pierce, roll) = self.r29_roll_dice(u, "spells.ice_knife", Dice::new(1, 10, 0), crit);
-                        if self.rule_version >= 28 && pierce > 0 && self.try_uncanny_dodge(u, t) {
-                            pierce /= 2;
+                        if self.rule_version >= 28 && pierce > 0 {
+                            match self.try_uncanny_dodge_ex(u, t, pierce) {
+                                crate::reactions::UncannyOutcome::Pending => return,
+                                crate::reactions::UncannyOutcome::Yes => { pierce /= 2; }
+                                crate::reactions::UncannyOutcome::No => {}
+                            }
                         }
                         self.r29_report_attack(u, t, "ice_knife", true, crit, Some((pierce, Dmg::Piercing)), atk_fmt, roll, None, true);
                     } else {
@@ -1306,16 +1327,21 @@ impl Fight {
                 if let Some(&t) = c.targets.first() {
                     let wk = self.kind_for_spell(u, ShockingGrasp, WeaponKind::melee());
                     let (hit, nat20, dismiss, t, atk_fmt) = self.evaluate_spell_attack(u, t, ShockingGrasp, wk);
+                    if self.pending_decision.is_some() { return; }
                     for d in dismiss { self.dismiss_effect(d.0, d.1); }
                     if hit {
                         let crit = nat20 || self.units[t].unconscious();
                         let tier = cantrip_tier(lvl);
                         let (mut dmg, roll) = self.r29_roll_dice(u, "spells.shocking_grasp", Dice::new(tier, 8, 0), crit);
-                        if self.rule_version >= 28 && dmg > 0 && self.try_uncanny_dodge(u, t) {
-                            let before = dmg;
-                            dmg /= 2;
-                            if self.web_replay_version >= 35 {
-                                self.emit_web(WebEv::UncannyDodge { tgt: t, src: u, before, after: dmg });
+                        if self.rule_version >= 28 && dmg > 0 {
+                            let ud = self.try_uncanny_dodge_ex(u, t, dmg);
+                            if ud == crate::reactions::UncannyOutcome::Pending { return; }
+                            if ud == crate::reactions::UncannyOutcome::Yes {
+                                let before = dmg;
+                                dmg /= 2;
+                                if self.web_replay_version >= 35 {
+                                    self.emit_web(WebEv::UncannyDodge { tgt: t, src: u, before, after: dmg });
+                                }
                             }
                         }
                         self.r29_report_attack(u, t, "shocking_grasp", true, crit, Some((dmg, Dmg::Lightning)), atk_fmt, roll, None, false);

@@ -66,6 +66,8 @@ pub const FEATURE_VERSION_V1: &str = "ember-gen-v1";
 pub const FEATURE_VERSION_V4: &str = "ember-gen-v4";
 /// Bard + Faerie Fire / See Invisibility schema (strictly extending V4 prefixes).
 pub const FEATURE_VERSION_V5: &str = "ember-gen-v5";
+/// Rule 33 reactions + 5 standard SRD 5.2.1 actions schema (strictly extending V5 prefixes).
+pub const FEATURE_VERSION_V6: &str = "ember-gen-v6";
 /// Creature cap (token slots).
 pub const N: usize = 24;
 /// Target slots per candidate.
@@ -83,6 +85,10 @@ pub const F_A_V4: usize = 128;
 pub const F_C_V5: usize = 208;
 pub const F_G_V5: usize = 34;
 pub const F_A_V5: usize = 134;
+/// `ember-gen-v6` widths (strictly extending V5 prefixes).
+pub const F_C_V6: usize = 208;
+pub const F_G_V6: usize = 34;
+pub const F_A_V6: usize = 134;
 /// The `ember-gen-v1` widths: the prefixes of the v2 rows.
 pub const F_C_V1: usize = 160;
 pub const F_G_V1: usize = 32;
@@ -94,6 +100,7 @@ pub const MAP_C: usize = 17;
 pub const MAP_C_V1: usize = 16;
 pub const MAP_C_V4: usize = 18;
 pub const MAP_C_V5: usize = 18;
+pub const MAP_C_V6: usize = 18;
 pub const S: usize = 32;
 pub const CELLS: usize = S * S;
 
@@ -130,6 +137,17 @@ pub const DIMS_V5: [(&str, usize); 8] = [
     ("canvas", S),
     ("relations", R),
 ];
+/// `dims` of `ember-gen-v6`.
+pub const DIMS_V6: [(&str, usize); 8] = [
+    ("N", N),
+    ("T", T),
+    ("creature", F_C_V6),
+    ("global", F_G_V6),
+    ("cand", F_A_V6),
+    ("map_channels", MAP_C_V6),
+    ("canvas", S),
+    ("relations", R),
+];
 /// `dims` of `ember-gen-v1`.
 pub const DIMS_V1: [(&str, usize); 7] =
     [("N", N), ("T", T), ("creature", F_C_V1), ("global", F_G_V1), ("cand", F_A_V1), ("map_channels", MAP_C_V1), ("canvas", S)];
@@ -144,14 +162,15 @@ pub enum Version {
     V3,
     V4,
     V5,
+    V6,
 }
 
 impl Version {
-    pub const ALL: [Version; 5] = [Version::V1, Version::V2, Version::V3, Version::V4, Version::V5];
+    pub const ALL: [Version; 6] = [Version::V1, Version::V2, Version::V3, Version::V4, Version::V5, Version::V6];
 
     #[inline]
     fn is_v4_plus(self) -> bool {
-        matches!(self, Version::V4 | Version::V5)
+        matches!(self, Version::V4 | Version::V5 | Version::V6)
     }
 
     pub fn name(self) -> &'static str {
@@ -161,6 +180,7 @@ impl Version {
             Version::V3 => "ember-gen-v3",
             Version::V4 => FEATURE_VERSION_V4,
             Version::V5 => FEATURE_VERSION_V5,
+            Version::V6 => FEATURE_VERSION_V6,
         }
     }
 
@@ -172,6 +192,7 @@ impl Version {
             "ember-gen-v3" | "v3" | "3" => Ok(Version::V3),
             "ember-gen-v4" | "v4" | "4" => Ok(Version::V4),
             "ember-gen-v5" | "v5" | "5" => Ok(Version::V5),
+            "ember-gen-v6" | "v6" | "6" => Ok(Version::V6),
             other => Err(format!("unknown feature version {other:?}")),
         }
     }
@@ -183,6 +204,7 @@ impl Version {
             Version::V2 | Version::V3 => F_C,
             Version::V4 => F_C_V4,
             Version::V5 => F_C_V5,
+            Version::V6 => F_C_V6,
         }
     }
 
@@ -193,6 +215,7 @@ impl Version {
             Version::V2 | Version::V3 => F_G,
             Version::V4 => F_G_V4,
             Version::V5 => F_G_V5,
+            Version::V6 => F_G_V6,
         }
     }
 
@@ -203,6 +226,7 @@ impl Version {
             Version::V2 | Version::V3 => F_A,
             Version::V4 => F_A_V4,
             Version::V5 => F_A_V5,
+            Version::V6 => F_A_V6,
         }
     }
 
@@ -213,6 +237,7 @@ impl Version {
             Version::V2 | Version::V3 => MAP_C,
             Version::V4 => MAP_C_V4,
             Version::V5 => MAP_C_V5,
+            Version::V6 => MAP_C_V6,
         }
     }
 
@@ -220,7 +245,7 @@ impl Version {
     pub fn relations(self) -> usize {
         match self {
             Version::V1 => 0,
-            Version::V2 | Version::V3 | Version::V4 | Version::V5 => R,
+            Version::V2 | Version::V3 | Version::V4 | Version::V5 | Version::V6 => R,
         }
     }
 
@@ -231,6 +256,7 @@ impl Version {
             Version::V2 | Version::V3 => &DIMS,
             Version::V4 => &DIMS_V4,
             Version::V5 => &DIMS_V5,
+            Version::V6 => &DIMS_V6,
         }
     }
 
@@ -252,7 +278,7 @@ impl Version {
                 map: &MAP_CHANNELS,
                 relations: &RELATIONS,
             },
-            Version::V5 => FeatureNames {
+            Version::V5 | Version::V6 => FeatureNames {
                 creature: &CREATURE_FEATURES,
                 global: &GLOBAL_FEATURES,
                 cand: &CAND_FEATURES,
@@ -264,7 +290,7 @@ impl Version {
 }
 
 /// The `action_kinds` vocabulary names, in `Act` order of [`act_kind_index`].
-pub const ACTION_KINDS: [&str; 49] = [
+pub const ACTION_KINDS: [&str; 55] = [
     "move",
     "attack",
     "dash",
@@ -320,6 +346,13 @@ pub const ACTION_KINDS: [&str; 49] = [
     "wild_resurgence",
     "produce_flame_throw",
     "call_lightning_bolt",
+    // Rule 33: 5 Standard SRD 5.2.1 Actions (vocabulary ids 49-54)
+    "grapple",
+    "shove",
+    "push",
+    "help",
+    "hide",
+    "ready",
 ];
 
 // ----------------------------------------------------------------------------
@@ -729,6 +762,12 @@ pub fn act_kind_index(a: &Act) -> usize {
         Act::WildResurgence { .. } => 46,
         Act::ProduceFlameThrow { .. } => 47,
         Act::CallLightningBolt { .. } => 48,
+        Act::Grapple { .. } => 49,
+        Act::Shove { push: false, .. } => 50,
+        Act::Shove { push: true, .. } => 51,
+        Act::Help { .. } => 52,
+        Act::Hide => 53,
+        Act::Ready { .. } => 54,
     }
 }
 
@@ -1999,7 +2038,7 @@ fn encode_creatures(cx: &Ctx, out: &mut ObsSlot) {
         if cx.version.is_v4_plus() {
             creature_row_v4(cx, i, row);
         }
-        if cx.version == Version::V5 {
+        if matches!(cx.version, Version::V5 | Version::V6) {
             creature_row_v5(cx, i, row);
         }
         let u = &f.units[i];
@@ -2200,7 +2239,7 @@ fn creature_row(cx: &Ctx, i: usize, row: &mut [f32]) {
         if cx.version.is_v4_plus() {
             area |= has(&[Entangle]) || !t.area_abilities.is_empty();
         }
-        if cx.version == Version::V5 {
+        if matches!(cx.version, Version::V5 | Version::V6) {
             area |= has(&[FaerieFire]);
         }
         row[ci!("has_area_spell")] = b(area);
@@ -2210,7 +2249,7 @@ fn creature_row(cx: &Ctx, i: usize, row: &mut [f32]) {
         if cx.version.is_v4_plus() {
             ranged_attack |= has(&[RayOfSickness]);
         }
-        if cx.version == Version::V5 {
+        if matches!(cx.version, Version::V5 | Version::V6) {
             ranged_attack |= has(&[ViciousMockery, StarryWisp, PoisonSpray]);
         }
     } else {
@@ -2251,7 +2290,7 @@ mod rel {
 /// A character's level (the larger of its fighter and caster levels; 0 for
 /// monsters).
 fn pc_level(t: &crate::content::Template, version: Version) -> i32 {
-    if matches!(version, Version::V3 | Version::V4 | Version::V5) {
+    if matches!(version, Version::V3 | Version::V4 | Version::V5 | Version::V6) {
         return t.level;
     }
     t.fighter_level.max(t.caster.as_ref().map_or(0, |c| c.level))
@@ -3120,7 +3159,7 @@ fn encode_cand(cx: &Ctx, a: usize, act: &Act, row: &mut [f32], tg: &mut Targets)
             row[ai!("buff")] = 1.0;
             row[ai!("range_div120")] = 60.0 / 120.0;
             row[ai!("duration_div10")] = 1.0;
-            if cx.version == Version::V5 {
+            if matches!(cx.version, Version::V5 | Version::V6) {
                 row[ai!("bardic_inspiration")] = 1.0;
             }
             tg.add(*target);
@@ -3306,6 +3345,22 @@ fn encode_cand(cx: &Ctx, a: usize, act: &Act, row: &mut [f32], tg: &mut Targets)
         Act::ProduceFlameThrow { target } => {
             row[ai!("uses_action")] = 1.0;
             tg.add(*target);
+        }
+        Act::Grapple { target, reaction } | Act::Shove { target, reaction, .. } => {
+            if *reaction {
+                row[ai!("no_cost")] = 1.0;
+            } else {
+                row[ai!("uses_action")] = 1.0;
+            }
+            tg.add(*target);
+        }
+        Act::Help { target, .. } => {
+            row[ai!("uses_action")] = 1.0;
+            tg.add(*target);
+        }
+        Act::Hide | Act::Ready { .. } => {
+            row[ai!("uses_action")] = 1.0;
+            row[ai!("targets_self")] = 1.0;
         }
         Act::CreateSpellSlot { level } => {
             row[ai!("uses_bonus_action")] = 1.0;
@@ -3767,7 +3822,7 @@ fn spell_row(cx: &Ctx, a: usize, c: &Cast, row: &mut [f32], tg: &mut Targets, es
         GuidingBolt | Firebolt | RayOfFrost | RayOfSickness | ChromaticOrb | SorcerousBurst | SpiritualWeapon
         | StarryWisp | PoisonSpray | IceKnife | ShockingGrasp => {
             row[ai!("spell_attack_roll")] = 1.0;
-            if cx.version == Version::V5 {
+            if matches!(cx.version, Version::V5 | Version::V6) {
                 if s == StarryWisp {
                     row[ai!("spell_starry_wisp")] = 1.0;
                 } else if s == PoisonSpray {
@@ -3986,7 +4041,7 @@ fn spell_row(cx: &Ctx, a: usize, c: &Cast, row: &mut [f32], tg: &mut Targets, es
             if cx.version.is_v4_plus() {
                 row[ai!("area_square")] = 1.0;
             }
-            if cx.version == Version::V5 {
+            if matches!(cx.version, Version::V5 | Version::V6) {
                 row[ai!("spell_faerie_fire")] = 1.0;
             }
             if let Some(p) = c.point {
@@ -4012,7 +4067,7 @@ fn spell_row(cx: &Ctx, a: usize, c: &Cast, row: &mut [f32], tg: &mut Targets, es
             row[ai!("range_div120")] = 60.0 / 120.0;
             let d = Dice::new(1, 6, 0);
             dmg_desc(row, d, Dmg::Psychic);
-            if cx.version == Version::V5 {
+            if matches!(cx.version, Version::V5 | Version::V6) {
                 row[ai!("spell_vicious_mockery")] = 1.0;
             }
             if let Some(t) = t0 {
@@ -4076,7 +4131,7 @@ fn spell_row(cx: &Ctx, a: usize, c: &Cast, row: &mut [f32], tg: &mut Targets, es
         | LesserRestoration | SpareTheDying | Shield | Invisibility | SeeInvisibility
         | BeaconOfHope | ProtectionFromEnergy => {
             row[ai!("buff")] = 1.0;
-            if s == SeeInvisibility && cx.version == Version::V5 {
+            if s == SeeInvisibility && matches!(cx.version, Version::V5 | Version::V6) {
                 row[ai!("spell_see_invisibility")] = 1.0;
             }
             est.p_sum = 1.0;

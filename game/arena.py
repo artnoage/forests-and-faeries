@@ -120,5 +120,49 @@ class FFArena:
     def end_turn(self):
         return self._game.end_turn()
 
+    def react(self, window_id, choice_id):
+        if type(window_id) is not int or window_id < 0:
+            raise ValueError('window_id must be a non-negative integer.')
+        if not isinstance(choice_id, str) or not 1 <= len(choice_id) <= 80:
+            raise ValueError('choice_id must be a short string.')
+        return self._game.react(window_id, choice_id)
+
+    def set_reaction_pref(self, unit_id, pref):
+        if not isinstance(unit_id, str) or not 1 <= len(unit_id) <= 80:
+            raise ValueError('unit_id must be a short string.')
+        if not isinstance(pref, str) or pref not in ('always', 'ask', 'never'):
+            raise ValueError('pref must be always, ask, or never.')
+        return self._game.set_reaction_pref(unit_id, pref)
+
     def advance(self, autoplay=False):
         return self._game.advance(autoplay=bool(autoplay))
+
+    @property
+    def recorded_reactions(self):
+        return self._game.recorded_reactions()
+
+    def export_session_replay(self):
+        return self._game.export_session_replay()
+
+    @classmethod
+    def from_session_replay(cls, level, replay_data, csrf_token=None):
+        token = csrf_token or secrets.token_urlsafe(32)
+        encounter_token = secrets.token_urlsafe(24)
+        obj = cls.__new__(cls)
+        obj.level = level
+        obj._game = ember_rs.WebGame.from_session_replay(
+            level.to_rust_json(),
+            json.dumps(replay_data),
+            token,
+            encounter_token,
+        )
+        obj._in_setup = False
+        counts: dict[str, int] = {}
+        monsters = []
+        for kind in level.preset['roster']:
+            counts[kind] = counts.get(kind, 0) + 1
+            monsters.append(f'{kind}-{counts[kind]}')
+        obj._unit_ids = frozenset([*level.preset['party'], *monsters])
+        obj._height = len(level.rows)
+        obj._width = len(level.rows[0]) if obj._height else 0
+        return obj

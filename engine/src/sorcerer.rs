@@ -2172,6 +2172,7 @@ impl Fight {
                     _ => 120,
                 };
                 let (hit, nat20, dismiss, t, atk_fmt) = self.evaluate_spell_attack(u, action_t, c.spell, WeaponKind::spell_ranged(range));
+                if self.pending_decision.is_some() { return rerolled; }
                 for d in dismiss {
                     items.push(Item::Dismiss(d.0, d.1));
                 }
@@ -2229,6 +2230,7 @@ impl Fight {
                 let crit_dmg = (n * 2) as f64 * 4.5;
                 loop {
                     let (hit, nat20, dismiss, hit_t, atk_fmt) = self.evaluate_spell_attack(u, target, ChromaticOrb, WeaponKind::spell_ranged(90));
+                    if self.pending_decision.is_some() { return rerolled; }
                     target = hit_t;
                     if !used.contains(&target) {
                         used.push(target);
@@ -2274,6 +2276,28 @@ impl Fight {
             }
             MagicMissile => {
                 let darts: Vec<usize> = if c.multi { c.targets.clone() } else { vec![t0.unwrap(); (3 + (c.at_level - 1)) as usize] };
+                if self.rule_version >= 33 {
+                    let mut distinct = Vec::new();
+                    for &t in &darts {
+                        if !distinct.contains(&t) { distinct.push(t); }
+                    }
+                    distinct.sort_unstable();
+                    for t in distinct {
+                        if !self.has_spell_effect(t, EffKey::AcBonus, SpellId::Shield) {
+                            match self.check_shield_reaction(u, t, 0, 0, false, false, true, false) {
+                                crate::reactions::ShieldOutcome::Pending => return rerolled,
+                                crate::reactions::ShieldOutcome::Cast { at_level, .. } => {
+                                    self.apply_shield(t);
+                                    self.emit_web(crate::web_events::WebEv::ShieldCast {
+                                        u: t, pos: self.units[t].pos, slot_level: at_level,
+                                        attacker: u, attack_name: "Magic Missile", total: 0, ac: 0,
+                                    });
+                                }
+                                crate::reactions::ShieldOutcome::None => {}
+                            }
+                        }
+                    }
+                }
                 for t in darts {
                     if self.units[t].t.pc {
                         self.units[t].pools_init = true;
@@ -2289,6 +2313,7 @@ impl Fight {
             ScorchingRay => {
                 for &t in &c.targets {
                     let (hit, nat20, dismiss, t, atk_fmt) = self.evaluate_spell_attack(u, t, ScorchingRay, WeaponKind::spell_ranged(120));
+                    if self.pending_decision.is_some() { return rerolled; }
                     for d in dismiss {
                         self.dismiss_effect(d.0, d.1);
                         items.push(Item::Dismiss(d.0, d.1));
@@ -2715,6 +2740,135 @@ impl Fight {
         self.shield_reaction_ex(t, total, ac, nat20, nat1, true)
     }
 
+    /// Rule 33 / Web v36 interactive-capable Shield check.
+    /// - Human `Ask`: triggers on ANY hit (`nat20 || (!nat1 && total >= ac)`) or
+    ///   Magic Missile targeting, offering every available slot level + explicit Decline.
+    /// - Native AI / `Always` / `rule_version <= 32`: 100% byte-identical near-miss filter
+    ///   (plus auto-Shield on Magic Missile at `rule_version >= 33` when `Always`).
+    pub fn check_shield_reaction(
+        &mut self,
+        attacker: usize,
+        t: usize,
+        total: i32,
+        ac: i32,
+        nat20: bool,
+        nat1: bool,
+        is_magic_missile: bool,
+        record_dec: bool,
+    ) -> crate::reactions::ShieldOutcome {
+        use crate::reactions::{DecisionClass, PendingDecision, PendingWindowKind, ReactionOption, ReactionPref, ShieldOutcome};
+        let knows = self.units[t].t.caster.as_ref().map_or(false, |c| c.reaction_spells.contains(&SpellId::Shield));
+        if !knows {
+            return ShieldOutcome::None;
+        }
+        let able = self.units[t].has_reaction()
+            && self.units[t].conscious()
+            && !self.units[t].incapacitated()
+            && !self.has_spell_effect(t, EffKey::AcBonus, SpellId::Shield)
+            && (self.rule_version < 4 || !self.spent_slot_this_turn(t))
+            && self.next_slot(t, 1).is_some();
+
+        if self.rule_version >= 33 {
+            let pref = self.effective_reaction_pref(t);
+            if pref == ReactionPref::Never {
+                return ShieldOutcome::None;
+            }
+            let hit_trigger = is_magic_missile || nat20 || (!nat1 && total >= ac);
+            if !hit_trigger || !able {
+                return ShieldOutcome::None;
+            }
+            let blocks = is_magic_missile || (!nat20 && total < ac + 5);
+            if let Some(rep) = self.take_replayed_reply(t, "shield") {
+                if rep == "decline" {
+                    return ShieldOutcome::None;
+                }
+                let lv = rep.strip_prefix("shield_l")
+                    .and_then(|s| s.parse::<i32>().ok())
+                    .filter(|&l| (l as usize) < self.units[t].slots.len() && self.units[t].slots[l as usize] > 0)
+                    .or_else(|| self.next_slot(t, 1));
+                let Some(at_level) = lv else { return ShieldOutcome::None; };
+                let unit = &mut self.units[t];
+                unit.reaction = (unit.reaction - 1).max(0);
+                unit.slots[at_level as usize] -= 1;
+                if self.rule_version >= 4 {
+                    unit.last_slot_turn = Some((self.round, self.turn_idx));
+                }
+                return ShieldOutcome::Cast { blocks, at_level };
+            }
+            if self.is_interactive_reactor(t) && pref == ReactionPref::Ask {
+                let slot_levels: Vec<usize> = (1..self.units[t].slots.len())
+                    .filter(|&l| self.units[t].slots[l] > 0)
+                    .collect();
+                if slot_levels.is_empty() {
+                    return ShieldOutcome::None;
+                }
+                let aname = self.units[attacker].prompt_name().to_string();
+                let options: Vec<ReactionOption> = slot_levels.iter().map(|&lv| ReactionOption {
+                    id: format!("shield_l{lv}"),
+                    label: format!("Cast Shield (Level {lv} slot)"),
+                    detail: if is_magic_missile {
+                        "Negate all Magic Missile darts and gain +5 AC until next turn".into()
+                    } else if blocks {
+                        format!("+5 AC ({ac} -> {}) — blocks this hit ({total})", ac + 5)
+                    } else {
+                        format!("+5 AC ({ac} -> {}) until next turn (this hit still lands)", ac + 5)
+                    },
+                    blocks_attack: Some(blocks),
+                    kind: "shield".into(),
+                }).collect();
+                let prompt = if is_magic_missile {
+                    format!("{aname} targets you with Magic Missile. Cast Shield to negate it and gain +5 AC?")
+                } else if nat20 {
+                    format!("{aname} scored a Critical Hit (nat 20). Cast Shield for +5 AC against later attacks until your next turn?")
+                } else if blocks {
+                    format!("{aname} rolled {total} vs AC {ac}. Cast Shield (+5 AC to {}) to block this hit?", ac + 5)
+                } else {
+                    format!("{aname} rolled {total} vs AC {ac} (still hits even with +5 AC). Cast Shield anyway for +5 AC until your next turn?")
+                };
+                let dec = PendingDecision {
+                    window_id: 0,
+                    window_key: "shield".into(),
+                    class: DecisionClass::GenuineReaction,
+                    actor: t,
+                    active_turn_idx: self.turn_idx,
+                    title: "Shield Reaction".into(),
+                    prompt,
+                    trigger_unit: Some(attacker),
+                    options,
+                    decline_label: "Decline".into(),
+                    can_decline: true,
+                    kind: PendingWindowKind::Shield {
+                        attacker,
+                        defender: t,
+                        attack_total: total,
+                        effective_ac: ac,
+                        is_crit: nat20,
+                        is_magic_missile,
+                        blocks_attack: blocks,
+                        slot_levels,
+                    },
+                };
+                self.open_pending_decision(dec);
+                return ShieldOutcome::Pending;
+            }
+            if is_magic_missile {
+                let Some(at_level) = self.next_slot(t, 1) else { return ShieldOutcome::None; };
+                let unit = &mut self.units[t];
+                unit.reaction = (unit.reaction - 1).max(0);
+                unit.slots[at_level as usize] -= 1;
+                unit.last_slot_turn = Some((self.round, self.turn_idx));
+                return ShieldOutcome::Cast { blocks: true, at_level };
+            }
+        }
+        if is_magic_missile {
+            return ShieldOutcome::None;
+        }
+        match self.shield_reaction_ex(t, total, ac, nat20, nat1, record_dec) {
+            Some((blocks, at_level)) => ShieldOutcome::Cast { blocks, at_level },
+            None => ShieldOutcome::None,
+        }
+    }
+
     pub fn shield_reaction_ex(
         &mut self,
         t: usize,
@@ -2726,7 +2880,21 @@ impl Fight {
     ) -> Option<(bool, i32)> {
         // Shield is prepared but not a turn option (not in `spells`)
         let knows = self.units[t].t.caster.as_ref().map_or(false, |c| c.reaction_spells.contains(&SpellId::Shield));
-        if !knows || !(ac <= total && total < ac + 5) {
+        if !knows {
+            return None;
+        }
+        if self.rule_version >= 33 {
+            let pref = self.effective_reaction_pref(t);
+            if pref == crate::reactions::ReactionPref::Never {
+                return None;
+            }
+            if let Some(rep) = self.take_replayed_reply(t, "shield") {
+                if rep == "decline" {
+                    return None;
+                }
+            }
+        }
+        if !(ac <= total && total < ac + 5) {
             return None;
         }
         let able = self.units[t].has_reaction()
@@ -2754,7 +2922,7 @@ impl Fight {
                 multi: false,
                 point: None,
                 mm: None, heightened_target: None,
-                dt: None,
+                dt: None, cmd: None
             }));
             let chosen = self.select_reaction(t, vec![act]);
             chosen.as_ref()?;

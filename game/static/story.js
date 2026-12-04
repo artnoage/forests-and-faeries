@@ -29,7 +29,7 @@
   const chapterCounts = new Map();   // id -> number of chapters in the loaded manifest
   const chaptersOf = id => chapterCounts.get(id) ?? 8;
   const NUMBER_WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
-  const SOUND_KEY = 'ff-story-sound';
+  const SOUND_KEY = 'ff-story-sound-v2';
   const base = new URL('./', window.location.href);
   // The release stamps <html data-release>; a changed file then gets a new address, so a
   // browser (or a CDN's browser cache lifetime) cannot keep showing the old one.
@@ -80,7 +80,14 @@
   }
 
   // One switch for all sound: the story's button and the HUD's (sound.js) stay in step.
-  let soundOn = readStore(SOUND_KEY) !== 'off' && (window.FFSound?.isOn?.() ?? true);
+  // v2 key resets legacy ff-story-sound='off' to ON once while syncing any v2 mute across both controls.
+  const storedStorySound = readStore(SOUND_KEY);
+  let soundOn = storedStorySound === 'off' ? false : (window.FFSound?.isOn?.() ?? true);
+  if (storedStorySound === 'off' && window.FFSound && window.FFSound.isOn()) {
+    window.FFSound.setOn(false);
+  } else if (storedStorySound === null) {
+    writeStore(SOUND_KEY, soundOn ? 'on' : 'off');
+  }
   function announceSound() { document.dispatchEvent(new CustomEvent('ff:story-sound', { detail: { on: soundOn } })); }
   const sound = {
     enabled: () => soundOn,
@@ -1271,7 +1278,7 @@
       <div class="scene-caption" aria-live="polite"><span class="scene-label">${escape(label)}</span><h2 class="scene-title" hidden></h2><p class="scene-speaker" hidden></p><p class="scene-text"></p></div>
       <div class="scene-controls">
         <span class="scene-dots" aria-hidden="true">${shots.map(() => '<i></i>').join('')}</span>
-        <button type="button" class="button quiet" data-scene-act="sound" aria-pressed="${soundOn}">${soundOn ? '🔊' : '🔇'}<span class="sr-only"> Sound</span></button>
+        <button type="button" class="button quiet sound-switch ${soundOn ? 'is-on' : ''}" data-scene-act="sound" aria-pressed="${soundOn}"><span class="sound-switch-ico" aria-hidden="true">${soundOn ? '🔊' : '🔇'}</span><span class="sound-switch-label">${soundOn ? 'Sound: on' : 'Sound: off'}</span><span class="sound-switch-track" aria-hidden="true"><i></i></span></button>
         <button type="button" class="button quiet" data-scene-act="next">Next ›</button>
         <button type="button" class="button quiet" data-scene-act="skip">Skip scene ⏭</button>
       </div>`;
@@ -1385,7 +1392,15 @@
       }
     }
     function onSound() {
-      host.querySelector('[data-scene-act="sound"]').firstChild.textContent = soundOn ? '🔊' : '🔇';
+      const sbtn = host.querySelector('[data-scene-act="sound"]');
+      if (sbtn) {
+        sbtn.classList.toggle('is-on', soundOn);
+        sbtn.setAttribute('aria-pressed', String(soundOn));
+        const ico = sbtn.querySelector('.sound-switch-ico');
+        const lbl = sbtn.querySelector('.sound-switch-label');
+        if (ico) ico.textContent = soundOn ? '🔊' : '🔇';
+        if (lbl) lbl.textContent = soundOn ? 'Sound: on' : 'Sound: off';
+      }
       if (video) video.muted = !soundOn;
       if (!soundOn) {
         if (voice) { voice.pause(); voice = null; advanceLater(readingMs(shots[index])); }

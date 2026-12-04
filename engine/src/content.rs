@@ -663,6 +663,7 @@ pub struct Template {
     pub save_prof: [bool; 6],
     /// Derived skill modifiers: `[medicine, athletics, acrobatics]`.
     pub skills: [i32; 3],
+    pub stealth_mod: i32,
     pub prof_bonus: i32,
     /// `initiative_bonus()` as natural20 computes it.
     pub init_bonus: i32,
@@ -1580,6 +1581,7 @@ impl Template {
             abil,
             save_prof,
             skills,
+            stealth_mod: d.skills.get("stealth").copied().unwrap_or_else(|| ability_mod(abil[Ability::Dex.idx()])),
             prof_bonus: d.proficiency_bonus,
             init_bonus: d.initiative.bonus,
             init_adv: d.initiative.advantage,

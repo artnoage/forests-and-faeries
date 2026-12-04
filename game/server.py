@@ -274,7 +274,9 @@ def create_app():
             return response
 
     allowed = {'new': {'encounter', 'preset', 'seed', 'hero_level', 'party', 'custom_heroes'}, 'action': {'revision', 'action_id'},
-               'end-turn': {'revision'}, 'advance': {'revision', 'autoplay'},
+               'end-turn': {'revision'},
+        'react': {'revision', 'window_id', 'choice_id'},
+        'reaction-pref': {'revision', 'unit_id', 'pref'}, 'advance': {'revision', 'autoplay'},
                'setup': {'revision', 'placements', 'monster_control'}, 'start': {'revision'}}
 
     def mutation(operation):
@@ -345,6 +347,22 @@ def create_app():
                     result = game.perform(action_id)
                 elif operation == 'end-turn':
                     result = game.end_turn()
+                elif operation == 'react':
+                    window_id = data.get('window_id')
+                    choice_id = data.get('choice_id')
+                    if type(window_id) is not int or window_id < 0:
+                        raise ValueError('window_id must be a non-negative integer.')
+                    if not isinstance(choice_id, str) or not 1 <= len(choice_id) <= 80:
+                        raise ValueError('choice_id must be a short string.')
+                    result = game.react(window_id, choice_id)
+                elif operation == 'reaction-pref':
+                    unit_id = data.get('unit_id')
+                    pref = data.get('pref')
+                    if not isinstance(unit_id, str) or not 1 <= len(unit_id) <= 80:
+                        raise ValueError('unit_id must be a short string.')
+                    if not isinstance(pref, str) or pref not in ('always', 'ask', 'never'):
+                        raise ValueError('pref must be always, ask, or never.')
+                    result = game.set_reaction_pref(unit_id, pref)
                 else:
                     autoplay = data.get('autoplay', False)
                     if type(autoplay) is not bool:

@@ -945,3 +945,128 @@ test('Rule 32 / Web v35 UI: compact dock, collapsed settings with single Overvie
   assert.match(css, /\.hotbar-popbar \.button, \.info-toggle \{ min-width: 40px; min-height: 40px;/);
   assert.match(css, /\.strip-arrow \{ min-width: 40px;/);
 });
+
+test('Rule 33 sound v2 migration resets legacy mute, preserves zero volume, and syncs both controls across reload', async () => {
+  const vm = await import('node:vm');
+  const soundSrc = read('static/sound.js');
+  const storySrc = read('static/story.js');
+
+  function bootSession(storageData) {
+    const store = new Map(Object.entries(storageData));
+    const listeners = new Map();
+    const docListeners = new Map();
+    const els = {};
+    const makeEl = (id) => {
+      const el = {
+        id,
+        textContent: '',
+        checked: true,
+        value: '50',
+        disabled: false,
+        hidden: true,
+        attrs: {},
+        classes: new Set(),
+        listeners: new Map(),
+        dataset: { release: 'dev' },
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        getAttribute(k) { return this.attrs[k] ?? null; },
+        addEventListener(t, fn) { (this.listeners.get(t) || this.listeners.set(t, []).get(t)).push(fn); },
+        querySelector() { return null; },
+        closest() { return null; },
+        classList: {
+          toggle(c, on) { if (on) el.classes.add(c); else el.classes.delete(c); },
+          contains(c) { return el.classes.has(c); },
+        },
+      };
+      els[id] = el;
+      return el;
+    };
+    for (const id of ['sound-button', 'sound-pod', 'sound-on', 'sound-music', 'sound-sfx', 'sound-voice', 'start-sound-btn', 'voice-caption', 'story-layer', 'start-screen', 'story-mode-grid', 'story-picker-grid']) {
+      makeEl(id);
+    }
+    const localStorage = {
+      getItem: k => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: k => { store.delete(k); },
+    };
+    class CustomEventShim {
+      constructor(type, init = {}) { this.type = type; this.detail = init.detail; }
+    }
+    const document = {
+      hidden: false,
+      documentElement: { dataset: { release: 'dev' } },
+      getElementById: id => els[id] || makeEl(id),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener(t, fn) { (docListeners.get(t) || docListeners.set(t, []).get(t)).push(fn); },
+      dispatchEvent(ev) { for (const fn of (docListeners.get(ev.type) || [])) fn(ev); },
+    };
+    const windowObj = {
+      location: { href: 'http://localhost/' },
+      localStorage,
+      document,
+      addEventListener(t, fn) { (listeners.get(t) || listeners.set(t, []).get(t)).push(fn); },
+      matchMedia: () => ({ matches: false }),
+      setTimeout,
+      clearTimeout,
+    };
+    const ctx = vm.createContext({
+      window: windowObj,
+      document,
+      localStorage,
+      URL,
+      CustomEvent: CustomEventShim,
+      MutationObserver: class { observe() {} },
+      console,
+      setTimeout,
+      clearTimeout,
+    });
+    vm.runInContext(soundSrc, ctx);
+    vm.runInContext(storySrc, ctx);
+    return { windowObj, els, store };
+  }
+
+  // Case 1: Fresh storage -> both controls default ON with default volumes
+  {
+    const { windowObj, els, store } = bootSession({});
+    assert.equal(windowObj.FFSound.isOn(), true);
+    assert.equal(els['start-sound-btn'].getAttribute('aria-pressed'), 'true');
+    assert.equal(store.get('ff-story-sound-v2'), 'on');
+    const saved = JSON.parse(store.get('ff-sound-v2'));
+    assert.equal(saved.on, true);
+    assert.equal(saved.sfx, 0.8);
+  }
+
+  // Case 2: Legacy ff-sound={on:false, sfx:0} -> resets ON while preserving zero sfx volume!
+  {
+    const { windowObj, els, store } = bootSession({
+      'ff-sound': JSON.stringify({ on: false, music: 0.25, sfx: 0, voice: 0.7 }),
+    });
+    assert.equal(windowObj.FFSound.isOn(), true);
+    assert.equal(els['sound-sfx'].value, '0', 'Zero effects volume preserved');
+    assert.equal(els['sound-music'].value, '25', 'Music volume preserved');
+    const saved = JSON.parse(store.get('ff-sound-v2'));
+    assert.equal(saved.on, true);
+    assert.equal(saved.sfx, 0);
+    assert.equal(store.get('ff-story-sound-v2'), 'on');
+  }
+
+  // Case 3: Legacy ff-story-sound='off' alone -> ignored by v2, both start ON
+  {
+    const { windowObj, store } = bootSession({ 'ff-story-sound': 'off' });
+    assert.equal(windowObj.FFSound.isOn(), true);
+    assert.equal(store.get('ff-story-sound-v2'), 'on');
+  }
+
+  // Case 4: Muting in v2 persists across reload in BOTH title/HUD and story controls
+  {
+    const first = bootSession({});
+    first.windowObj.FFSound.setOn(false);
+    assert.equal(first.store.get('ff-story-sound-v2'), 'off');
+    assert.equal(JSON.parse(first.store.get('ff-sound-v2')).on, false);
+    const reloaded = bootSession(Object.fromEntries(first.store.entries()));
+    assert.equal(reloaded.windowObj.FFSound.isOn(), false);
+    assert.equal(reloaded.els['start-sound-btn'].getAttribute('aria-pressed'), 'false');
+    assert.equal(reloaded.store.get('ff-story-sound-v2'), 'off');
+  }
+});

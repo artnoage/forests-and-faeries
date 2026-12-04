@@ -47,6 +47,8 @@ pub struct Cast {
     pub heightened_target: Option<usize>,
     /// Damage type chosen at build time (Sorcerous Burst, Chromatic Orb).
     pub dt: Option<Dmg>,
+    /// Rule 33: 5-word Command directive (Approach/Drop/Flee/Grovel/Halt; None for rule <= 32).
+    pub cmd: Option<crate::reactions::CommandWord>,
 }
 
 /// The unpaid damage rerolls and targets still to choose in one casting.
@@ -119,7 +121,7 @@ pub(crate) enum Item {
     Heal { t: usize, amount: i32, bonus: i32, roll: Option<String> },
     OrbLeap { from: usize, to: usize },
     Aid { t: usize, bonus: i32 },
-    Command { t: usize, grovel: bool, save_info: Option<String> },
+    Command { t: usize, grovel: bool, word: crate::reactions::CommandWord, save_info: Option<String> },
     Pfeg(usize),
     Sanctuary(usize),
     Stabilize(usize),
@@ -719,6 +721,7 @@ impl Fight {
         -> (bool, bool, Vec<(usize, u32)>, usize, Option<String>) {
         let wk = self.kind_for_spell(caster, spell, wk);
         let ((adv, dis), reasons) = self.attack_roll_modifiers(caster, t, wk);
+        let _ = self.consume_help_distract(caster, t);
         let mode = Fight::mode_of(adv, dis);
         // a spell attack roll spends the caster's Sap marker too (N20-029)
         if self.units[caster].sap.is_some() {
@@ -743,6 +746,7 @@ impl Fight {
             None
         };
         let t = self.redirect_window(caster, t, face, total, false, origin).unwrap_or(t);
+        self.last_attack_target = Some(t);
         let ac = self.attack_ac(origin, t);
         self.resolve_trigger(caster, HookEv::AttackResolved);
         let items = self.resolve_trigger(t, HookEv::AfterAttackRollTarget);
@@ -758,47 +762,70 @@ impl Fight {
         }
         let mut force_miss = false;
         let mut shield_cast = None;
+        let mut effective_ac = ac;
         if self.rule_version >= 16 {
-            if let Some((blocks, at_level)) = self.shield_reaction_ex(t, total, ac, nat20, nat1, false) {
-                force_miss = blocks;
-                shield_cast = Some((at_level, total, ac));
+            match self.check_shield_reaction(caster, t, total, ac, nat20, nat1, false, false) {
+                crate::reactions::ShieldOutcome::Pending => return (false, false, Vec::new(), t, None),
+                crate::reactions::ShieldOutcome::Cast { blocks, at_level } => {
+                    force_miss = blocks;
+                    shield_cast = Some((at_level, total, ac));
+                    if self.rule_version >= 33 {
+                        effective_ac = ac + 5;
+                        self.emit_web(crate::web_events::WebEv::ShieldCast {
+                            u: t,
+                            pos: self.units[t].pos,
+                            slot_level: at_level,
+                            attacker: caster,
+                            attack_name: spell.name(),
+                            total,
+                            ac,
+                        });
+                    }
+                }
+                crate::reactions::ShieldOutcome::None => {}
             }
         }
-        if self.rule_version >= 18 && !nat20 && !nat1 && total >= ac && !force_miss {
-            if let Some((_bard, cw_roll, new_total, turned_miss)) = self.try_cutting_words_attack(caster, t, total, ac, nat20) {
-                total = new_total;
-                if turned_miss {
-                    force_miss = true;
+        if self.rule_version >= 18 && !nat20 && !nat1 && total >= effective_ac && !force_miss {
+            match self.try_cutting_words_attack_ex(caster, t, total, effective_ac, nat20) {
+                crate::reactions::CuttingWordsOutcome::Pending => return (false, false, Vec::new(), t, None),
+                crate::reactions::CuttingWordsOutcome::Applied((_bard, cw_roll, new_total, turned_miss)) => {
+                    total = new_total;
+                    if turned_miss || (self.rule_version >= 33 && new_total < effective_ac) {
+                        force_miss = true;
+                    }
+                    if let Some(ref mut text) = atk_fmt {
+                        text.push_str(&format!(" − Cutting Words({cw_roll}) = {new_total}"));
+                    }
                 }
-                if let Some(ref mut text) = atk_fmt {
-                    text.push_str(&format!(" − Cutting Words({cw_roll}) = {new_total}"));
-                }
+                crate::reactions::CuttingWordsOutcome::None => {}
             }
         }
         self.describe_attack_cover(&mut atk_fmt, t, ac, shield_cast.is_some());
         if let Some((slot_level, total, ac)) = shield_cast {
             self.apply_shield(t);
-            self.emit_web(crate::web_events::WebEv::ShieldCast {
-                u: t,
-                pos: self.units[t].pos,
-                slot_level,
-                attacker: caster,
-                attack_name: spell.name(),
-                total,
-                ac,
-            });
+            if self.rule_version < 33 {
+                self.emit_web(crate::web_events::WebEv::ShieldCast {
+                    u: t,
+                    pos: self.units[t].pos,
+                    slot_level,
+                    attacker: caster,
+                    attack_name: spell.name(),
+                    total,
+                    ac,
+                });
+            }
         }
         let hit = if nat20 {
             true
         } else if nat1 {
             false
         } else {
-            total >= ac && !force_miss
+            total >= effective_ac && !force_miss
         };
         if self.units[t].t.pc {
             self.units[t].pools_init = true;
         }
-        self.reaction_scan(caster, t, !nat1 && (nat20 || total >= ac));
+        self.reaction_scan(caster, t, !nat1 && (nat20 || total >= effective_ac));
         // Rule 26 (`spell_attack_util.spell_attack_is_critical`): a hit on a
         // Paralyzed or Unconscious creature within 5 ft of the caster is a
         // Critical Hit for melee and ranged spell attacks alike (SRD 5.2.1
@@ -965,7 +992,18 @@ impl Fight {
 
     /// `FFArena._spell_actions(actor, auto_target=False)`.
     pub fn human_spell_candidates(&mut self, u: usize, out: &mut Vec<Act>) {
+        let start = out.len();
         self.spell_candidates_inner(u, false, out);
+        if self.rule_version >= 33 && self.has_shillelagh(u) {
+            let mut i = start;
+            while i < out.len() {
+                if matches!(&out[i], Act::Spell(c) if c.spell == crate::content::SpellId::Shillelagh) {
+                    out.remove(i);
+                } else {
+                    i += 1;
+                }
+            }
+        }
     }
 
     fn spell_candidates_inner(&mut self, u: usize, auto_target: bool, out: &mut Vec<Act>) {
@@ -1079,9 +1117,21 @@ impl Fight {
             if multi {
                 targets.sort_by(|&a, &b| self.units[a].id.cmp(&self.units[b].id));
             }
-            let cast = Cast { spell, at_level, free, targets, multi, point, mm: None, heightened_target: None, dt };
-            self.metamagic_variants(u, &cast, out);
-            out.push(Act::Spell(Box::new(cast)));
+            if self.rule_version >= 33 && spell == SpellId::Command {
+                for word in crate::reactions::CommandWord::ALL {
+                    let cast = Cast {
+                        spell, at_level, free,
+                        targets: targets.clone(), multi, point,
+                        mm: None, heightened_target: None, dt, cmd: Some(word),
+                    };
+                    self.metamagic_variants(u, &cast, out);
+                    out.push(Act::Spell(Box::new(cast)));
+                }
+            } else {
+                let cast = Cast { spell, at_level, free, targets, multi, point, mm: None, heightened_target: None, dt, cmd: None };
+                self.metamagic_variants(u, &cast, out);
+                out.push(Act::Spell(Box::new(cast)));
+            }
         }
     }
 
@@ -1391,7 +1441,12 @@ impl Fight {
                     }
                     let p_fail = self.save_fail_probability(t, Ability::Wis, dc);
                     let mut value = self.expected_dpr(t, Some(u));
-                    if !unit.t.immune_prone && !unit.prone() {
+                    let is_grovel = if self.rule_version >= 33 {
+                        c.cmd.unwrap_or(crate::reactions::CommandWord::Grovel) == crate::reactions::CommandWord::Grovel
+                    } else {
+                        true
+                    };
+                    if is_grovel && !unit.t.immune_prone && !unit.prone() {
                         value += 0.75 * self.foes_near(t, 5).len() as f64;
                     }
                     total += p_fail * value;
@@ -1812,7 +1867,12 @@ impl Fight {
             | Act::LandsAid { .. }
             | Act::WildResurgence { .. }
             | Act::ProduceFlameThrow { .. }
-            | Act::CallLightningBolt { .. } => POINTLESS,
+            | Act::CallLightningBolt { .. }
+            | Act::Grapple { .. }
+            | Act::Shove { .. }
+            | Act::Help { .. }
+            | Act::Hide
+            | Act::Ready { .. } => POINTLESS,
             Act::ShakeAwake { target } => {
                 if self.opposing(u, *target) {
                     POINTLESS
@@ -2336,7 +2396,7 @@ impl Fight {
         self.acquire_targets(caster, 120, TargetTypes::Enemies).into_iter().map(|target| {
             Act::Spell(Box::new(Cast {
                 spell: SpellId::ScorchingRay, at_level: rays.level, free: rays.free,
-                targets: vec![target], multi: false, point: None, mm: rays.metamagic, heightened_target: None, dt: None,
+                targets: vec![target], multi: false, point: None, mm: rays.metamagic, heightened_target: None, dt: None, cmd: None
             }))
         }).collect()
     }
@@ -2357,6 +2417,7 @@ impl Fight {
                 rays.paid_empowered = true;
             }
         }
+        if self.pending_decision.is_some() { return; }
         self.commit_spell_items(u, c, items, &mut rolls, None);
         self.expire_timed_conditions();
         rays.next += 1;
@@ -2539,8 +2600,13 @@ impl Fight {
                         items.push(Item::SpellMiss { t, save: Some(SaveOutcome::Made), save_info, atk_roll_fmt: None });
                         continue;
                     }
-                    let grovel = !self.units[t].t.immune_prone;
-                    items.push(Item::Command { t, grovel, save_info });
+                    let word = if self.rule_version >= 33 {
+                        c.cmd.unwrap_or(crate::reactions::CommandWord::Grovel)
+                    } else {
+                        crate::reactions::CommandWord::Grovel
+                    };
+                    let grovel = word == crate::reactions::CommandWord::Grovel && !self.units[t].t.immune_prone;
+                    items.push(Item::Command { t, grovel, word, save_info });
                 }
             }
             ProtectionFromEvilAndGood => items.push(Item::Pfeg(t0.unwrap_or(u))),
@@ -2773,6 +2839,7 @@ impl Fight {
                 self.units[u].sorcery_points -= Mm::Empowered.cost();
             }
         }
+        if self.pending_decision.is_some() { return; }
         self.commit_spell_items(u, c, items, &mut rolls, spell_obj);
     }
 
@@ -2883,6 +2950,7 @@ impl Fight {
         let mut cw_checked = vec![false; rolls.len()];
         let mut hs = HitState::default();
         for item in items {
+            if self.pending_decision.is_some() { return; }
             match item {
                 Item::Damage { t, amount, halved, dt, crit, save, save_info, atk_roll_fmt, dmg_roll_fmt } => {
                     self.spell_damage_with_web(
@@ -3085,7 +3153,7 @@ impl Fight {
                         revived,
                     });
                 }
-                Item::Command { t, grovel, save_info } => {
+                Item::Command { t, grovel, word, save_info } => {
                     let sp = self.units[u].pos;
                     let tp = self.units[t].pos;
                     self.emit_web(crate::web_events::WebEv::AttackOutcome {
@@ -3122,7 +3190,7 @@ impl Fight {
                     }
                     let obj = self.new_obj(
                         Command,
-                        ObjKind::Command { target: t, grovel, due: false, obeyed: false, added_incap: false },
+                        ObjKind::Command { target: t, grovel, word, due: false, obeyed: false, added_incap: false },
                         u,
                         Vec::new(),
                         true,
@@ -3131,7 +3199,17 @@ impl Fight {
                     self.register_hook(t, HookEv::StartOfTurn, HookKind::CommandStart, obj, None);
                     self.register_hook(t, HookEv::EndOfTurn, HookKind::CommandEnd, obj, None);
                     self.units[t].until_next_turn.push(obj);
-                    let msg = if grovel {
+                    let msg = if self.rule_version >= 33 {
+                        use crate::reactions::CommandWord;
+                        match word {
+                            CommandWord::Grovel if grovel => "must obey Command (Grovel: falls Prone on its turn)".to_string(),
+                            CommandWord::Grovel => "must obey Command (Grovel; immune to Prone)".to_string(),
+                            CommandWord::Approach => "must obey Command (Approach: moves toward caster)".to_string(),
+                            CommandWord::Drop => "must obey Command (Drop: drops held items)".to_string(),
+                            CommandWord::Flee => "must obey Command (Flee: moves away from caster)".to_string(),
+                            CommandWord::Halt => "must obey Command (Halt: takes no action or movement)".to_string(),
+                        }
+                    } else if grovel {
                         "must obey Command (Grovel: falls Prone on its turn)".to_string()
                     } else {
                         "must obey Command (Grovel; immune to Prone)".to_string()
@@ -3538,9 +3616,13 @@ impl Fight {
         hs: &mut HitState,
     ) -> Option<i32> {
         let mut raw = raw_amount;
-        if check_cw && self.rule_version >= 18 && raw > 0 && self.opposing(src, t) {
-            if let Some((_bard, _cw_roll, new_raw)) = self.try_cutting_words_damage_roll(src, raw, &[(t, halved)]) {
-                raw = new_raw;
+        if check_cw && self.rule_version >= 18 && raw > 0 && (self.opposing(src, t) || (self.rule_version >= 33 && self.web_human_reactions)) {
+            match self.try_cutting_words_damage_roll_ex(src, raw, &[(t, halved)]) {
+                crate::reactions::CuttingWordsOutcome::Pending => return None,
+                crate::reactions::CuttingWordsOutcome::Applied((_bard, _cw_roll, new_raw)) => {
+                    raw = new_raw;
+                }
+                crate::reactions::CuttingWordsOutcome::None => {}
             }
         }
         let mut amount = if halved { raw.div_euclid(2) } else { raw };
@@ -3550,9 +3632,20 @@ impl Fight {
             && !halved
             && spell_style != "magic_missile"
             && amount > 0
-            && self.try_uncanny_dodge(src, t)
         {
-            amount /= 2;
+            match self.try_uncanny_dodge_ex(src, t, amount) {
+                crate::reactions::UncannyOutcome::Pending => return None,
+                crate::reactions::UncannyOutcome::Yes => {
+                    let before = amount;
+                    amount /= 2;
+                    if self.web_replay_version >= 35 {
+                        self.emit_web(crate::web_events::WebEv::UncannyDodge {
+                            tgt: t, src, before, after: amount,
+                        });
+                    }
+                }
+                crate::reactions::UncannyOutcome::No => {}
+            }
         }
         let sp = self.units[src].pos;
         let tp = self.units[t].pos;
@@ -3907,6 +4000,7 @@ mod r29_turn_undead_tests {
                 dt: None,
                 mm: None, heightened_target: None,
                 multi: false,
+                cmd: None,
             },
         );
         assert!(f.units[wight].concentration.is_some());
@@ -3922,5 +4016,24 @@ mod r29_turn_undead_tests {
             )),
             "expected WebEv::ConcentrationLost(Incapacitated), got {evs:?}"
         );
+    }
+}
+
+impl Fight {
+    /// Spend Reaction + spell slot `slot_level` and apply Shield (+5 AC until next turn).
+    pub(crate) fn apply_shield_reaction(&mut self, defender: usize, slot_level: usize) {
+        if defender >= self.units.len() || !self.units[defender].conscious() || self.units[defender].reaction <= 0 {
+            return;
+        }
+        if slot_level > 0 && slot_level < self.units[defender].slots.len() && self.units[defender].slots[slot_level] > 0 {
+            self.units[defender].slots[slot_level] -= 1;
+        }
+        self.units[defender].reaction = (self.units[defender].reaction - 1).max(0);
+        self.apply_shield(defender);
+    }
+
+    /// Release a readied spell whose slot was already paid at declaration time.
+    pub(crate) fn do_cast_reaction_free_slot(&mut self, caster: usize, cast: &Cast) {
+        self.do_spell(caster, cast);
     }
 }

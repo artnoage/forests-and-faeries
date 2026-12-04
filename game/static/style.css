@@ -2449,3 +2449,125 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
 .flat-effect-ring text { fill: #fff3d4; text-anchor: middle; font-weight: 750; font-size: .29px; paint-order: stroke; stroke: #132123; stroke-width: .08; }
 #battlefield .token .flat-status { fill: #f0c77b; stroke: #182529; stroke-width: .04; }
 .flat-force path { fill: #b6e4ff; stroke: #274c69; stroke-width: .055; }
+
+/* Rule 33 / Web v36: clear Sound toggle switch + bottom-docked Reaction prompt + per-hero Always/Ask/Never */
+.sound-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+.sound-switch-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 34px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  transition: background 140ms ease;
+}
+.sound-switch-track i {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #e9dfcb;
+  transform: translateX(2px);
+  transition: transform 140ms ease;
+}
+.sound-switch.is-on .sound-switch-track {
+  background: #5f9a66;
+  border-color: #8fd196;
+}
+.sound-switch.is-on .sound-switch-track i {
+  transform: translateX(17px);
+}
+.reaction-prompt {
+  position: fixed;
+  left: 50%;
+  bottom: 138px;
+  transform: translateX(-50%);
+  z-index: 45;
+  width: min(92vw, 680px);
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(18, 20, 26, 0.94);
+  border: 1px solid rgba(212, 175, 106, 0.65);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  color: #f3ead7;
+  pointer-events: auto;
+}
+.reaction-prompt .react-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 0.92rem;
+}
+.reaction-prompt .react-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(212, 175, 106, 0.22);
+  border: 1px solid rgba(212, 175, 106, 0.55);
+  color: #f4d692;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.reaction-prompt .react-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.reaction-prompt .react-opt-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  min-width: 40px;
+  padding: 8px 14px;
+}
+.reaction-prompt .react-hint.blocks { color: #9be3a0; font-size: 0.82rem; }
+.reaction-prompt .react-hint.guards { color: #f2cf84; font-size: 0.82rem; }
+.react-pref-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+.react-pref-select {
+  min-height: 28px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(212, 175, 106, 0.35);
+  background: rgba(20, 22, 28, 0.85);
+  color: #e9dfcb;
+  font-size: 0.74rem;
+}
+@media (max-width: 720px) {
+  .reaction-prompt {
+    bottom: 152px;
+    width: calc(100vw - 16px);
+    padding: 10px 12px;
+  }
+  .reaction-prompt .react-opt-btn,
+  .sound-switch,
+  .react-pref-select {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+.reaction-prompt .ability-hotkey {
+  position: static;
+  margin-right: 6px;
+  opacity: 0.8;
+}
+.reaction-prompt .react-hint {
+  font-weight: 400;
+  opacity: 0.85;
+  margin-left: 4px;
+}

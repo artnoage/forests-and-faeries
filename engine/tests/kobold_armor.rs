@@ -49,7 +49,9 @@ fn blur_scores_and_attack_rolls_use_the_attackers_sense() {
     let armor = ember_rs::content::TemplateRef::from_static(pool.template(pool.tid("animated_armor").unwrap()));
     let truesight = ember_rs::content::TemplateRef::from_arc(Arc::new(Template { blindsight: 0, truesight: 60, ..(*armor).clone() }));
     let blur = Cast { spell: SpellId::Blur, at_level: 2, free: false, targets: vec![0],
-                      multi: false, point: None, mm: None, heightened_target: None, dt: None };
+                      multi: false, point: None, mm: None, heightened_target: None, dt: None,
+        cmd: None,
+    };
     for observer in [&armor, &truesight] {
         for (lane, x, valuable, disadvantage) in [
             ("H..............H", 4, false, false),

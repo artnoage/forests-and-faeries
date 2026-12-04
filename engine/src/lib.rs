@@ -27,6 +27,8 @@ pub mod map;
 pub mod mapgen;
 pub mod npz;
 pub mod path;
+pub mod reactions;
+pub mod rule33;
 pub mod present;
 pub mod present_text;
 pub mod replay;

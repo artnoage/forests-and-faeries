@@ -18,7 +18,7 @@ use crate::tape::{Ev, Placement, StateDigest, UnitDigest};
 use crate::trace::{RollMode, Trace};
 
 pub const MAX_ROUNDS: i32 = 50;
-pub const CURRENT_RULE_VERSION: i32 = 32;
+pub const CURRENT_RULE_VERSION: i32 = 33;
 
 /// Zero-allocation iterator over a creature's `s x s` grid cells in Natural20
 /// `Map.entity_squares_at_pos` order (`ox` outer `0..s`, `oy` inner `0..s`).
@@ -133,6 +133,9 @@ pub struct Memory {
 #[derive(Clone, Debug)]
 pub struct Unit {
     pub id: String,
+    /// Numbered display name populated by WebArena (e.g. "Harpy 2", "Giant Wasp 1");
+    /// defaults to template name for headless Fight/BatchEnv.
+    pub display_name: String,
     /// Index of the creature's template in the content pool.
     pub tid: u16,
     /// That template (zero-overhead static pointer for built-in creatures,
@@ -303,9 +306,25 @@ pub struct Unit {
     pub turn_start_pos: Pos,
     /// Rule 29 boxed Druid / Wild Shape / Spell state (8 bytes inline; None for all non-Druid units).
     pub druid_state: Option<Box<crate::druid::DruidUnitState>>,
+    /// Rule 33: helpers distracting this target (Help Assist Attack).
+    pub help_distract: Vec<usize>,
+    /// Rule 33: helpers assisting this target's ability check (`(helper, optional skill)`).
+    pub help_check: Vec<(usize, Option<&'static str>)>,
+    /// Rule 33: active Ready action state.
+    pub ready_state: Option<crate::reactions::ReadyState>,
+    /// Rule 33: active 5-word Command directive `(word, caster)`.
+    pub command_word: Option<(crate::reactions::CommandWord, usize)>,
+    /// Rule 33: per-hero reaction preference (Always / Ask / Never).
+    pub reaction_pref: crate::reactions::ReactionPref,
 }
 
 impl Unit {
+    /// Human-facing display name for reaction prompts (uses numbered roster name in WebArena).
+    #[inline]
+    pub fn prompt_name(&self) -> &str {
+        if self.display_name.is_empty() { &self.t.name } else { &self.display_name }
+    }
+
     #[inline]
     pub fn has(&self, s: St) -> bool {
         self.statuses.contains(&s)
@@ -533,6 +552,16 @@ pub enum Act {
     ProduceFlameThrow { target: usize },
     /// Rule 29 Call Lightning follow-up Magic Action bolt.
     CallLightningBolt { center: Pos },
+    /// Rule 33: Grapple (Unarmed Strike option, 5e-2024 STR/DEX save vs 8+STR+PB).
+    Grapple { target: usize, reaction: bool },
+    /// Rule 33: Shove (Unarmed Strike option: Knock Prone or Push 5 ft).
+    Shove { target: usize, push: bool, reaction: bool },
+    /// Rule 33: Help (Assist Attack on enemy or Assist Ability Check / Wake on ally).
+    Help { target: usize, skill: Option<&'static str> },
+    /// Rule 33: Hide Action (5e-2024 unified cover/LOS geometry + DC 15 Stealth).
+    Hide,
+    /// Rule 33: Ready Action (structured trigger + prepared Attack/Spell/Move).
+    Ready { trigger: crate::reactions::ReadyTriggerKind, prepared: crate::reactions::ReadyPrepared },
     /// End the turn: the last row of every external decision (`env.rs`);
     /// never executed as an action.
     EndTurn,
@@ -628,6 +657,12 @@ impl Act {
             Act::WildResurgence { .. } => "wild_resurgence",
             Act::ProduceFlameThrow { .. } => "produce_flame_throw",
             Act::CallLightningBolt { .. } => "call_lightning_bolt",
+            Act::Grapple { .. } => "grapple",
+            Act::Shove { push: false, .. } => "shove",
+            Act::Shove { push: true, .. } => "push",
+            Act::Help { .. } => "help",
+            Act::Hide => "hide",
+            Act::Ready { .. } => "ready",
             Act::EndTurn => "end_turn",
         }
     }
@@ -823,6 +858,21 @@ pub struct Fight {
     pub(crate) web_human_blind_attack: bool,
     /// Rule 27: while Sear Undead deals Radiant damage, preserve Turn Undead from this cleric.
     pub(crate) preserve_turn_source: Option<usize>,
+    /// Rule 33: currently open serial reaction / defender-choice prompt.
+    pub pending_decision: Option<crate::reactions::PendingDecision>,
+    /// Rule 33: deterministic reply queue for replay / save-reload / BatchEnv.
+    pub reaction_replay_queue: std::collections::VecDeque<crate::reactions::ReplayStep>,
+    /// Last resolved attack target (weapon or spell attack roll, post-Redirect Attack)
+    /// for the current action, used by Rule 33 Ready (`ally_attacks`).
+    pub(crate) last_attack_target: Option<usize>,
+    /// Rule 33: enable interactive human reaction prompts (Web v36 / external RL).
+    pub web_human_reactions: bool,
+    /// Rule 33: whether monsters are also human-controlled (manual mode).
+    pub web_manual_monsters: bool,
+    /// Rule 33: monotonic window id counter for `PendingDecision`.
+    pub next_window_id: u64,
+    /// Rule 33: pre-action Fight checkpoint for deterministic checkpoint-replay resumption.
+    pub pending_checkpoint: Option<Box<crate::reactions::FightCheckpoint>>,
 }
 
 pub fn team_name(team: u8) -> &'static str {
@@ -899,8 +949,10 @@ impl Fight {
             let items = t.inventory.iter().map(|i| i.1).collect();
             let rage_uses = t.rage_uses;
             let druid_state = crate::druid::DruidUnitState::for_template(&t);
+            let default_disp = t.name.clone();
             units.push(Unit {
                 id: id.clone(),
+                display_name: default_disp.to_string(),
                 tid,
                 t,
                 team,
@@ -1003,6 +1055,11 @@ impl Fight {
                 homunculus_poison_from: None,
                 turn_start_pos: (p.x, p.y),
                 druid_state,
+                help_distract: Vec::new(),
+                help_check: Vec::new(),
+                ready_state: None,
+                command_word: None,
+                reaction_pref: crate::reactions::ReactionPref::Always,
             });
         }
         let mut occ = vec![None; g.cells()];
@@ -1050,6 +1107,13 @@ impl Fight {
             web_replay_version: 0,
             web_human_blind_attack: false,
             preserve_turn_source: None,
+            pending_decision: None,
+            reaction_replay_queue: std::collections::VecDeque::new(),
+            last_attack_target: None,
+            web_human_reactions: false,
+            web_manual_monsters: false,
+            next_window_id: 0,
+            pending_checkpoint: None,
         })
     }
 
@@ -2703,6 +2767,10 @@ impl Fight {
         unit.nick_used = false;
         unit.light_extra_attack_used = false;
         self.expire_mastery(u);
+        if self.rule_version >= 33 {
+            self.expire_help_by(u);
+            self.clear_ready_action(u);
+        }
         self.check_flesh_golem_berserk(u);
         // the barbarian's hook is its first start-of-turn hook
         self.barbarian_start_of_turn(u);
@@ -2919,8 +2987,32 @@ impl Fight {
         }
     }
 
-    /// `Battle.execute_action` (resolve + commit).
+    /// `Battle.execute_action` (resolve + commit) with Rule 33 checkpoint-replay support.
     pub fn execute_action(&mut self, src: usize, act: &Act) {
+        if self.rule_version >= 33 && self.web_human_reactions && self.pending_checkpoint.is_none() {
+            let mut snap = self.clone();
+            snap.pending_checkpoint = None;
+            self.execute_action_inner(src, act);
+            if self.pending_decision.is_some() {
+                self.pending_checkpoint = Some(Box::new(crate::reactions::FightCheckpoint {
+                    fight_before: Box::new(snap),
+                    actor: src,
+                    act: act.clone(),
+                    resolved_replies: Vec::new(),
+                }));
+            }
+            return;
+        }
+        self.execute_action_inner(src, act);
+    }
+
+    pub(crate) fn execute_action_inner(&mut self, src: usize, act: &Act) {
+        let was_unseen_before_act: Vec<bool> = if self.rule_version >= 33 {
+            self.units.iter().map(|u| u.hidden() || u.invisible()).collect()
+        } else {
+            Vec::new()
+        };
+        self.last_attack_target = None;
         if !matches!(act, Act::Move(_)) {
             self.units[src].champion_movement = 0;
             if !matches!(act, Act::SecondWind) {
@@ -3065,11 +3157,46 @@ impl Fight {
             Act::WildResurgence { to_spell_slot, slot_level } => self.do_wild_resurgence(src, *to_spell_slot, *slot_level),
             Act::ProduceFlameThrow { target } => self.do_produce_flame_throw(src, *target),
             Act::CallLightningBolt { center } => self.do_call_lightning_bolt(src, *center),
+            Act::Grapple { target, reaction } => self.do_grapple(src, *target, *reaction),
+            Act::Shove { target, push, reaction } => self.do_shove(src, *target, *push, *reaction),
+            Act::Help { target, skill } => self.do_help(src, *target, *skill),
+            Act::Hide => self.do_hide_action(src),
+            Act::Ready { trigger, prepared } => self.do_ready(src, *trigger, prepared.clone()),
             other => self.do_feature(src, other),
         }
         // the end of `Battle.commit`: pooled Concentration saves (rule 26),
         // then conditions whose source dropped or lapsed end
         self.flush_pending_concentration();
+        if self.rule_version >= 33 && self.pending_decision.is_none() {
+            let is_reaction = matches!(
+                act,
+                Act::Attack { reaction: true, .. }
+                    | Act::Grapple { reaction: true, .. }
+                    | Act::Shove { reaction: true, .. }
+            );
+            let atk_tgt_opt = self.last_attack_target.take();
+            // Any creature that transitioned from Hidden or Invisible -> visible
+            // (including Will-o'-Wisp breaking Vanish on attack or losing Concentration!)
+            // triggers `becomes_visible` Ready actions exactly once per action.
+            for (u_idx, &was_unseen) in was_unseen_before_act.iter().enumerate() {
+                if self.pending_decision.is_some() {
+                    break;
+                }
+                if was_unseen && (!is_reaction || u_idx != src) {
+                    let u = &self.units[u_idx];
+                    if !u.dead() && !u.hidden() && !u.invisible() {
+                        self.dispatch_ready_triggers("becomes_visible", u_idx, None);
+                    }
+                }
+            }
+            if !is_reaction {
+                if let Some(atk_tgt) = atk_tgt_opt {
+                    if self.pending_decision.is_none() {
+                        self.dispatch_ready_triggers_ex("ally_attacks", src, None, Some(atk_tgt));
+                    }
+                }
+            }
+        }
         if self.rule_version >= 29 { self.check_wild_shape_incapacitated_reverts(); }
         self.expire_timed_conditions();
     }
@@ -3342,10 +3469,19 @@ impl Fight {
             self.units[src].tactical_shift_movement = 0;
             moves = self.check_opportunity_attacks(src, moves);
         }
+        if self.rule_version >= 33 && self.pending_decision.is_some() {
+            return;
+        }
         let start_pos = self.units[src].pos;
         self.commit_move_segment(src, moves);
         if self.rule_version >= 28 && self.units[src].pos != start_pos {
             self.units[src].movement_used_ft += 5;
+        }
+        if self.rule_version >= 33 && self.units[src].pos != start_pos {
+            self.dispatch_ready_triggers("movement", src, Some(path));
+            if self.pending_decision.is_none() {
+                self.dispatch_ready_triggers("becomes_visible", src, Some(path));
+            }
         }
     }
 
@@ -3448,6 +3584,9 @@ impl Fight {
                 if self.rule_version >= 16 && self.units[mover].grappling.contains(&e) {
                     continue;
                 }
+                if self.rule_version >= 33 && self.is_charmed_by(e, mover) {
+                    continue;
+                }
                 if !self.units[e].has_reaction() {
                     continue;
                 }
@@ -3455,7 +3594,17 @@ impl Fight {
                 if self.within_reach_at(mover, p, e, reach) {
                     entered[e] = true;
                 } else if entered[e] {
-                    left.push((e, index));
+                    let prov_vis = if self.rule_version >= 33 && index > 0 {
+                        let prev = path[index - 1];
+                        self.grid.los(self.units[e].pos, prev)
+                            && !self.units[mover].hidden()
+                            && (!self.units[mover].invisible() || self.can_see(e, mover))
+                    } else {
+                        true
+                    };
+                    if prov_vis {
+                        left.push((e, index));
+                    }
                     // one opportunity per departure (N20-023)
                     entered[e] = false;
                 }
@@ -3480,6 +3629,16 @@ impl Fight {
     /// `MoveAction.check_opportunity_attacks`.
     fn check_opportunity_attacks(&mut self, mover: usize, moves: Vec<Pos>) -> Vec<Pos> {
         let oas = self.opportunity_attacks(mover, &moves);
+        if self.rule_version >= 33 && self.web_human_reactions && !oas.is_empty() {
+            let needs_prompt = oas.iter().any(|&(r, _)| {
+                self.is_interactive_reactor(r)
+                    && self.effective_reaction_pref(r) == crate::reactions::ReactionPref::Ask
+            });
+            if needs_prompt {
+                self.resume_oa_chain(mover, moves, 0, oas, 0);
+                return Vec::new();
+            }
+        }
         let mut cursor = 0;
         for (reactor, index) in oas {
             if self.rule_version >= 7 && index - 1 > cursor {
@@ -3505,6 +3664,104 @@ impl Fight {
             }
         }
         moves[cursor..].to_vec()
+    }
+
+    /// Rule 33: resume an Opportunity Attack chain after an interactive reactor answers.
+    pub(crate) fn resume_oa_chain(
+        &mut self,
+        mover: usize,
+        moves: Vec<Pos>,
+        _step_index: usize,
+        remaining: Vec<(usize, usize)>,
+        mut cursor: usize,
+    ) {
+        for (i, &(reactor, index)) in remaining.iter().enumerate() {
+            if self.units[reactor].reaction <= 0 || !self.units[reactor].conscious() {
+                continue;
+            }
+            if index > 0 && index - 1 > cursor {
+                self.commit_move_prefix(mover, moves[cursor..index].to_vec(), true);
+                cursor = index - 1;
+            }
+            let pref = self.effective_reaction_pref(reactor);
+            if pref == crate::reactions::ReactionPref::Never {
+                continue;
+            }
+            if let Some(rep) = self.take_replayed_reply(reactor, "oa") {
+                if rep != "decline" {
+                    if let Some(rest) = rep.strip_prefix("oa_atk:") {
+                        if let Ok(atk) = rest.parse::<usize>() {
+                            self.execute_oa_attack(reactor, atk, mover);
+                        }
+                    } else if rep == "oa_grapple" {
+                        self.do_grapple(reactor, mover, true);
+                    } else if rep == "oa_shove_prone" {
+                        self.do_shove(reactor, mover, false, true);
+                    } else if rep == "oa_shove_push" {
+                        self.do_shove(reactor, mover, true, true);
+                    }
+                    if self.pending_decision.is_some() {
+                        return;
+                    }
+                }
+            } else if self.is_interactive_reactor(reactor) && pref == crate::reactions::ReactionPref::Ask {
+                let opts = self.oa_options_for_reactor(reactor, mover);
+                if !opts.is_empty() {
+                    let mname = self.units[mover].t.name.clone();
+                    let dec = crate::reactions::PendingDecision {
+                        window_id: 0,
+                        window_key: "oa".into(),
+                        class: crate::reactions::DecisionClass::GenuineReaction,
+                        actor: reactor,
+                        active_turn_idx: self.turn_idx,
+                        title: "Opportunity Attack".into(),
+                        prompt: format!("{mname} leaves your reach. Take an Opportunity Attack?"),
+                        trigger_unit: Some(mover),
+                        options: opts,
+                        decline_label: "Decline".into(),
+                        can_decline: true,
+                        kind: crate::reactions::PendingWindowKind::OpportunityAttack {
+                            mover,
+                            path: moves,
+                            step_index: index,
+                            remaining_reactors: remaining[i + 1..].to_vec(),
+                            cursor,
+                        },
+                    };
+                    self.open_pending_decision(dec);
+                    return;
+                }
+            } else if let Some(act) = self.opportunity_attack_listener(reactor, mover) {
+                if let Act::Attack { atk, target, .. } = act {
+                    self.execute_oa_attack(reactor, atk, target);
+                }
+                if self.pending_decision.is_some() {
+                    return;
+                }
+            }
+            if !self.units[mover].conscious() || self.units[mover].prone() || self.units[mover].is_grappled() {
+                return;
+            }
+        }
+        if cursor + 1 < moves.len() {
+            self.commit_move_prefix(mover, moves[cursor..].to_vec(), false);
+        }
+    }
+
+    /// Rule 33: execute a Readied Move as a Reaction (provokes OAs normally).
+    pub(crate) fn do_reaction_move(&mut self, mover: usize, path: &[Pos]) {
+        if path.len() < 2 {
+            return;
+        }
+        let oas = self.opportunity_attacks(mover, path);
+        if !oas.is_empty() && self.web_human_reactions {
+            self.resume_oa_chain(mover, path.to_vec(), 0, oas, 0);
+            return;
+        }
+        let rem = self.check_opportunity_attacks(mover, path.to_vec());
+        if rem.len() >= 2 && self.units[mover].conscious() {
+            self.move_to(mover, *rem.last().unwrap());
+        }
     }
 
     // ------------------------------------------------------------------
@@ -3577,6 +3834,9 @@ impl Fight {
         let current = self.rule_version >= 6;
         if self.rule_version >= 29 && s.t.bloodied_fury && s.hp <= (s.max_hp() / 2) {
             adv("Bloodied Fury");
+        }
+        if self.has_help_distract(src, tgt) {
+            adv("Help");
         }
         if s.t.pack_tactics && self.units.iter().enumerate().any(|(i, ally)|
             i != src && self.allies(src, i) && !ally.incapacitated() && self.dist(i, tgt) <= 1) {
@@ -3844,7 +4104,13 @@ impl Fight {
     /// `AttackAction.resolve` + `_resolve_hit` (all draws), then the commit of
     /// its result items in order.
     pub(crate) fn do_attack(&mut self, src: usize, atk: usize, tgt: usize, reaction: bool) {
-        self.do_attack_ex(src, atk, tgt, reaction, false)
+        let was_unseen = self.units[src].hidden() || self.units[src].invisible();
+        self.do_attack_ex(src, atk, tgt, reaction, false);
+        if self.rule_version >= 33 && reaction && self.pending_decision.is_none() {
+            if was_unseen && !self.units[src].hidden() && !self.units[src].invisible() {
+                self.dispatch_ready_triggers("becomes_visible", src, None);
+            }
+        }
     }
 
     /// The attack's resource use: [`Fight::consume_attack`], or for a Cleave
@@ -3901,6 +4167,7 @@ impl Fight {
         two_weapon_nick: Option<bool>,
         cunning_strike: Option<crate::rogue::CunningStrike>,
     ) {
+        let orig_tgt = tgt;
         let mut tgt = tgt;
         let t = self.units[src].t.clone();
         let def = &t.attacks[atk];
@@ -4073,6 +4340,7 @@ impl Fight {
             if let Some(ally) = self.redirect_window(src, tgt, face, total, true, self.units[src].pos) {
                 tgt = ally;
             }
+            self.last_attack_target = Some(tgt);
             let ac = self.attack_ac_from_unit(src, tgt);
             dismiss = self.resolve_trigger(tgt, HookEv::AfterAttackRollTarget);
             if self.units[tgt].t.pc {
@@ -4097,26 +4365,42 @@ impl Fight {
                 }
             }
             // the target's reaction spells (`ShieldSpell.after_attack_roll`)
-            if let Some((blocks, at_level)) = self.shield_reaction(tgt, total, ac, nat20, nat1) {
-                force_miss = blocks;
-                shield_cast = Some((at_level, total, ac));
+            let mut effective_ac = ac;
+            match self.check_shield_reaction(src, tgt, total, ac, nat20, nat1, false, true) {
+                crate::reactions::ShieldOutcome::Pending => return,
+                crate::reactions::ShieldOutcome::Cast { blocks, at_level } => {
+                    force_miss = blocks;
+                    shield_cast = Some((at_level, total, ac));
+                    if self.rule_version >= 33 {
+                        effective_ac = ac + 5;
+                        self.emit_web(crate::web_events::WebEv::ShieldCast {
+                            u: tgt, pos: self.units[tgt].pos, slot_level: at_level,
+                            attacker: src, attack_name: atk_name, total, ac,
+                        });
+                    }
+                }
+                crate::reactions::ShieldOutcome::None => {}
             }
             if self.rule_version >= 18
                 && !critical_roll
                 && !nat1
-                && total >= ac
+                && total >= effective_ac
                 && !force_miss
                 && blind_occupant != Some(tgt)
             {
-                if let Some((_bard, cw_roll, new_total, turned_miss)) = self.try_cutting_words_attack(src, tgt, total, ac, critical_roll) {
-                    cutting_words_used = true;
-                    total = new_total;
-                    if turned_miss {
-                        force_miss = true;
+                match self.try_cutting_words_attack_ex(src, tgt, total, effective_ac, critical_roll) {
+                    crate::reactions::CuttingWordsOutcome::Pending => return,
+                    crate::reactions::CuttingWordsOutcome::Applied((_bard, cw_roll, new_total, turned_miss)) => {
+                        cutting_words_used = true;
+                        total = new_total;
+                        if turned_miss || (self.rule_version >= 33 && new_total < effective_ac) {
+                            force_miss = true;
+                        }
+                        if let Some(ref mut text) = atk_roll_fmt {
+                            text.push_str(&format!(" − Cutting Words({cw_roll}) = {new_total}"));
+                        }
                     }
-                    if let Some(ref mut text) = atk_roll_fmt {
-                        text.push_str(&format!(" − Cutting Words({cw_roll}) = {new_total}"));
-                    }
+                    crate::reactions::CuttingWordsOutcome::None => {}
                 }
             }
             if blind_occupant == Some(tgt) {
@@ -4159,23 +4443,26 @@ impl Fight {
             } else if nat1 {
                 false
             } else {
-                total >= ac && !force_miss
+                total >= effective_ac && !force_miss
             };
-            self.reaction_scan(src, tgt, !nat1 && (nat20 || total >= ac));
+            self.reaction_scan(src, tgt, !nat1 && (nat20 || total >= effective_ac));
         }
         for (holder, obj) in std::mem::take(&mut dismiss) {
             self.dismiss_effect(holder, obj);
         }
         if let Some((slot_level, total, ac)) = shield_cast {
             self.apply_shield(tgt);
-            self.emit_web(crate::web_events::WebEv::ShieldCast {
-                u: tgt, pos: self.units[tgt].pos, slot_level, attacker: src, attack_name: atk_name, total, ac,
-            });
+            if self.rule_version < 33 {
+                self.emit_web(crate::web_events::WebEv::ShieldCast {
+                    u: tgt, pos: self.units[tgt].pos, slot_level, attacker: src, attack_name: atk_name, total, ac,
+                });
+            }
         }
         if !hit {
             // `consume_resource` of the miss item (an attack roll was made)
             if def.save_attack.is_none() {
                 self.note_attack_roll(src, Some(tgt), def, false);
+                let _ = self.consume_help_distract(src, orig_tgt);
             }
             if blind_occupant != Some(tgt) {
                 let sp = self.units[src].pos;
@@ -4405,29 +4692,38 @@ impl Fight {
         // commit: the damage item, then riders and effects in order
         let mut weapon_amount: i32 = base.iter().sum::<i32>() + frenzy + dmg.modifier;
         if self.rule_version >= 18 && !def.no_damage && dmg.sides > 0 && !cutting_words_used && weapon_amount > 0 {
-            if let Some((_bard, _cw_roll, new_amount)) = self.try_cutting_words_damage(src, tgt, weapon_amount) {
-                weapon_amount = new_amount;
+            match self.try_cutting_words_damage_roll_ex(src, weapon_amount, &[(tgt, false)]) {
+                crate::reactions::CuttingWordsOutcome::Pending => return,
+                crate::reactions::CuttingWordsOutcome::Applied((_bard, _cw_roll, new_amount)) => {
+                    weapon_amount = new_amount;
+                }
+                crate::reactions::CuttingWordsOutcome::None => {}
             }
         }
         let mut uncanny_before: Option<i32> = None;
         if self.rule_version >= 28 && !def.no_damage && (weapon_amount + sneak_damage) > 0 && def.save_attack.is_none() {
-            if self.try_uncanny_dodge(src, tgt) {
-                let raw_before = weapon_amount + sneak_damage;
+            let raw_total = weapon_amount + sneak_damage;
+            match self.try_uncanny_dodge_ex(src, tgt, raw_total) {
+                crate::reactions::UncannyOutcome::Pending => return,
+                crate::reactions::UncannyOutcome::Yes => {
+                    let raw_before = raw_total;
                 weapon_amount /= 2;
                 sneak_damage /= 2;
                 for r in riders.iter_mut() {
                     r.0 /= 2;
                 }
-                if self.web_replay_version >= 35 {
-                    let raw_after = weapon_amount + sneak_damage;
-                    uncanny_before = Some(raw_before);
-                    self.emit_web(crate::web_events::WebEv::UncannyDodge {
-                        tgt,
-                        src,
-                        before: raw_before,
-                        after: raw_after,
-                    });
+                    if self.web_replay_version >= 35 {
+                        let raw_after = weapon_amount + sneak_damage;
+                        uncanny_before = Some(raw_before);
+                        self.emit_web(crate::web_events::WebEv::UncannyDodge {
+                            tgt,
+                            src,
+                            before: raw_before,
+                            after: raw_after,
+                        });
+                    }
                 }
+                crate::reactions::UncannyOutcome::No => {}
             }
         }
         let amount: i32 = weapon_amount + sneak_damage;
@@ -4587,6 +4883,7 @@ impl Fight {
         // thrown dagger does not gain one.
         if def.save_attack.is_none() {
             self.note_attack_roll(src, Some(tgt), def, true);
+            let _ = self.consume_help_distract(src, orig_tgt);
         }
         if let Some(is_nick) = two_weapon_nick {
             if def.thrown {
@@ -4896,7 +5193,9 @@ impl Fight {
         let unit = &self.units[u];
         let feared = unit.frightened_by.iter().any(|&(f, until, _)| gt < until && !self.units[f].dead() && self.can_see(u, f))
             || unit.source_fear.iter().any(|&(f, _)| !self.units[f].dead() && self.can_see(u, f));
-        let mode = RollMode::from_flags(false, unit.poisoned() || feared);
+        let dis = unit.poisoned() || feared;
+        let helped = self.rule_version >= 33 && self.consume_help_check(u, "stealth");
+        let mode = RollMode::from_flags(helped, dis);
         let face = self.roll_d20(u, "dice roll for stealth", mode);
         let mut total = face + plus_string_modifier(modifier);
         let seen = (0..self.units.len()).any(|o| {
@@ -4907,8 +5206,12 @@ impl Fight {
             if let Some((_, boosted)) = self.try_bardic_inspiration(u, total, 15, "Stealth check") {
                 total = boosted;
             }
-            if let Some((_, _, lowered, _)) = self.try_cutting_words_ability_check(u, total, 15, "Stealth check") {
-                total = lowered;
+            match self.try_cutting_words_ability_check_ex(u, total, 15, "Stealth check") {
+                crate::reactions::CuttingWordsOutcome::Pending => return,
+                crate::reactions::CuttingWordsOutcome::Applied((_, _, lowered, _)) => {
+                    total = lowered;
+                }
+                crate::reactions::CuttingWordsOutcome::None => {}
             }
         }
         self.emit_web(crate::web_events::WebEv::HideResult { actor: u, total, seen });
@@ -5108,8 +5411,13 @@ impl Fight {
         if self.rule_version >= 28 && self.try_lightning_absorption(u, dmg, dt) {
             return Some(0);
         }
+        let was_up = self.units[u].hp > 0;
         let total = self.adjusted_damage(u, dmg, dt)?;
-        self.apply_adjusted_damage(u, total, dt, critical, hit_state, attacker)
+        let res = self.apply_adjusted_damage(u, total, dt, critical, hit_state, attacker);
+        if self.rule_version >= 33 && was_up && self.units[u].hp <= 0 && self.pending_decision.is_none() {
+            self.dispatch_ready_triggers_ex("goes_down", u, None, attacker);
+        }
+        res
     }
 
     pub(crate) fn damage_resisted(&self, u: usize, dt: Dmg) -> bool {
@@ -5149,6 +5457,9 @@ impl Fight {
             let absorbed = total.min(temp_before);
             total -= absorbed;
             self.units[u].temp_hp -= absorbed;
+            if self.web_replay_version >= 36 && absorbed > 0 {
+                self.emit_web(crate::web_events::WebEv::TempHpAbsorbed { target: u, absorbed });
+            }
         }
         // `after_take_damage_hook` lists the target's prepared spells
         if total > 0
@@ -5558,6 +5869,9 @@ impl Fight {
             .enumerate()
             .map(|(i, u)| {
                 let mut st: Vec<String> = u.statuses.iter().map(|s| s.name().to_string()).collect();
+                if self.rule_version >= 33 && self.has_effect(i, EffKey::Commanded) {
+                    st.push("commanded".to_string());
+                }
                 st.sort();
                 let mut bst = Vec::new();
                 if u.dodge {
@@ -5736,6 +6050,9 @@ impl Fight {
             Act::Spell(c) => {
                 let mut s = format!("spell:{}:L{}", c.spell.key(), c.at_level);
                 if self.rule_version >= 9 && c.free { s.push_str(":free"); }
+                if let Some(word) = c.cmd {
+                    s.push_str(&format!(":cmd={}", word.key()));
+                }
                 if let Some(mm) = c.mm {
                     if let Some(ht) = c.heightened_target.filter(|_| c.point.is_some() || c.multi) {
                         s.push_str(&format!(":mm={}:{}", mm.key(), self.units[ht].id));
@@ -5809,6 +6126,21 @@ impl Fight {
             }
             Act::ProduceFlameThrow { target } => format!("produce_flame_throw:>{}", self.units[*target].id),
             Act::CallLightningBolt { center } => format!("call_lightning_bolt:@{},{}", center.0, center.1),
+            Act::Grapple { target, reaction } => if *reaction {
+                format!("grapple:>{}:reaction", self.units[*target].id)
+            } else {
+                format!("grapple:>{}", self.units[*target].id)
+            },
+            Act::Shove { target, push, reaction } => {
+                let k = if *push { "push" } else { "shove" };
+                if *reaction { format!("{k}:>{}:reaction", self.units[*target].id) } else { format!("{k}:>{}", self.units[*target].id) }
+            }
+            Act::Help { target, skill } => match skill {
+                Some(sk) => format!("help:>{}:{sk}", self.units[*target].id),
+                None => format!("help:>{}", self.units[*target].id),
+            },
+            Act::Hide => "hide".to_string(),
+            Act::Ready { trigger, prepared } => format!("ready:{}:{}", trigger.key(), prepared.key()),
             other => other.kind().to_string(),
         }
     }
@@ -6387,6 +6719,9 @@ impl Fight {
         if skill == "athletics" && (unit.t.remarkable_athlete || self.is_raging(u)) {
             adv = true;
         }
+        if self.rule_version >= 33 && self.consume_help_check(u, skill) {
+            adv = true;
+        }
         let mode = Fight::mode_of(adv, dis);
         let (face, dv) = self.roll_d20_raw(u, tag, mode);
         let eff_mod = plus_string_modifier(modifier);
@@ -6440,9 +6775,13 @@ impl Fight {
             total = boosted;
             roll_fmt = format!("{roll_fmt} + Bardic Inspiration({bi}) = {total}");
         }
-        if let Some((_, cw, lowered, _)) = self.try_cutting_words_ability_check(src, total, 10, "Medicine check") {
-            total = lowered;
-            roll_fmt = format!("{roll_fmt} − Cutting Words({cw}) = {total}");
+        match self.try_cutting_words_ability_check_ex(src, total, 10, "Medicine check") {
+            crate::reactions::CuttingWordsOutcome::Pending => return,
+            crate::reactions::CuttingWordsOutcome::Applied((_, cw, lowered, _)) => {
+                total = lowered;
+                roll_fmt = format!("{roll_fmt} − Cutting Words({cw}) = {total}");
+            }
+            crate::reactions::CuttingWordsOutcome::None => {}
         }
         let success = total >= 10
             && !self.units[tgt].dead()
@@ -6488,9 +6827,13 @@ impl Fight {
                     total = boosted;
                     roll_fmt = format!("{roll_fmt} + Bardic Inspiration({bi}) = {total}");
                 }
-                if let Some((_, cw, lowered, _)) = self.try_cutting_words_ability_check(src, total, dc, "escape check") {
-                    total = lowered;
-                    roll_fmt = format!("{roll_fmt} − Cutting Words({cw}) = {total}");
+                match self.try_cutting_words_ability_check_ex(src, total, dc, "escape check") {
+                    crate::reactions::CuttingWordsOutcome::Pending => return,
+                    crate::reactions::CuttingWordsOutcome::Applied((_, cw, lowered, _)) => {
+                        total = lowered;
+                        roll_fmt = format!("{roll_fmt} − Cutting Words({cw}) = {total}");
+                    }
+                    crate::reactions::CuttingWordsOutcome::None => {}
                 }
                 (total >= dc, format!("DC {dc}"))
             }
@@ -6501,17 +6844,25 @@ impl Fight {
                     total = boosted;
                     roll_fmt = format!("{roll_fmt} + Bardic Inspiration({bi}) = {total}");
                 }
-                if let Some((_, cw, lowered, _)) = self.try_cutting_words_ability_check(src, total, g_total + 1, "escape check") {
-                    total = lowered;
-                    roll_fmt = format!("{roll_fmt} − Cutting Words({cw}) = {total}");
+                match self.try_cutting_words_ability_check_ex(src, total, g_total + 1, "escape check") {
+                    crate::reactions::CuttingWordsOutcome::Pending => return,
+                    crate::reactions::CuttingWordsOutcome::Applied((_, cw, lowered, _)) => {
+                        total = lowered;
+                        roll_fmt = format!("{roll_fmt} − Cutting Words({cw}) = {total}");
+                    }
+                    crate::reactions::CuttingWordsOutcome::None => {}
                 }
                 if let Some((bi, boosted)) = self.try_bardic_inspiration(grappler, g_total, total, "grapple check") {
                     g_total = boosted;
                     g_fmt = format!("{g_fmt} + Bardic Inspiration({bi}) = {g_total}");
                 }
-                if let Some((_, cw, lowered, _)) = self.try_cutting_words_ability_check(grappler, g_total, total, "grapple check") {
-                    g_total = lowered;
-                    g_fmt = format!("{g_fmt} − Cutting Words({cw}) = {g_total}");
+                match self.try_cutting_words_ability_check_ex(grappler, g_total, total, "grapple check") {
+                    crate::reactions::CuttingWordsOutcome::Pending => return,
+                    crate::reactions::CuttingWordsOutcome::Applied((_, cw, lowered, _)) => {
+                        g_total = lowered;
+                        g_fmt = format!("{g_fmt} − Cutting Words({cw}) = {g_total}");
+                    }
+                    crate::reactions::CuttingWordsOutcome::None => {}
                 }
                 (total > g_total, format!("Athletics {g_fmt}"))
             }
@@ -6551,9 +6902,13 @@ impl Fight {
             total = boosted;
             roll_fmt = format!("{roll_fmt} + Bardic Inspiration({bi}) = {total}");
         }
-        if let Some((_, cw, lowered, _)) = self.try_cutting_words_ability_check(src, total, dc, "Athletics check") {
-            total = lowered;
-            roll_fmt = format!("{roll_fmt} − Cutting Words({cw}) = {total}");
+        match self.try_cutting_words_ability_check_ex(src, total, dc, "Athletics check") {
+            crate::reactions::CuttingWordsOutcome::Pending => return,
+            crate::reactions::CuttingWordsOutcome::Applied((_, cw, lowered, _)) => {
+                total = lowered;
+                roll_fmt = format!("{roll_fmt} − Cutting Words({cw}) = {total}");
+            }
+            crate::reactions::CuttingWordsOutcome::None => {}
         }
         let success = total >= dc;
         self.units[src].action = (self.units[src].action - 1).max(0);
@@ -7581,7 +7936,7 @@ mod srd_level_tests {
         // Web replay v21 omits token_size/cells/climb_speed (1x1) and rejects Large creatures; v22 includes them
         use crate::present::{LevelInput, WebArena, CURRENT_WEB_REPLAY_VERSION};
         use crate::tape::Placement;
-        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 35);
+        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 36);
         let level_skel = LevelInput {
             encounter_id: "test-skel".into(),
             preset_id: "test-skel".into(),

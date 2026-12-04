@@ -51,11 +51,11 @@ fn find_unit(f: &Fight, id: &str) -> usize {
 
 #[test]
 fn rule29_version_pins_and_templates_load() {
-    assert_eq!(CURRENT_RULE_VERSION, 32);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 35);
+    assert_eq!(CURRENT_RULE_VERSION, 33);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 36);
     assert_eq!(natural20_commit_for_rule_version(28), NATURAL20_COMMIT_RULE_28);
     assert_eq!(natural20_commit_for_rule_version(29), NATURAL20_COMMIT_RULE_29);
-    assert_eq!(natural20_commit_for_rule_version(32), NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(33), NATURAL20_COMMIT.trim());
     assert_ne!(NATURAL20_COMMIT_RULE_28, NATURAL20_COMMIT.trim());
 
     let pool = ContentPool::global();
@@ -213,7 +213,8 @@ fn rule29_curated_spells_core_mechanics() {
             dt: None,
             mm: None, heightened_target: None,
             multi: false,
-        },
+        cmd: None,
+    },
     );
     assert!(!f.fog_clouds.is_empty(), "Fog Cloud must register an active zone");
     assert!(!f.can_see(d, skel), "Fog Cloud between caster and skeleton must block sight");
@@ -231,7 +232,8 @@ fn rule29_curated_spells_core_mechanics() {
             dt: None,
             mm: None, heightened_target: None,
             multi: false,
-        },
+        cmd: None,
+    },
     );
     assert!(!f.units[d].statuses.contains(&St::Poisoned));
     assert!(f.druid_state(d).unwrap().protection_from_poison);
@@ -249,7 +251,8 @@ fn rule29_curated_spells_core_mechanics() {
             dt: None,
             mm: None, heightened_target: None,
             multi: false,
-        },
+        cmd: None,
+    },
     );
     assert_eq!(f.units[d].pos, (2, 5));
 
@@ -595,8 +598,8 @@ fn joseph_17b5ad0f_uncanny_dodge_on_spell_attacks() {
                 point: None, multi: false,
                 dt: None,
                 mm: None, heightened_target: None,
-                
-            }));
+        cmd: None,
+    }));
             for _ in 0..3 {
                 let hp_before = f.units[r].hp;
                 f.execute_action(c, &sr);
@@ -639,7 +642,8 @@ fn joseph_17b5ad0f_uncanny_dodge_on_spell_attacks() {
                 multi: false,
                 dt: None,
                 mm: None, heightened_target: None,
-            }));
+        cmd: None,
+    }));
             f.execute_action(e, &sw);
             let init_dmg = 200 - f.units[r].hp;
             let init_rx = f.units[r].reaction;
@@ -694,7 +698,8 @@ fn joseph_17b5ad0f_uncanny_dodge_on_spell_attacks() {
                 multi: false,
                 dt: None,
                 mm: None, heightened_target: None,
-            }));
+        cmd: None,
+    }));
             f.execute_action(d, &act);
             Some((200 - f.units[r].hp, f.units[r].reaction))
         };
@@ -728,6 +733,7 @@ fn joseph_17b5ad0f_uncanny_dodge_on_spell_attacks() {
         multi: false,
         dt: None,
         mm: None, heightened_target: None,
+        cmd: None,
     }));
     f.execute_action(il, &mm);
     assert!(f.units[r].hp < 200, "Magic Missile must deal damage");

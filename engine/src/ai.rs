@@ -171,6 +171,9 @@ impl Fight {
                 }
                 k.at_level = c.at_level.to_string();
                 k.paid = self.rule_version >= 9 && !c.free;
+                if let Some(cmd) = c.cmd {
+                    k.mode = cmd.key();
+                }
             }
             Act::DivineSpark { target, heal, .. } => {
                 k.ids = vec![self.units[*target].id.clone()];
@@ -221,6 +224,39 @@ impl Fight {
             Act::NpcTeleport { idx, dest } => {
                 k.weapon = self.units[src].t.teleports[*idx].name;
                 k.point = vec![dest.0, dest.1];
+            }
+            Act::Grapple { target, reaction } => {
+                k.ids = vec![self.units[*target].id.clone()];
+                k.mode = if *reaction { "reaction" } else { "action" };
+            }
+            Act::Shove { target, push, reaction } => {
+                k.ids = vec![self.units[*target].id.clone()];
+                k.mode = match (*push, *reaction) {
+                    (true, true) => "push_reaction",
+                    (true, false) => "push",
+                    (false, true) => "prone_reaction",
+                    (false, false) => "prone",
+                };
+            }
+            Act::Help { target, skill } => {
+                k.ids = vec![self.units[*target].id.clone()];
+                k.mode = skill.unwrap_or("attack");
+            }
+            Act::Ready { trigger, prepared } => {
+                let prep = match prepared {
+                    crate::reactions::ReadyPrepared::Attack { atk, target } => {
+                        let tid = target.map(|t| self.units[t].id.as_str()).unwrap_or("*");
+                        format!("atk:{atk}:{tid}")
+                    }
+                    crate::reactions::ReadyPrepared::Spell { spell, level, target } => {
+                        let tid = target.map(|t| self.units[t].id.as_str()).unwrap_or("*");
+                        format!("spell:{}:{level}:{tid}", spell.key())
+                    }
+                    crate::reactions::ReadyPrepared::Move { destination } => {
+                        format!("move:{},{}", destination.0, destination.1)
+                    }
+                };
+                k.path = format!("{}:{prep}", trigger.key());
             }
             _ => {}
         }
@@ -738,6 +774,9 @@ impl Fight {
             }
             if self.rule_version >= 29 {
                 self.add_druid_actions(u, &mut acts);
+            }
+            if self.rule_version >= 33 {
+                // Rule 33 standard actions are human-turn candidates (present.rs:4213), keeping GeneralArena AI parity.
             }
             self.feature_candidates(u, &mut acts);
             self.barbarian_candidates(u, &mut acts);
@@ -1299,7 +1338,7 @@ impl Fight {
         let can_pursue_with_dash = pursuit && !exploring && !ordinary_progress && cands.iter().any(|a| matches!(a, Act::Dash))
             && self.speed_of(u) > 0 && ((-1..=1).any(|dx| (-1..=1).any(|dy| {
                 let dest = (upos.0 + dx, upos.1 + dy);
-                if !self.placeable(u, dest) || !closes_distance(dest) {
+                if !self.placeable(u, dest) || !closes_distance(dest) || (self.rule_version >= 33 && self.units[u].trail.contains(&dest)) {
                     return false;
                 }
                 let budget = (self.units[u].available_movement() + self.speed_of(u)) / 5;
@@ -1348,6 +1387,7 @@ impl Fight {
                 Act::Attack { atk, target, .. } => self.ai_attack_value(u, *atk, *target),
                 Act::BlindAttack { atk, heard, .. } => self.ai_blind_value(u, *atk, *heard),
                 Act::Move(path) if pursuit && !path.last().is_some_and(|p| closes_distance(*p)) => SKIP_NATIVE,
+                Act::Move(path) if self.rule_version >= 33 && pursuit && path.last().is_some_and(|p| self.units[u].trail.contains(p)) => SKIP_NATIVE,
                 Act::Move(path) => {
                     if path.len() < 2 {
                         -2.0
@@ -1405,6 +1445,9 @@ impl Fight {
                 Act::WildResurgence { .. } => 0.2,
                 Act::ProduceFlameThrow { .. } => 5.5,
                 Act::CallLightningBolt { .. } => 11.0,
+                Act::Grapple { .. } | Act::Shove { .. } | Act::Help { .. } | Act::Hide | Act::Ready { .. } => {
+                    self.score_rule33_action(u, act).unwrap_or(-1.0)
+                }
                 // `DisengageBonusAction` has no `ai_value`: 0 (the action
                 // versions get 0.1); `HideBonusAction.ai_value` (N20-040)
                 Act::Disengage | Act::DisengageBonus => 0.0,
@@ -1831,6 +1874,16 @@ impl Fight {
             return Some(act);
         }
         let cands = self.available_moves(u);
+        if self.rule_version >= 33 {
+            if let Some((word, caster)) = self.units[u].command_word {
+                let chosen = self.command_directive_action(u, word, caster, &cands);
+                if self.trace.on() {
+                    self.pending = Some((String::from("turn"), vec![], vec![]));
+                }
+                self.emit_decision(u, &[], chosen.as_ref());
+                return chosen;
+            }
+        }
         if cands.iter().any(|a| matches!(a, Act::Stand)) {
             // prone and able to stand: `move_for` takes it before fear
             // handling and scoring (so no scoring, no marker aging)
@@ -1905,6 +1958,15 @@ impl Fight {
                 if ok {
                     valid.push(Act::Attack { atk, target, reaction: true });
                 }
+            }
+        }
+        if self.rule_version >= 33 && self.units[reactor].t.pc && self.units[reactor].conscious() && !preserve_turn {
+            if self.can_grapple_target(reactor, target, true) {
+                valid.push(Act::Grapple { target, reaction: true });
+            }
+            if self.can_shove_target(reactor, target, true) {
+                valid.push(Act::Shove { target, push: true, reaction: true });
+                valid.push(Act::Shove { target, push: false, reaction: true });
             }
         }
         if self.units[reactor].incapacitated() || valid.is_empty() {

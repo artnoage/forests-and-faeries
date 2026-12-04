@@ -651,6 +651,24 @@ impl Env {
             for g in u.grappling.iter_mut() {
                 *g = m(*g);
             }
+            for d in u.help_distract.iter_mut() {
+                *d = m(*d);
+            }
+            for c in u.help_check.iter_mut() {
+                c.0 = m(c.0);
+            }
+            if let Some(ref mut cw) = u.command_word {
+                cw.1 = m(cw.1);
+            }
+            if let Some(ref mut rs) = u.ready_state {
+                match &mut rs.prepared {
+                    crate::reactions::ReadyPrepared::Attack { target, .. }
+                    | crate::reactions::ReadyPrepared::Spell { target, .. } => {
+                        if let Some(t) = target { *t = m(*t); }
+                    }
+                    crate::reactions::ReadyPrepared::Move { .. } => {}
+                }
+            }
             if let Some((h, _, _)) = u.lured_by.as_mut() {
                 *h = m(*h);
             }
@@ -711,7 +729,7 @@ impl Env {
                 | ObjKind::LuringSong { .. }
                 | ObjKind::Entangle { .. }
                 | ObjKind::FaerieFire
-                | ObjKind::SeeInvisibility => {}
+                | ObjKind::SeeInvisibility | ObjKind::HeldSpell { .. } => {}
             }
         }
         f.move_cache = Default::default();
@@ -739,7 +757,17 @@ impl Env {
                     | Act::TwoWeaponAttack { target, .. }
                     | Act::CunningStrikeAttack { target, .. }
                     | Act::FirstAidBonus { target }
-                    | Act::ProduceFlameThrow { target } => *target = m(*target),
+                    | Act::ProduceFlameThrow { target }
+                    | Act::Grapple { target, .. }
+                    | Act::Shove { target, .. }
+                    | Act::Help { target, .. } => *target = m(*target),
+                    Act::Ready { prepared, .. } => match prepared {
+                        crate::reactions::ReadyPrepared::Attack { target, .. }
+                        | crate::reactions::ReadyPrepared::Spell { target, .. } => {
+                            if let Some(t) = target { *t = m(*t); }
+                        }
+                        crate::reactions::ReadyPrepared::Move { .. } => {}
+                    },
                     Act::Spell(c) => {
                         for t in c.targets.iter_mut() {
                             *t = m(*t);

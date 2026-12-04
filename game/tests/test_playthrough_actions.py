@@ -143,6 +143,10 @@ def test_defensive_spells_report_the_reaction_and_both_ward_outcomes():
                     outcomes.add('shield')
             if state['winner'] or state['phase'] == 'finished':
                 break
+            if state.get('pending_decision'):
+                pd = state['pending_decision']
+                state = game.react(pd['window_id'], pd['options'][0]['id'])
+                continue
             attack = next((a for a in state['actions'] if state['turn_id'].startswith('goblin_minion')
                            and a.get('target_id') == hero and 'dagger' in a['label'].lower()), None)
             state = game.perform(attack['id']) if attack else game.end_turn()

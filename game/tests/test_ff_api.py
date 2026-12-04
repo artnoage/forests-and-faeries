@@ -604,6 +604,10 @@ def test_champion_choice_interrupts_an_enemy_move(take_move):
         state = game.end_turn()
     away = next(a for a in state['actions'] if a['kind'] == 'move' and (a.get('x'), a.get('y')) == (6, 2))
     state = game.perform(away['id'])
+    if state.get('pending_decision'):
+        pd = state['pending_decision']
+        oa_opt = next(o for o in pd['options'] if o['id'].startswith('oa_atk:'))
+        state = game.react(pd['window_id'], oa_opt['id'])
     assert state['champion_interrupt'] and state['turn_id'] == 'mara_l3'
     assert all(a['kind'] == 'move' for a in state['actions'])
     if take_move:
@@ -731,3 +735,28 @@ def test_multisquare_ogre_and_owlbear_web_arena_and_catalogue():
         ], 'ai')
 
 
+
+
+def test_rule33_reaction_pref_and_react_endpoints(ff_app):
+    client = ff_app.test_client()
+    st = client.get('/api/state').get_json()
+    headers = {'X-CSRF-Token': st['csrf_token']}
+    # Start combat
+    st = client.post('/api/start', json={'revision': st['revision']}, headers=headers).get_json()
+    hero_id = next(u['id'] for u in st['units'] if u['team'] == 'heroes')
+    assert st.get('pending_decision') is None
+    assert st.get('reaction_prefs', {}).get(hero_id) == 'ask'
+    # Invalid pref rejected
+    bad = client.post('/api/reaction-pref', json={'revision': st['revision'], 'unit_id': hero_id, 'pref': 'maybe'}, headers=headers)
+    assert bad.status_code == 400
+    # Valid pref persists in wire state
+    ok = client.post('/api/reaction-pref', json={'revision': st['revision'], 'unit_id': hero_id, 'pref': 'always'}, headers=headers)
+    assert ok.status_code == 200
+    st2 = ok.get_json()
+    assert st2['reaction_prefs'][hero_id] == 'always'
+    # Stale revision returns 409
+    stale = client.post('/api/reaction-pref', json={'revision': st['revision'], 'unit_id': hero_id, 'pref': 'never'}, headers=headers)
+    assert stale.status_code == 409
+    # Calling /api/react with no pending prompt returns 400 cleanly
+    no_pd = client.post('/api/react', json={'revision': st2['revision'], 'window_id': 1, 'choice_id': 'decline'}, headers=headers)
+    assert no_pd.status_code == 400

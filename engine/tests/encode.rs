@@ -931,7 +931,8 @@ fn feature_names_and_vocab() {
     assert_eq!(Version::parse("ember-gen-v3").unwrap(), Version::V3);
     assert_eq!(Version::parse("ember-gen-v4").unwrap(), Version::V4);
     assert_eq!(Version::parse("ember-gen-v5").unwrap(), Version::V5);
-    assert!(Version::parse("ember-gen-v6").is_err());
+    assert_eq!(Version::parse("ember-gen-v6").unwrap(), Version::V6);
+    assert!(Version::parse("ember-gen-v7").is_err());
 }
 
 /// Golden digests: the first and last decision and the two final views of

@@ -109,8 +109,8 @@ fn find_action(state: &Value, pred: impl Fn(&Value) -> bool) -> Option<String> {
 
 #[test]
 fn rule31_version_pins() {
-    assert_eq!(CURRENT_RULE_VERSION, 32);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 35);
+    assert_eq!(CURRENT_RULE_VERSION, 33);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 36);
 }
 
 #[test]
@@ -613,7 +613,7 @@ fn rule31_oracle_tapes_replay_with_zero_divergences() {
     use std::path::Path;
 
     assert_eq!(natural20_commit_for_rule_version(30), NATURAL20_COMMIT_RULE_30);
-    assert_eq!(natural20_commit_for_rule_version(32), NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(33), NATURAL20_COMMIT.trim());
     assert_ne!(NATURAL20_COMMIT_RULE_30, NATURAL20_COMMIT.trim());
 
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/r31");

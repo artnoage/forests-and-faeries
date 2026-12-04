@@ -20,7 +20,7 @@ fn rule26_pins() {
     assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);
     assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT_RULE_26);
     assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT_RULE_27);
-    assert_eq!(natural20_commit_for_rule_version(32), NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(33), NATURAL20_COMMIT.trim());
     assert_ne!(NATURAL20_COMMIT_RULE_25, NATURAL20_COMMIT_RULE_26);
 }
 

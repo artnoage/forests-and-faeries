@@ -847,6 +847,9 @@ pub fn spell_short_summary(key: &str) -> &'static str {
 // These summaries describe the SRD spells. Availability remains a property
 // of the encounter and the caster, including the open-sky check for Call Lightning.
 fn spell_summary_for_replay(key: &str, replay_version: u8) -> &'static str {
+    if replay_version >= 36 && key == "command" {
+        return "Level 1. 60 ft, WIS save or obey a 1-word command (Approach, Drop, Flee, Grovel, or Halt) on its next turn.";
+    }
     if replay_version >= 32 {
         return match key {
             // SRD 5.2.1 pp. 112, 114, 133, 141, 145, 150, 156–157, 162–163.

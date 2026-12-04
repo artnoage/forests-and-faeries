@@ -1349,6 +1349,42 @@ impl WebGame {
         json_to_py(py, &val)
     }
 
+    fn react<'py>(&self, py: Python<'py>, window_id: u64, choice_id: &str) -> PyResult<Bound<'py, PyAny>> {
+        let val = self.with_game(|g| g.react(window_id, choice_id).map_err(verr))?;
+        json_to_py(py, &val)
+    }
+
+    fn set_reaction_pref<'py>(&self, py: Python<'py>, unit_id: &str, pref: &str) -> PyResult<Bound<'py, PyAny>> {
+        let val = self.with_game(|g| g.set_reaction_pref(unit_id, pref).map_err(verr))?;
+        json_to_py(py, &val)
+    }
+
+    fn recorded_reactions<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let val = self.with_game(|g| Ok(g.recorded_reactions()))?;
+        json_to_py(py, &val)
+    }
+
+    fn export_session_replay<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let val = self.with_game(|g| Ok(g.export_session_replay()))?;
+        json_to_py(py, &val)
+    }
+
+    #[staticmethod]
+    fn from_session_replay(
+        level_json: &str,
+        replay_json: &str,
+        csrf_token: String,
+        encounter_id: String,
+    ) -> PyResult<Self> {
+        let level: ember::present::LevelInput =
+            serde_json::from_str(level_json).map_err(|e| verr(format!("invalid level_json: {e}")))?;
+        let replay: serde_json::Value =
+            serde_json::from_str(replay_json).map_err(|e| verr(format!("invalid replay_json: {e}")))?;
+        let arena = ember::present::WebArena::from_session_replay(level, &replay, csrf_token, encounter_id)
+            .map_err(verr)?;
+        Ok(WebGame { inner: Mutex::new(Some(arena)) })
+    }
+
     fn end_turn<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let val = self.with_game(|g| g.end_turn().map_err(verr))?;
         json_to_py(py, &val)

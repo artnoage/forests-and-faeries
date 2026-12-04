@@ -20,7 +20,7 @@ fn encounter(rows: &[&str], roster: &[(&str, Pos)], seed: u64) -> Fight {
 const ROOM: &[&str] = &["............"; 8];
 
 fn cast(spell: SpellId, at_level: i32) -> Cast {
-    Cast { spell, at_level, free: false, targets: vec![], multi: false, point: None, mm: None, heightened_target: None, dt: None }
+    Cast { spell, at_level, free: false, targets: vec![], multi: false, point: None, mm: None, heightened_target: None, dt: None, cmd: None }
 }
 
 #[test]

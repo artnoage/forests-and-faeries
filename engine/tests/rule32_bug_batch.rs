@@ -118,8 +118,8 @@ fn find_action(state: &Value, pred: impl Fn(&Value) -> bool) -> Option<String> {
 
 #[test]
 fn rule32_version_constants() {
-    assert_eq!(CURRENT_RULE_VERSION, 32);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 35);
+    assert_eq!(CURRENT_RULE_VERSION, 33);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 36);
 }
 
 #[test]
@@ -141,6 +141,7 @@ fn item2b_sleep_2024_immunity_exhaustion_and_elf() {
         mm: None,
         heightened_target: None,
         dt: None,
+        cmd: None,
     }));
     f.execute_action(0, &act);
     assert!(

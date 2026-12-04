@@ -211,6 +211,7 @@ impl Fight {
         for bard in 0..self.units.len() {
             let b = &self.units[bard];
             if !b.t.cutting_words
+                || (self.rule_version >= 33 && self.effective_reaction_pref(bard) == crate::reactions::ReactionPref::Never)
                 || b.dead()
                 || b.incapacitated()
                 || b.reaction <= 0
@@ -237,6 +238,7 @@ impl Fight {
     /// College of Lore Cutting Words on an enemy's successful attack roll.
     /// Triggers automatically when `!crit && total >= ac` and subtracting the
     /// die's max can turn the hit into a miss (`total - max_die < ac`).
+    #[allow(dead_code)]
     pub(crate) fn try_cutting_words_attack(
         &mut self,
         attacker: usize,
@@ -245,13 +247,118 @@ impl Fight {
         ac: i32,
         crit: bool,
     ) -> Option<(usize, i32, i32, bool)> {
-        if self.rule_version < 18 || crit || total < ac {
-            return None;
+        match self.try_cutting_words_attack_ex(attacker, tgt, total, ac, crit) {
+            crate::reactions::CuttingWordsOutcome::Applied(v) => Some(v),
+            _ => None,
         }
-        let (bard, die) = self.find_cutting_words_bard(attacker, Some(tgt))?;
+    }
+
+    pub(crate) fn try_cutting_words_attack_ex(
+        &mut self,
+        attacker: usize,
+        tgt: usize,
+        total: i32,
+        ac: i32,
+        crit: bool,
+    ) -> crate::reactions::CuttingWordsOutcome<(usize, i32, i32, bool)> {
+        use crate::reactions::{CuttingWordsOutcome, DecisionClass, PendingDecision, PendingWindowKind, ReactionOption, ReactionPref};
+        if self.rule_version < 18 || crit || total < ac {
+            return CuttingWordsOutcome::None;
+        }
+        if self.rule_version >= 33 && self.web_human_reactions {
+            for bard in 0..self.units.len() {
+                if bard == attacker {
+                    continue;
+                }
+                let b = &self.units[bard];
+                if !b.t.cutting_words
+                    || b.dead()
+                    || b.incapacitated()
+                    || b.reaction <= 0
+                    || b.bardic_inspiration_count <= 0
+                    || b.t.bardic_inspiration_die.sides <= 0
+                {
+                    continue;
+                }
+                let pref = self.effective_reaction_pref(bard);
+                if pref == ReactionPref::Never {
+                    continue;
+                }
+                if self.feet(bard, attacker) > 60 || !self.can_see(bard, attacker) {
+                    continue;
+                }
+                let die = b.t.bardic_inspiration_die;
+                let max_sub = die.count * die.sides + die.modifier;
+                let interactive_ask = self.is_interactive_reactor(bard) && pref == ReactionPref::Ask;
+                if !interactive_ask {
+                    if !self.opposing(bard, attacker) || !self.allies(bard, tgt) || total - max_sub >= ac {
+                        continue;
+                    }
+                }
+                if let Some(rep) = self.take_replayed_reply(bard, "cutting_words_attack") {
+                    if rep == "decline" {
+                        continue;
+                    }
+                    // Accepted via replay
+                } else if interactive_ask {
+                    let aname = self.units[attacker].prompt_name().to_string();
+                    let tname = self.units[tgt].prompt_name().to_string();
+                    let can_miss = total - max_sub < ac;
+                    let dec = PendingDecision {
+                        window_id: 0,
+                        window_key: "cutting_words_attack".into(),
+                        class: DecisionClass::GenuineReaction,
+                        actor: bard,
+                        active_turn_idx: self.turn_idx,
+                        title: "Cutting Words (Attack Roll)".into(),
+                        prompt: format!("{aname} rolled {total} vs {tname} (AC {ac}). Spend Reaction + Bardic Inspiration (−1d{})?", die.sides),
+                        trigger_unit: Some(attacker),
+                        options: vec![ReactionOption {
+                            id: "cutting_words".into(),
+                            label: format!("Cutting Words (−1d{})", die.sides),
+                            detail: if can_miss {
+                                format!("Subtract 1d{} from {total} vs AC {ac} (can turn hit into miss)", die.sides)
+                            } else {
+                                format!("Subtract 1d{} from {total} vs AC {ac}", die.sides)
+                            },
+                            blocks_attack: Some(can_miss),
+                            kind: "cutting_words".into(),
+                        }],
+                        decline_label: "Decline".into(),
+                        can_decline: true,
+                        kind: PendingWindowKind::CuttingWords {
+                            roller: attacker,
+                            target: Some(tgt),
+                            roll_kind: "attack".into(),
+                            total,
+                            threshold: Some(ac),
+                            die_sides: die.sides,
+                        },
+                    };
+                    self.open_pending_decision(dec);
+                    return CuttingWordsOutcome::Pending;
+                }
+                self.units[bard].reaction = (self.units[bard].reaction - 1).max(0);
+                self.units[bard].bardic_inspiration_count = (self.units[bard].bardic_inspiration_count - 1).max(0);
+                let rolled: i32 = self.roll_dice(bard, "cutting_words", die.count, die.sides).into_iter().sum::<i32>() + die.modifier;
+                let new_total = total - rolled;
+                let turned_miss = new_total < ac;
+                let bard_pos = self.units[bard].pos;
+                let attacker_pos = self.units[attacker].pos;
+                self.emit_web(WebEv::CuttingWordsAttack {
+                    bard, attacker, target: tgt, bard_pos, attacker_pos,
+                    roll: rolled, old_total: total, new_total, ac, turned_miss,
+                });
+                return CuttingWordsOutcome::Applied((bard, rolled, new_total, turned_miss));
+            }
+            return CuttingWordsOutcome::None;
+        }
+        let Some((bard, die)) = self.find_cutting_words_bard(attacker, Some(tgt)) else {
+            return CuttingWordsOutcome::None;
+        };
         let max_sub = die.count * die.sides + die.modifier;
         if total - max_sub >= ac {
-            return None;
+            return CuttingWordsOutcome::None;
         }
         self.units[bard].reaction = (self.units[bard].reaction - 1).max(0);
         self.units[bard].bardic_inspiration_count = (self.units[bard].bardic_inspiration_count - 1).max(0);
@@ -261,22 +368,15 @@ impl Fight {
         let bard_pos = self.units[bard].pos;
         let attacker_pos = self.units[attacker].pos;
         self.emit_web(WebEv::CuttingWordsAttack {
-            bard,
-            attacker,
-            target: tgt,
-            bard_pos,
-            attacker_pos,
-            roll: rolled,
-            old_total: total,
-            new_total,
-            ac,
-            turned_miss,
+            bard, attacker, target: tgt, bard_pos, attacker_pos,
+            roll: rolled, old_total: total, new_total, ac, turned_miss,
         });
-        Some((bard, rolled, new_total, turned_miss))
+        CuttingWordsOutcome::Applied((bard, rolled, new_total, turned_miss))
     }
 
-    /// College of Lore Cutting Words on an enemy's successful ability check
+    /// College of Lore Cutting Words on an ability check
     /// (SRD 5.2.1 p. 35, matching Natural20 `reduce_ability_check`).
+    #[allow(dead_code)]
     pub(crate) fn try_cutting_words_ability_check(
         &mut self,
         roller: usize,
@@ -284,13 +384,110 @@ impl Fight {
         threshold: i32,
         check_kind: &'static str,
     ) -> Option<(usize, i32, i32, bool)> {
-        if self.rule_version < 18 || total < threshold {
-            return None;
+        match self.try_cutting_words_ability_check_ex(roller, total, threshold, check_kind) {
+            crate::reactions::CuttingWordsOutcome::Applied(v) => Some(v),
+            _ => None,
         }
-        let (bard, die) = self.find_cutting_words_bard(roller, None)?;
+    }
+
+    pub(crate) fn try_cutting_words_ability_check_ex(
+        &mut self,
+        roller: usize,
+        total: i32,
+        threshold: i32,
+        check_kind: &'static str,
+    ) -> crate::reactions::CuttingWordsOutcome<(usize, i32, i32, bool)> {
+        use crate::reactions::{CuttingWordsOutcome, DecisionClass, PendingDecision, PendingWindowKind, ReactionOption, ReactionPref};
+        if self.rule_version < 18 || total < threshold {
+            return CuttingWordsOutcome::None;
+        }
+        if self.rule_version >= 33 && self.web_human_reactions {
+            for bard in 0..self.units.len() {
+                if bard == roller {
+                    continue;
+                }
+                let b = &self.units[bard];
+                if !b.t.cutting_words
+                    || b.dead()
+                    || b.incapacitated()
+                    || b.reaction <= 0
+                    || b.bardic_inspiration_count <= 0
+                    || b.t.bardic_inspiration_die.sides <= 0
+                {
+                    continue;
+                }
+                let pref = self.effective_reaction_pref(bard);
+                if pref == ReactionPref::Never {
+                    continue;
+                }
+                if self.feet(bard, roller) > 60 || !self.can_see(bard, roller) {
+                    continue;
+                }
+                let die = b.t.bardic_inspiration_die;
+                let max_sub = die.count * die.sides + die.modifier;
+                let interactive_ask = self.is_interactive_reactor(bard) && pref == ReactionPref::Ask;
+                if !interactive_ask {
+                    if !self.opposing(bard, roller) || total - max_sub >= threshold {
+                        continue;
+                    }
+                }
+                if let Some(rep) = self.take_replayed_reply(bard, "cutting_words_check") {
+                    if rep == "decline" {
+                        continue;
+                    }
+                } else if interactive_ask {
+                    let rname = self.units[roller].prompt_name().to_string();
+                    let dec = PendingDecision {
+                        window_id: 0,
+                        window_key: "cutting_words_check".into(),
+                        class: DecisionClass::GenuineReaction,
+                        actor: bard,
+                        active_turn_idx: self.turn_idx,
+                        title: format!("Cutting Words ({check_kind})"),
+                        prompt: format!("{rname} rolled {total} on {check_kind} (DC {threshold}). Spend Reaction + Bardic Inspiration (−1d{})?", die.sides),
+                        trigger_unit: Some(roller),
+                        options: vec![ReactionOption {
+                            id: "cutting_words".into(),
+                            label: format!("Cutting Words (−1d{})", die.sides),
+                            detail: format!("Subtract 1d{} from {rname}'s {check_kind} ({total})", die.sides),
+                            blocks_attack: None,
+                            kind: "cutting_words".into(),
+                        }],
+                        decline_label: "Decline".into(),
+                        can_decline: true,
+                        kind: PendingWindowKind::CuttingWords {
+                            roller,
+                            target: None,
+                            roll_kind: check_kind.into(),
+                            total,
+                            threshold: Some(threshold),
+                            die_sides: die.sides,
+                        },
+                    };
+                    self.open_pending_decision(dec);
+                    return CuttingWordsOutcome::Pending;
+                }
+                self.units[bard].reaction = (self.units[bard].reaction - 1).max(0);
+                self.units[bard].bardic_inspiration_count = (self.units[bard].bardic_inspiration_count - 1).max(0);
+                let rolled: i32 = self.roll_dice(bard, "cutting_words", die.count, die.sides).into_iter().sum::<i32>() + die.modifier;
+                let new_total = total - rolled;
+                let turned_fail = new_total < threshold;
+                let bard_pos = self.units[bard].pos;
+                let roller_pos = self.units[roller].pos;
+                self.emit_web(WebEv::CuttingWordsCheck {
+                    bard, roller, bard_pos, roller_pos,
+                    roll: rolled, old_total: total, new_total, threshold, turned_fail, check_kind,
+                });
+                return CuttingWordsOutcome::Applied((bard, rolled, new_total, turned_fail));
+            }
+            return CuttingWordsOutcome::None;
+        }
+        let Some((bard, die)) = self.find_cutting_words_bard(roller, None) else {
+            return CuttingWordsOutcome::None;
+        };
         let max_sub = die.count * die.sides + die.modifier;
         if total - max_sub >= threshold {
-            return None;
+            return CuttingWordsOutcome::None;
         }
         self.units[bard].reaction = (self.units[bard].reaction - 1).max(0);
         self.units[bard].bardic_inspiration_count = (self.units[bard].bardic_inspiration_count - 1).max(0);
@@ -300,38 +497,42 @@ impl Fight {
         let bard_pos = self.units[bard].pos;
         let roller_pos = self.units[roller].pos;
         self.emit_web(WebEv::CuttingWordsCheck {
-            bard,
-            roller,
-            bard_pos,
-            roller_pos,
-            roll: rolled,
-            old_total: total,
-            new_total,
-            threshold,
-            turned_fail,
-            check_kind,
+            bard, roller, bard_pos, roller_pos,
+            roll: rolled, old_total: total, new_total, threshold, turned_fail, check_kind,
         });
-        Some((bard, rolled, new_total, turned_fail))
+        CuttingWordsOutcome::Applied((bard, rolled, new_total, turned_fail))
     }
 
-    /// College of Lore Cutting Words on an enemy's damage roll (SRD 5.2.1 p. 16 & p. 35).
-    /// `targets` holds `(target_unit, halved)` for every target taking damage from this
-    /// single damage roll (`raw_damage` is the pre-halving roll total). Triggers only
-    /// when at least one living, standing (`hp > 0`, conscious) ally of the Bard would
-    /// be dropped without Cutting Words (`before >= hp`) and subtracting the Bard's max
-    /// die (`max_sub`) keeps that ally standing (`after_max < hp`).
+    /// College of Lore Cutting Words on a damage roll (SRD 5.2.1 p. 16 & p. 35).
     pub fn try_cutting_words_damage_roll(
         &mut self,
         attacker: usize,
         raw_damage: i32,
         targets: &[(usize, bool)],
     ) -> Option<(usize, i32, i32)> {
+        match self.try_cutting_words_damage_roll_ex(attacker, raw_damage, targets) {
+            crate::reactions::CuttingWordsOutcome::Applied(v) => Some(v),
+            _ => None,
+        }
+    }
+
+    pub fn try_cutting_words_damage_roll_ex(
+        &mut self,
+        attacker: usize,
+        raw_damage: i32,
+        targets: &[(usize, bool)],
+    ) -> crate::reactions::CuttingWordsOutcome<(usize, i32, i32)> {
+        use crate::reactions::{CuttingWordsOutcome, DecisionClass, PendingDecision, PendingWindowKind, ReactionOption, ReactionPref};
         if self.rule_version < 18 || raw_damage <= 0 || targets.is_empty() {
-            return None;
+            return CuttingWordsOutcome::None;
         }
         for bard in 0..self.units.len() {
+            if bard == attacker {
+                continue;
+            }
             let b = &self.units[bard];
             if !b.t.cutting_words
+                || (self.rule_version >= 33 && self.effective_reaction_pref(bard) == ReactionPref::Never)
                 || b.dead()
                 || b.incapacitated()
                 || b.reaction <= 0
@@ -340,30 +541,78 @@ impl Fight {
             {
                 continue;
             }
-            if !self.opposing(bard, attacker) {
-                continue;
-            }
             if self.feet(bard, attacker) > 60 || !self.can_see(bard, attacker) {
                 continue;
             }
             let die = b.t.bardic_inspiration_die;
-            let max_sub = die.count * die.sides + die.modifier;
-            let reduced_raw = (raw_damage - max_sub).max(0);
-            let saved_ally = targets.iter().copied().find(|&(tgt, halved)| {
-                if !self.allies(bard, tgt) {
-                    return false;
+            let interactive_ask = self.rule_version >= 33
+                && self.web_human_reactions
+                && self.is_interactive_reactor(bard)
+                && self.effective_reaction_pref(bard) == ReactionPref::Ask;
+            let focus_tgt = if interactive_ask {
+                targets[0].0
+            } else {
+                if !self.opposing(bard, attacker) {
+                    continue;
                 }
-                let ally = &self.units[tgt];
-                if ally.dead() || !ally.conscious() || ally.hp <= 0 {
-                    return false;
-                }
-                let before = if halved { raw_damage.div_euclid(2) } else { raw_damage };
-                let after_max = if halved { reduced_raw.div_euclid(2) } else { reduced_raw };
-                before >= ally.hp && after_max < ally.hp
-            });
-            let Some((focus_tgt, _)) = saved_ally else {
-                continue;
+                let max_sub = die.count * die.sides + die.modifier;
+                let reduced_raw = (raw_damage - max_sub).max(0);
+                let saved_ally = targets.iter().copied().find(|&(tgt, halved)| {
+                    if !self.allies(bard, tgt) {
+                        return false;
+                    }
+                    let ally = &self.units[tgt];
+                    if ally.dead() || !ally.conscious() || ally.hp <= 0 {
+                        return false;
+                    }
+                    let before = if halved { raw_damage.div_euclid(2) } else { raw_damage };
+                    let after_max = if halved { reduced_raw.div_euclid(2) } else { reduced_raw };
+                    before >= ally.hp && after_max < ally.hp
+                });
+                let Some((ft, _)) = saved_ally else {
+                    continue;
+                };
+                ft
             };
+            if self.rule_version >= 33 && self.web_human_reactions {
+                if let Some(rep) = self.take_replayed_reply(bard, "cutting_words_damage") {
+                    if rep == "decline" {
+                        continue;
+                    }
+                } else if interactive_ask {
+                    let aname = self.units[attacker].prompt_name().to_string();
+                    let tname = self.units[focus_tgt].prompt_name().to_string();
+                    let dec = PendingDecision {
+                        window_id: 0,
+                        window_key: "cutting_words_damage".into(),
+                        class: DecisionClass::GenuineReaction,
+                        actor: bard,
+                        active_turn_idx: self.turn_idx,
+                        title: "Cutting Words (Damage Roll)".into(),
+                        prompt: format!("{aname} rolled {raw_damage} damage against {tname}. Spend Reaction + Bardic Inspiration (−1d{})?", die.sides),
+                        trigger_unit: Some(attacker),
+                        options: vec![ReactionOption {
+                            id: "cutting_words".into(),
+                            label: format!("Cutting Words (−1d{} damage)", die.sides),
+                            detail: format!("Subtract 1d{} from {raw_damage} rolled damage", die.sides),
+                            blocks_attack: None,
+                            kind: "cutting_words".into(),
+                        }],
+                        decline_label: "Decline".into(),
+                        can_decline: true,
+                        kind: PendingWindowKind::CuttingWords {
+                            roller: attacker,
+                            target: Some(focus_tgt),
+                            roll_kind: "damage".into(),
+                            total: raw_damage,
+                            threshold: None,
+                            die_sides: die.sides,
+                        },
+                    };
+                    self.open_pending_decision(dec);
+                    return CuttingWordsOutcome::Pending;
+                }
+            }
             self.units[bard].reaction = (self.units[bard].reaction - 1).max(0);
             self.units[bard].bardic_inspiration_count = (self.units[bard].bardic_inspiration_count - 1).max(0);
             let rolled: i32 = self.roll_dice(bard, "cutting_words", die.count, die.sides).into_iter().sum::<i32>() + die.modifier;
@@ -371,19 +620,13 @@ impl Fight {
             let bard_pos = self.units[bard].pos;
             let target_pos = self.units[focus_tgt].pos;
             self.emit_web(WebEv::CuttingWordsDamage {
-                bard,
-                attacker,
-                target: focus_tgt,
-                bard_pos,
-                target_pos,
-                roll: rolled,
-                old_damage: raw_damage,
-                new_damage,
+                bard, attacker, target: focus_tgt, bard_pos, target_pos,
+                roll: rolled, old_damage: raw_damage, new_damage,
                 shared_roll: targets.len() > 1,
             });
-            return Some((bard, rolled, new_damage));
+            return CuttingWordsOutcome::Applied((bard, rolled, new_damage));
         }
-        None
+        CuttingWordsOutcome::None
     }
 
     /// Single-target unhalved wrapper around [`Self::try_cutting_words_damage_roll`].

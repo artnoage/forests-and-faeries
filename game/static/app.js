@@ -371,6 +371,16 @@
     if (m) return { base: 'Preserve Life', noun: 'Healing', value: m[1] };
     m = label.match(/^Font of Magic: (.+)$/);
     if (m) return { base: 'Font of Magic', noun: 'Exchange', value: m[1] };
+    if (action?.kind === 'ready') return { base: 'Ready', noun: 'Trigger', value: label.replace(/^Ready:\s*/i, '') || label };
+    if (action?.kind === 'shove') {
+      m = label.match(/^Shove:\s*(.+?)(?:\s*\(.+\))?$/);
+      if (m) return { base: 'Shove', noun: 'Effect', value: m[1] };
+    }
+    if (action?.kind === 'grapple') return { base: 'Grapple', noun: '', value: '' };
+    if (action?.kind === 'help') {
+      m = label.match(/^Help:\s*(.+?)\s*\(.+\)$/);
+      return { base: 'Help', noun: m ? 'Skill' : '', value: m ? m[1] : '' };
+    }
     return { base: label, noun: '', value: '' };
   }
   const groupKey = action => JSON.stringify([catOf(action), variantOf(action).base]);
@@ -442,7 +452,7 @@
   const actions = () => Array.isArray(state?.actions) ? state.actions : [];
   const displayRound = () => (Number(state?.round) || 0) + 1;
 
-  const GENERIC_DEFENSE = new Set(['dash', 'disengage', 'dodge', 'hide', 'first_aid', 'shake_awake']);
+  const GENERIC_DEFENSE = new Set(['dash', 'disengage', 'dodge', 'hide', 'ready', 'help', 'first_aid', 'shake_awake']);
   const CLASS_FEATURE_FIRST = new Set([
     'rage', 'extend_rage', 'reckless_attack',
     'action_surge', 'second_wind',
@@ -1389,6 +1399,11 @@
     convert_spell_slot: 'No action: expend a spell slot to gain sorcery points equal to its level.',
     font_of_inspiration: 'No action: expend a spell slot to regain one expended use of Bardic Inspiration.',
     shake_awake: 'Action: shake an adjacent ally out of Hypnotic Pattern.',
+    grapple: 'Unarmed Strike option (5 ft, free hand; replaces one attack in Extra Attack): target makes a STR or DEX save (its choice, DC 8 + STR + PB) or has the Grappled condition.',
+    shove: 'Unarmed Strike option (5 ft; replaces one attack in Extra Attack): target makes a STR or DEX save (its choice, DC 8 + STR + PB) or falls Prone.',
+    push: 'Unarmed Strike option (5 ft; replaces one attack in Extra Attack): target makes a STR or DEX save (its choice, DC 8 + STR + PB) or is pushed 5 ft away.',
+    help: 'Action: distract an enemy within 5 ft (next ally attack has Advantage before your next turn) or assist an adjacent ally’s ability check.',
+    ready: 'Action: hold an attack, move, or spell (requires Concentration for a Readied spell) to release as a Reaction when your chosen trigger occurs before your next turn.',
     first_aid: 'Action: make a DC 10 Wisdom (Medicine) check on an adjacent Unconscious ally at 0 HP. On a success, the ally becomes Stable and no longer makes Death Saving Throws.',
     escape_grapple: 'Action: make a Strength (Athletics) or Dexterity (Acrobatics) check (using your higher modifier) against the grappler’s escape DC to end the Grappled condition.',
     break_free: 'Action: make a Strength (Athletics) check against the restraint’s escape DC to end the Restrained condition on yourself.',
@@ -1589,7 +1604,13 @@
     const setupHeroes = state.phase === 'setup' ? (state.setup?.roster || []).filter(u => u.team === 'heroes') : [];
     const heroList = placedHeroes.length ? placedHeroes : setupHeroes;
     $('hero-count').textContent = `${heroList.filter(u => u.alive !== false).length}/${heroList.length} standing`;
-    const slot = (u, extra = '') => `<div class="roster-slot">${rosterButton(u, extra)}${sheetButton(u)}</div>`;
+    const reactPrefs = state.reaction_prefs || {};
+    const prefCtrl = u => {
+      if (state.phase === 'setup' || u.team !== 'heroes') return '';
+      const cur = reactPrefs[u.id] || 'ask';
+      return `<label class="react-pref-wrap" title="Reaction prompts for ${escape(u.name)}"><span class="sr-only">Reactions for ${escape(u.name)}</span><select class="react-pref-select" data-reaction-pref-unit="${escape(u.id)}" aria-label="Reactions for ${escape(u.name)}"><option value="ask"${cur === 'ask' ? ' selected' : ''}>Ask</option><option value="always"${cur === 'always' ? ' selected' : ''}>Always</option><option value="never"${cur === 'never' ? ' selected' : ''}>Never</option></select></label>`;
+    };
+    const slot = (u, extra = '') => `<div class="roster-slot">${rosterButton(u, extra)}${prefCtrl(u)}${sheetButton(u)}</div>`;
     $('hero-roster').innerHTML = heroList.map(u => slot(u)).join('');
     const enemies = state.units.filter(u => u.team === 'monsters');
     $('enemy-count').textContent = `${enemies.filter(u => u.alive).length}/${enemies.length}`;
@@ -1690,10 +1711,13 @@
       if (activeCatFilter === 'all') return true;
       const actKind = g.actions[0]?.kind;
       if (activeCatFilter === 'defense') {
-        return ['dodge', 'dash', 'stand', 'disengage', 'disengage_bonus', 'hide', 'hide_bonus', 'escape_grapple', 'break_free'].includes(g.kind)
-          || ['disengage', 'disengage_bonus', 'hide', 'hide_bonus', 'escape_grapple', 'break_free'].includes(actKind);
+        return ['dodge', 'dash', 'stand', 'disengage', 'disengage_bonus', 'hide', 'hide_bonus', 'escape_grapple', 'break_free', 'ready'].includes(g.kind)
+          || ['disengage', 'disengage_bonus', 'hide', 'hide_bonus', 'escape_grapple', 'break_free', 'ready'].includes(actKind);
       }
-      if (activeCatFilter === 'feature') return ['feature', 'second_wind', 'action_surge'].includes(g.kind);
+      if (activeCatFilter === 'attack') {
+        return g.kind === 'attack' || ['grapple', 'shove', 'push'].includes(g.kind) || ['grapple', 'shove', 'push'].includes(actKind);
+      }
+      if (activeCatFilter === 'feature') return ['feature', 'second_wind', 'action_surge', 'help', 'ready'].includes(g.kind);
       return g.kind === activeCatFilter;
     };
     const visibleGroups = groups.filter(matchesFilter);
@@ -1704,9 +1728,19 @@
         const selected = g.key === selectedGroup;
         const firstAct = g.actions[0];
         const rawCost = g.kind === 'move' ? 'Move' : (firstAct?.cost?.replace(/ \+ sorcery points$/, '') || 'Action');
+        const baseShortCost = rawCost
+          .replace('Magic Initiate free cast', 'Free cast')
+          .replace('Abyssal Legacy free cast', 'Free cast')
+          .replace('bonus action · Bardic Inspiration', 'Bonus · BI')
+          .replace('level ', 'Lv')
+          .replace('bonus action', 'Bonus')
+          .replace('action', 'Action')
+          .replace(/^free$/i, 'Free');
         const shortCost = firstAct?.ray_count
           ? (firstAct.ray_number > 1 ? `Ray ${firstAct.ray_number}/${firstAct.ray_count} · same cast` : `Ray 1/${firstAct.ray_count}`)
-          : rawCost.replace('Magic Initiate free cast', 'Free cast').replace('Abyssal Legacy free cast', 'Free cast').replace('bonus action · Bardic Inspiration', 'Bonus · BI').replace('level ', 'Lv').replace('bonus action', 'Bonus').replace('action', 'Action');
+          : (firstAct?.uses_left != null && firstAct?.uses_max != null
+            ? `${baseShortCost} · ${firstAct.uses_left}/${firstAct.uses_max}`
+            : baseShortCost);
         const cardName = g.label
           .replace(/^Font of Magic: create level (\d+) spell slot \((\d+) sorcery points\)$/i, 'Create Lv$1 Slot ($2 SP)')
           .replace(/^Font of Magic: convert level (\d+) spell slot to sorcery points$/i, 'Lv$1 Slot → SP');
@@ -2068,7 +2102,7 @@
     $('pause-button').textContent = paused ? '▷' : '⏸';
     $('pause-button').setAttribute('aria-label', paused ? 'Resume' : 'Pause');
     $('step-button').disabled = !state || busy || finished || (!computerTurn && !watching);
-    $('end-button').disabled = !canAct() || actions().some(a => a.ray_number > 1);
+    $('end-button').disabled = !canAct() || actions().some(a => a.ray_number > 1) || !!state?.command_must_act;
     $('end-button').querySelector('span').textContent = state?.champion_interrupt ? 'STAY HERE' : 'END TURN';
     $('end-button').querySelector('small').textContent = state?.champion_interrupt ? 'Decline the free move' : 'Next creature →';
     $('new-button').disabled = busy || !state;
@@ -2120,6 +2154,51 @@
   function render() {
     try { return renderAll(); } finally { cameraCues(); }
   }
+  function renderReactionPrompt() {
+    const box = $('reaction-prompt');
+    if (!box) return;
+    const dec = state?.pending_decision;
+    if (!dec || state?.phase === 'setup' || state?.phase === 'finished') {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    const actor = state.units?.find(u => u.id === dec.actor_id);
+    const actorName = actor ? actor.name : (dec.actor_id || 'Hero');
+    const opts = Array.isArray(dec.options) ? dec.options : [];
+    const kindBadge = dec.decision_class === 'zero_cost_defender_choice'
+      ? 'Defender Choice (No Reaction)'
+      : dec.decision_class === 'post_hit_bonus_action'
+        ? 'Post-Hit Bonus Action'
+        : 'Reaction';
+    const buttons = opts.map((o, idx) => {
+      const isDecline = o.id === 'decline';
+      const hotkey = isDecline ? 'Esc' : String(idx + 1);
+      const hint = o.blocks_attack === true
+        ? ' <span class="react-hint blocks">(blocks attack)</span>'
+        : o.blocks_attack === false
+          ? ' <span class="react-hint guards">(+5 AC until next turn)</span>'
+          : (o.detail ? ` <span class="react-hint">${escape(o.detail)}</span>` : '');
+      return `<button type="button" class="button ${isDecline ? 'quiet' : 'primary'} react-opt-btn" data-react-window="${escape(dec.window_id)}" data-react-choice="${escape(o.id)}" ${busy ? 'disabled' : ''}><span class="ability-hotkey">${hotkey}</span><span>${escape(o.label)}${hint}</span></button>`;
+    }).join('');
+    box.innerHTML = `<div class="react-head"><span class="react-badge">${escape(kindBadge)}</span><strong>${escape(actorName)}</strong><span class="react-prompt-text">${escape(dec.prompt || '')}</span></div><div class="react-actions">${buttons}</div>`;
+    box.hidden = false;
+  }
+
+  $('reaction-prompt')?.addEventListener('click', e => {
+    const btn = e.target.closest('[data-react-choice]');
+    if (!btn || busy) return;
+    const wid = Number(btn.dataset.reactWindow);
+    const cid = btn.dataset.reactChoice;
+    if (Number.isInteger(wid) && cid) request('react', { window_id: wid, choice_id: cid });
+  });
+
+  $('hero-roster')?.addEventListener('change', e => {
+    const sel = e.target.closest('[data-reaction-pref-unit]');
+    if (!sel || busy) return;
+    request('reaction-pref', { unit_id: sel.dataset.reactionPrefUnit, pref: sel.value });
+  });
+
   function renderAll() {
     renderStartScreen();
     renderControls();
@@ -2130,6 +2209,7 @@
     renderRoster();
     if ($('sheet-dialog').open) renderSheet();
     renderActions();
+    renderReactionPrompt();
     renderLog();
     if (!playing) showLatestDice();
   }
@@ -2139,7 +2219,7 @@
 
   function schedule() {
     clearTimer();
-    if (startScreenOpen || !state || busy || paused || hadError || ['finished', 'setup'].includes(state.phase) || (!watching && (state.phase !== 'enemy' || state.can_act))) return;
+    if (startScreenOpen || !state || busy || paused || hadError || (!watching && state.pending_decision) || ['finished', 'setup'].includes(state.phase) || (!watching && (state.phase !== 'enemy' || state.can_act))) return;
     const rev = state.revision;
     if (lastAutoRevision === rev) {
       paused = true;
@@ -2149,11 +2229,11 @@
     }
     timer = window.setTimeout(() => {
       timer = null;
-      if (!startScreenOpen && !busy && !paused && state?.revision === rev && (watching || (state.phase === 'enemy' && !state.can_act))) {
+      if (!startScreenOpen && !busy && !paused && state?.revision === rev && (watching || (state.phase === 'enemy' && !state.can_act && !state.pending_decision))) {
         lastAutoRevision = rev;
         request('advance', { autoplay: watching });
       }
-    }, watching ? 1000 : 900);
+    }, watching ? (state.pending_decision ? 250 : 1000) : 900);
   }
 
   function showError(msg) {
@@ -5264,6 +5344,20 @@
         else if (state && launched) closeStartScreen();
       }
       return;  // no game shortcuts behind the start screen
+    }
+    if (state?.pending_decision) {
+      const dec = state.pending_decision;
+      const opts = Array.isArray(dec.options) ? dec.options : [];
+      if (e.key === 'Escape' || e.key === '0') {
+        const decline = opts.find(o => o.id === 'decline');
+        if (decline && !busy) { e.preventDefault(); request('react', { window_id: dec.window_id, choice_id: decline.id }); }
+        return;
+      }
+      if (/^[1-9]$/.test(e.key)) {
+        const chosen = opts[Number(e.key) - 1];
+        if (chosen && !busy) { e.preventDefault(); request('react', { window_id: dec.window_id, choice_id: chosen.id }); }
+        return;
+      }
     }
     if (e.key === 'Escape') {
       if (!isRayContinuation()) selectedGroup = null;

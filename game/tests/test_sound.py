@@ -109,7 +109,7 @@ def test_sound_waits_for_a_gesture_and_remembers_the_choice():
     unlock = js[js.index('function unlock()'):js.index('for (const type of')]
     assert 'new AC(' in unlock
     assert re.search(r"for \(const type of \['pointerdown', 'keydown', 'touchend'\]\)", js)
-    assert "const KEY = 'ff-sound'" in js and 'localStorage.setItem(KEY' in js
+    assert "const KEY = 'ff-sound-v2'" in js and 'localStorage.setItem(KEY' in js
     assert 'unlock()' not in js.replace('function unlock()', '').replace('window.addEventListener(type, unlock', '')
 
 

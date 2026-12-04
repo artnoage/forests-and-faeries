@@ -203,6 +203,44 @@ pub enum WebEv {
         immune: bool,
         withdraw_ft: i32,
     },
+    /// Rule 33: Grapple / Shove (Prone / Push 5 ft) result.
+    UnarmedOptionResult {
+        src: usize,
+        tgt: usize,
+        opt_key: &'static str,
+        dc: i32,
+        save_ability: Option<&'static str>,
+        save_total: Option<i32>,
+        success: bool,
+        immune: bool,
+        pushed_to: Option<Pos>,
+        reaction: bool,
+    },
+    /// Rule 33: Help action (Attack distract, Ability Check, or Wake).
+    HelpAction {
+        src: usize,
+        target: usize,
+        mode: &'static str,
+        skill: Option<&'static str>,
+        woke: bool,
+    },
+    /// Rule 33: Ready action declared.
+    ReadyDeclared {
+        actor: usize,
+        trigger_label: String,
+        prepared_key: String,
+    },
+    /// Rule 33: Readied action triggered and released.
+    ReadyFired {
+        actor: usize,
+        trigger_unit: usize,
+        prepared_key: String,
+    },
+    /// Rule 33 / Web v36: Temp HP absorption annotation emitted right after a damage hit.
+    TempHpAbsorbed {
+        target: usize,
+        absorbed: i32,
+    },
     SleepImmune {
         src: usize,
         tgt: usize,

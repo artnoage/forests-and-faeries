@@ -209,7 +209,7 @@ fn rule25_vicious_mockery_bookkeeping_follows_natural20() {
         multi: false,
         point: None,
         mm: None, heightened_target: None,
-        dt: None,
+        dt: None, cmd: None
     };
     for rule in [24, 25] {
         // A failed save on a 1-HP goblin: the d6 kills it.
@@ -262,7 +262,7 @@ fn rule25_starry_wisp_on_a_killed_target() {
         multi: false,
         point: None,
         mm: None, heightened_target: None,
-        dt: None,
+        dt: None, cmd: None
     };
     for rule in [24, 25] {
         let mut checked = false;

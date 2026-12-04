@@ -16,7 +16,9 @@
   const versioned = url => (release && release !== 'dev' ? `${url}?v=${release}` : url);
   const audioURL = rel => versioned(new URL(`audio/${rel}`, base).href);
   const $ = id => document.getElementById(id);
-  const KEY = 'ff-sound';
+  const KEY = 'ff-sound-v2';
+  const LEGACY_KEY = 'ff-sound';
+  const STORY_KEY = 'ff-story-sound-v2';
   const DEFAULTS = { on: true, music: 0.45, sfx: 0.8, voice: 0.9 };
   const HEROES = { guy: 'Guy', elion: 'Elion', curogana: 'Curogana', chruna: 'Chruna', mara: 'Mara', ilyra: 'Ilyra' };
   const SPELL_STYLES = new Set(['necrotic', 'magic_missile', 'shatter', 'chromatic_orb', 'firebolt', 'fire_bolt', 'thunderwave',
@@ -26,16 +28,35 @@
 
   function loadPrefs() {
     let saved = null;
+    let migrated = false;
     try { saved = JSON.parse(window.localStorage.getItem(KEY) || 'null'); } catch { saved = null; }
     const p = { ...DEFAULTS };
     if (saved && typeof saved === 'object') {
       if (typeof saved.on === 'boolean') p.on = saved.on;
       for (const k of ['music', 'sfx', 'voice']) if (Number.isFinite(saved[k])) p[k] = Math.min(1, Math.max(0, saved[k]));
+    } else {
+      // One-time v2 migration: preserve saved volumes (including 0) from legacy ff-sound,
+      // while resetting muted legacy state to ON so returning players hear audio by default.
+      let legacy = null;
+      try { legacy = JSON.parse(window.localStorage.getItem(LEGACY_KEY) || 'null'); } catch { legacy = null; }
+      if (legacy && typeof legacy === 'object') {
+        for (const k of ['music', 'sfx', 'voice']) if (Number.isFinite(legacy[k])) p[k] = Math.min(1, Math.max(0, legacy[k]));
+      }
+      p.on = true;
+      migrated = true;
+    }
+    if (migrated) {
+      try { window.localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* private window */ }
     }
     return p;
   }
   const prefs = loadPrefs();
-  function savePrefs() { try { window.localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* private window */ } }
+  function savePrefs() {
+    try {
+      window.localStorage.setItem(KEY, JSON.stringify(prefs));
+      window.localStorage.setItem(STORY_KEY, prefs.on ? 'on' : 'off');
+    } catch { /* private window */ }
+  }
 
   let ctx = null, master = null, musicBus = null, sfxBus = null, voiceBus = null;
   let manifest = null, manifestLoad = null;
@@ -330,14 +351,31 @@
   // --- The HUD control --------------------------------------------------------------------------
   function syncControls() {
     const button = $('sound-button');
-    if (!button) return;
-    button.textContent = prefs.on ? '🔊' : '🔇';
-    button.setAttribute('aria-label', prefs.on ? 'Sound on: open the sound settings' : 'Sound off: open the sound settings');
-    $('sound-on').checked = prefs.on;
-    for (const k of ['music', 'sfx', 'voice']) $(`sound-${k}`).value = String(Math.round(prefs[k] * 100));
-    for (const k of ['music', 'sfx', 'voice']) $(`sound-${k}`).disabled = !prefs.on;
+    if (button) {
+      button.textContent = prefs.on ? '🔊' : '🔇';
+      button.classList.toggle('is-on', prefs.on);
+      button.setAttribute('aria-pressed', String(prefs.on));
+      button.setAttribute('aria-label', prefs.on ? 'Sound: on (open sound settings)' : 'Sound: off (open sound settings)');
+    }
+    const masterChk = $('sound-on');
+    if (masterChk) masterChk.checked = prefs.on;
+    for (const k of ['music', 'sfx', 'voice']) {
+      const el = $(`sound-${k}`);
+      if (el) { el.value = String(Math.round(prefs[k] * 100)); el.disabled = !prefs.on; }
+    }
     const quick = $('start-sound-btn');   // the same switch, on the start screen (which covers the HUD)
-    if (quick) { quick.textContent = prefs.on ? '🔊 Sound on' : '🔇 Sound off'; quick.setAttribute('aria-pressed', String(prefs.on)); }
+    if (quick) {
+      quick.classList.toggle('is-on', prefs.on);
+      quick.setAttribute('aria-pressed', String(prefs.on));
+      const ico = quick.querySelector?.('.sound-switch-ico');
+      const lbl = quick.querySelector?.('.sound-switch-label');
+      if (ico && lbl) {
+        ico.textContent = prefs.on ? '🔊' : '🔇';
+        lbl.textContent = prefs.on ? 'Sound: on' : 'Sound: off';
+      } else {
+        quick.textContent = prefs.on ? '🔊 Sound: on' : '🔇 Sound: off';
+      }
+    }
   }
   function setOn(on) {
     prefs.on = Boolean(on);

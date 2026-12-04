@@ -39,8 +39,8 @@ fn make_fight(units: &[(&str, &str, u8, (i32, i32))], seed: u64, rule_version: i
 
 #[test]
 fn rule27_pins_and_four_l5_caster_templates_load() {
-    assert_eq!(CURRENT_RULE_VERSION, 32);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 35);
+    assert_eq!(CURRENT_RULE_VERSION, 33);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 36);
     assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);
     assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT_RULE_26);
     assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT_RULE_27);
@@ -163,6 +163,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
         point: Some((5, 4)),
         mm: None, heightened_target: None,
         dt: None,
+        cmd: None,
     }));
     f.execute_action(0, &fb);
     assert!(f.units[1].hp < 100 && f.units[2].hp < 100);
@@ -181,6 +182,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
         point: Some((2, 4)),
         mm: None, heightened_target: None,
         dt: None,
+        cmd: None,
     }));
     f.execute_action(0, &lb);
     assert!(f.units[1].hp < hp1 && f.units[2].hp < hp2);
@@ -210,7 +212,8 @@ fn rule27_seven_l3_spells_core_mechanics() {
             point: None,
             mm: None, heightened_target: None,
             dt: None,
-        })),
+        cmd: None,
+    })),
     );
     assert!(fc.has_effect(1, EffKey::BeaconOfHope));
     fc.units[0].last_slot_turn = None;
@@ -225,7 +228,8 @@ fn rule27_seven_l3_spells_core_mechanics() {
             point: None,
             mm: None, heightened_target: None,
             dt: None,
-        })),
+        cmd: None,
+    })),
     );
     // Max 2d4 (8) + WIS (+4) + Disciple of Life (2 + 3 = 5) = 17 HP healed -> 1 + 17 = 18 HP!
     assert_eq!(fc.units[1].hp, 18);
@@ -245,7 +249,8 @@ fn rule27_seven_l3_spells_core_mechanics() {
             point: None,
             mm: None, heightened_target: None,
             dt: Some(Dmg::Fire),
-        })),
+        cmd: None,
+    })),
     );
     assert!(fc.resists(1, Dmg::Fire));
     assert!(!fc.resists(1, Dmg::Cold));
@@ -271,7 +276,8 @@ fn rule27_seven_l3_spells_core_mechanics() {
             point: Some((3, 2)),
             mm: None, heightened_target: None,
             dt: None,
-        })),
+        cmd: None,
+    })),
     );
     assert!(!fc.units[1].dead());
     assert_eq!(fc.units[1].hp, 1);
@@ -302,7 +308,8 @@ fn rule27_seven_l3_spells_core_mechanics() {
                 point: Some((4, 1)),
                 mm: None, heightened_target: None,
                 dt: None,
-            })),
+        cmd: None,
+    })),
         );
         if fh.has_effect(1, EffKey::HypnoticPattern) && !fh.has_effect(2, EffKey::HypnoticPattern) {
             assert!(fh.units[1].has(St::Incapacitated));
@@ -388,7 +395,8 @@ fn rule27_review_e1_e2_m1_m2_hypnotic_pattern_and_shake_awake() {
                 point: Some((5, 4)),
                 dt: None,
                 mm: None, heightened_target: None,
-            })),
+        cmd: None,
+    })),
         );
         // E1: Blinded g2 must NEVER be afflicted regardless of dice seed!
         assert!(!f.has_effect(3, EffKey::HypnoticPattern), "seed {seed}: Blinded creature was afflicted");
@@ -448,7 +456,8 @@ fn rule27_review_e1_e2_m1_m2_hypnotic_pattern_and_shake_awake() {
                 point: Some((3, 3)),
                 dt: None,
                 mm: None, heightened_target: None,
-            })),
+        cmd: None,
+    })),
         );
         // If bard saved and g1 failed, concentration is active; if bard failed, concentration is broken and BOTH are clear!
         if f.units[0].concentration.is_none() && !f.has_effect(0, EffKey::HypnoticPattern) && !f.has_effect(1, EffKey::HypnoticPattern) {
@@ -549,7 +558,8 @@ fn rule27_review_e3_m4_m5_m6_parity() {
                 point: None,
                 dt: None,
                 mm: None, heightened_target: None,
-            })),
+        cmd: None,
+    })),
         );
         assert!(f.has_effect(2, EffKey::BeaconOfHope));
         assert!(f.has_effect(1, EffKey::BeaconOfHope));
