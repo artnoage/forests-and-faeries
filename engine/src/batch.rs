@@ -828,9 +828,11 @@ impl Game {
     pub fn score(&self, standing_weight: f64) -> f64 {
         let f = &self.env.fight;
         let (mut hp, mut hp0, mut standing, mut count) = ([0i64; 2], [0i64; 2], [0i64; 2], [0i64; 2]);
-        for (i, u) in f.units.iter().enumerate() {
+        // The objective compares the starting rosters. Temporary summons
+        // participate in combat without changing either side's denominator.
+        for (u, &start_hp) in f.units.iter().zip(&self.start_hp) {
             let t = u.team as usize;
-            let start = self.start_hp[i] as i64;
+            let start = i64::from(start_hp);
             hp[t] += if u.dead() { 0 } else { (u.hp.max(0) as i64).min(start) };
             hp0[t] += start;
             standing[t] += (!u.dead() && u.hp > 0) as i64;
