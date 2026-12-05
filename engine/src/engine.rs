@@ -6168,12 +6168,16 @@ impl Fight {
                     } else { None },
                     pools: {
                         let mut m = std::collections::BTreeMap::new();
-                        if let Some(c) = caster.filter(|_| u.pools_init) {
+                        if let Some(c) = caster {
                             for (s, name) in c.free_casts.iter().zip(c.free_cast_pools.iter()) {
-                                m.insert(name.to_string(), if u.free_casts.contains(s) { 1 } else { 0 });
+                                if u.pools_init || (self.rule_version >= 34 && matches!(*name, "paladins_smite" | "faithful_steed")) {
+                                    m.insert(name.to_string(), if u.free_casts.contains(s) { 1 } else { 0 });
+                                }
                             }
-                            for &(name, val) in &c.inert_pools {
-                                m.insert(name.to_string(), val);
+                            if u.pools_init {
+                                for &(name, val) in &c.inert_pools {
+                                    m.insert(name.to_string(), val);
+                                }
                             }
                         }
                         if self.rule_version >= 28 && u.t.adrenaline_rush_uses > 0 {
