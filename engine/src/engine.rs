@@ -2670,7 +2670,11 @@ impl Fight {
     fn skip_dead_turns(&mut self) {
         for _ in 0..self.order.len() {
             let current = self.current();
-            if !self.units[current].dead() && (self.rule_version < 34 || !self.is_controlled_steed(current)) {
+            if self.rule_version >= 34 && self.is_controlled_steed(current) {
+                self.advance_turn_index();
+                continue;
+            }
+            if !self.units[current].dead() {
                 return;
             }
             if self.rule_version >= 26 {

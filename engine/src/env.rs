@@ -512,7 +512,9 @@ impl Env {
 
     /// Whether unit `u`'s decisions go to the caller.
     pub fn is_external(&self, u: usize) -> bool {
-        self.ext[u]
+        self.ext.get(u).copied().unwrap_or_else(|| {
+            self.ctrl.teams[self.fight.units[u].team as usize] == Controller::External
+        })
     }
 
     /// Change who plays each creature from now on (search: a fork may model
@@ -624,6 +626,10 @@ impl Env {
         let mut units: Vec<Option<crate::engine::Unit>> = vec![None; n];
         for (old, u) in self.fight.units.iter().enumerate() {
             let mut u = u.clone();
+            u.riding = u.riding.map(m);
+            if let Some(steed) = &mut u.steed {
+                steed.owner = m(steed.owner);
+            }
             for k in u.mem.known.iter_mut() {
                 k.0 = m(k.0);
             }
@@ -734,8 +740,9 @@ impl Env {
             }
         }
         f.move_cache = Default::default();
-        for (old, &x) in self.ext.iter().enumerate() {
-            e.ext[m(old)] = x;
+        e.ext.resize(n, false);
+        for old in 0..n {
+            e.ext[m(old)] = self.is_external(old);
         }
         for u in e.ctrl.external_units.iter_mut() {
             *u = m(*u);
@@ -761,7 +768,13 @@ impl Env {
                     | Act::ProduceFlameThrow { target }
                     | Act::Grapple { target, .. }
                     | Act::Shove { target, .. }
-                    | Act::Help { target, .. } => *target = m(*target),
+                    | Act::Help { target, .. }
+                    | Act::LayOnHands { target, .. }
+                    | Act::SacredWeaponAttack { target, .. }
+                    | Act::SteedHeal { target }
+                    | Act::SteedGlare { target } => *target = m(*target),
+                    Act::MountSteed { steed } => *steed = m(*steed),
+                    Act::MagicWeapon { holder, .. } => *holder = m(*holder),
                     Act::Ready { prepared, .. } => match prepared {
                         crate::reactions::ReadyPrepared::Attack { target, .. }
                         | crate::reactions::ReadyPrepared::Spell { target, .. } => {
@@ -799,6 +812,9 @@ impl Env {
             creatures: [0; 2],
         };
         for (i, u) in f.units.iter().enumerate() {
+            if f.rule_version >= 34 && f.steed_dismissed(i) {
+                continue;
+            }
             let t = u.team as usize;
             o.hp[t] += if u.dead() { 0 } else { u.hp.max(0) };
             o.max_hp[t] += f.max_hp_of(i);
@@ -861,7 +877,7 @@ impl Env {
                     }
                     let actor = f.current();
                     self.counts.turns += 1;
-                    if !self.ext[actor] {
+                    if !self.is_external(actor) {
                         let before = self.fight.decisions;
                         self.fight.advance();
                         let n = self.fight.decisions - before;
