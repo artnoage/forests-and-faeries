@@ -613,7 +613,7 @@ def test_api_builder_options_preview_security_and_story_rejection(ff_app):
     opts = client.get('/api/builder/options')
     assert opts.status_code == 200
     odata = opts.get_json()
-    assert set(odata['classes']) == {'fighter', 'barbarian', 'rogue', 'cleric', 'wizard', 'sorcerer', 'bard', 'druid'}
+    assert set(odata['classes']) == {'fighter', 'barbarian', 'rogue', 'cleric', 'wizard', 'sorcerer', 'bard', 'druid', 'paladin'}
 
     # Preview requires CSRF
     no_csrf = post(client, '/api/builder/preview', state, {'recipe': base_bard(level=3)}, token='bad')
@@ -988,6 +988,7 @@ def test_every_offered_origin_class_combination_is_completable_l1_to_l3():
                             elif sid == 'tiefling' and lin == 'abyssal':
                                 origin_ids.update(('poison_spray', 'thaumaturgy', 'ray_of_sickness'))
                             always_p = set(cls.get('always_prepared_l3', ())) | (set(builder.LAND_TERRAINS['temperate']['l3']) if cid == 'druid' else set())
+                            always_p.update(cls.get('always_prepared_l2', ()))
                             mic_c, mic_s = [], None
                             if 'magic_initiate_cleric' in feats:
                                 c0 = [s for s in builder._spells_for_class('cleric', 0) if s not in origin_ids]
@@ -1038,12 +1039,12 @@ def test_every_offered_origin_class_combination_is_completable_l1_to_l3():
                                 'expertise': expertise,
                                 'lore_skills': lore_sk,
                                 'scholar_skill': scholar_sk,
-                                'fighting_style': 'defense' if cid == 'fighter' else None,
+                                'fighting_style': 'defense' if cid in ('fighter', 'paladin') else None,
                                 'divine_order': order,
                                 'primal_order': 'warden' if cid == 'druid' else None,
                                 'land_terrain': 'temperate' if cid == 'druid' else None,
                                 'metamagic': ['empowered_spell', 'heightened_spell'] if cid == 'sorcerer' else [],
-                                'weapon_masteries': (['shortsword', 'dagger'] if cid == 'rogue' else (list(builder.MASTERY_WEAPONS[:cls['weapon_mastery_count']]) if cid in ('fighter', 'barbarian') else [])),
+                                'weapon_masteries': (['shortsword', 'dagger'] if cid == 'rogue' else (list(builder.MASTERY_WEAPONS[:cls['weapon_mastery_count']]) if cid in ('fighter', 'barbarian', 'paladin') else [])),
                                 'class_equip_choice': 'A',
                                 'bg_equip_choice': 'A',
                                 'purchases': [],

@@ -713,17 +713,20 @@ impl EncIds {
 /// Position of an action's kind in [`ACTION_KINDS`] (`Act::kind()`).
 pub fn act_kind_index(a: &Act) -> usize {
     match a {
-        Act::Move(_) => 0,
+        Act::Move(_) | Act::MountSteed { .. } | Act::DismountSteed { .. } | Act::MoveSteed { .. } => 0,
         Act::Attack { .. } | Act::BlindAttack { .. } => 1,
-        Act::Dash => 2,
-        Act::Dodge => 3,
+        Act::Dash | Act::SteedDash => 2,
+        Act::Dodge | Act::SteedDodge => 3,
         Act::Stand => 4,
         Act::SecondWind => 5,
         Act::ActionSurge => 6,
-        Act::Spell(_) => 7,
-        Act::TurnUndead => 8,
-        Act::DivineSpark { .. } => 9,
-        Act::PreserveLife(_) => 10,
+        Act::Spell(_) | Act::MagicWeapon { .. } | Act::FindSteed { .. } => 7,
+        Act::TurnUndead | Act::DivineSense | Act::SacredWeaponAttack { .. } | Act::DismissSacredWeapon => 8,
+        Act::DivineSpark { .. } | Act::SteedHeal { .. } | Act::SteedGlare { .. } => 9,
+        Act::SteedFeyStep { .. } => 0,
+        // Old observation schemas encode both targeted healing pools in the
+        // existing feature bucket. Rule 17 never generates a Paladin action.
+        Act::PreserveLife(_) | Act::LayOnHands { .. } => 10,
         Act::SpiritualWeaponAttack { .. } => 11,
         Act::InnateSorcery => 12,
         Act::DragonsBreathExhale => 13,
@@ -735,7 +738,7 @@ pub fn act_kind_index(a: &Act) -> usize {
         Act::ExtendRage => 19,
         Act::RecklessAttack => 20,
         Act::Cleave { .. } => 21,
-        Act::Disengage => 22,
+        Act::Disengage | Act::SteedDisengage => 22,
         Act::SpiritualWeaponMove { .. } => 23,
         Act::CreateSpellSlot { .. } => 24,
         Act::ConvertSpellSlot { .. } => 25,
@@ -3247,6 +3250,63 @@ fn encode_cand(cx: &Ctx, a: usize, act: &Act, row: &mut [f32], tg: &mut Targets)
                 est.ally(c, regained(f, c, amount as f64));
             }
         }
+        Act::MountSteed { steed } => {
+            tg.add(*steed);
+            cell = cx.canvas(f.units[*steed].pos) as i16;
+        }
+        Act::DismountSteed { pos } => cell = cx.canvas(*pos) as i16,
+        Act::MoveSteed { path } => {
+            if let Some(&pos) = path.last() {
+                cell = cx.canvas(pos) as i16;
+            }
+        }
+        Act::SteedDash | Act::SteedDisengage | Act::SteedDodge => {},
+        Act::SteedHeal { target } | Act::SteedGlare { target } => {
+            row[ai!("uses_bonus_action")] = 1.0;
+            tg.add(*target);
+        }
+        Act::SteedFeyStep { destination } => {
+            row[ai!("uses_bonus_action")] = 1.0;
+            cell = cx.canvas(*destination) as i16;
+        }
+        Act::FindSteed { pos, level, free, .. } => {
+            spell_id = cx.ids.spell(SpellId::FindSteed);
+            row[ai!("spell")] = 1.0;
+            row[ai!("uses_action")] = 1.0;
+            row[ai!("buff")] = 1.0;
+            row[ai!("free_cast")] = b(*free);
+            row[ai!("cast_level_div9")] = *level as f32 / 9.0;
+            cell = cx.canvas(*pos) as i16;
+        }
+        Act::MagicWeapon { holder, level, free, .. } => {
+            spell_id = cx.ids.spell(SpellId::MagicWeapon);
+            row[ai!("spell")] = 1.0;
+            row[ai!("uses_bonus_action")] = 1.0;
+            row[ai!("buff")] = 1.0;
+            row[ai!("free_cast")] = b(*free);
+            row[ai!("cast_level_div9")] = *level as f32 / 9.0;
+            tg.add(*holder);
+        }
+        Act::SacredWeaponAttack { target, choice, .. } => {
+            row[ai!("uses_action")] = 1.0;
+            row[ai!("channel_divinity")] = b(choice.activate);
+            tg.add(*target);
+        }
+        Act::DismissSacredWeapon => row[ai!("no_cost")] = 1.0,
+        Act::DivineSense => {
+            row[ai!("uses_bonus_action")] = 1.0;
+            row[ai!("channel_divinity")] = 1.0;
+            row[ai!("targets_self")] = 1.0;
+        }
+        Act::LayOnHands { target, heal, .. } => {
+            row[ai!("uses_bonus_action")] = 1.0;
+            row[ai!("heals")] = b(*heal > 0);
+            row[ai!("range_div120")] = 5.0 / 120.0;
+            tg.add(*target);
+            est.p_sum = 1.0;
+            est.p_n = 1.0;
+            est.ally(*target, regained(f, *target, f64::from(*heal)));
+        }
         Act::SpiritualWeaponMove { to } => {
             row[ai!("uses_bonus_action")] = 1.0;
             spell_id = cx.ids.spell(SpellId::SpiritualWeapon);
@@ -3748,7 +3808,7 @@ fn area_save(f: &Fight, a: usize, c: usize, ab: Ability, dc: i32, full: f64, hal
 fn duration_rounds(s: SpellId) -> f32 {
     use SpellId::*;
     match s {
-        Bless | Sanctuary | Blur | DragonsBreath | SpiritualWeapon | Entangle | FaerieFire => 10.0,
+        Bless | Sanctuary | Blur | DragonsBreath | SpiritualWeapon | Entangle | FaerieFire | DivineFavor | Heroism => 10.0,
         ShieldOfFaith | ProtectionFromEvilAndGood => 100.0,
         Invisibility | SeeInvisibility => 600.0,
         Aid | MageArmor => 4800.0,
@@ -4129,7 +4189,8 @@ fn spell_row(cx: &Ctx, a: usize, c: &Cast, row: &mut [f32], tg: &mut Targets, es
         }
         Bless | ShieldOfFaith | ProtectionFromEvilAndGood | Sanctuary | MageArmor | Blur | DragonsBreath
         | LesserRestoration | SpareTheDying | Shield | Invisibility | SeeInvisibility
-        | BeaconOfHope | ProtectionFromEnergy => {
+        | BeaconOfHope | ProtectionFromEnergy | DivineFavor | Heroism
+        | DivineSmite | SearingSmite | ShiningSmite | MagicWeapon | FindSteed => {
             row[ai!("buff")] = 1.0;
             if s == SeeInvisibility && matches!(cx.version, Version::V5 | Version::V6) {
                 row[ai!("spell_see_invisibility")] = 1.0;

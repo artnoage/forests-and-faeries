@@ -144,6 +144,8 @@ pub(crate) enum Item {
     HypnoticPattern { targets: Vec<usize>, saves: Vec<(usize, Option<String>)> },
     BeaconOfHope { targets: Vec<usize> },
     ProtectionFromEnergy { t: usize, dt: Dmg },
+    DivineFavor,
+    Heroism { targets: Vec<usize> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,6 +215,13 @@ impl SpellId {
             ShockingGrasp => "shocking_grasp",
             Sleep => "sleep",
             FogCloud => "fog_cloud",
+            DivineFavor => "divine_favor",
+            Heroism => "heroism",
+            DivineSmite => "divine_smite",
+            SearingSmite => "searing_smite",
+            ShiningSmite => "shining_smite",
+            MagicWeapon => "magic_weapon",
+            FindSteed => "find_steed",
         }
     }
 
@@ -255,6 +264,13 @@ impl SpellId {
             ShockingGrasp => "Shocking Grasp",
             Sleep => "Sleep",
             FogCloud => "Fog Cloud",
+            DivineFavor => "Divine Favor",
+            Heroism => "Heroism",
+            DivineSmite => "Divine Smite",
+            SearingSmite => "Searing Smite",
+            ShiningSmite => "Shining Smite",
+            MagicWeapon => "Magic Weapon",
+            FindSteed => "Find Steed",
             _ => self.key(),
         }
     }
@@ -265,7 +281,7 @@ impl SpellId {
             SacredFlame | SpareTheDying | SorcerousBurst | Firebolt | RayOfFrost | AcidSplash
                 | ViciousMockery | StarryWisp | PoisonSpray | Shillelagh | ProduceFlame | ShockingGrasp => 0,
             SpiritualWeapon | Aid | LesserRestoration | Shatter | ScorchingRay | DragonsBreath
-                | Blur | Invisibility | SeeInvisibility | Barkskin | HoldPerson | ProtectionFromPoison | MistyStep => 2,
+                | Blur | Invisibility | SeeInvisibility | Barkskin | HoldPerson | ProtectionFromPoison | MistyStep | ShiningSmite | MagicWeapon | FindSteed => 2,
             Fireball | LightningBolt | MassHealingWord | Revivify | HypnoticPattern | BeaconOfHope
                 | ProtectionFromEnergy | CallLightning => 3,
             CharmMonster => 4,
@@ -278,7 +294,8 @@ impl SpellId {
         matches!(
             self,
             SpiritualWeapon | ShieldOfFaith | HealingWord | Sanctuary | LesserRestoration | DragonsBreath
-                | MassHealingWord | Shillelagh | ProduceFlame | Barkskin | MistyStep
+                | MassHealingWord | Shillelagh | ProduceFlame | Barkskin | MistyStep | DivineFavor
+                | DivineSmite | SearingSmite | ShiningSmite | MagicWeapon
         )
     }
 
@@ -288,7 +305,7 @@ impl SpellId {
             self,
             SpiritualWeapon | Bless | ShieldOfFaith | ProtectionFromEvilAndGood | DragonsBreath
                 | Blur | Invisibility | Entangle | FaerieFire | HypnoticPattern | BeaconOfHope
-                | ProtectionFromEnergy | HoldPerson | CallLightning | Sleep | FogCloud
+                | ProtectionFromEnergy | HoldPerson | CallLightning | Sleep | FogCloud | Heroism | ShiningSmite
         )
     }
 
@@ -300,7 +317,7 @@ impl SpellId {
             Bless | ShieldOfFaith | CureWounds | HealingWord | Aid | ProtectionFromEvilAndGood | Sanctuary
                 | SpareTheDying | LesserRestoration | DragonsBreath | Blur | Shield | MageArmor
                 | Invisibility | SeeInvisibility | MassHealingWord | Revivify | BeaconOfHope
-                | ProtectionFromEnergy
+                | ProtectionFromEnergy | DivineFavor | Heroism | MagicWeapon | FindSteed
         )
     }
 
@@ -863,7 +880,7 @@ impl Fight {
     }
 
     /// `SpellAction.can_cast` (and the `spell_list` disable reasons).
-    fn can_cast(&self, u: usize, spell: SpellId) -> bool {
+    pub(crate) fn can_cast(&self, u: usize, spell: SpellId) -> bool {
         let unit = &self.units[u];
         let level = spell.level();
         let is_at_will = unit.t.caster.as_ref().is_some_and(|c| c.at_will.contains(&spell));
@@ -876,7 +893,7 @@ impl Fight {
         if spell.consumed_diamond() && unit.diamond < 1 {
             return false;
         }
-        if spell == SpellId::Shield {
+        if spell == SpellId::Shield || spell.is_post_hit_smite() || (self.rule_version < 34 && matches!(spell, SpellId::DivineFavor | SpellId::Heroism | SpellId::MagicWeapon | SpellId::FindSteed)) {
             return false;
         }
         let needs_slot = level > 0 && !is_at_will && (self.rule_version < 4 || !unit.free_casts.contains(&spell));
@@ -981,6 +998,7 @@ impl Fight {
             CharmMonster => (30, TargetTypes::Enemies, 1, 1),
             StarryWisp => (60, TargetTypes::Enemies, 1, 1),
             PoisonSpray => (30, TargetTypes::Enemies, 1, 1),
+            Heroism => (5, TargetTypes::AlliesSelf, 1 + extra, 1),
             _ => (0, TargetTypes::Enemies, 0, 0),
         }
     }
@@ -1016,7 +1034,11 @@ impl Fight {
                 continue;
             }
             for (at_level, free) in self.cast_payments(u, spell) {
-                if crate::druid::is_rule29_spell(spell) {
+                if spell == SpellId::MagicWeapon {
+                    self.r34_magic_weapon_candidates(u, at_level, free, out);
+                } else if spell == SpellId::FindSteed {
+                    self.find_steed_candidates(u, at_level, free, !auto_target, out);
+                } else if crate::druid::is_rule29_spell(spell) {
                     let before = out.len();
                     self.build_rule29_casts(u, spell, at_level, free, out);
                     if self.rule_version >= 30 && out.len() > before {
@@ -1035,7 +1057,7 @@ impl Fight {
         }
     }
 
-    fn cast_payments(&self, u: usize, spell: SpellId) -> Vec<(i32, bool)> {
+    pub(crate) fn cast_payments(&self, u: usize, spell: SpellId) -> Vec<(i32, bool)> {
         let base = spell.level();
         if base == 0 { return vec![(0, false)]; }
         let unit = &self.units[u];
@@ -1064,11 +1086,17 @@ impl Fight {
         // the built targets: (targets, tuple target, point, damage type)
         let mut builds: Vec<(Vec<usize>, bool, Option<Pos>, Option<Dmg>)> = Vec::new();
         let (range, types, num, min) = self.spell_param(u, spell, at_level);
-        if num > 0 {
+        if spell == SpellId::DivineFavor {
+            builds.push((vec![u], false, None, None));
+        } else if num > 0 {
             let pool = if self.rule_version >= 18 && matches!(spell, SpellId::StarryWisp | SpellId::PoisonSpray) {
                 self.acquire_known_location_targets(u, range, types)
             } else {
-                self.acquire_targets(u, range, types)
+                let mut pool = self.acquire_targets(u, range, types);
+                if spell == SpellId::Heroism {
+                    pool.retain(|&t| self.lay_on_hands_in_reach(u, t));
+                }
+                pool
             };
             if num == 1 {
                 for &t in &pool {
@@ -1375,6 +1403,18 @@ impl Fight {
                     POINTLESS
                 }
             }
+            DivineFavor => {
+                let opponents = (0..self.units.len()).any(|t| self.opposing(u, t) && self.units[t].conscious());
+                if !opponents || self.has_effect(u, EffKey::DivineFavor) { POINTLESS } else { 2.5 }
+            }
+            Heroism => {
+                let gain = c.targets.iter().filter(|&&t| self.units[t].conscious()
+                    && !self.has_effect(t, EffKey::Heroism)).map(|&t| {
+                        let amount = self.spell_mod(u).max(0);
+                        f64::from(amount) + if self.units[t].has(St::Frightened) { 2.0 } else { 0.0 }
+                    }).sum::<f64>() - self.concentration_cost(u, Some(Heroism));
+                if gain > 0.0 { gain } else { POINTLESS }
+            }
             ShieldOfFaith => {
                 let Some(t) = t0 else { return POINTLESS };
                 if self.units[t].dead() || !(t == u || self.allies(u, t)) || self.has_spell_effect(t, EffKey::AcBonus, ShieldOfFaith) {
@@ -1412,7 +1452,8 @@ impl Fight {
                 for &t in &c.targets {
                     let unit = &self.units[t];
                     let current = self.aid_effect(t);
-                    if unit.dead() || !unit.t.pc || !(t == u || self.allies(u, t)) || current.map_or(false, |b| b >= bonus) {
+                    if unit.dead() || (!unit.t.pc && unit.steed.is_none())
+                        || !(t == u || self.allies(u, t)) || current.map_or(false, |b| b >= bonus) {
                         continue;
                     }
                     let mut gained = 2.5 * bonus as f64 / 5.0;
@@ -1865,6 +1906,11 @@ impl Fight {
             | Act::WildShape { .. }
             | Act::RevertWildShape
             | Act::LandsAid { .. }
+            | Act::LayOnHands { .. } | Act::DivineSense
+            | Act::SacredWeaponAttack { .. } | Act::DismissSacredWeapon | Act::MagicWeapon { .. } | Act::FindSteed { .. }
+            | Act::MountSteed { .. } | Act::DismountSteed { .. } | Act::MoveSteed { .. }
+            | Act::SteedDash | Act::SteedDisengage | Act::SteedDodge
+            | Act::SteedHeal { .. } | Act::SteedGlare { .. } | Act::SteedFeyStep { .. }
             | Act::WildResurgence { .. }
             | Act::ProduceFlameThrow { .. }
             | Act::CallLightningBolt { .. }
@@ -2000,6 +2046,9 @@ impl Fight {
     /// calls it when a turn starts (before and after its processing) and ends
     /// and after every committed action (opportunity attacks included).
     pub fn expire_timed_conditions(&mut self) {
+        if self.rule_version >= 34 {
+            self.expire_steeds();
+        }
         for t in 0..self.units.len() {
             if !self.units[t].turned_by.is_empty() {
                 self.expire_turned(t);
@@ -2011,6 +2060,11 @@ impl Fight {
                 self.expire_lured(t);
             }
             self.lose_dodge_if_ineligible(t);
+            if self.rule_version >= 34 && self.units[t].divine_sense_until.is_some()
+                && !self.divine_sense_active(t)
+            {
+                self.units[t].divine_sense_until = None;
+            }
             // a rage ends on the Incapacitated condition, whatever applied it
             if self.units[t].raging {
                 self.end_rage_if_incapacitated(t);
@@ -2094,13 +2148,13 @@ impl Fight {
             None => self.units[t].turned_by.push(entry),
         }
         // apply_fear(ends_on_damage=True); the shadow is immune to Frightened
-        if !self.units[t].t.immune_frightened {
+        if !self.immune_to_fright(t) {
             self.apply_timed_fear(t, src, 60, true);
         }
     }
 
     pub fn apply_timed_fear(&mut self, t: usize, src: usize, duration: i32, ends_on_damage: bool) {
-        if self.units[t].dead() || self.units[t].t.immune_frightened {
+        if self.units[t].dead() || self.immune_to_fright(t) {
             return;
         }
         let until = self.gt() + duration;
@@ -2133,7 +2187,7 @@ impl Fight {
     /// (N20-043); the entry replaces an earlier one of the same source and
     /// skips the source's current turn.
     pub fn apply_source_fear(&mut self, t: usize, src: usize) {
-        if self.units[t].dead() || self.units[t].t.immune_frightened {
+        if self.units[t].dead() || self.immune_to_fright(t) {
             return;
         }
         if self.pfeg_wards(t, src) {
@@ -2219,7 +2273,7 @@ impl Fight {
     /// round damage against the source's AC, 0 when Frightened can't matter.
     pub fn fear_rider_value(&self, src: usize, t: usize) -> f64 {
         let unit = &self.units[t];
-        if unit.dead() || !unit.conscious() || unit.incapacitated() || unit.t.immune_frightened || self.pfeg_wards(t, src) {
+        if unit.dead() || !unit.conscious() || unit.incapacitated() || self.immune_to_fright(t) || self.pfeg_wards(t, src) {
             return 0.0;
         }
         if !self.opposing(src, t) {
@@ -2338,7 +2392,7 @@ impl Fight {
 
     /// `Spell.consume`: action economy, slot or free cast, materials, and the
     /// turn's spell record.
-    fn consume_spell(&mut self, u: usize, c: &Cast) {
+    pub(crate) fn consume_spell(&mut self, u: usize, c: &Cast) {
         let is_ma_spell = !c.spell.bonus_action() && self.multiattack_spell(u, c.spell);
         if c.spell.bonus_action() {
             let unit = &mut self.units[u];
@@ -2430,6 +2484,9 @@ impl Fight {
 
     pub fn do_spell(&mut self, u: usize, c: &Cast) {
         use SpellId::*;
+        if matches!(c.spell, MagicWeapon | FindSteed) || c.spell.is_post_hit_smite() || (self.rule_version < 34 && matches!(c.spell, DivineFavor | Heroism)) {
+            return;
+        }
         if crate::druid::is_rule29_spell(c.spell) {
             self.do_rule29_spell(u, c);
             return;
@@ -2465,6 +2522,8 @@ impl Fight {
             self.heightened = Some((u, c.heightened_target, false));
         }
         match c.spell {
+            DivineFavor => items.push(Item::DivineFavor),
+            Heroism => items.push(Item::Heroism { targets: c.targets.clone() }),
             SacredFlame => {
                 let t = t0.unwrap();
                 let dc = self.spell_dc_for(u, c.spell);
@@ -3109,7 +3168,7 @@ impl Fight {
                     let sp = self.units[u].pos;
                     let tp = self.units[t].pos;
                     let hp_before = self.units[t].hp;
-                    self.heal(t, total_amt);
+                    self.heal_from_slotted_spell(t, total_amt, c.at_level);
                     if emit && self.units[t].hp > 0 {
                         let healed = (self.units[t].hp - hp_before).max(0);
                         self.emit_web(crate::web_events::WebEv::SpellHeal {
@@ -3505,6 +3564,15 @@ impl Fight {
                         self.register_effect(t, EffKey::BeaconOfHope, obj, Some(60));
                     }
                 }
+                Item::DivineFavor => {
+                    for prior in self.active_effects(u, EffKey::DivineFavor) {
+                        self.dismiss_effect(u, prior);
+                    }
+                    let obj = self.new_obj(DivineFavor, ObjKind::Spell, u, vec![u], true);
+                    self.add_casted(u, u, obj, Some(60));
+                    self.register_effect(u, EffKey::DivineFavor, obj, Some(60));
+                }
+                Item::Heroism { targets } => self.r34_apply_heroism(u, targets),
                 Item::ProtectionFromEnergy { t, dt } => {
                     let obj = self.new_obj(ProtectionFromEnergy, ObjKind::ProtectionFromEnergy { target: t, dt }, u, vec![t], true);
                     self.add_casted(u, t, obj, Some(3600));
@@ -3716,7 +3784,7 @@ impl Fight {
                     let sp = self.units[u].pos;
                     let tp = self.units[t].pos;
                     // `turn_undead_action.py:171-198`: `apply_turn` emits `'turned'` BEFORE `'turn_undead'`!
-                    let immune_frightened = self.units[t].t.immune_frightened;
+                    let immune_frightened = self.immune_to_fright(t);
                     if failed {
                         self.apply_turn(t, u);
                         self.emit_web(crate::web_events::WebEv::Turned { target: t, immune_frightened });

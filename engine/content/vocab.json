@@ -172,7 +172,9 @@
       "boar": 51,
       "giant_badger": 52,
       "black_bear": 53,
-      "ape": 54
+      "ape": 54,
+      "sera": 55,
+      "otherworldly_steed": 56
     },
     "classes": {
       "fighter": 0,
@@ -182,7 +184,8 @@
       "barbarian": 4,
       "bard": 5,
       "rogue": 6,
-      "druid": 7
+      "druid": 7,
+      "paladin": 8
     },
     "attacks": {
       "greatsword": 0,
@@ -228,7 +231,8 @@
       "Rend": 40,
       "Gore": 41,
       "Fist": 42,
-      "Rock": 43
+      "Rock": 43,
+      "otherworldly_slam": 44
     },
     "mechanics": {
       "great_weapon_fighting": 0,
@@ -364,7 +368,13 @@
       "lands_aid": 130,
       "wild_resurgence": 131,
       "prone": 132,
-      "bloodied_fury": 133
+      "bloodied_fury": 133,
+      "lay_on_hands": 134,
+      "paladins_smite": 135,
+      "oath_of_devotion": 136,
+      "divine_sense": 137,
+      "sacred_weapon": 138,
+      "faithful_steed": 139
     },
     "spells": {
       "sacred_flame": 0,
@@ -421,7 +431,13 @@
       "sleep": 51,
       "hold_person": 52,
       "call_lightning": 53,
-      "protection_from_poison": 54
+      "protection_from_poison": 54,
+      "heroism": 55,
+      "searing_smite": 56,
+      "divine_smite": 57,
+      "divine_favor": 58,
+      "shining_smite": 59,
+      "find_steed": 60
     },
     "characters": {
       "guy": 0,
@@ -442,7 +458,8 @@
       "orc_barbarian": 15,
       "orc_chief": 16,
       "orrin_valecourt": 17,
-      "druid": 18
+      "druid": 18,
+      "sera": 19
     }
   }
 }

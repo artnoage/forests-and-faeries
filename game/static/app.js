@@ -53,7 +53,7 @@
 
   const HERO_MODEL_PORTRAIT = {
     guy: 'fighter', mara: 'fighter', chruna: 'barbarian', naniya: 'rogue',
-    elion: 'cleric', ilyra: 'mage', curogana: 'sorcerer', vesper: 'bard', iak: 'dryad',
+    elion: 'cleric', ilyra: 'mage', curogana: 'sorcerer', vesper: 'bard', iak: 'dryad', sera: 'fighter',
   };
 
   function portraitSymbol(unit) {
@@ -369,6 +369,14 @@
     if (m && m[2] === 'thrown') return { base: m[1], noun: 'Use', value: 'thrown' };
     m = label.match(/^Preserve Life \((.+)\)$/);
     if (m) return { base: 'Preserve Life', noun: 'Healing', value: m[1] };
+    m = label.match(/^Lay on Hands \((.+)\)$/);
+    if (m) return { base: 'Lay on Hands', noun: 'Healing', value: m[1] };
+    if (action?.spell === 'find_steed') {
+      return { base: 'Find Steed', noun: 'Creature type', value: label.replace(/^Find Steed · /, '') };
+    }
+    if (action?.spell === 'magic_weapon') {
+      return { base: 'Magic Weapon', noun: 'Weapon', value: label.replace(/^Magic Weapon · /, '') };
+    }
     m = label.match(/^Font of Magic: (.+)$/);
     if (m) return { base: 'Font of Magic', noun: 'Exchange', value: m[1] };
     if (action?.kind === 'ready') return { base: 'Ready', noun: 'Trigger', value: label.replace(/^Ready:\s*/i, '') || label };
@@ -1191,6 +1199,17 @@
 
   function renderBoard(skipScene = false) {
     if (!state?.map) return;
+    const sensed = state.divine_sense;
+    const readout = $('divine-sense-readout');
+    readout.hidden = !sensed;
+    if (sensed) {
+      const creatures = sensed.creatures.map(c => `${niceName(c.type)} at ${cellName(c.x, c.y)}`);
+      const sites = sensed.sites.map(s => `A ${s} place or object is within range`);
+      readout.textContent = ['Divine Sense', ...creatures, ...sites].join(' · ');
+      if (!creatures.length && !sites.length) readout.textContent += ' · Nothing sensed';
+    } else {
+      readout.textContent = '';
+    }
     const map = state.map, legal = currentActions();
     const board = $('battlefield');
     const cells = [], base = [];
@@ -2998,6 +3017,8 @@
   function partyTokenName(token) {
     const sh = savedHeroFromToken(token);
     if (sh) return `${sh.recipe.name || 'Custom Hero'} (Lv ${sh.recipe.level || 1})`;
+    const level = practiceHeroes.flatMap(h => h.level_options || []).find(h => h.pick_id === token);
+    if (level) return `${level.name} (Lv ${level.level})`;
     return practiceHeroes.find(h => h.base_id === token)?.name || niceName(token);
   }
   function resolvePracticeLaunchParty(tokens) {
@@ -3037,6 +3058,12 @@
     const chosen = effectivePartyBases(lv);
     const isCustom = Boolean(customParty && customParty.length);
     const builtinHtml = practiceHeroes.map(h => {
+      if (h.level_options?.length) {
+        const selected = chosen.find(tok => tok === h.base_id || h.level_options.some(option => option.pick_id === tok));
+        const options = h.level_options.map(option => `<option value="${escape(option.pick_id)}" ${selected === option.pick_id ? 'selected' : ''}>Level ${option.level}</option>`).join('');
+        const control = `<select data-practice-hero-level="${escape(h.base_id)}" aria-label="${escape(h.name)} level"><option value="" ${selected ? '' : 'selected'}>Off party</option>${options}</select>`;
+        return `<div class="party-custom-group">${portrait({ team: 'heroes', base_id: h.base_id, name: h.name })}<span>${escape(h.name)}</span>${control}</div>`;
+      }
       const on = chosen.includes(h.base_id);
       return `<button type="button" class="party-chip ${on ? 'is-active' : ''}" data-party-hero="${escape(h.base_id)}" aria-pressed="${on}">${portrait({ team: 'heroes', base_id: h.base_id, content: h.default_content, name: h.name })}<span>${escape(h.name)}</span><small>${escape(h.class_label)}</small></button>`;
     }).join('');
@@ -3269,7 +3296,7 @@
     equipped_armor: 'equipment', equipped_shield: 'equipment', equipped_weapons: 'equipment',
     class_cantrips: 'spells', class_prepared: 'spells', wizard_spellbook: 'spells', prior_spellbook: 'spells', evocation_savant: 'spells',
   };
-  const CASTER_SET = new Set(['cleric', 'wizard', 'sorcerer', 'bard', 'druid']);
+  const CASTER_SET = new Set(['cleric', 'wizard', 'sorcerer', 'bard', 'druid', 'paladin']);
   const ABIL_IDS = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   const PB_COSTS = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
 
@@ -3495,7 +3522,9 @@
     }
 
     // Class options
-    r.fighting_style = r.class_id === 'fighter' ? (builderOptions.fighting_styles[r.fighting_style] ? r.fighting_style : 'defense') : null;
+    const styles = r.class_id === 'paladin' && r.level >= 2 ? builderOptions.paladin_fighting_styles
+      : r.class_id === 'fighter' ? builderOptions.fighting_styles : null;
+    r.fighting_style = styles ? (styles[r.fighting_style] ? r.fighting_style : 'defense') : null;
     if (r.class_id === 'cleric') {
       const thauBlocked = r.species === 'tiefling' && feats.includes('magic_initiate_cleric');
       r.divine_order = (builderOptions.divine_orders[r.divine_order] && !(thauBlocked && r.divine_order === 'thaumaturge'))
@@ -3525,7 +3554,7 @@
       r.wild_shape_forms = [];
     }
     r.metamagic = (r.class_id === 'sorcerer' && r.level >= 2) ? ['empowered_spell', 'heightened_spell'] : [];
-    if (r.class_id === 'fighter' || r.class_id === 'barbarian' || r.class_id === 'rogue') {
+    if (masteryCountFor(cls, r.level) > 0) {
       const needM = masteryCountFor(cls, r.level);
       const wepById = new Map(builderOptions.shop.filter(i => i.group === 'weapon').map(i => [i.id, i]));
       const validM = builderOptions.mastery_weapons.filter(w => {
@@ -3700,6 +3729,7 @@
     }
     const landInfoRec = (r.class_id === 'druid' && r.level >= 3) ? builderOptions.land_terrains?.[r.land_terrain || 'temperate'] : null;
     const alwaysPrep = new Set([
+      ...(r.level >= 2 ? (cls.always_prepared_l2 || []) : []),
       ...(r.level >= 3 ? (cls.always_prepared_l3 || []) : []),
       ...(r.level >= 5 ? (cls.always_prepared_l5 || []) : []),
       ...(landInfoRec ? (landInfoRec.l3 || []) : []),
@@ -3730,10 +3760,11 @@
       r.mi_wizard_cantrips = []; r.mi_wizard_spell = null;
     }
 
-    const needC0 = cls.cantrip_counts[String(r.level)] + (r.class_id === 'cleric' && r.divine_order === 'thaumaturge' ? 1 : 0) + (r.class_id === 'druid' && r.primal_order === 'magician' ? 1 : 0);
-    r.class_cantrips = pickFrom(r.class_cantrips, spellsFor(r.class_id, 0), needC0, originUsed);
+    const blessed = r.class_id === 'paladin' && r.fighting_style === 'blessed_warrior';
+    const needC0 = blessed ? 2 : cls.cantrip_counts[String(r.level)] + (r.class_id === 'cleric' && r.divine_order === 'thaumaturge' ? 1 : 0) + (r.class_id === 'druid' && r.primal_order === 'magician' ? 1 : 0);
+    r.class_cantrips = pickFrom(r.class_cantrips, spellsFor(blessed ? 'cleric' : r.class_id, 0), needC0, originUsed);
 
-    const maxSpLv = r.level >= 5 ? 3 : (r.level >= 3 ? 2 : 1);
+    const maxSpLv = cls.spell_slots ? cls.spell_slots[String(r.level)].length - 1 : (r.level >= 5 ? 3 : (r.level >= 3 ? 2 : 1));
     const clsL1 = spellsFor(r.class_id, 1);
     const clsL2 = maxSpLv >= 2 ? spellsFor(r.class_id, 2) : [];
     const clsL3 = maxSpLv >= 3 ? spellsFor(r.class_id, 3) : [];
@@ -4192,10 +4223,12 @@
 
     if (builderState.tab === 'class') {
       const blocks = [];
-      if (r.class_id === 'fighter') {
+      const styles = r.class_id === 'paladin' && r.level >= 2 ? builderOptions.paladin_fighting_styles
+        : r.class_id === 'fighter' ? builderOptions.fighting_styles : null;
+      if (styles) {
         blocks.push(`<div class="builder-field">
           <div class="builder-field-head"><span class="builder-label">Fighting Style</span></div>
-          <div class="builder-grid two-col">${Object.values(builderOptions.fighting_styles).map(fs => `<button type="button" class="builder-card ${r.fighting_style === fs.id ? 'is-selected' : ''}" data-set-field="fighting_style" data-val="${fs.id}"><strong>${escape(fs.name)}</strong><small>${escape(fs.summary)}</small></button>`).join('')}</div>
+          <div class="builder-grid two-col">${Object.values(styles).map(fs => `<button type="button" class="builder-card ${r.fighting_style === fs.id ? 'is-selected' : ''}" data-set-field="fighting_style" data-val="${fs.id}"><strong>${escape(fs.name)}</strong><small>${escape(fs.summary)}</small></button>`).join('')}</div>
         </div>`);
       }
       if (r.class_id === 'cleric') {
@@ -4232,7 +4265,7 @@
           </div>`);
         }
       }
-      if (r.class_id === 'fighter' || r.class_id === 'barbarian' || r.class_id === 'rogue') {
+      if (masteryCountFor(cls, r.level) > 0) {
         const needM = masteryCountFor(cls, r.level);
         const shopById = new Map(builderOptions.shop.map(i => [i.id, i]));
         const allowedM = builderOptions.mastery_weapons.filter(wid => {
@@ -4430,9 +4463,10 @@
     }
 
     if (builderState.tab === 'spells' && isCaster) {
-      const needC0 = cls.cantrip_counts[String(r.level)] + (r.class_id === 'cleric' && r.divine_order === 'thaumaturge' ? 1 : 0) + (r.class_id === 'druid' && r.primal_order === 'magician' ? 1 : 0);
+      const blessed = r.class_id === 'paladin' && r.fighting_style === 'blessed_warrior';
+      const needC0 = blessed ? 2 : cls.cantrip_counts[String(r.level)] + (r.class_id === 'cleric' && r.divine_order === 'thaumaturge' ? 1 : 0) + (r.class_id === 'druid' && r.primal_order === 'magician' ? 1 : 0);
       const needPrep = cls.prepared_counts[String(r.level)];
-      const maxSpLv = r.level >= 5 ? 3 : (r.level >= 3 ? 2 : 1);
+      const maxSpLv = cls.spell_slots ? cls.spell_slots[String(r.level)].length - 1 : (r.level >= 5 ? 3 : (r.level >= 3 ? 2 : 1));
       const originIds = new Set([
         ...(r.high_elf_cantrip ? [r.high_elf_cantrip] : []),
         ...(r.species === 'elf' && r.level >= 3 ? ['detect_magic'] : []),
@@ -4442,6 +4476,7 @@
       ]);
       const landInfoUi = (r.class_id === 'druid' && r.level >= 3) ? builderOptions.land_terrains?.[r.land_terrain || 'temperate'] : null;
       const alwaysPrep = [
+        ...(r.level >= 2 ? (cls.always_prepared_l2 || []) : []),
         ...(r.level >= 3 ? (cls.always_prepared_l3 || []) : []),
         ...(r.level >= 5 ? (cls.always_prepared_l5 || []) : []),
         ...(landInfoUi ? (landInfoUi.l3 || []) : []),
@@ -4450,9 +4485,9 @@
       const alwaysSet = new Set(alwaysPrep);
       const blocks = [];
 
-      blocks.push(`<div class="builder-field">
-        <div class="builder-field-head"><span class="builder-label">${escape(cls.name)} Cantrips (${(r.class_cantrips || []).length}/${needC0})</span><span class="builder-hint">Cast with ${cls.casting_ability.toUpperCase()}</span></div>
-        <div class="builder-pill-row">${spellsFor(r.class_id, 0).map(s => {
+      if (needC0) blocks.push(`<div class="builder-field">
+        <div class="builder-field-head"><span class="builder-label">${escape(blessed ? 'Blessed Warrior' : cls.name)} Cantrips (${(r.class_cantrips || []).length}/${needC0})</span><span class="builder-hint">Cast with ${cls.casting_ability.toUpperCase()}</span></div>
+        <div class="builder-pill-row">${spellsFor(blessed ? 'cleric' : r.class_id, 0).map(s => {
           const on = (r.class_cantrips || []).includes(s.id);
           const takenOrigin = originIds.has(s.id);
           return `<button type="button" class="builder-pill ${on ? 'is-selected' : ''} ${takenOrigin ? 'is-locked' : ''}" data-toggle-list="class_cantrips" data-val="${s.id}" data-max="${needC0}" ${takenOrigin ? 'disabled' : ''}>${escape(s.name)}${takenOrigin ? '<span class="builder-badge free">Origin</span>' : ''}${spellBadgesHtml(s)}</button>`;
@@ -4461,7 +4496,7 @@
 
       if (alwaysPrep.length) {
         blocks.push(`<div class="builder-field">
-          <div class="builder-field-head"><span class="builder-label">${escape(cls.subclass_name)} Always Prepared (${r.level >= 5 && (cls.always_prepared_l5 || []).length ? 'Levels 3 & 5' : 'Level 3'})</span><span class="builder-hint">Free bonus prepared spells</span></div>
+          <div class="builder-field-head"><span class="builder-label">Always Prepared</span><span class="builder-hint">Free bonus prepared spells</span></div>
           <div class="builder-pill-row">${alwaysPrep.map(id => {
             const s = builderOptions.spells[id];
             return `<span class="builder-pill is-locked">${escape(s?.name || niceName(id))}${s ? spellBadgesHtml(s) : ''}</span>`;
@@ -4699,6 +4734,18 @@
     if (delBtn) { deleteSavedHero(delBtn.dataset.builderDelete); return; }
     const chip = e.target.closest('[data-party-hero]');
     if (chip) togglePartyHero(chip.dataset.partyHero);
+  });
+  $('start-party-chips')?.addEventListener('change', e => {
+    const select = e.target.closest('[data-practice-hero-level]');
+    if (!select) return;
+    const hero = practiceHeroes.find(item => item.base_id === select.dataset.practiceHeroLevel);
+    const level = selectedStart && levelByKey(selectedStart.encounter, selectedStart.preset);
+    if (!hero || !level) return;
+    const ids = new Set([hero.base_id, ...hero.level_options.map(option => option.pick_id)]);
+    const party = effectivePartyBases(level).filter(id => !ids.has(id));
+    if (select.value && ids.has(select.value) && party.length < 6) party.push(select.value);
+    if (party.length) customParty = party;
+    renderStartScreen();
   });
   $('open-builder-btn')?.addEventListener('click', () => openBuilder({ mode: 'create' }));
   $('close-builder')?.addEventListener('click', () => closeBuilder());

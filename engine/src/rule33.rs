@@ -329,7 +329,7 @@ impl Fight {
                     if self.units[tgt].t.immune_prone {
                         immune = true;
                     } else {
-                        self.units[tgt].add_status(St::Prone);
+                        self.knock_prone(tgt);
                     }
                 }
                 UnarmedOption::ShovePush => {

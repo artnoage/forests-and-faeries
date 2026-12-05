@@ -32,7 +32,7 @@ use crate::tape::{DrawVal, Ev, Placement};
 use crate::trace::Trace;
 use crate::web_events::{DeathSave, SaveOutcome, WebEv};
 
-pub const CURRENT_WEB_REPLAY_VERSION: u8 = 36;
+pub const CURRENT_WEB_REPLAY_VERSION: u8 = 37;
 
 pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
     match replay_version {
@@ -55,12 +55,14 @@ pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
         33 => 30,
         34 => 31,
         35 => 32,
+        37 => 34,
         _ => 33,
     }
 }
 
 fn min_web_replay_version_for_rule(min_rule: i32) -> u8 {
     match min_rule {
+        34 => 37,
         33 => 36,
         32 => 35,
         31 => 34,
@@ -132,7 +134,7 @@ pub(crate) struct CustomHeroMeta {
     pub doc: Arc<ContentDoc>,
 }
 
-const ALLOWED_CUSTOM_MODELS: &[&str] = &["guy", "mara", "elion", "curogana", "ilyra", "chruna", "vesper", "naniya", "iak"];
+const ALLOWED_CUSTOM_MODELS: &[&str] = &["guy", "mara", "elion", "curogana", "ilyra", "chruna", "vesper", "naniya", "iak", "sera"];
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct LevelInput {
@@ -794,6 +796,11 @@ impl WebArena {
 
     fn human_controlled_fight(&self, u: usize) -> bool {
         let f = self.fight.as_ref().unwrap();
+        if let Some(steed) = f.units[u].steed {
+            if f.units[steed.owner].incapacitated() {
+                return false;
+            }
+        }
         f.units[u].team == 0 || self.monster_control == "manual"
     }
 
@@ -1505,11 +1512,17 @@ impl WebArena {
     // ------------------------------------------------------------------
 
     fn unit_display_name(&self, u: usize) -> &str {
-        &self.roster[self.fight_to_roster[u]].name
+        self.fight_to_roster.get(u).map_or_else(
+            || self.fight.as_ref().unwrap().units[u].display_name.as_str(),
+            |&r| self.roster[r].name.as_str(),
+        )
     }
 
     fn unit_content<'a>(&'a self, u: usize) -> &'a str {
-        &self.roster[self.fight_to_roster[u]].content
+        self.fight_to_roster.get(u).map_or_else(
+            || self.fight.as_ref().unwrap().units[u].t.id.as_ref(),
+            |&r| self.roster[r].content.as_str(),
+        )
     }
 
     fn format_ready_prepared(&self, actor: usize, prepared_key: &str) -> String {
@@ -1751,6 +1764,21 @@ impl WebArena {
             Act::TurnUndead if !was_hidden => self.push_log(&format!("{who} uses Turn Undead."), "spell", round),
             Act::DivineSpark { .. } if !was_hidden => self.push_log(&format!("{who} uses Divine Spark."), "spell", round),
             Act::PreserveLife(_) if !was_hidden => self.push_log(&format!("{who} uses Preserve Life."), "spell", round),
+            Act::SacredWeaponAttack { choice, .. } if !was_hidden && choice.activate => {
+                self.push_log(&format!("{who} imbues their weapon with Sacred Weapon."), "spell", round);
+            }
+            Act::DismissSacredWeapon if !was_hidden => {
+                self.push_log(&format!("{who} dismisses Sacred Weapon."), "spell", round);
+            }
+            Act::DivineSense if !was_hidden => self.push_log(&format!("{who} uses Divine Sense."), "spell", round),
+            Act::LayOnHands { target, heal, cure_poison } if !was_hidden => {
+                let what = match (*heal, *cure_poison) {
+                    (0, _) => "removes Poisoned".into(),
+                    (n, true) => format!("restores {n} HP and removes Poisoned"),
+                    (n, false) => format!("restores {n} HP"),
+                };
+                self.push_log(&format!("{who} uses Lay on Hands on {} and {what}.", self.unit_display_name(*target)), "spell", round);
+            }
             Act::CreateSpellSlot { level } if !was_hidden => self.push_log(&format!("{who} uses Font of Magic to create a level {level} spell slot."), "spell", round),
             Act::ConvertSpellSlot { level } if !was_hidden => self.push_log(&format!("{who} converts a level {level} spell slot into sorcery points."), "spell", round),
             Act::FontOfInspiration { level } if !was_hidden => self.push_log(&format!("{who} uses Font of Inspiration (level {level} slot) to regain Bardic Inspiration."), "spell", round),
@@ -4842,7 +4870,7 @@ impl WebArena {
     fn movement_candidates(&self, actor: usize) -> Vec<Act> {
         let f = self.fight.as_ref().unwrap();
         let budget = f.units[actor].available_movement().div_euclid(5);
-        if budget <= 0 {
+        if budget <= 0 || f.units[actor].riding.is_some() {
             return Vec::new();
         }
         if self.replay_version >= 3 {
@@ -5051,6 +5079,10 @@ impl WebArena {
                     }
                 }
 
+                f.mount_action_candidates(actor, &mut non_spell);
+                if f.rule_version >= 34 {
+                    f.steed_bonus_candidates(actor, &mut non_spell, true);
+                }
                 let unit = &f.units[actor];
                 if unit.action > 0 {
                     non_spell.push(Act::Dodge);
@@ -5092,6 +5124,13 @@ impl WebArena {
                 }
                 if unit.t.action_surge_uses > 0 && !unit.action_surge_flag && unit.action_surge_count > 0 {
                     non_spell.push(Act::ActionSurge);
+                }
+                f.lay_on_hands_candidates(actor, &mut non_spell);
+                if f.r34_can_dismiss_sacred_weapon(actor) {
+                    non_spell.push(Act::DismissSacredWeapon);
+                }
+                if f.can_divine_sense(actor) {
+                    non_spell.push(Act::DivineSense);
                 }
                 if unit.t.nimble_escape.is_some() && unit.bonus > 0 {
                     non_spell.push(Act::DisengageBonus);
@@ -5226,6 +5265,46 @@ impl WebArena {
                         };
                         (Vec::new(), sort_tids, None, def.name, None, None, "None".into(), "None".into(), "None".into(), thrown_s, "None".into())
                     }
+                    Act::SteedHeal { target } | Act::SteedGlare { target } => (
+                        vec![*target], vec![f.units[*target].id.clone()], None, "", None, None,
+                        "None".into(), "None".into(), "None".into(), "None".into(), "None".into(),
+                    ),
+                    Act::SteedFeyStep { destination } => (
+                        Vec::new(), Vec::new(), Some(*destination), "", None, None,
+                        "None".into(), "None".into(), "None".into(), "None".into(), "None".into(),
+                    ),
+                    Act::MountSteed { steed } => (
+                        vec![*steed], vec![f.units[*steed].id.clone()], Some(f.units[*steed].pos),
+                        "", None, None, "None".into(), "None".into(), "None".into(), "None".into(), "None".into(),
+                    ),
+                    Act::MoveSteed { path } => (
+                        Vec::new(), Vec::new(), path.last().copied(), "", None, None,
+                        "None".into(), "None".into(), "None".into(), "None".into(),
+                        path.iter().map(|(x, y)| format!("{x},{y}")).collect::<Vec<_>>().join(";"),
+                    ),
+                    Act::DismountSteed { pos } => (
+                        Vec::new(), Vec::new(), Some(*pos), "", None, None, "None".into(), "None".into(),
+                        "None".into(), "None".into(), "None".into(),
+                    ),
+                    Act::FindSteed { kind, pos, level, free } => (
+                        Vec::new(), Vec::new(), None, "", Some(*pos), Some(SpellId::FindSteed),
+                        level.to_string(), "None".into(), kind.key().into(),
+                        if *free { "free".into() } else { "slot".into() }, "None".into(),
+                    ),
+                    Act::MagicWeapon { holder, weapon, level, free } => (
+                        vec![*holder], vec![f.units[*holder].id.clone()], None, "", None,
+                        Some(SpellId::MagicWeapon), level.to_string(), "None".into(),
+                        if *free { "free".into() } else { "slot".into() }, "None".into(),
+                        f.r34_weapon_label(*holder, *weapon),
+                    ),
+                    Act::SacredWeaponAttack { atk, target, choice } => {
+                        let def = &f.units[actor].t.attacks[*atk];
+                        (
+                            vec![*target], vec![f.units[*target].id.clone()], None, def.name, None, None,
+                            "None".into(), "None".into(), choice.key().into(), py_bool_opt_str(Some(def.thrown)),
+                            choice.weapon.copy.to_string(),
+                        )
+                    }
                     Act::Cleave { atk, target } => {
                         let def = &f.units[actor].t.attacks[*atk];
                         (
@@ -5283,6 +5362,19 @@ impl WebArena {
                             "None".into(),
                         )
                     }
+                    Act::LayOnHands { target, heal, cure_poison } => (
+                        vec![*target],
+                        vec![f.units[*target].id.clone()],
+                        None,
+                        "",
+                        None,
+                        None,
+                        heal.to_string(),
+                        "None".into(),
+                        if *cure_poison { "heal_poison".into() } else { "heal".into() },
+                        "None".into(),
+                        "None".into(),
+                    ),
                     Act::PreserveLife(_) => (
                         Vec::new(),
                         Vec::new(),
@@ -5608,6 +5700,18 @@ impl WebArena {
             "action_surge" => "Action Surge".to_string(),
             "divine_spark" => "Divine Spark".to_string(),
             "channel_divinity_turn_undead" => "Turn Undead".to_string(),
+            "divine_sense" => "Divine Sense".to_string(),
+            "mount_steed" => "Mount Steed".into(),
+            "dismount_steed" => "Dismount".into(),
+            "move_steed" => "Move Steed".into(),
+            "steed_dash" => "Steed Dash".into(),
+            "steed_disengage" => "Steed Disengage".into(),
+            "steed_dodge" => "Steed Dodge".into(),
+            "steed_heal" => "Healing Touch".into(),
+            "steed_glare" => "Fell Glare".into(),
+            "steed_fey_step" => "Fey Step".into(),
+            "sacred_weapon_attack" => "Sacred Weapon".to_string(),
+            "dismiss_sacred_weapon" => "Dismiss Sacred Weapon".to_string(),
             "preserve_life" if self.replay_version >= 7 => {
                 if let Act::PreserveLife(alloc) = &cand.act {
                     let splits = alloc.iter().map(|&(target, hp)| format!("{} +{hp} HP", self.unit_display_name(target)))
@@ -5732,6 +5836,25 @@ impl WebArena {
             }
             Act::RevertWildShape => label = "Revert Wild Shape".to_string(),
             Act::LandsAid { .. } => label = "Land's Aid".to_string(),
+            Act::FindSteed { kind, .. } => {
+                label = format!("Find Steed · {}", present_text::title_words(kind.key()));
+            }
+            Act::MagicWeapon { holder, weapon, .. } => {
+                let name = self.fight.as_ref().unwrap().r34_weapon_label(*holder, *weapon);
+                label = format!("Magic Weapon · {}", present_text::title_words(&name));
+            }
+            Act::SacredWeaponAttack { choice, .. } => {
+                let how = if choice.radiant { "Radiant" } else { "Weapon damage" };
+                label = format!("Sacred Weapon · {} · {how}", present_text::title_words(weapon));
+            }
+            Act::LayOnHands { heal, cure_poison, .. } => {
+                let effect = match (*heal, *cure_poison) {
+                    (0, _) => "remove Poisoned".into(),
+                    (n, true) => format!("heal {n} HP and remove Poisoned"),
+                    (n, false) => format!("heal {n} HP"),
+                };
+                label = format!("Lay on Hands ({effect})");
+            }
             Act::WildResurgence { to_spell_slot, slot_level } => {
                 label = if *to_spell_slot { "Wild Resurgence (WS -> L1 Slot)".to_string() }
                         else { format!("Wild Resurgence (L{slot_level} Slot -> WS)") };
@@ -5812,7 +5935,16 @@ impl WebArena {
         }
 
         // Exact `UndeadWebArena._cost` + `FFArena._action_view`
-        let cost = match kind {
+        let cost = match (kind, &cand.act) {
+            (_, Act::FindSteed { level, free, .. }) => {
+                if *free { "action · Faithful Steed free cast".to_string() }
+                else { format!("action + level {level} slot") }
+            }
+            (_, Act::MagicWeapon { level, free, .. }) => {
+                if *free { "bonus action · free cast".to_string() }
+                else { format!("bonus action + level {level} slot") }
+            }
+            (kind, _) => match kind {
             "spell" if ray.is_some_and(|(number, _)| number > 1) => "part of the same cast".to_string(),
             "move" => {
                 if let Act::Move(p) = &cand.act {
@@ -5837,6 +5969,19 @@ impl WebArena {
             }
             "create_spell_slot" | "disengage_bonus" | "hide_bonus" | "rage" | "extend_rage" => "bonus action".to_string(),
             "bardic_inspiration" => "bonus action · Bardic Inspiration".to_string(),
+            "divine_sense" => "bonus action · Channel Divinity".to_string(),
+            "dismiss_sacred_weapon" => "free".to_string(),
+            "mount_steed" | "dismount_steed" => format!("{} ft of movement", f.speed_of(actor) / 2),
+            "steed_dash" | "steed_disengage" | "steed_dodge" => "steed’s action".to_string(),
+            "move_steed" => "steed’s movement".to_string(),
+            "steed_heal" | "steed_glare" | "steed_fey_step" => "bonus action · once per Long Rest".into(),
+            "sacred_weapon_attack" => {
+                if matches!(&cand.act, Act::SacredWeaponAttack { choice, .. } if choice.activate) {
+                    "attack · Channel Divinity".to_string()
+                } else {
+                    "attack".to_string()
+                }
+            }
             "convert_spell_slot" | "font_of_inspiration" | "reckless_attack" | "cleave" => "free".to_string(),
             _ => {
                 let template = &f.units[actor].t;
@@ -5846,7 +5991,7 @@ impl WebArena {
                     Act::NpcVanish => template.vanish.as_ref().is_some_and(|v| v.bonus_action),
                     _ => false,
                 };
-                let bonus = npc_bonus || matches!(kind, "second_wind" | "spiritual_weapon_attack" | "spiritual_weapon_move" | "innate_sorcery")
+                let bonus = npc_bonus || matches!(kind, "second_wind" | "lay_on_hands" | "spiritual_weapon_attack" | "spiritual_weapon_move" | "innate_sorcery")
                     || (self.replay_version < 3 && kind == "dragons_breath_exhale")
                     || (self.replay_version >= 3 && spell_opt.is_some_and(|c| c.spell.bonus_action()));
                 let mut text = if bonus {
@@ -5876,6 +6021,7 @@ impl WebArena {
                 }
                 text
             }
+        },
         };
 
         let mut description = label.clone();
@@ -5921,7 +6067,8 @@ impl WebArena {
 
         let aim = match &cand.act {
             Act::BlindAttack { square, .. } if self.replay_version >= 7 => Some(*square),
-            Act::Move(_) => dest,
+            Act::Move(_) | Act::MoveSteed { .. } | Act::DismountSteed { .. }
+                | Act::SteedFeyStep { .. } => dest,
             _ => point,
         };
         let is_square_attack = self.replay_version >= 19 && matches!(&cand.act, Act::BlindAttack { .. });
@@ -5974,13 +6121,24 @@ impl WebArena {
                 view.insert("metamagic".into(), json!(mm.key()));
             }
         }
+        let special_cast = match &cand.act {
+            Act::FindSteed { level, free, .. } => Some((SpellId::FindSteed, *level, *free)),
+            Act::MagicWeapon { level, free, .. } => Some((SpellId::MagicWeapon, *level, *free)),
+            _ => None,
+        };
+        if let Some((spell, level, free)) = special_cast {
+            view.insert("spell".into(), json!(spell.key()));
+            view.insert("spell_level".into(), json!(spell.level()));
+            view.insert("at_level".into(), json!(level));
+            if free { view.insert("free_cast".into(), json!(true)); }
+        }
         if let Some(m) = mode_opt {
             view.insert("mode".into(), json!(m));
         }
         if let Some(opt) = option_str {
             view.insert("option".into(), json!(opt));
         }
-        if let Act::Move(p) = &cand.act {
+        if let Act::Move(p) | Act::MoveSteed { path: p } = &cand.act {
             let path_json: Vec<[i32; 2]> = p.iter().map(|&(x, y)| [x, y]).collect();
             view.insert("path".into(), json!(path_json));
         }
@@ -6302,7 +6460,11 @@ impl WebArena {
             if self.replay_version >= 3 {
                 for &spell in &c.free_casts {
                     let text = spell.key().replace('_', " ");
-                    let src_label = if self.replay_version >= 20 && spell == SpellId::RayOfSickness {
+                    let src_label = if f.rule_version >= 34 && spell == SpellId::DivineSmite {
+                        "Paladin’s Smite"
+                    } else if f.rule_version >= 34 && spell == SpellId::FindSteed {
+                        "Faithful Steed"
+                    } else if self.replay_version >= 20 && spell == SpellId::RayOfSickness {
                         "Abyssal Legacy"
                     } else {
                         "Magic Initiate"
@@ -6326,6 +6488,12 @@ impl WebArena {
                     "max": c.diamond,
                 }));
             }
+        }
+        if f.rule_version >= 34 && unit.t.lay_on_hands_max > 0 {
+            pools.push(json!({
+                "label": "Lay on Hands", "value": unit.lay_on_hands_remaining,
+                "max": unit.t.lay_on_hands_max,
+            }));
         }
         if unit.t.fighter {
             let sw_max = if self.replay_version >= 36 { json!(unit.t.second_wind_uses) } else { Value::Null };
@@ -6612,8 +6780,17 @@ impl WebArena {
     fn fight_unit_view(&self, u: usize, actor: Option<usize>, include_pos: bool) -> Value {
         let f = self.fight.as_ref().unwrap();
         let unit = &f.units[u];
-        let ri = self.fight_to_roster[u];
-        let ru = &self.roster[ri];
+        let spawned;
+        let ru = if let Some(&ri) = self.fight_to_roster.get(u) {
+            &self.roster[ri]
+        } else {
+            spawned = RosterUnit {
+                id: unit.id.clone(), content: unit.t.id.to_string(),
+                team: if unit.team == 0 { "heroes" } else { "monsters" },
+                name: unit.display_name.clone(), t: unit.t.clone(), custom: None,
+            };
+            &spawned
+        };
         let hp = unit.hp;
         let max_hp = f.max_hp_of(u);
         let ac = f.armor_class(u);
@@ -6755,13 +6932,17 @@ impl WebArena {
 
     fn map_view(&self) -> Value {
         let tiles: Vec<String> = self.level.rows.iter().map(|r| r.replace('H', "#")).collect();
+        let mut scene = self.level.scene.clone();
+        if let Some(fields) = scene.as_object_mut() {
+            fields.remove("sacred_sites");
+        }
         json!({
             "width": self.grid.w,
             "height": self.grid.h,
             "tiles": tiles,
             "name": self.level.map_name,
             "theme": self.level.theme,
-            "scene": self.level.scene,
+            "scene": scene,
         })
     }
 
@@ -6784,10 +6965,11 @@ impl WebArena {
                 })
                 .collect()
         } else {
-            let order = self.fight.as_ref().unwrap().order.clone();
+            let f = self.fight.as_ref().unwrap();
+            let order = f.order.clone();
             order
                 .into_iter()
-                .filter(|&u| self.replay_version < 19 || !self.concealed_from_heroes(u))
+                .filter(|&u| !f.steed_dismissed(u) && (self.replay_version < 19 || !self.concealed_from_heroes(u)))
                 .map(|u| self.fight_unit_view(u, actor, true))
                 .collect()
         };
@@ -6858,6 +7040,30 @@ impl WebArena {
             "initiative_draws": self.initiative_draws,
             "last_action_id": self.action_counter,
         }));
+        if let Some(f) = self.fight.as_ref() {
+            if let Some(viewer) = actor.filter(|&u| f.units[u].team == 0 && f.divine_sense_active(u)) {
+                let targets: Vec<_> = (0..f.units.len()).filter_map(|u| {
+                    let creature_type = f.divine_sense_type(viewer, u)?;
+                    let (x, y) = f.units[u].pos;
+                    Some(json!({ "type": creature_type, "x": x, "y": y }))
+                }).collect();
+                let mut sites = std::collections::BTreeSet::new();
+                if let Some(markers) = self.level.scene["sacred_sites"].as_array() {
+                    for marker in markers {
+                        let (Some(x), Some(y), Some(kind)) =
+                            (marker["x"].as_i64(), marker["y"].as_i64(), marker["type"].as_str()) else { continue; };
+                        let Ok(x) = i32::try_from(x) else { continue; };
+                        let Ok(y) = i32::try_from(y) else { continue; };
+                        if matches!(kind, "consecrated" | "desecrated")
+                            && f.grid.in_bounds(x, y) && f.dist_to_square(viewer, (x, y)) <= 12
+                        {
+                            sites.insert(kind);
+                        }
+                    }
+                }
+                payload["divine_sense"] = json!({ "creatures": targets, "sites": sites });
+            }
+        }
         if self.replay_version >= 29 {
             if let Some(obj) = payload.as_object_mut() {
                 obj.insert("zones".into(), json!(self.zones_view()));

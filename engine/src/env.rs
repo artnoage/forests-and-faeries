@@ -729,7 +729,8 @@ impl Env {
                 | ObjKind::LuringSong { .. }
                 | ObjKind::Entangle { .. }
                 | ObjKind::FaerieFire
-                | ObjKind::SeeInvisibility | ObjKind::HeldSpell { .. } => {}
+                | ObjKind::SeeInvisibility | ObjKind::HeldSpell { .. } | ObjKind::Heroism { .. }
+                | ObjKind::SearingSmite { .. } => {}
             }
         }
         f.move_cache = Default::default();

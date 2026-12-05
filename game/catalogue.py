@@ -76,7 +76,7 @@ def hero_ids():
     return frozenset(_pool().heroes)
 
 
-PRACTICE_HERO_ORDER = ('guy', 'elion', 'curogana', 'chruna', 'mara', 'ilyra', 'vesper')
+PRACTICE_HERO_ORDER = ('guy', 'elion', 'curogana', 'chruna', 'mara', 'ilyra', 'vesper', 'sera')
 PRACTICE_HERO_CLASSES = {
     'guy': 'Fighter',
     'elion': 'Cleric',
@@ -85,6 +85,7 @@ PRACTICE_HERO_CLASSES = {
     'mara': 'Fighter',
     'ilyra': 'Wizard',
     'vesper': 'Bard',
+    'sera': 'Paladin',
 }
 
 
@@ -95,12 +96,18 @@ def practice_heroes():
     for base in PRACTICE_HERO_ORDER:
         if base in available:
             info = _hero_sheet(base)
-            out.append({
+            entry = {
                 'base_id': info['base_id'],
                 'name': info['name'],
                 'class_label': PRACTICE_HERO_CLASSES.get(base, 'Hero'),
                 'default_content': info['content'],
-            })
+            }
+            if base == 'sera':
+                entry['level_options'] = [
+                    dict(_hero_sheet(f'{base}_l{level}'), pick_id=f'{base}_l{level}')
+                    for level in range(1, 6)
+                ]
+            out.append(entry)
     return out
 
 
@@ -111,7 +118,7 @@ MONSTER_SIDE_SHEETS = ('orc_fighter_l2', 'orc_barbarian_l3', 'orc_chief_l5', 'or
 
 def monster_ids():
     pool = _pool()
-    return frozenset(pool.monsters) | frozenset(s for s in MONSTER_SIDE_SHEETS if s in pool.heroes)
+    return (frozenset(pool.monsters) - {'otherworldly_steed'}) | frozenset(s for s in MONSTER_SIDE_SHEETS if s in pool.heroes)
 
 
 @lru_cache(maxsize=None)
@@ -280,13 +287,15 @@ class Level:
                 used_custom_inputs.append(ch)
                 ordered_entries.append((None, ch['unit_id']))
             else:
-                base = _hero_sheet(raw)['base_id'] if raw in hero_ids() else raw
+                explicit_sera = raw in {f'sera_l{level}' for level in range(1, 6)}
+                base = _hero_sheet(raw)['base_id'] if explicit_sera or raw in hero_ids() else raw
                 if base not in valid_bases:
                     raise ValueError(f'Unknown hero {raw!r}.')
                 if base in seen_bases:
                     raise ValueError(f'Duplicate hero {base!r} in party.')
                 seen_bases.add(base)
-                ordered_entries.append((base, _hero_sheet(f'{base}_l{chosen_level}')['content']))
+                content = _hero_sheet(raw if explicit_sera else f'{base}_l{chosen_level}')['content']
+                ordered_entries.append((base, content))
 
         if built_custom and len(seen_custom) != len(built_custom):
             raise ValueError('Every supplied custom hero must be referenced in party.')

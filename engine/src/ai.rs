@@ -141,7 +141,8 @@ impl Fight {
         };
         match act {
             Act::Move(path) => k.path = path_repr(path),
-            Act::Attack { atk, target, .. } => {
+            Act::Attack { atk, target, .. } | Act::SacredWeaponAttack { atk, target, .. } => {
+                k.kind = "attack";
                 let def = &self.units[src].t.attacks[*atk];
                 k.weapon = def.name;
                 k.thrown = def.thrown;
@@ -174,6 +175,14 @@ impl Fight {
                 if let Some(cmd) = c.cmd {
                     k.mode = cmd.key();
                 }
+            }
+            Act::FindSteed { kind, pos, level, free } => {
+                k.spell = "find_steed";
+                k.point = vec![pos.0, pos.1];
+                k.at_level = level.to_string();
+                k.mode = if *free { "free" } else { "slot" };
+                k.path = kind.key().to_string();
+                k.paid = !free;
             }
             Act::DivineSpark { target, heal, .. } => {
                 k.ids = vec![self.units[*target].id.clone()];
@@ -438,6 +447,9 @@ impl Fight {
                     continue;
                 }
                 out.push(Act::Attack { atk: ai, target: t, reaction: opportunity });
+                if self.rule_version >= 34 && !opportunity {
+                    self.r34_sacred_attack_candidates(u, ai, t, out);
+                }
             }
         }
     }
@@ -548,7 +560,7 @@ impl Fight {
     /// heroes, the `movement` autobuilder for monsters).
     fn move_candidates(&self, u: usize, out: &mut Vec<Act>) {
         let unit = &self.units[u];
-        if unit.available_movement() <= 0 {
+        if unit.available_movement() <= 0 || unit.riding.is_some() {
             return;
         }
         if self.any_large && self.rule_version >= 21 && unit.t.token_size > 1 {
@@ -715,6 +727,13 @@ impl Fight {
             None
         };
         self.attack_candidates(u, false, &mut acts);
+        self.lay_on_hands_candidates(u, &mut acts);
+        if self.can_divine_sense(u) {
+            acts.push(Act::DivineSense);
+        }
+        if self.rule_version >= 34 && self.units[u].steed.is_some() {
+            self.steed_bonus_candidates(u, &mut acts, false);
+        }
         if let Some(sensed) = sensed {
             self.blind_attack_candidates(u, &sensed, &mut acts);
         }
@@ -1385,6 +1404,19 @@ impl Fight {
                 Act::Attack { atk, .. } | Act::BlindAttack { atk, .. }
                     if self.rule_version >= 4 && self.throws_last_melee_weapon(u, *atk) => SKIP_NATIVE,
                 Act::Attack { atk, target, .. } => self.ai_attack_value(u, *atk, *target),
+                Act::SteedHeal { target } if self.allies(u, *target) || u == *target => {
+                    (self.max_hp_of(*target) - self.units[*target].hp).clamp(0, 11) as f64 * 0.6
+                }
+                Act::SteedHeal { .. } => SKIP_NATIVE,
+                Act::SteedGlare { target } => self.fear_rider_value(u, *target),
+                Act::FindSteed { .. } if !self.has_steed(u) => 4.0,
+                Act::FindSteed { .. } => SKIP_NATIVE,
+                Act::DivineSense => SKIP_NATIVE,
+                Act::MagicWeapon { holder, .. } if self.allies(u, *holder) || u == *holder => 1.5,
+                Act::MagicWeapon { .. } => SKIP_NATIVE,
+                Act::SacredWeaponAttack { atk, target, .. } => {
+                    self.ai_attack_value(u, *atk, *target)
+                }
                 Act::BlindAttack { atk, heard, .. } => self.ai_blind_value(u, *atk, *heard),
                 Act::Move(path) if pursuit && !path.last().is_some_and(|p| closes_distance(*p)) => SKIP_NATIVE,
                 Act::Move(path) if self.rule_version >= 33 && pursuit && path.last().is_some_and(|p| self.units[u].trail.contains(p)) => SKIP_NATIVE,
@@ -1433,6 +1465,14 @@ impl Fight {
                 }
                 Act::Dash if pursuit && !can_pursue_with_dash => SKIP_NATIVE,
                 Act::SecondWind => self.score_second_wind(u),
+                Act::LayOnHands { target, heal, cure_poison } => {
+                    if self.opposing(u, *target) {
+                        SKIP_NATIVE
+                    } else {
+                        let recovery = if *heal > 0 && self.units[*target].hp == 0 { 14.0 } else { 0.0 };
+                        recovery + f64::from(*heal) * 0.65 + if *cure_poison { 4.0 } else { 0.0 }
+                    }
+                }
                 Act::Dash | Act::Dodge => 0.1,
                 Act::DashBonus | Act::SteadyAim | Act::AdrenalineRush | Act::CunningStrikeWithdraw(_) => 0.0,
                 Act::TwoWeaponAttack { atk, .. }

@@ -18,7 +18,7 @@ use crate::tape::{Ev, Placement, StateDigest, UnitDigest};
 use crate::trace::{RollMode, Trace};
 
 pub const MAX_ROUNDS: i32 = 50;
-pub const CURRENT_RULE_VERSION: i32 = 33;
+pub const CURRENT_RULE_VERSION: i32 = 34;
 
 /// Zero-allocation iterator over a creature's `s x s` grid cells in Natural20
 /// `Map.entity_squares_at_pos` order (`ox` outer `0..s`, `oy` inner `0..s`).
@@ -164,6 +164,11 @@ pub struct Unit {
     // fighter resources
     pub second_wind_count: i32,
     pub action_surge_count: i32,
+    pub lay_on_hands_remaining: u8,
+    pub divine_sense_until: Option<i32>,
+    pub(crate) weapon_state: Option<Box<crate::rule34::WeaponState>>,
+    pub(crate) steed: Option<crate::steed::SteedState>,
+    pub(crate) riding: Option<usize>,
     // bard resources (SRD 5.2.1)
     pub bardic_inspiration_count: i32,
     pub mem: Memory,
@@ -562,6 +567,31 @@ pub enum Act {
     Hide,
     /// Rule 33: Ready Action (structured trigger + prepared Attack/Spell/Move).
     Ready { trigger: crate::reactions::ReadyTriggerKind, prepared: crate::reactions::ReadyPrepared },
+    /// Rule 34 Paladin: a Bonus Action to spend the healing pool by touch.
+    LayOnHands { target: usize, heal: u8, cure_poison: bool },
+    DivineSense,
+    SacredWeaponAttack {
+        atk: usize,
+        target: usize,
+        choice: crate::rule34::SacredAttack,
+    },
+    DismissSacredWeapon,
+    FindSteed { kind: crate::steed::SteedType, pos: Pos, level: i32, free: bool },
+    MountSteed { steed: usize },
+    DismountSteed { pos: Pos },
+    MoveSteed { path: Vec<Pos> },
+    SteedDash,
+    SteedDisengage,
+    SteedDodge,
+    SteedHeal { target: usize },
+    SteedGlare { target: usize },
+    SteedFeyStep { destination: Pos },
+    MagicWeapon {
+        holder: usize,
+        weapon: crate::rule34::WeaponHandle,
+        level: i32,
+        free: bool,
+    },
     /// End the turn: the last row of every external decision (`env.rs`);
     /// never executed as an action.
     EndTurn,
@@ -663,6 +693,20 @@ impl Act {
             Act::Help { .. } => "help",
             Act::Hide => "hide",
             Act::Ready { .. } => "ready",
+            Act::LayOnHands { .. } => "lay_on_hands",
+            Act::DivineSense => "divine_sense",
+            Act::SacredWeaponAttack { .. } => "sacred_weapon_attack",
+            Act::DismissSacredWeapon => "dismiss_sacred_weapon",
+            Act::MagicWeapon { .. } | Act::FindSteed { .. } => "spell",
+            Act::MountSteed { .. } => "mount_steed",
+            Act::DismountSteed { .. } => "dismount_steed",
+            Act::MoveSteed { .. } => "move_steed",
+            Act::SteedDash => "steed_dash",
+            Act::SteedDisengage => "steed_disengage",
+            Act::SteedDodge => "steed_dodge",
+            Act::SteedHeal { .. } => "steed_heal",
+            Act::SteedGlare { .. } => "steed_glare",
+            Act::SteedFeyStep { .. } => "steed_fey_step",
             Act::EndTurn => "end_turn",
         }
     }
@@ -883,6 +927,150 @@ pub fn team_name(team: u8) -> &'static str {
     }
 }
 
+impl Unit {
+    pub(crate) fn from_template(
+        id: String, pos: Pos, tid: u16, t: TemplateRef, cells: usize,
+    ) -> Self {
+        let adrenaline_rush_uses = t.adrenaline_rush_uses as i32;
+        let healers_kit_uses = t.healers_kit_uses as i32;
+        let team = if t.monster_side { 1 } else { 0 };
+        let max_hp = t.max_hp;
+        let second_wind_uses = t.second_wind_uses;
+        let action_surge_uses = t.action_surge_uses;
+        let lay_on_hands_remaining = t.lay_on_hands_max;
+        let bardic_inspiration_uses = t.bardic_inspiration_uses;
+        let slots = t.caster.as_ref().map_or([0; 4], |c| c.slots);
+        let cd = t.caster.as_ref().map_or(0, |c| c.channel_divinity);
+        let free_casts = t.caster.as_ref().map_or(Vec::new(), |c| c.free_casts.clone());
+        let holy_water = t.caster.as_ref().map_or(0, |c| c.holy_water);
+        let diamond = t.caster.as_ref().map_or(0, |c| c.diamond);
+        let sorcery_points = t.caster.as_ref().map_or(0, |c| c.sorcery_points);
+        let innate_sorcery = t.caster.as_ref().map_or(0, |c| c.innate_sorcery);
+        let pools_init = !t.pc && t.caster.as_ref().is_some_and(|c| !c.free_casts.is_empty() || !c.inert_pools.is_empty());
+        let spares = t.spares.iter().map(|s| s.1).collect();
+        let items = t.inventory.iter().map(|i| i.1).collect();
+        let rage_uses = t.rage_uses;
+        let druid_state = crate::druid::DruidUnitState::for_template(&t);
+        let default_disp = t.name.clone();
+        Unit {
+            id,
+            display_name: default_disp.to_string(),
+            tid,
+            t,
+            team,
+            pos: pos,
+            hp: max_hp,
+            max_hp_reduction: 0,
+            temp_hp: 0,
+            statuses: Vec::new(),
+            death_saves: 0,
+            death_fails: 0,
+            action: 0,
+            bonus: 0,
+            reaction: 1,
+            movement: 0,
+            dodge: false,
+            disengage: false,
+            action_surge_flag: false,
+            savage_turn: None,
+            first_turn_taken: false,
+            initiative: 0.0,
+            second_wind_count: second_wind_uses,
+            action_surge_count: action_surge_uses,
+            lay_on_hands_remaining,
+            divine_sense_until: None,
+            weapon_state: None,
+            steed: None,
+            riding: None,
+            bardic_inspiration_count: bardic_inspiration_uses,
+            mem: Memory { visited: Bits::new(cells), ..Default::default() },
+            str_drain: None,
+            stench_poison: Vec::new(),
+            stench_immune: Vec::new(),
+            paralysis: Vec::new(),
+            ma_groups: Vec::new(),
+            ma_combos: Vec::new(),
+            ma_started: false,
+            slots,
+            cd,
+            free_casts,
+            holy_water,
+            diamond,
+            dead_at: -1000,
+            sorcery_points,
+            innate_sorcery,
+            last_slot_turn: None,
+            concentration: None,
+            effects: Vec::new(),
+            hooks: Vec::new(),
+            casted: Vec::new(),
+            turned_by: Vec::new(),
+            frightened_by: Vec::new(),
+            source_fear: Vec::new(),
+            charmed_by: Vec::new(),
+            grappled_by: Vec::new(),
+            grappling: Vec::new(),
+            lured_by: None,
+            luring_song_immune: Vec::new(),
+            vile_immune: Vec::new(),
+            recharge_spent: Vec::new(),
+            cursed: false,
+            save_immune_to: Vec::new(),
+            until_next_turn: Vec::new(),
+            pools_init,
+            innate_until: None,
+            unseen: Vec::new(),
+            sap: None,
+            gear_off: 0,
+            spares,
+            two_weapon: false,
+            hidden_stealth: None,
+            items,
+            trail: Vec::new(),
+            rage_count: rage_uses,
+            raging: false,
+            rage_extended: false,
+            rage_rounds: 0,
+            reckless: false,
+            attack_rolled: false,
+            frenzy_hit: false,
+            cleave: None,
+            champion_movement: 0,
+            champion_reaction_path: Vec::new(),
+            extra_attacks_remaining: 0,
+            tactical_shift_movement: 0,
+            cleave_used: false,
+            effect_key_order: Vec::new(),
+            sneak_attack_turn: None,
+            steady_aim_adv: false,
+            steady_aim_zero_speed: false,
+            movement_used_ft: 0,
+            cunning_strike_withdraw_ft: 0,
+            cunning_strike_poison: Vec::new(),
+            adrenaline_rush_left: adrenaline_rush_uses,
+            relentless_endurance_used: false,
+            healers_kit_uses,
+            two_weapon_atk: None,
+            nick_used: false,
+            light_extra_attack_used: false,
+            vex_target: None,
+            vex_applied_turn: false,
+            mastery_slow_from: None,
+            aversion_to_fire_turns: 0,
+            berserk_active: false,
+            homunculus_sleep: false,
+            homunculus_poison_from: None,
+            turn_start_pos: pos,
+            druid_state,
+            help_distract: Vec::new(),
+            help_check: Vec::new(),
+            ready_state: None,
+            command_word: None,
+            reaction_pref: crate::reactions::ReactionPref::Always,
+            }
+    }
+}
+
 impl Fight {
     /// `UndeadArena(seed, units, placements)` followed by `configure`, on the
     /// Ember Vault with the process-wide content pool. Panics on bad input.
@@ -921,8 +1109,6 @@ impl Fight {
         for id in unit_ids {
             let tid = pool.unit_tid(id).ok_or_else(|| format!("unit {id}: no such content"))?;
             let t: TemplateRef = pool.template_ref(tid);
-            let adrenaline_rush_uses = t.adrenaline_rush_uses as i32;
-            let healers_kit_uses = t.healers_kit_uses as i32;
             let p = placements.iter().find(|p| &p.id == id).ok_or_else(|| format!("no placement for {id}"))?;
             for (cx, cy) in UnitCells::new((p.x, p.y), t.token_size) {
                 if g.is_wall(cx, cy) {
@@ -932,135 +1118,7 @@ impl Fight {
             if units.iter().any(|u: &Unit| u.id == *id) {
                 return Err(format!("unit {id} twice"));
             }
-            let team = if t.monster_side { 1 } else { 0 };
-            let max_hp = t.max_hp;
-            let second_wind_uses = t.second_wind_uses;
-            let action_surge_uses = t.action_surge_uses;
-            let bardic_inspiration_uses = t.bardic_inspiration_uses;
-            let slots = t.caster.as_ref().map_or([0; 4], |c| c.slots);
-            let cd = t.caster.as_ref().map_or(0, |c| c.channel_divinity);
-            let free_casts = t.caster.as_ref().map_or(Vec::new(), |c| c.free_casts.clone());
-            let holy_water = t.caster.as_ref().map_or(0, |c| c.holy_water);
-            let diamond = t.caster.as_ref().map_or(0, |c| c.diamond);
-            let sorcery_points = t.caster.as_ref().map_or(0, |c| c.sorcery_points);
-            let innate_sorcery = t.caster.as_ref().map_or(0, |c| c.innate_sorcery);
-            let pools_init = !t.pc && t.caster.as_ref().is_some_and(|c| !c.free_casts.is_empty() || !c.inert_pools.is_empty());
-            let spares = t.spares.iter().map(|s| s.1).collect();
-            let items = t.inventory.iter().map(|i| i.1).collect();
-            let rage_uses = t.rage_uses;
-            let druid_state = crate::druid::DruidUnitState::for_template(&t);
-            let default_disp = t.name.clone();
-            units.push(Unit {
-                id: id.clone(),
-                display_name: default_disp.to_string(),
-                tid,
-                t,
-                team,
-                pos: (p.x, p.y),
-                hp: max_hp,
-                max_hp_reduction: 0,
-                temp_hp: 0,
-                statuses: Vec::new(),
-                death_saves: 0,
-                death_fails: 0,
-                action: 0,
-                bonus: 0,
-                reaction: 1,
-                movement: 0,
-                dodge: false,
-                disengage: false,
-                action_surge_flag: false,
-                savage_turn: None,
-                first_turn_taken: false,
-                initiative: 0.0,
-                second_wind_count: second_wind_uses,
-                action_surge_count: action_surge_uses,
-                bardic_inspiration_count: bardic_inspiration_uses,
-                mem: Memory { visited: Bits::new(g.cells()), ..Default::default() },
-                str_drain: None,
-                stench_poison: Vec::new(),
-                stench_immune: Vec::new(),
-                paralysis: Vec::new(),
-                ma_groups: Vec::new(),
-                ma_combos: Vec::new(),
-                ma_started: false,
-                slots,
-                cd,
-                free_casts,
-                holy_water,
-                diamond,
-                dead_at: -1000,
-                sorcery_points,
-                innate_sorcery,
-                last_slot_turn: None,
-                concentration: None,
-                effects: Vec::new(),
-                hooks: Vec::new(),
-                casted: Vec::new(),
-                turned_by: Vec::new(),
-                frightened_by: Vec::new(),
-                source_fear: Vec::new(),
-                charmed_by: Vec::new(),
-                grappled_by: Vec::new(),
-                grappling: Vec::new(),
-                lured_by: None,
-                luring_song_immune: Vec::new(),
-                vile_immune: Vec::new(),
-                recharge_spent: Vec::new(),
-                cursed: false,
-                save_immune_to: Vec::new(),
-                until_next_turn: Vec::new(),
-                pools_init,
-                innate_until: None,
-                unseen: Vec::new(),
-                sap: None,
-                gear_off: 0,
-                spares,
-                two_weapon: false,
-                hidden_stealth: None,
-                items,
-                trail: Vec::new(),
-                rage_count: rage_uses,
-                raging: false,
-                rage_extended: false,
-                rage_rounds: 0,
-                reckless: false,
-                attack_rolled: false,
-                frenzy_hit: false,
-                cleave: None,
-                champion_movement: 0,
-                champion_reaction_path: Vec::new(),
-                extra_attacks_remaining: 0,
-                tactical_shift_movement: 0,
-                cleave_used: false,
-                effect_key_order: Vec::new(),
-                sneak_attack_turn: None,
-                steady_aim_adv: false,
-                steady_aim_zero_speed: false,
-                movement_used_ft: 0,
-                cunning_strike_withdraw_ft: 0,
-                cunning_strike_poison: Vec::new(),
-                adrenaline_rush_left: adrenaline_rush_uses,
-                relentless_endurance_used: false,
-                healers_kit_uses,
-                two_weapon_atk: None,
-                nick_used: false,
-                light_extra_attack_used: false,
-                vex_target: None,
-                vex_applied_turn: false,
-                mastery_slow_from: None,
-                aversion_to_fire_turns: 0,
-                berserk_active: false,
-                homunculus_sleep: false,
-                homunculus_poison_from: None,
-                turn_start_pos: (p.x, p.y),
-                druid_state,
-                help_distract: Vec::new(),
-                help_check: Vec::new(),
-                ready_state: None,
-                command_word: None,
-                reaction_pref: crate::reactions::ReactionPref::Always,
-            });
+            units.push(Unit::from_template(id.clone(), (p.x, p.y), tid, t, g.cells()));
         }
         let mut occ = vec![None; g.cells()];
         for (i, u) in units.iter().enumerate() {
@@ -1236,7 +1294,18 @@ impl Fight {
     /// including 10-ft Dim Light shed by creatures outlined by `Faerie Fire` or
     /// `Starry Wisp` (SRD 5.2.1, rules v18+).
     pub fn effective_light_level(&self, pos: Pos) -> u8 {
-        let base = self.grid.light_level(pos);
+        let mut base = self.grid.light_level(pos);
+        if self.rule_version >= 34 && base < 2 {
+            base = base.max(self.r34_sacred_weapon_light(pos));
+        }
+        if self.rule_version >= 34 && base < 2 && (0..self.units.len()).any(|unit| {
+            !self.units[unit].dead() && self.has_effect(unit, EffKey::ShiningSmite)
+                && self.unit_cells(unit).any(|origin| {
+                    self.square_distance(origin, pos) <= 1 && self.clear_effect(origin, pos)
+                })
+        }) {
+            return 2;
+        }
         if base >= 1 || self.rule_version < 18 {
             return base;
         }
@@ -1415,6 +1484,7 @@ impl Fight {
                 let negated = self.rule_version >= 18
                     && (self.has_effect(b, EffKey::FaerieFire)
                         || self.has_effect(b, EffKey::StarryWisp)
+                        || (self.rule_version >= 34 && self.has_effect(b, EffKey::ShiningSmite))
                         || self.has_effect(a, EffKey::SeeInvisibility));
                 if !negated {
                     let sense = self.units[a].t.blindsight.max(self.units[a].t.truesight);
@@ -1446,6 +1516,7 @@ impl Fight {
                 let negated = self.rule_version >= 18
                     && (self.has_effect(b, EffKey::FaerieFire)
                         || self.has_effect(b, EffKey::StarryWisp)
+                        || (self.rule_version >= 34 && self.has_effect(b, EffKey::ShiningSmite))
                         || self.has_effect(a, EffKey::SeeInvisibility));
                 if !negated {
                     let sense = self.units[a].t.blindsight.max(self.units[a].t.truesight);
@@ -1490,6 +1561,7 @@ impl Fight {
             let negated = self.rule_version >= 18
                 && (self.has_effect(b, EffKey::FaerieFire)
                     || self.has_effect(b, EffKey::StarryWisp)
+                        || (self.rule_version >= 34 && self.has_effect(b, EffKey::ShiningSmite))
                     || self.has_effect(a, EffKey::SeeInvisibility));
             if !negated {
                 let sense = ua.t.blindsight.max(ua.t.truesight);
@@ -1685,6 +1757,14 @@ impl Fight {
     /// pack require rule version 20+.
     #[inline]
     pub fn min_rule_version_for_template(t: &Template) -> i32 {
+        if t.lay_on_hands_max > 0 || t.divine_sense || t.archery || t.two_weapon_fighting
+            || &*t.base_id == "otherworldly_steed"
+            || t.caster.as_ref().is_some_and(|c| c.spells.iter().any(|&s| {
+                s.is_post_hit_smite() || matches!(s, SpellId::Heroism | SpellId::DivineFavor | SpellId::MagicWeapon | SpellId::FindSteed)
+            }))
+        {
+            return 34;
+        }
         let needs_r29 = t.druid_level > 0
             || t.bloodied_fury
             || t.attacks.iter().any(|a| a.charge.is_some() || a.on_hit.iter().any(|o| matches!(o, crate::content::OnHit::Prone { .. })))
@@ -2590,7 +2670,7 @@ impl Fight {
     fn skip_dead_turns(&mut self) {
         for _ in 0..self.order.len() {
             let current = self.current();
-            if !self.units[current].dead() {
+            if !self.units[current].dead() && (self.rule_version < 34 || !self.is_controlled_steed(current)) {
                 return;
             }
             if self.rule_version >= 26 {
@@ -2776,6 +2856,9 @@ impl Fight {
         self.barbarian_start_of_turn(u);
         self.resolve_trigger(u, HookEv::StartOfTurn);
         self.cleanup_effects(u);
+        if self.rule_version >= 34 {
+            self.r34_reset_controlled_steed(u);
+        }
         let unit = &mut self.units[u];
         if unit.t.pc && !unit.first_turn_taken {
             unit.first_turn_taken = true;
@@ -2862,9 +2945,10 @@ impl Fight {
         if self.rule_version >= 8 && !self.units[current].dead() && self.units[current].t.size != "tiny" {
             let size_rank = |size: &str| ["tiny", "small", "medium", "large", "huge", "gargantuan"].iter().position(|&s| s == size);
             let actor = &self.units[current];
-            if self.units.iter().enumerate().any(|(i, other)| i != current && !other.dead() && other.pos == actor.pos
+            if self.units.iter().enumerate().any(|(i, other)| i != current && actor.riding != Some(i)
+                && !other.dead() && other.pos == actor.pos
                 && size_rank(other.t.size) >= size_rank(actor.t.size)) {
-                self.units[current].do_prone();
+                self.knock_prone(current);
             }
         }
         // before the end-of-turn effects: a cleric Incapacitated only for its
@@ -3154,6 +3238,22 @@ impl Fight {
             Act::WildShape { form_idx } => self.do_wild_shape(src, *form_idx),
             Act::RevertWildShape => self.do_revert_wild_shape(src, true),
             Act::LandsAid { center, damage_targets, heal_target } => self.do_lands_aid(src, *center, damage_targets, *heal_target),
+            Act::LayOnHands { target, heal, cure_poison } => self.do_lay_on_hands(src, *target, *heal, *cure_poison),
+            Act::DivineSense => self.do_divine_sense(src),
+            Act::SacredWeaponAttack { atk, target, choice } => {
+                if self.r34_activate_or_validate_sacred_weapon(src, *atk, *target, *choice) {
+                    self.do_attack_inner(src, *atk, *target, false, false, None, None, None, Some(*choice));
+                }
+            }
+            Act::DismissSacredWeapon => self.r34_end_sacred_weapon(src),
+            Act::FindSteed { kind, pos, level, free } => self.do_find_steed(src, *kind, *pos, *level, *free),
+            Act::MountSteed { steed } => self.r34_mount_steed(src, *steed),
+            Act::DismountSteed { pos } => self.r34_dismount_steed(src, *pos),
+            Act::MoveSteed { .. } | Act::SteedDash | Act::SteedDisengage | Act::SteedDodge => self.r34_command_steed(src, act),
+            Act::SteedHeal { .. } | Act::SteedGlare { .. } | Act::SteedFeyStep { .. } => self.r34_steed_bonus(src, act),
+            Act::MagicWeapon { holder, weapon, level, free } => {
+                self.r34_cast_magic_weapon(src, *holder, *weapon, *level, *free);
+            }
             Act::WildResurgence { to_spell_slot, slot_level } => self.do_wild_resurgence(src, *to_spell_slot, *slot_level),
             Act::ProduceFlameThrow { target } => self.do_produce_flame_throw(src, *target),
             Act::CallLightningBolt { center } => self.do_call_lightning_bolt(src, *center),
@@ -3461,6 +3561,9 @@ impl Fight {
 
     /// `MoveAction.resolve` + `apply`.
     fn do_move(&mut self, src: usize, path: &[Pos]) {
+        if self.units[src].riding.is_some() {
+            return;
+        }
         let mut moves = self.prepare_move(src, path);
         let champion_fits = self.champion_move_fits(src, path);
         let ts_fits = !champion_fits && self.tactical_shift_move_fits(src, path);
@@ -3502,6 +3605,11 @@ impl Fight {
             return;
         }
         self.move_to_multisquare(u, dest);
+        if let Some(steed) = self.units[u].steed {
+            if self.units[steed.owner].riding == Some(u) {
+                self.units[steed.owner].pos = dest;
+            }
+        }
     }
 
     #[cold]
@@ -3536,7 +3644,8 @@ impl Fight {
             let ci = self.grid.index(c.0, c.1);
             if self.rule_version >= 7 && self.occ[ci] == Some(u as u8) {
                 self.occ[ci] = self.units.iter().enumerate()
-                    .find(|(i, unit)| *i != u && self.unit_occupies(*i, c) && (self.rule_version < 8 || !unit.dead()))
+                    .find(|(i, unit)| *i != u && unit.riding.is_none() && self.unit_occupies(*i, c)
+                        && (self.rule_version < 8 || !unit.dead()))
                     .map(|(i, _)| i as u8);
             } else if self.rule_version < 7 {
                 self.occ[ci] = None;
@@ -3556,6 +3665,9 @@ impl Fight {
 
     /// Forced movement traverses each square but does not provoke opportunity attacks.
     pub(crate) fn push_to(&mut self, u: usize, dest: Pos) {
+        if self.rule_version >= 34 && dest != self.units[u].pos {
+            self.r34_check_steed_fall(u);
+        }
         if self.rule_version >= 11 && self.units.iter().any(Unit::hidden) {
             let mut pos = self.units[u].pos;
             while pos != dest {
@@ -3844,6 +3956,7 @@ impl Fight {
         }
         if self.has_effect(tgt, EffKey::TargetedAdvantageOverride) { adv("Guiding Bolt"); }
         if self.rule_version >= 18 && self.has_effect(tgt, EffKey::FaerieFire) && self.can_see(src, tgt) { adv("Faerie Fire"); }
+        if self.rule_version >= 34 && self.has_effect(tgt, EffKey::ShiningSmite) { adv("Shining Smite"); }
         if self.rule_version >= 18 && self.has_effect(src, EffKey::ViciousMockery) { dis("Vicious Mockery"); }
         if self.rule_version >= 28 && s.steady_aim_adv { adv("Steady Aim"); }
         if self.rule_version >= 28 && s.vex_target == Some(tgt) { adv("Vex"); }
@@ -3980,7 +4093,12 @@ impl Fight {
         if unit.t.barbarian && self.is_raging(u) && def.melee_type && m == unit.str_mod() {
             dm += unit.t.rage_damage;
         }
-        (m + unit.t.prof_bonus, Dice::new(die.count, die.sides, dm), def.graze.map(|_| m))
+        let archery = if self.rule_version >= 34 && unit.t.archery && def.ranged && !def.thrown { 2 } else { 0 };
+        let handle = self.r34_default_weapon_handle(u, atk);
+        let sacred = handle.map_or(0, |weapon| self.r34_sacred_weapon_attack_bonus(u, weapon));
+        let enhancement = handle.map_or(0, |weapon| self.r34_magic_weapon_bonus(u, weapon));
+        dm += enhancement;
+        (m + unit.t.prof_bonus + archery + sacred + enhancement, Dice::new(die.count, die.sides, dm), def.graze.map(|_| m))
     }
 
     /// `Entity.used_hand_slots()`: equipped weapons and shields.
@@ -4115,14 +4233,15 @@ impl Fight {
 
     /// The attack's resource use: [`Fight::consume_attack`], or for a Cleave
     /// (`_free_attack`, `_cleave`) the window used up and stealth broken.
-    fn spend_attack(&mut self, src: usize, atk: usize, reaction: bool, cleave: bool) {
+    fn spend_attack(&mut self, src: usize, atk: usize, reaction: bool, cleave: bool,
+                    weapon: Option<crate::rule34::WeaponHandle>) {
         if cleave {
             let u = &mut self.units[src];
             u.cleave = None;
             u.cleave_used = true;
             u.break_stealth();
         } else {
-            self.consume_attack(src, atk, reaction);
+            self.consume_attack(src, atk, reaction, weapon);
         }
     }
 
@@ -4140,7 +4259,7 @@ impl Fight {
     /// attack (`CleaveAttackAction`: free, no positive ability modifier to
     /// damage, opens no window).
     pub(crate) fn do_attack_ex(&mut self, src: usize, atk: usize, tgt: usize, reaction: bool, cleave: bool) {
-        self.do_attack_inner(src, atk, tgt, reaction, cleave, None, None, None);
+        self.do_attack_inner(src, atk, tgt, reaction, cleave, None, None, None, None);
     }
 
     pub(crate) fn do_attack_r28(
@@ -4153,7 +4272,7 @@ impl Fight {
         two_weapon_nick: Option<bool>,
         cunning_strike: Option<crate::rogue::CunningStrike>,
     ) {
-        self.do_attack_inner(src, atk, tgt, reaction, cleave, None, two_weapon_nick, cunning_strike);
+        self.do_attack_inner(src, atk, tgt, reaction, cleave, None, two_weapon_nick, cunning_strike, None);
     }
 
     fn do_attack_inner(
@@ -4166,13 +4285,24 @@ impl Fight {
         blind_occupant: Option<usize>,
         two_weapon_nick: Option<bool>,
         cunning_strike: Option<crate::rogue::CunningStrike>,
+        sacred: Option<crate::rule34::SacredAttack>,
     ) {
         let orig_tgt = tgt;
         let mut tgt = tgt;
         let t = self.units[src].t.clone();
         let def = &t.attacks[atk];
         let atk_name = crate::web_events::pc_or_npc_attack_name(t.pc, def.name);
-        let (to_hit, dmg, graze) = self.attack_numbers_ex(src, atk, cleave || two_weapon_nick.is_some());
+        let off_hand_no_modifier = two_weapon_nick.is_some()
+            && (self.rule_version < 34 || !t.two_weapon_fighting);
+        let (mut to_hit, mut dmg, graze) = self.attack_numbers_ex(src, atk, cleave || off_hand_no_modifier);
+        if let Some(selected) = sacred.filter(|_| def.thrown) {
+            let default = self.r34_default_weapon_handle(src, atk);
+            let default_sacred = default.map_or(0, |weapon| self.r34_sacred_weapon_attack_bonus(src, weapon));
+            let default_magic = default.map_or(0, |weapon| self.r34_magic_weapon_bonus(src, weapon));
+            let magic_delta = self.r34_magic_weapon_bonus(src, selected.weapon) - default_magic;
+            to_hit += self.r34_sacred_weapon_attack_bonus(src, selected.weapon) - default_sacred + magic_delta;
+            dmg.modifier += magic_delta;
+        }
         let hit;
         let crit;
         let mut base: Vec<i32>;
@@ -4187,6 +4317,7 @@ impl Fight {
         let mut had_adv = false;
         #[allow(unused_assignments)]
         let mut had_dis = false;
+        let mut settled_attack_total = 0;
         let mut sneak_damage: i32 = 0;
         let mut sneak_rolls: Option<Vec<i32>> = None;
         let mut applied_cunning_strike: Option<crate::rogue::CunningStrike> = None;
@@ -4200,7 +4331,7 @@ impl Fight {
                     let total = self.save_throw(src, Ability::Wis);
                     self.emit_web(crate::web_events::WebEv::SanctuarySave { attacker: src, warded: tgt, total, dc });
                     if total < dc {
-                        self.spend_attack(src, atk, reaction, cleave);
+                        self.spend_attack(src, atk, reaction, cleave, sacred.map(|choice| choice.weapon));
                         return;
                     }
                 }
@@ -4254,7 +4385,7 @@ impl Fight {
                         dmg_roll_fmt: None,
                     });
                 }
-                self.spend_attack(src, atk, reaction, cleave);
+                self.spend_attack(src, atk, reaction, cleave, sacred.map(|choice| choice.weapon));
                 return;
             }
             if def.drop_to_zero_hp_lte.is_some_and(|lte| !self.units[tgt].dead() && self.units[tgt].hp <= lte) {
@@ -4294,7 +4425,7 @@ impl Fight {
                 } else {
                     self.make_unconscious(tgt);
                 }
-                self.spend_attack(src, atk, reaction, cleave);
+                self.spend_attack(src, atk, reaction, cleave, sacred.map(|choice| choice.weapon));
                 return;
             }
             hit = true;
@@ -4445,6 +4576,7 @@ impl Fight {
             } else {
                 total >= effective_ac && !force_miss
             };
+            settled_attack_total = total;
             self.reaction_scan(src, tgt, !nat1 && (nat20 || total >= effective_ac));
         }
         for (holder, obj) in std::mem::take(&mut dismiss) {
@@ -4521,7 +4653,7 @@ impl Fight {
                 u.light_extra_attack_used = true;
                 u.break_stealth();
             } else {
-                self.spend_attack(src, atk, reaction, cleave);
+                self.spend_attack(src, atk, reaction, cleave, sacred.map(|choice| choice.weapon));
                 if self.rule_version >= 28 && !reaction && !cleave && def.light {
                     self.units[src].two_weapon_atk = Some(atk);
                 }
@@ -4700,9 +4832,43 @@ impl Fight {
                 crate::reactions::CuttingWordsOutcome::None => {}
             }
         }
+        let smite = if self.rule_version >= 34 && !def.no_damage && def.save_attack.is_none()
+            && def.melee_type && (def.item.is_some() || def.name == "unarmed_attack")
+            && !reaction
+        {
+            let continuation = self.build_attack_continuation(
+                src, tgt, atk, settled_attack_total, crit, weapon_amount, true,
+            );
+            match self.r34_post_hit_smite(continuation) {
+                crate::rule34::SmiteResult::Pending => return,
+                crate::rule34::SmiteResult::Chosen(smite) => {
+                    let detail = smite.damage_detail(self.web_events.is_some());
+                    riders.push((smite.damage, smite.damage_type, detail));
+                    Some(smite)
+                }
+                crate::rule34::SmiteResult::Declined => None,
+            }
+        } else {
+            None
+        };
+        if self.rule_version >= 34 && !def.no_damage && def.item.is_some()
+            && self.has_effect(src, EffKey::DivineFavor)
+        {
+            let dice = self.roll_dice(src, "spells.divine_favor", if crit { 2 } else { 1 }, 4);
+            let value = dice.iter().sum();
+            let detail = self.web_events.is_some().then(||
+                crate::web_events::fmt_dice_roll(4, &dice, 0, false, value));
+            let index = riders.len() - usize::from(smite.is_some());
+            riders.insert(index, (value, Dmg::Radiant, detail));
+        }
         let mut uncanny_before: Option<i32> = None;
         if self.rule_version >= 28 && !def.no_damage && (weapon_amount + sneak_damage) > 0 && def.save_attack.is_none() {
-            let raw_total = weapon_amount + sneak_damage;
+            let rider_total: i32 = if self.rule_version >= 34 {
+                riders.iter().map(|rider| rider.0).sum()
+            } else {
+                0
+            };
+            let raw_total = weapon_amount + sneak_damage + rider_total;
             match self.try_uncanny_dodge_ex(src, tgt, raw_total) {
                 crate::reactions::UncannyOutcome::Pending => return,
                 crate::reactions::UncannyOutcome::Yes => {
@@ -4713,7 +4879,11 @@ impl Fight {
                     r.0 /= 2;
                 }
                     if self.web_replay_version >= 35 {
-                        let raw_after = weapon_amount + sneak_damage;
+                        let raw_after = weapon_amount + sneak_damage + if self.rule_version >= 34 {
+                            riders.iter().map(|rider| rider.0).sum()
+                        } else {
+                            0
+                        };
                         uncanny_before = Some(raw_before);
                         self.emit_web(crate::web_events::WebEv::UncannyDodge {
                             tgt,
@@ -4729,7 +4899,9 @@ impl Fight {
         let amount: i32 = weapon_amount + sneak_damage;
         let mut hs = HitState { kill_at_zero: def.kill_at_zero, pool_concentration: self.rule_version >= 26, ..HitState::default() };
         // a `no_damage` action has no damage event (`damage_event` skipped)
-        let effective_damage_type = if self.rule_version >= 29
+        let effective_damage_type = if sacred.is_some_and(|choice| choice.radiant) {
+            Dmg::Radiant
+        } else if self.rule_version >= 29
             && self.has_shillelagh(src)
             && def.melee_type
             && matches!(def.name, "club" | "quarterstaff" | "Club" | "Quarterstaff")
@@ -4779,8 +4951,9 @@ impl Fight {
         } else {
             let sp = self.units[src].pos;
             let tp = self.units[tgt].pos;
-            let base_resisted = self.damage_resisted(tgt, def.damage_type);
-            let base_immune = self.damage_immune(tgt, def.damage_type);
+            let log_damage_type = if self.rule_version >= 34 { effective_damage_type } else { def.damage_type };
+            let base_resisted = self.damage_resisted(tgt, log_damage_type);
+            let base_immune = self.damage_immune(tgt, log_damage_type);
             let base_vulnerable = self.damage_vulnerable(tgt, effective_damage_type);
             let rage_bonus = {
                 let unit = &self.units[src];
@@ -4870,6 +5043,9 @@ impl Fight {
             }
             app
         };
+        if let Some(smite) = smite {
+            self.r34_commit_smite_effect(src, tgt, &smite);
+        }
         if def.sap && !self.units[tgt].dead() {
             self.emit_web(crate::web_events::WebEv::SapApplied { source: src, target: tgt });
         }
@@ -4912,7 +5088,7 @@ impl Fight {
             u.light_extra_attack_used = true;
             u.break_stealth();
         } else {
-            self.spend_attack(src, atk, reaction, cleave);
+            self.spend_attack(src, atk, reaction, cleave, sacred.map(|choice| choice.weapon));
             if self.rule_version >= 28 && !reaction && !cleave && def.light {
                 self.units[src].two_weapon_atk = Some(atk);
             }
@@ -5008,7 +5184,7 @@ impl Fight {
                 }
                 HitEffect::Frighten => {
                     self.notes.glare_fail += 1;
-                    let was_immune = self.units[tgt].dead() || self.units[tgt].t.immune_frightened || self.pfeg_wards(tgt, src);
+                    let was_immune = self.units[tgt].dead() || self.immune_to_fright(tgt) || self.pfeg_wards(tgt, src);
                     self.apply_source_fear(tgt, src);
                     if !was_immune {
                         self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
@@ -5058,7 +5234,7 @@ impl Fight {
                 }
                 HitEffect::AutoProne => {
                     if !self.units[tgt].dead() && !self.units[tgt].t.immune_prone && !self.units[tgt].has(St::Prone) {
-                        self.units[tgt].statuses.push(St::Prone);
+                        self.knock_prone(tgt);
                     }
                 }
                 HitEffect::ConsumeLife { heal_die } => {
@@ -5151,7 +5327,7 @@ impl Fight {
         let occupant = (0..self.units.len())
             .find(|&o| o != src && self.unit_occupies(o, square) && !self.units[o].dead() && !self.can_see(src, o));
         if let Some(o) = occupant {
-            self.do_attack_inner(src, atk, o, false, false, Some(o), None, None);
+            self.do_attack_inner(src, atk, o, false, false, Some(o), None, None, None);
             return;
         }
         let t = self.units[src].t.clone();
@@ -5176,7 +5352,7 @@ impl Fight {
         // the `blind_miss` item has the attack roll and no target
         self.emit_blind_miss(src, atk, square, blind_fmt);
         self.note_attack_roll(src, None, def, false);
-        self.consume_attack(src, atk, false);
+        self.consume_attack(src, atk, false, None);
     }
 
     /// `HideBonusAction` resolve + apply under the 2024 rule
@@ -5294,7 +5470,8 @@ impl Fight {
 
     /// `AttackAction.consume_resource` (thrown weapons, action economy and
     /// multiattack).
-    fn consume_attack(&mut self, src: usize, atk: usize, reaction: bool) {
+    fn consume_attack(&mut self, src: usize, atk: usize, reaction: bool,
+                      weapon: Option<crate::rule34::WeaponHandle>) {
         let t = self.units[src].t.clone();
         let def = &t.attacks[atk];
         if def.recharge.is_some() && !self.units[src].recharge_spent.contains(&def.name) {
@@ -5309,7 +5486,12 @@ impl Fight {
         } else if def.thrown {
             // a spare copy in the inventory goes first, then the held one
             // is unequipped (it lands at the target's square, N20-041)
-            if let Some(i) = def.item {
+            let tracked = self.units[src].weapon_state.is_some();
+            if let Some(handle) = weapon.or_else(|| {
+                if tracked { self.r34_default_weapon_handle(src, atk) } else { None }
+            }) {
+                self.r34_throw_weapon(src, handle);
+            } else if let Some(i) = def.item {
                 let unit = &mut self.units[src];
                 match t.spares.iter().position(|s| s.0 == i) {
                     Some(k) if unit.spares[k] > 0 => {
@@ -5685,7 +5867,9 @@ impl Fight {
         if sz == 1 {
             let cell = self.grid.index(pos.0, pos.1);
             if self.occ[cell] == Some(u as u8) {
-                self.occ[cell] = self.units.iter().enumerate().position(|(i, other)| !other.dead() && self.unit_occupies(i, pos)).map(|i| i as u8);
+                self.occ[cell] = self.units.iter().enumerate().position(|(i, other)| {
+                    !other.dead() && other.riding.is_none() && self.unit_occupies(i, pos)
+                }).map(|i| i as u8);
             }
         } else {
             for c in UnitCells::new(pos, sz) {
@@ -5693,7 +5877,7 @@ impl Fight {
                 let cell = self.grid.index(c.0, c.1);
                 if self.occ[cell] == Some(u as u8) {
                     self.occ[cell] = self.units.iter().enumerate()
-                        .position(|(i, other)| !other.dead() && self.unit_occupies(i, c))
+                        .position(|(i, other)| !other.dead() && other.riding.is_none() && self.unit_occupies(i, c))
                         .map(|i| i as u8);
                 }
             }
@@ -5867,6 +6051,7 @@ impl Fight {
             .units
             .iter()
             .enumerate()
+            .filter(|(i, _)| self.rule_version < 34 || !self.steed_dismissed(*i))
             .map(|(i, u)| {
                 let mut st: Vec<String> = u.statuses.iter().map(|s| s.name().to_string()).collect();
                 if self.rule_version >= 33 && self.has_effect(i, EffKey::Commanded) {
@@ -5985,6 +6170,12 @@ impl Fight {
                         }
                         if self.rule_version >= 28 && u.t.adrenaline_rush_uses > 0 {
                             m.insert("adrenaline_rush".to_string(), u.adrenaline_rush_left);
+                        }
+                        if self.rule_version >= 34 && u.t.lay_on_hands_max > 0 {
+                            m.insert("lay_on_hands".to_string(), i32::from(u.lay_on_hands_remaining));
+                        }
+                        if self.divine_sense_active(i) {
+                            m.insert("divine_sense_until".to_string(), u.divine_sense_until.unwrap());
                         }
                         if m.is_empty() { None } else { Some(m) }
                     },
@@ -6114,6 +6305,27 @@ impl Fight {
                 format!("wild_shape:{form}")
             }
             Act::RevertWildShape => "revert_wild_shape".to_string(),
+            Act::MountSteed { steed } => format!("mount_steed:>{}", self.units[*steed].id),
+            Act::DismountSteed { pos } => format!("dismount_steed:@{},{}", pos.0, pos.1),
+            Act::SteedHeal { target } | Act::SteedGlare { target } => format!("{}:>{}", act.kind(), self.units[*target].id),
+            Act::SteedFeyStep { destination } => format!("steed_fey_step:@{},{}", destination.0, destination.1),
+            Act::MoveSteed { path } => format!("move_steed:{}",
+                path.iter().map(|(x, y)| format!("{x},{y}")).collect::<Vec<_>>().join(";")),
+            Act::FindSteed { kind, pos, level, free } => {
+                format!("spell:find_steed:L{level}:{}:{}:@{},{}",
+                    if *free { "free" } else { "slot" }, kind.key(), pos.0, pos.1)
+            }
+            Act::MagicWeapon { holder, weapon, level, free } => {
+                format!("spell:magic_weapon:L{level}:{}:{}:>{}",
+                    if *free { "free" } else { "slot" }, self.r34_weapon_label(*holder, *weapon), self.units[*holder].id)
+            }
+            Act::SacredWeaponAttack { atk, target, choice } => {
+                let name = self.units[src].t.attacks[*atk].name;
+                format!("sacred_weapon_attack:{name}:{}:{}:>{}", choice.weapon.copy, choice.key(), self.units[*target].id)
+            }
+            Act::LayOnHands { target, heal, cure_poison } => {
+                format!("lay_on_hands:>{}:{}:{}", self.units[*target].id, heal, cure_poison)
+            }
             Act::LandsAid { center, damage_targets, heal_target } => {
                 let mut dmg_ids: Vec<&str> = damage_targets.iter().map(|&u| self.units[u].id.as_str()).collect();
                 dmg_ids.sort();
@@ -6222,7 +6434,7 @@ impl Fight {
     /// `VileAppearanceEffect.start_of_turn`: WIS save DC 11 vs living Sea Hag
     /// within 30 ft in sight for Beasts/Humanoids (24h immunity on pass, 6s Fear on fail).
     pub fn vile_appearance_start_of_turn(&mut self, u: usize) {
-        if self.units[u].dead() || self.units[u].t.immune_frightened {
+        if self.units[u].dead() || self.immune_to_fright(u) {
             return;
         }
         if self.rule_version >= 30 && (!self.units[u].conscious() || self.units[u].has(St::Blinded)) {
@@ -7936,7 +8148,7 @@ mod srd_level_tests {
         // Web replay v21 omits token_size/cells/climb_speed (1x1) and rejects Large creatures; v22 includes them
         use crate::present::{LevelInput, WebArena, CURRENT_WEB_REPLAY_VERSION};
         use crate::tape::Placement;
-        assert_eq!(CURRENT_WEB_REPLAY_VERSION, 36);
+        assert!(CURRENT_WEB_REPLAY_VERSION >= 36);
         let level_skel = LevelInput {
             encounter_id: "test-skel".into(),
             preset_id: "test-skel".into(),

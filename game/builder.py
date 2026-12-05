@@ -44,6 +44,7 @@ MAX_LEVEL_BY_CLASS: dict[str, int] = {
     'sorcerer': 5,
     'bard': 5,
     'druid': 5,
+    'paladin': 5,
 }
 # SRD 5.2.1 p. 24 "Starting Equipment at Higher Levels": Level 5 adds +625 GP (500 + 5*25 GP); L2-L4 add +0 GP.
 HIGHER_LEVEL_BONUS_CP: dict[int, int] = {1: 0, 2: 0, 3: 0, 4: 0, 5: 62500}
@@ -94,14 +95,51 @@ ALLOWED_MODELS = (
     {'id': 'vesper', 'label': 'Bard (Lute & Dagger)', 'default_class': 'bard'},
     {'id': 'naniya', 'label': 'Rogue (Shortsword & Daggers)', 'default_class': 'rogue'},
     {'id': 'iak', 'label': 'Druid (Oak Staff & Wooden Shield)', 'default_class': 'druid'},
+    {'id': 'sera', 'label': 'Paladin (Longsword & Shield)', 'default_class': 'paladin'},
 )
 ALLOWED_MODEL_IDS = frozenset(m['id'] for m in ALLOWED_MODELS)
 
-CASTER_CLASSES = frozenset({'cleric', 'wizard', 'sorcerer', 'bard', 'druid'})
+CASTER_CLASSES = frozenset({'cleric', 'wizard', 'sorcerer', 'bard', 'druid', 'paladin'})
 NON_CASTER_CLASSES = frozenset({'fighter', 'barbarian', 'rogue'})
 
 # Exact SRD 5.2.1 classes (Levels 1-3, zero new combat rules)
 CLASSES: dict[str, dict[str, Any]] = {
+    # SRD 5.2.1 pp. 53–56. The first entry in each slot row is the cantrip
+    # column used by the existing sheet format, not a spell slot.
+    'paladin': {
+        'id': 'paladin',
+        'name': 'Paladin',
+        'hit_die': 10,
+        'saves': ('wis', 'cha'),
+        'armor_training': ('light', 'medium', 'heavy', 'shield'),
+        'weapon_proficiencies': ('simple', 'martial'),
+        'skill_count': 2,
+        'skills': ('athletics', 'insight', 'intimidation', 'medicine', 'persuasion', 'religion'),
+        'subclass_id': 'oath_of_devotion',
+        'subclass_name': 'Oath of Devotion',
+        'max_level': 5,
+        'casting_ability': 'cha',
+        'cantrip_counts': {1: 0, 2: 0, 3: 0, 4: 0, 5: 0},
+        'spell_slots': {1: (0, 2), 2: (0, 2), 3: (0, 3), 4: (0, 3), 5: (0, 4, 2)},
+        'prepared_counts': {1: 2, 2: 3, 3: 4, 4: 5, 5: 6},
+        'always_prepared_l2': ('divine_smite',),
+        'always_prepared_l3': ('protection_from_evil_and_good', 'shield_of_faith'),
+        'always_prepared_l5': ('aid', 'zone_of_truth', 'find_steed'),
+        'weapon_mastery_count': 2,
+        'default_model': 'sera',
+        'recommended_array': {'str': 15, 'dex': 12, 'con': 14, 'int': 8, 'wis': 10, 'cha': 13},
+        'starting_equipment': {
+            'A': {
+                'label': "Package A: Chain Mail, Shield, Longsword, 6 Javelins, Holy Symbol, Priest's Pack, 9 GP",
+                'items': [
+                    ('chain_mail', 1), ('shield', 1), ('longsword', 1),
+                    ('javelin', 6), ('holy_symbol', 1), ('priests_pack', 1),
+                ],
+                'cp': 900,
+            },
+            'B': {'label': 'Package B: 150 GP (buy your own gear)', 'items': [], 'cp': 15000},
+        },
+    },
     'fighter': {
         'id': 'fighter',
         'name': 'Fighter',
@@ -568,6 +606,21 @@ FIGHTING_STYLES = {
     },
 }
 
+PALADIN_FIGHTING_STYLES = {
+    **FIGHTING_STYLES,
+    'archery': {'id': 'archery', 'name': 'Archery', 'summary': '+2 to attack rolls with Ranged weapons.'},
+    'two_weapon_fighting': {
+        'id': 'two_weapon_fighting',
+        'name': 'Two-Weapon Fighting',
+        'summary': 'Add your ability modifier to the damage of the Light property’s extra attack.',
+    },
+    'blessed_warrior': {
+        'id': 'blessed_warrior',
+        'name': 'Blessed Warrior',
+        'summary': 'Learn two Cleric cantrips and cast them with Charisma.',
+    },
+}
+
 DIVINE_ORDERS = {
     'protector': {
         'id': 'protector',
@@ -866,6 +919,15 @@ PACK_ITEM_LABELS: dict[str, str] = {
 # native_abilities lists mental abilities of classes on each spell's Natural20 list
 # so we can guard Natural20 entity.py:4013's max() attack-modifier parity rule.
 SPELLS: dict[str, dict[str, Any]] = {
+    # SRD 5.2.1 pp. 125, 130, 140, 146–147, 160, 162, 175.
+    'divine_favor': {'name': 'Divine Favor', 'level': 1, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('paladin',), 'combat': True, 'attack_roll': False},
+    'divine_smite': {'name': 'Divine Smite', 'level': 1, 'school': 'evocation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('paladin',), 'combat': True, 'attack_roll': False, 'after_hit': True},
+    'heroism': {'name': 'Heroism', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': True, 'lists': ('paladin',), 'combat': True, 'attack_roll': False},
+    'searing_smite': {'name': 'Searing Smite', 'level': 1, 'school': 'evocation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('paladin',), 'combat': True, 'attack_roll': False, 'after_hit': True},
+    'find_steed': {'name': 'Find Steed', 'level': 2, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('paladin',), 'combat': True, 'attack_roll': False},
+    'magic_weapon': {'name': 'Magic Weapon', 'level': 2, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('paladin',), 'combat': True, 'attack_roll': False},
+    'shining_smite': {'name': 'Shining Smite', 'level': 2, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('paladin',), 'combat': True, 'attack_roll': False, 'after_hit': True},
+    'zone_of_truth': {'name': 'Zone of Truth', 'level': 2, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': False, 'lists': ('paladin',), 'combat': False, 'attack_roll': False},
     # Cantrips (combat-active)
     'sacred_flame': {'name': 'Sacred Flame', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric',), 'combat': True, 'attack_roll': False},
     'spare_the_dying': {'name': 'Spare the Dying', 'level': 0, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'druid'), 'combat': True, 'attack_roll': False},
@@ -886,14 +948,14 @@ SPELLS: dict[str, dict[str, Any]] = {
     'elementalism': {'name': 'Elementalism', 'level': 0, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': False, 'attack_roll': False},
     'prestidigitation': {'name': 'Prestidigitation', 'level': 0, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard'), 'combat': False, 'attack_roll': False},
     # Level 1 (combat-active)
-    'bless': {'name': 'Bless', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric',), 'combat': True, 'attack_roll': False},
-    'command': {'name': 'Command', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'bard'), 'combat': True, 'attack_roll': False},
-    'cure_wounds': {'name': 'Cure Wounds', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid'), 'combat': True, 'attack_roll': False},
+    'bless': {'name': 'Bless', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'paladin'), 'combat': True, 'attack_roll': False},
+    'command': {'name': 'Command', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'bard', 'paladin'), 'combat': True, 'attack_roll': False},
+    'cure_wounds': {'name': 'Cure Wounds', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid', 'paladin'), 'combat': True, 'attack_roll': False},
     'guiding_bolt': {'name': 'Guiding Bolt', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric',), 'combat': True, 'attack_roll': True, 'native_abilities': ('wis',)},
     'healing_word': {'name': 'Healing Word', 'level': 1, 'school': 'evocation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid'), 'combat': True, 'attack_roll': False},
-    'protection_from_evil_and_good': {'name': 'Protection from Evil and Good', 'level': 1, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'wizard'), 'combat': True, 'attack_roll': False},
+    'protection_from_evil_and_good': {'name': 'Protection from Evil and Good', 'level': 1, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'wizard', 'paladin'), 'combat': True, 'attack_roll': False},
     'sanctuary': {'name': 'Sanctuary', 'level': 1, 'school': 'abjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('cleric',), 'combat': True, 'attack_roll': False},
-    'shield_of_faith': {'name': 'Shield of Faith', 'level': 1, 'school': 'abjuration', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('cleric',), 'combat': True, 'attack_roll': False},
+    'shield_of_faith': {'name': 'Shield of Faith', 'level': 1, 'school': 'abjuration', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('cleric', 'paladin'), 'combat': True, 'attack_roll': False},
     'burning_hands': {'name': 'Burning Hands', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
     'chromatic_orb': {'name': 'Chromatic Orb', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': True, 'native_abilities': ('int', 'cha'), 'requires_diamond_50gp': True},
     'mage_armor': {'name': 'Mage Armor', 'level': 1, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
@@ -903,12 +965,12 @@ SPELLS: dict[str, dict[str, Any]] = {
     'thunderwave': {'name': 'Thunderwave', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard', 'druid'), 'combat': True, 'attack_roll': False},
     'faerie_fire': {'name': 'Faerie Fire', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': True, 'lists': ('bard', 'druid'), 'combat': True, 'attack_roll': False},
     # Level 1 (sheet-only / inert)
-    'detect_magic': {'name': 'Detect Magic', 'level': 1, 'school': 'divination', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'wizard', 'bard'), 'combat': False, 'attack_roll': False},
+    'detect_magic': {'name': 'Detect Magic', 'level': 1, 'school': 'divination', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'wizard', 'bard', 'paladin'), 'combat': False, 'attack_roll': False},
     'disguise_self': {'name': 'Disguise Self', 'level': 1, 'school': 'illusion', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard'), 'combat': False, 'attack_roll': False},
     'animal_friendship': {'name': 'Animal Friendship', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': False, 'lists': ('bard',), 'combat': False, 'attack_roll': False},
     # Level 2 (combat-active)
-    'aid': {'name': 'Aid', 'level': 2, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid'), 'combat': True, 'attack_roll': False},
-    'lesser_restoration': {'name': 'Lesser Restoration', 'level': 2, 'school': 'abjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid'), 'combat': True, 'attack_roll': False},
+    'aid': {'name': 'Aid', 'level': 2, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid', 'paladin'), 'combat': True, 'attack_roll': False},
+    'lesser_restoration': {'name': 'Lesser Restoration', 'level': 2, 'school': 'abjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid', 'paladin'), 'combat': True, 'attack_roll': False},
     'spiritual_weapon': {'name': 'Spiritual Weapon', 'level': 2, 'school': 'evocation', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('cleric',), 'combat': True, 'attack_roll': True, 'native_abilities': ('wis',)},
     'blur': {'name': 'Blur', 'level': 2, 'school': 'illusion', 'casting_time': '1:action', 'concentration': True, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
     'dragons_breath': {'name': "Dragon's Breath", 'level': 2, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
@@ -942,7 +1004,7 @@ SPELLS: dict[str, dict[str, Any]] = {
     'barkskin': {'name': 'Barkskin', 'level': 2, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('druid',), 'combat': True, 'attack_roll': False},
     'hold_person': {'name': 'Hold Person', 'level': 2, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid', 'cleric', 'wizard', 'sorcerer', 'bard'), 'combat': True, 'attack_roll': False},
     'misty_step': {'name': 'Misty Step', 'level': 2, 'school': 'conjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
-    'protection_from_poison': {'name': 'Protection from Poison', 'level': 2, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('druid', 'cleric'), 'combat': True, 'attack_roll': False},
+    'protection_from_poison': {'name': 'Protection from Poison', 'level': 2, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('druid', 'cleric', 'paladin'), 'combat': True, 'attack_roll': False},
     'web': {'name': 'Web', 'level': 2, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('wizard', 'sorcerer'), 'combat': False, 'attack_roll': False},
     'call_lightning': {'name': 'Call Lightning', 'level': 3, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid',), 'combat': True, 'attack_roll': False},
     'sleet_storm': {'name': 'Sleet Storm', 'level': 3, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid', 'wizard', 'sorcerer'), 'combat': False, 'attack_roll': False},
@@ -1123,6 +1185,7 @@ def builder_options() -> dict[str, Any]:
         },
         'origin_feats': ORIGIN_FEATS,
         'fighting_styles': FIGHTING_STYLES,
+        'paladin_fighting_styles': PALADIN_FIGHTING_STYLES,
         'divine_orders': DIVINE_ORDERS,
         'primal_orders': PRIMAL_ORDERS,
         'land_terrains': LAND_TERRAINS,
@@ -1360,8 +1423,13 @@ def validate_and_derive(
             err('fighting_style', 'Fighter must choose Defense or Great Weapon Fighting.')
         else:
             feats.append(fighting_style)
+    elif class_id == 'paladin' and level >= 2:
+        if not isinstance(fighting_style, str) or fighting_style not in PALADIN_FIGHTING_STYLES:
+            err('fighting_style', 'A level 2 or higher Paladin must choose a Fighting Style or Blessed Warrior.')
+        else:
+            feats.append(fighting_style)
     elif fighting_style not in (None, ''):
-        err('fighting_style', 'Only Fighters choose a Fighting Style.')
+        err('fighting_style', 'Fighting Style applies to Fighters and level 2 or higher Paladins.')
 
     divine_order = recipe.get('divine_order')
     if class_id == 'cleric':
@@ -1432,7 +1500,7 @@ def validate_and_derive(
         return False
 
     weapon_masteries: list[str] = []
-    if class_id in ('fighter', 'barbarian', 'rogue'):
+    if cls.get('weapon_mastery_count'):
         need_m = weapon_mastery_count_for(class_id, level)
         allowed_masteries = [
             w for w in MASTERY_WEAPONS
@@ -1444,7 +1512,7 @@ def validate_and_derive(
         else:
             weapon_masteries = wm_raw
     elif recipe.get('weapon_masteries') not in (None, []):
-        err('weapon_masteries', 'Only Fighters, Barbarians, and Rogues choose Weapon Masteries.')
+        err('weapon_masteries', 'This class does not choose Weapon Masteries.')
 
     # --- Skills (source-specific, no duplicates, Barbarian L3 reservation) ---
     skills: list[str] = []
@@ -1815,8 +1883,11 @@ def validate_and_derive(
 
         # Class Cantrips
         need_cantrips = cls['cantrip_counts'][level] + (1 if class_id == 'cleric' and divine_order == 'thaumaturge' else 0) + (1 if class_id == 'druid' and primal_order == 'magician' else 0)
+        blessed = class_id == 'paladin' and level >= 2 and fighting_style == 'blessed_warrior'
+        if blessed:
+            need_cantrips = 2
         class_cantrips = _clean_str_list(recipe.get('class_cantrips'), 'class_cantrips', errors, max_len=10)
-        valid_cls_c0 = set(_spells_for_class(class_id, 0))
+        valid_cls_c0 = set(_spells_for_class('cleric' if blessed else class_id, 0))
         if len(class_cantrips) != need_cantrips or len(set(class_cantrips)) != need_cantrips:
             err('class_cantrips', f"{cls['name']} must choose {need_cantrips} distinct cantrips.")
         else:
@@ -1826,8 +1897,10 @@ def validate_and_derive(
                 elif s in origin_spell_ids:
                     err('class_cantrips', f'{SPELLS[s]["name"]} is already granted by your species/Origin feat; pick a different class cantrip (or swap via Magic Initiate Spell Change on level-up).')
 
-        # Always-prepared subclass spells at L3 and L5
-        always_prepared: list[str] = list(cls.get('always_prepared_l3', ())) if level >= 3 else []
+        # Include class grants before oath/domain grants and deduplicate by spell ID.
+        always_prepared: list[str] = list(cls.get('always_prepared_l2', ())) if level >= 2 else []
+        if level >= 3:
+            always_prepared.extend(spell for spell in cls.get('always_prepared_l3', ()) if spell not in always_prepared)
         if level >= 5:
             for s in cls.get('always_prepared_l5', ()):
                 if s not in always_prepared:
@@ -1846,7 +1919,8 @@ def validate_and_derive(
                     f'{SPELLS[s]["name"]} is always prepared by {cls["subclass_name"]}; swap your Magic Initiate spell via Spell Change.')
 
         # Wizard Spellbook & Evocation Savant
-        max_spell_lvl = 3 if level >= 5 else (2 if level >= 3 else 1)
+        class_slots = cls.get('spell_slots')
+        max_spell_lvl = len(class_slots[level]) - 1 if class_slots else (3 if level >= 5 else (2 if level >= 3 else 1))
         valid_cls_leveled = set()
         for lv in range(1, max_spell_lvl + 1):
             valid_cls_leveled.update(_spells_for_class(class_id, lv))
@@ -2070,7 +2144,7 @@ def validate_and_derive(
             riders.append('great_weapon_fighting')
 
         masteries = []
-        if class_id in ('fighter', 'barbarian', 'rogue') and wid in weapon_masteries and w['mastery'] in IMPLEMENTED_MASTERIES:
+        if wid in weapon_masteries and w['mastery'] in IMPLEMENTED_MASTERIES:
             masteries.append(w['mastery'])
 
         row = {
@@ -2078,7 +2152,7 @@ def validate_and_derive(
             'type': 'ranged_attack' if is_ranged else 'melee_attack',
             'range': w['range'],
             'range_max': w.get('range_max', w['range']),
-            'to_hit': atk_mod + pb,
+            'to_hit': atk_mod + pb + (2 if is_ranged and 'archery' in feats else 0),
             'damage': _fmt_damage(die, atk_mod),
             'damage_type': w['damage_type'],
             'ability': atk_ability,
@@ -2164,6 +2238,23 @@ def validate_and_derive(
         if level >= 5:
             features.append({'id': 'extra_attack', 'attacks': 2})
             features.append({'id': 'tactical_shift'})
+    elif class_id == 'paladin':
+        features.extend([
+            {'id': 'lay_on_hands', 'pool': 5 * level},
+            {'id': 'spellcasting'},
+            {'id': 'weapon_mastery'},
+        ])
+        if level >= 2:
+            features.append({'id': 'paladins_smite'})
+        if level >= 3:
+            features.extend([
+                {'id': 'oath_of_devotion'}, {'id': 'channel_divinity', 'uses': 2},
+                {'id': 'divine_sense'}, {'id': 'sacred_weapon'},
+            ])
+        if level >= 4:
+            features.append({'id': 'ability_score_improvement'})
+        if level >= 5:
+            features.extend([{'id': 'extra_attack', 'attacks': 2}, {'id': 'faithful_steed'}])
     elif class_id == 'rogue':
         features.append({'id': 'expertise'})
         features.append({'id': 'sneak_attack', 'dice': (level + 1) // 2})
@@ -2322,7 +2413,7 @@ def validate_and_derive(
         cast_ab = cls['casting_ability']
         cast_atk = pb + mods[cast_ab]
         cast_dc = 8 + cast_atk
-        c0_cnt = cls['cantrip_counts'][level]
+        c0_cnt = len(class_cantrips) if class_id == 'paladin' else cls['cantrip_counts'][level]
         slots = {
             1: [c0_cnt, 2],
             2: [c0_cnt, 3],
@@ -2330,6 +2421,8 @@ def validate_and_derive(
             4: [c0_cnt, 4, 3],
             5: [c0_cnt, 4, 3, 2],
         }[level]
+        if 'spell_slots' in cls:
+            slots = [c0_cnt, *cls['spell_slots'][level][1:]]
 
         ordered_spells: list[str] = []
         for s in list(class_cantrips) + list(origin_cantrips) + list(class_prepared) + list(always_prepared) + list(origin_l1_spells):
@@ -2385,8 +2478,13 @@ def validate_and_derive(
             free_casts_doc.append({'spell': f_spell, 'pool': f_pool, 'uses': 1})
 
         resources: dict[str, int] = {}
-        if class_id == 'cleric' and level >= 2:
+        if (class_id == 'cleric' and level >= 2) or (class_id == 'paladin' and level >= 3):
             resources['channel_divinity'] = 2
+        if class_id == 'paladin':
+            if level >= 2:
+                free_casts_doc.append({'spell': 'divine_smite', 'pool': 'paladins_smite', 'uses': 1})
+            if level >= 5:
+                free_casts_doc.append({'spell': 'find_steed', 'pool': 'faithful_steed', 'uses': 1})
         if holy_water_qty > 0:
             resources['holy_water'] = holy_water_qty
         if diamond_300gp_qty > 0:
@@ -2528,6 +2626,16 @@ def validate_and_derive(
                 gained.append('Proficiency Bonus rises (+2 → +3)')
                 gained.append('Extra Attack: attack twice whenever you take the Attack action on your turn')
                 gained.append('Tactical Shift: move up to half your Speed without Opportunity Attacks on Second Wind')
+        elif class_id == 'paladin':
+            gained.append(f'Lay on Hands rises to {5 * nxt} HP')
+            if nxt == 2:
+                gained.append('Fighting Style or Blessed Warrior, always-prepared Divine Smite and one free cast per Long Rest')
+            elif nxt == 3:
+                gained.append('Oath of Devotion, Divine Sense, Sacred Weapon and 2 shared Channel Divinity uses')
+            elif nxt == 4:
+                gained.append('Ability Score Improvement (+2 to one ability or +1/+1, cap 20)')
+            elif nxt == 5:
+                gained.append('Proficiency Bonus +3, Extra Attack, two Level 2 slots and Faithful Steed')
         elif class_id == 'barbarian':
             if nxt == 2:
                 gained.append('Danger Sense, Reckless Attack')

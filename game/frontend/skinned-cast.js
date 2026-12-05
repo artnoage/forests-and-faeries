@@ -20,6 +20,7 @@ export const CAST_MODELS = Object.freeze({
   vesper:      Object.freeze({ file: 'models/vesper.glb',      height: 1.30, group: 'hero', walkSpeed: 0.975,  runSpeed: 2.0526 }),
   // Naniya (Rogue / Thief): small and quick; separate rigid weapons
   naniya:      Object.freeze({ file: 'models/naniya.glb',      height: 1.20, group: 'hero', walkSpeed: 0.8996, runSpeed: 1.894 }),
+  sera:        Object.freeze({ file: 'models/sera.glb',        height: 1.28, group: 'hero', walkSpeed: 0.960, runSpeed: 2.0211 }),
   // Uncle Orrin Valecourt (Human Wizard, monster-side PC sheet)
   orrin:       Object.freeze({ file: 'models/orrin.glb',       height: 1.12, group: 'monster', walkSpeed: 0.840, runSpeed: 1.768 }),
   // Undead (all 8 project-original SRD 5.2.1 figures)

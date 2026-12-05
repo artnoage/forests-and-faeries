@@ -65,6 +65,10 @@ pub enum EffKey {
     ProtectionFromEnergy,
     /// Rule >= 27: Hypnotic Pattern (Charmed, Incapacitated, Speed 0; ends on damage/Shake Awake).
     HypnoticPattern,
+    DivineFavor,
+    Heroism,
+    SearingSmite,
+    ShiningSmite,
 }
 
 impl EffKey {
@@ -94,6 +98,10 @@ impl EffKey {
             EffKey::BeaconOfHope => "beacon_of_hope",
             EffKey::ProtectionFromEnergy => "protection_from_energy",
             EffKey::HypnoticPattern => "hypnotic_pattern",
+            EffKey::DivineFavor => "divine_favor",
+            EffKey::Heroism => "heroism",
+            EffKey::SearingSmite => "searing_smite",
+            EffKey::ShiningSmite => "shining_smite",
         }
     }
 }
@@ -143,6 +151,8 @@ pub enum HookKind {
     /// `StarryWisp` lasts until the end of the caster's next turn.
     StarryWispStart,
     StarryWispEnd,
+    HeroismStart,
+    SearingSmiteStart,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -205,6 +215,8 @@ pub enum ObjKind {
     HypnoticPattern,
     /// Rule 33: Ready Spell Concentration marker (SRD 5.2.1 p. 187).
     HeldSpell { spell: SpellId },
+    Heroism { temp_hp: i32 },
+    SearingSmite { dice: i32, dc: i32 },
 }
 
 #[derive(Clone, Debug)]
@@ -358,7 +370,7 @@ impl Fight {
                 | ObjKind::FaerieFire
                 | ObjKind::BeaconOfHope
                 | ObjKind::ProtectionFromEnergy { .. }
-                | ObjKind::HypnoticPattern
+                | ObjKind::HypnoticPattern | ObjKind::Heroism { .. }
         ) {
             let targets = self.objs[obj as usize].targets.clone();
             let is_hp = matches!(self.objs[obj as usize].kind, ObjKind::HypnoticPattern);
@@ -388,7 +400,7 @@ impl Fight {
         let kind = self.objs[obj as usize].kind.clone();
         match kind {
             ObjKind::HeldSpell { .. } => {}
-            ObjKind::Spell | ObjKind::BeaconOfHope | ObjKind::ProtectionFromEnergy { .. } | ObjKind::HypnoticPattern => {}
+            ObjKind::Spell | ObjKind::BeaconOfHope | ObjKind::ProtectionFromEnergy { .. } | ObjKind::HypnoticPattern | ObjKind::Heroism { .. } | ObjKind::SearingSmite { .. } => {}
             ObjKind::Aid { target, .. } => {
                 if self.objs[obj as usize].ended {
                     return;
@@ -682,6 +694,8 @@ impl Fight {
                         *armed = true;
                     }
                 }
+                HookKind::HeroismStart => self.r34_heroism_start(u, h.obj),
+                HookKind::SearingSmiteStart => self.r34_searing_smite_start(u, h.obj),
                 HookKind::StarryWispEnd => {
                     if let ObjKind::StarryWisp { armed: true, .. } = self.objs[h.obj as usize].kind {
                         self.dismiss_effect(u, h.obj);

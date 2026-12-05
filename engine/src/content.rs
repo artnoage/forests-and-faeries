@@ -562,10 +562,17 @@ pub enum SpellId {
     ShockingGrasp,
     Sleep,
     FogCloud,
+    DivineFavor,
+    Heroism,
+    DivineSmite,
+    SearingSmite,
+    ShiningSmite,
+    MagicWeapon,
+    FindSteed,
 }
 
 impl SpellId {
-    pub const ALL: [SpellId; 55] = {
+    pub const ALL: [SpellId; 62] = {
         use SpellId::*;
         [
             SacredFlame, GuidingBolt, SpiritualWeapon, Bless, ShieldOfFaith, CureWounds, HealingWord, Aid, Command,
@@ -575,7 +582,8 @@ impl SpellId {
             FaerieFire, SeeInvisibility, ViciousMockery, StarryWisp, PoisonSpray,
             Fireball, LightningBolt, MassHealingWord, Revivify, HypnoticPattern, BeaconOfHope, ProtectionFromEnergy,
             Shillelagh, ProduceFlame, IceKnife, Longstrider, Barkskin, HoldPerson, ProtectionFromPoison,
-            CallLightning, MistyStep, ShockingGrasp, Sleep, FogCloud,
+            CallLightning, MistyStep, ShockingGrasp, Sleep, FogCloud, DivineFavor, Heroism,
+            DivineSmite, SearingSmite, ShiningSmite, MagicWeapon, FindSteed,
         ]
     };
 
@@ -691,6 +699,8 @@ pub struct Template {
     pub beast: bool,
     pub giant: bool,
     pub fey: bool,
+    pub fiend: bool,
+    pub celestial: bool,
     pub fey_ancestry: bool,
     /// One of Protection from Evil and Good's creature types
     /// (`protection_from_evil_and_good.protected_against`: aberration,
@@ -713,6 +723,11 @@ pub struct Template {
     pub action_surge_uses: i32,
     /// Attacks granted per Attack action on the PC's turn (1 by default; 2 with Extra Attack).
     pub extra_attacks: u8,
+    pub divine_sense: bool,
+    pub sacred_weapon: bool,
+    pub archery: bool,
+    pub lay_on_hands_max: u8,
+    pub two_weapon_fighting: bool,
     /// Level 5 Fighter Tactical Shift: activating Second Wind as a Bonus Action grants half Speed OA-free movement.
     pub tactical_shift: bool,
     // Cleric
@@ -884,6 +899,11 @@ pub enum Feature {
     WildShape,
     LandsAid,
     WildResurgence,
+    LayOnHands,
+    DivineSense,
+    SacredWeapon,
+    Archery,
+    TwoWeaponFighting,
     Inert,
 }
 
@@ -930,6 +950,12 @@ impl Feature {
             "wild_shape" => WildShape,
             "lands_aid" => LandsAid,
             "wild_resurgence" => WildResurgence,
+            "lay_on_hands" => LayOnHands,
+            "divine_sense" => DivineSense,
+            "sacred_weapon" => SacredWeapon,
+            "two_weapon_fighting" => TwoWeaponFighting,
+            "archery" => Archery,
+            "blessed_warrior" | "paladins_smite" | "oath_of_devotion" | "faithful_steed" => Inert,
             "remarkable_athlete" => RemarkableAthlete,
             "potent_cantrip" => PotentCantrip,
             "wizard_subclass" | "evocation_savant" | "martial_archetype" | "weapon_mastery" | "divine_order" | "divine_domain"
@@ -1455,6 +1481,8 @@ fn static_pc_pool_name(pool: &str) -> Option<&'static str> {
         "magic_initiate_druid" => "magic_initiate_druid",
         "fiendish_legacy" => "fiendish_legacy",
         "elven_lineage" => "elven_lineage",
+        "paladins_smite" => "paladins_smite",
+        "faithful_steed" => "faithful_steed",
         _ => return None,
     })
 }
@@ -1607,6 +1635,8 @@ impl Template {
             beast: d.races.iter().any(|r| r == "beast"),
             giant: d.races.iter().any(|r| r == "giant"),
             fey: d.races.iter().any(|r| r == "fey"),
+            fiend: d.races.iter().any(|r| r == "fiend"),
+            celestial: d.races.iter().any(|r| r == "celestial"),
             fey_ancestry: false,
             undead_fortitude: None,
             stench_dc: None,
@@ -1620,6 +1650,11 @@ impl Template {
             fighter_level: 0,
             action_surge_uses: 0,
             extra_attacks: 1,
+            divine_sense: false,
+            sacred_weapon: false,
+            archery: false,
+            lay_on_hands_max: 0,
+            two_weapon_fighting: false,
             tactical_shift: false,
             channel_divinity: false,
             turn_undead: false,
@@ -1940,6 +1975,17 @@ impl Template {
                     t.fighter = true;
                     t.action_surge_uses = param_i32(f, "uses")?;
                 }
+                Feature::DivineSense => t.divine_sense = true,
+                Feature::SacredWeapon => t.sacred_weapon = true,
+                Feature::Archery => t.archery = true,
+                Feature::LayOnHands => {
+                    let pool = param_i32(f, "pool")?;
+                    if !(5..=100).contains(&pool) || pool % 5 != 0 {
+                        return Err("Lay on Hands pool must be five times the Paladin level".into());
+                    }
+                    t.lay_on_hands_max = pool as u8;
+                }
+                Feature::TwoWeaponFighting => t.two_weapon_fighting = true,
                 Feature::ExtraAttack => {
                     let n = f.params.get("attacks").and_then(|v| v.as_i64()).unwrap_or(2);
                     t.extra_attacks = n.clamp(1, 8) as u8;
@@ -3198,13 +3244,15 @@ mod tests {
     #[test]
     fn global_pool_loads() {
         let pool = ContentPool::global();
-        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 43);
+        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 48);
         assert_eq!(pool.tid("guy_l3"), pool.tid("guy"));
         assert_eq!(pool.tid("ilyra_l2"), pool.tid("ilyra"));
         assert_eq!(pool.tid("vesper_l3"), pool.tid("vesper"));
+        assert_eq!(pool.tid("sera_l3"), pool.tid("sera"));
         for id in [
             "guy", "elion", "curogana", "mara", "ilyra", "vesper", "vesper_l1", "vesper_l2",
             "fighter_l5", "barbarian_l5", "cleric_l5", "wizard_l5", "sorcerer_l5", "bard_l5",
+            "sera", "sera_l1", "sera_l2", "sera_l4", "sera_l5", "otherworldly_steed",
             "rogue_l1", "rogue_l2", "rogue_l3", "rogue_l4", "rogue_l5", "orc_fighter_l2", "orc_barbarian_l3", "orc_chief_l5", "orrin_valecourt", "homunculus", "animated_flying_sword", "flesh_golem",
             "skeleton", "zombie", "ghoul", "ghast", "specter", "shadow", "wight",
             "goblin_minion", "goblin_warrior", "goblin_boss", "mummy", "chruna",

@@ -189,7 +189,7 @@ impl Fight {
                 let total = self.save_with_dc(tgt, Ability::Dex, dc, false, 0, false, false, false).0;
                 let passed = total >= dc;
                 if !passed {
-                    self.units[tgt].do_prone();
+                    self.knock_prone(tgt);
                 }
                 if self.web_replay_version >= 35 {
                     self.emit_web(crate::web_events::WebEv::CunningStrikeResult {
