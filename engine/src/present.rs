@@ -5079,7 +5079,7 @@ impl WebArena {
                     }
                 }
 
-                f.mount_action_candidates(actor, &mut non_spell);
+                f.mount_action_candidates(actor, &mut non_spell, true);
                 if f.rule_version >= 34 {
                     f.steed_bonus_candidates(actor, &mut non_spell, true);
                 }
@@ -5125,7 +5125,12 @@ impl WebArena {
                 if unit.t.action_surge_uses > 0 && !unit.action_surge_flag && unit.action_surge_count > 0 {
                     non_spell.push(Act::ActionSurge);
                 }
-                f.lay_on_hands_candidates(actor, &mut non_spell);
+                let mut touch = Vec::new();
+                f.lay_on_hands_candidates(actor, &mut touch);
+                non_spell.extend(touch.into_iter().filter(|act| match act {
+                    Act::LayOnHands { target, .. } => f.allies(actor, *target) || f.can_see(actor, *target),
+                    _ => false,
+                }));
                 if f.r34_can_dismiss_sacred_weapon(actor) {
                     non_spell.push(Act::DismissSacredWeapon);
                 }

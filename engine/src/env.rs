@@ -290,7 +290,9 @@ impl Fight {
             }
         }
         let mut legal: Vec<Act> = first.iter().map(|&i| cands[i].clone()).collect();
-        if self.creature_space_rules && (self.rule_version < 6 || self.units[u].t.pc) {
+        if self.creature_space_rules && (self.rule_version < 6 || self.units[u].t.pc)
+            && self.units[u].riding.is_none()
+        {
             if self.rule_version >= 26 {
                 // `GeneralArena`: a crossing path the native list already offers
                 // (a rule-26 pass-through run) stays one row.
@@ -647,6 +649,7 @@ impl Env {
             }
             for t in u.source_fear.iter_mut() {
                 t.0 = m(t.0);
+                t.2 = m(t.2);
             }
             for c in u.charmed_by.iter_mut() {
                 c.source = m(c.source);

@@ -2330,7 +2330,7 @@ fn relation_masks(f: &Fight, version: Version, sc: &mut Scratch) {
                     fear |= 1 << s;
                 }
             }
-            for &(s, _) in &u.source_fear {
+            for &(s, _, _) in &u.source_fear {
                 fear |= 1 << s;
             }
             for &(s, _) in &u.save_immune_to {
@@ -2735,7 +2735,7 @@ fn encode_global(cx: &Ctx, env: &Env, obj: &Objective, g: &mut [f32]) {
         let unit = &f.units[a];
         let gt = f.gt();
         let feared = unit.frightened_by.iter().any(|&(s, until, _)| gt < until && !f.units[s].dead() && f.can_see(a, s))
-            || unit.source_fear.iter().any(|&(s, _)| !f.units[s].dead() && f.can_see(a, s));
+            || unit.source_fear.iter().any(|&(s, _, _)| !f.units[s].dead() && f.can_see(a, s));
         g[gi!("actor_fear_disadvantage")] = b(feared);
         g[gi!("actor_cursed")] = b(unit.cursed);
     }

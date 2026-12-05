@@ -294,16 +294,14 @@ impl Fight {
             let state = self.units[steed].steed.as_mut().unwrap();
             if state.controlled_turn == Some(turn) { return; }
             state.controlled_turn = Some(turn);
-            self.units[steed].movement = self.speed_of(steed);
-            self.units[steed].movement_used_ft = 0;
             self.units[steed].turn_start_pos = self.units[steed].pos;
-            self.units[steed].action = 1;
-            self.units[steed].dodge = false;
-            self.units[steed].disengage = false;
+            self.resolve_trigger(steed, HookEv::StartOfTurn);
+            self.cleanup_effects(steed);
+            self.reset_turn(steed);
         }
     }
 
-    pub(crate) fn mount_action_candidates(&mut self, rider: usize, out: &mut Vec<Act>) {
+    pub(crate) fn mount_action_candidates(&mut self, rider: usize, out: &mut Vec<Act>, all_cells: bool) {
         if self.rule_version < 34 { return; }
         if let Some(steed) = self.units[rider].riding {
             if self.can_dismount(rider) {
@@ -318,6 +316,7 @@ impl Fight {
                 if self.units[steed].action > 0 {
                     out.extend([Act::SteedDash, Act::SteedDisengage, Act::SteedDodge]);
                 }
+                self.steed_bonus_candidates(steed, out, all_cells);
             }
         } else if let Some(steed) = self.owned_steed(rider).filter(|&s| self.mount_available(rider, s)) {
             out.push(Act::MountSteed { steed });
@@ -339,7 +338,7 @@ impl Fight {
     pub(crate) fn steed_bonus_candidates(&self, unit: usize, out: &mut Vec<Act>, all_cells: bool) {
         let Some(steed) = self.units[unit].steed else { return; };
         if steed.bonus_used || steed.dismissed || self.units[unit].bonus <= 0
-            || self.units[unit].incapacitated() || self.is_controlled_steed(unit)
+            || self.units[unit].incapacitated()
         {
             return;
         }
@@ -374,14 +373,20 @@ impl Fight {
     }
 
     fn steed_teleport_legal(&self, unit: usize, dest: Pos) -> bool {
+        let sz = self.units[unit].t.token_size;
         self.dist_to_square(unit, dest) <= 12 && dest != self.units[unit].pos
-            && self.footprint_terrain_clear(unit, dest) && self.placeable(unit, dest)
+            && self.footprint_terrain_clear(unit, dest)
+            && crate::engine::UnitCells::new(dest, sz).all(|(x, y)| {
+                self.grid.in_bounds(x, y) && !self.grid.is_wall(x, y)
+                    && self.occ[self.grid.index(x, y)].is_none_or(|occ| occ as usize == unit)
+            })
     }
 
-    pub(crate) fn r34_steed_bonus(&mut self, unit: usize, act: &Act) {
+    pub(crate) fn r34_steed_bonus(&mut self, actor: usize, act: &Act) {
+        let unit = self.riding_controlled(actor).unwrap_or(actor);
         let Some(steed) = self.units[unit].steed else { return; };
         if steed.bonus_used || steed.dismissed || self.units[unit].incapacitated()
-            || self.units[unit].bonus <= 0 || self.is_controlled_steed(unit)
+            || self.units[unit].bonus <= 0
         {
             return;
         }
@@ -396,7 +401,7 @@ impl Fight {
                 if !self.units[*target].dead() && self.dist(unit, *target) <= 12 && self.can_see(unit, *target) => {
                     let dc = self.spell_dc_for(steed.owner, SpellId::FindSteed);
                     let (save, _) = self.save_with_dc(*target, Ability::Wis, dc, false, 0, true, false, false);
-                    if save < dc { self.apply_source_fear(*target, unit); }
+                    if save < dc { self.apply_source_fear_until_turn(*target, unit, steed.owner); }
                 }
             (SteedType::Fey, Act::SteedFeyStep { destination }) if self.steed_teleport_legal(unit, *destination) => {
                 self.move_to(unit, *destination);
@@ -469,9 +474,59 @@ mod tests {
         assert_eq!(fight.units[0].slots[2], 1);
         assert_eq!(fight.units[3].t.attacks[0].damage_type, Dmg::Psychic);
         assert_eq!(fight.occ[fight.grid.index(3, 1)], None);
+        fight.units[0].movement = 30;
+        fight.move_to(0, (1, 2));
+        fight.r34_mount_steed(0, 3);
+        let mut actions = Vec::new();
+        fight.mount_action_candidates(0, &mut actions, true);
+        let step = Act::SteedFeyStep { destination: (4, 3) };
+        assert!(actions.contains(&step));
+        fight.r34_steed_bonus(0, &step);
+        assert_eq!(fight.units[0].pos, (4, 3));
+        assert_eq!(fight.units[3].pos, (4, 3));
+        assert!(fight.units[3].steed.unwrap().bonus_used);
+        assert_eq!(fight.units[3].bonus, 0);
+        fight.r34_steed_bonus(0, &Act::SteedFeyStep { destination: (6, 3) });
+        assert_eq!(fight.units[3].pos, (4, 3));
         fight.units[3].hp = 0;
         fight.expire_steeds();
         assert!(fight.steed_dismissed(3));
-        assert_eq!(fight.occ[fight.grid.index(0, 3)], None);
+        assert_eq!(fight.occ[fight.grid.index(4, 3)], None);
+    }
+
+    #[test]
+    fn controlled_steed_runs_start_of_turn_hooks_and_fell_glare_expires_on_paladin_turn() {
+        let ids = ["sera_l5".to_owned(), "skeleton-1".to_owned()];
+        let placements = [
+            Placement { id: ids[0].clone(), x: 1, y: 1 },
+            Placement { id: ids[1].clone(), x: 5, y: 1 },
+        ];
+        let rows = vec!["........".to_owned(); 6];
+        let grid = Arc::new(Grid::from_rows(&rows).unwrap());
+        let mut fight = Fight::on_map(ContentPool::global(), grid, &ids, &placements, 30, Trace::free(1)).unwrap();
+        fight.set_rule_version(34);
+        fight.started = true;
+        fight.order = vec![0, 1];
+        fight.turn_idx = 0;
+        fight.round = 1;
+        fight.units[0].action = 1;
+        fight.units[0].movement = 30;
+        fight.units[0].initiative = 15.0;
+
+        fight.do_find_steed(0, SteedType::Fiend, (2, 1), 2, true);
+        fight.r34_apply_heroism(0, vec![2]);
+        assert_eq!(fight.units[2].temp_hp, 0);
+
+        // Mounting triggers controlled-steed start-of-turn hooks (Heroism temp HP).
+        fight.r34_mount_steed(0, 2);
+        assert_eq!(fight.units[2].temp_hp, 2);
+
+        // Fell Glare applied during the Paladin's turn expires at the end of the Paladin's NEXT turn.
+        fight.apply_source_fear_until_turn(1, 2, 0);
+        assert!(fight.units[1].has(St::Frightened));
+        fight.source_fear_end_of_turn(0); // end of current turn (skipped)
+        assert!(fight.units[1].has(St::Frightened));
+        fight.source_fear_end_of_turn(0); // end of Paladin's next turn (expires)
+        assert!(!fight.units[1].has(St::Frightened));
     }
 }

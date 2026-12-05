@@ -207,9 +207,9 @@ pub struct Unit {
     pub frightened_by: Vec<(usize, i32, bool)>,
     /// `attributes['frightened_by']` entries that last until the end of the
     /// source's next turn (`fear.SourceTurnExpiry`, a mummy's Dreadful
-    /// Glare): (source, skip_current_turn). No time limit; they end at that
-    /// turn's end or when the source dies.
-    pub source_fear: Vec<(usize, bool)>,
+    /// Glare): (source, skip_current_turn, expiry_actor). They end at that
+    /// actor's turn end or when the source dies.
+    pub source_fear: Vec<(usize, bool, usize)>,
     /// `attributes['charmed_by']` (Sprite Enchanting Bow, Dryad Charm Monster, Harpy Luring Song).
     pub charmed_by: Vec<CharmEntry>,
     /// `entity.grapples` + `attributes['grapple_escape_dcs']`: (grappler, escape_dc).
@@ -2826,7 +2826,7 @@ impl Fight {
     }
 
     /// `Entity.reset_turn` (+ PlayerCharacter first-turn bonus, which is 0 here).
-    fn reset_turn(&mut self, u: usize) {
+    pub(crate) fn reset_turn(&mut self, u: usize) {
         let speed = self.speed_of(u);
         let unit = &mut self.units[u];
         unit.action = 1;
@@ -2959,6 +2959,10 @@ impl Fight {
         // own turn (Command) still ends its turns
         self.expire_timed_conditions();
         self.end_turn_rule28(current);
+        if let Some(steed) = self.riding_controlled(current) {
+            self.resolve_trigger(steed, HookEv::EndOfTurn);
+            self.source_fear_end_of_turn(steed);
+        }
         // `current.resolve_trigger('end_of_turn')`: timed conditions end at the
         // end of the bearer's next turn (one skipped if applied on its own turn).
         let u = self.current();
@@ -3979,7 +3983,7 @@ impl Fight {
         }
         let gt = self.gt();
         if s.frightened_by.iter().any(|&(f, until, _)| gt < until && !self.units[f].dead() && self.can_see(src, f))
-            || s.source_fear.iter().any(|&(f, _)| !self.units[f].dead() && self.can_see(src, f)) { dis("Frightened"); }
+            || s.source_fear.iter().any(|&(f, _, _)| !self.units[f].dead() && self.can_see(src, f)) { dis("Frightened"); }
         if s.prone() { dis("attacker prone"); }
         if s.poisoned() { dis("attacker poisoned"); }
         if self.is_restrained(src) { dis("attacker restrained"); }
@@ -5372,7 +5376,7 @@ impl Fight {
         let gt = self.gt();
         let unit = &self.units[u];
         let feared = unit.frightened_by.iter().any(|&(f, until, _)| gt < until && !self.units[f].dead() && self.can_see(u, f))
-            || unit.source_fear.iter().any(|&(f, _)| !self.units[f].dead() && self.can_see(u, f));
+            || unit.source_fear.iter().any(|&(f, _, _)| !self.units[f].dead() && self.can_see(u, f));
         let dis = unit.poisoned() || feared;
         let helped = self.rule_version >= 33 && self.consume_help_check(u, "stealth");
         let mode = RollMode::from_flags(helped, dis);
@@ -6928,7 +6932,7 @@ impl Fight {
             dis = true;
         }
         if unit.frightened_by.iter().any(|&(f, until, _)| gt < until && !self.units[f].dead() && self.can_see(u, f))
-            || unit.source_fear.iter().any(|&(f, _)| !self.units[f].dead() && self.can_see(u, f))
+            || unit.source_fear.iter().any(|&(f, _, _)| !self.units[f].dead() && self.can_see(u, f))
         {
             dis = true;
         }

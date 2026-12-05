@@ -510,7 +510,7 @@ impl Fight {
         let gt = self.gt();
         let poisoned = self.units[u].poisoned();
         let feared = self.units[u].frightened_by.iter().any(|&(f, until, _)| gt < until && !self.units[f].dead() && self.can_see(u, f))
-            || self.units[u].source_fear.iter().any(|&(f, _)| !self.units[f].dead() && self.can_see(u, f));
+            || self.units[u].source_fear.iter().any(|&(f, _, _)| !self.units[f].dead() && self.can_see(u, f));
         let helped = self.consume_help_check(u, "stealth");
         let mode = RollMode::from_flags(helped, poisoned || feared);
         let face = self.roll_d20(u, "dice roll for stealth", mode);

@@ -1527,10 +1527,12 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
 @media (max-width: 900px) {
   .level-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .start-modal { overflow-y: auto; }
+  .levels-step, .level-grid { flex: 0 0 auto; }
   .level-grid { overflow-y: visible; }
 }
 @media (max-height: 680px) {
   .start-modal { overflow-y: auto; }
+  .levels-step, .level-grid { flex: 0 0 auto; }
   .level-grid { overflow-y: visible; }
 }
 @media (max-width: 560px) {

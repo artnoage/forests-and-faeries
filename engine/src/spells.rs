@@ -2187,6 +2187,10 @@ impl Fight {
     /// (N20-043); the entry replaces an earlier one of the same source and
     /// skips the source's current turn.
     pub fn apply_source_fear(&mut self, t: usize, src: usize) {
+        self.apply_source_fear_until_turn(t, src, src);
+    }
+
+    pub(crate) fn apply_source_fear_until_turn(&mut self, t: usize, src: usize, expiry_actor: usize) {
         if self.units[t].dead() || self.immune_to_fright(t) {
             return;
         }
@@ -2195,10 +2199,11 @@ impl Fight {
             self.emit_web(crate::web_events::WebEv::PfegWarded { tgt: t, src, condition: "Frightened" });
             return;
         }
-        let own_turn = self.started && !self.order.is_empty() && self.current() == src;
+        let own_turn = self.started && !self.order.is_empty() && self.current() == expiry_actor;
+        let entry = (src, own_turn, expiry_actor);
         match self.units[t].source_fear.iter_mut().find(|e| e.0 == src) {
-            Some(e) => e.1 = own_turn,
-            None => self.units[t].source_fear.push((src, own_turn)),
+            Some(e) => *e = entry,
+            None => self.units[t].source_fear.push(entry),
         }
         self.sync_fear(t);
     }
@@ -2218,12 +2223,12 @@ impl Fight {
     /// turn it was applied in, then ends.
     pub fn source_fear_end_of_turn(&mut self, src: usize) {
         for t in 0..self.units.len() {
-            if !self.units[t].source_fear.iter().any(|e| e.0 == src) {
+            if !self.units[t].source_fear.iter().any(|e| e.2 == src) {
                 continue;
             }
             let mut ended = false;
             self.units[t].source_fear.retain_mut(|e| {
-                if e.0 != src {
+                if e.2 != src {
                     true
                 } else if e.1 {
                     e.1 = false;
@@ -2242,8 +2247,8 @@ impl Fight {
     /// `SourceTurnExpiry.died`: the fear `src` caused ends when it dies.
     pub fn end_source_fear_of(&mut self, src: usize) {
         for t in 0..self.units.len() {
-            if self.units[t].source_fear.iter().any(|e| e.0 == src) {
-                self.units[t].source_fear.retain(|e| e.0 != src);
+            if self.units[t].source_fear.iter().any(|e| e.0 == src || e.2 == src) {
+                self.units[t].source_fear.retain(|e| e.0 != src && e.2 != src);
                 self.sync_fear(t);
             }
         }
@@ -2256,7 +2261,7 @@ impl Fight {
         let cheb = |a: Pos, b: Pos| (a.0 - b.0).abs().max((a.1 - b.1).abs());
         let unit = &self.units[u];
         let timed = unit.frightened_by.iter().filter(|&&(_, until, _)| gt < until).map(|&(f, _, _)| f);
-        let turn = unit.source_fear.iter().map(|&(f, _)| f);
+        let turn = unit.source_fear.iter().map(|&(f, _, _)| f);
         for f in timed.chain(turn) {
             if self.units[f].dead() {
                 continue;

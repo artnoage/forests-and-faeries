@@ -140,7 +140,13 @@ impl Fight {
             paid: false,
         };
         match act {
-            Act::Move(path) => k.path = path_repr(path),
+            Act::Move(path) | Act::MoveSteed { path } => k.path = path_repr(path),
+            Act::MountSteed { steed } => k.ids = vec![self.units[*steed].id.clone()],
+            Act::DismountSteed { pos } => k.point = vec![pos.0, pos.1],
+            Act::SteedHeal { target } | Act::SteedGlare { target } => {
+                k.ids = vec![self.units[*target].id.clone()];
+            }
+            Act::SteedFeyStep { destination } => k.point = vec![destination.0, destination.1],
             Act::Attack { atk, target, .. } | Act::SacredWeaponAttack { atk, target, .. } => {
                 k.kind = "attack";
                 let def = &self.units[src].t.attacks[*atk];
@@ -195,6 +201,7 @@ impl Fight {
                     (_, true) => "heal_poison",
                     _ => "heal",
                 };
+                k.path = format!("{heal:03}");
             }
             Act::CreateSpellSlot { level } | Act::ConvertSpellSlot { level } => k.at_level = level.to_string(),
             Act::SpiritualWeaponMove { to } => k.point = vec![to.0, to.1],
@@ -736,6 +743,10 @@ impl Fight {
         };
         self.attack_candidates(u, false, &mut acts);
         self.lay_on_hands_candidates(u, &mut acts);
+        self.mount_action_candidates(u, &mut acts, true);
+        if self.r34_can_dismiss_sacred_weapon(u) {
+            acts.push(Act::DismissSacredWeapon);
+        }
         if self.can_divine_sense(u) {
             acts.push(Act::DivineSense);
         }
@@ -1419,7 +1430,10 @@ impl Fight {
                 Act::SteedGlare { target } => self.fear_rider_value(u, *target),
                 Act::FindSteed { .. } if !self.has_steed(u) => 4.0,
                 Act::FindSteed { .. } => SKIP_NATIVE,
-                Act::DivineSense => SKIP_NATIVE,
+                Act::DivineSense | Act::DismissSacredWeapon | Act::MountSteed { .. }
+                | Act::DismountSteed { .. } | Act::MoveSteed { .. }
+                | Act::SteedDash | Act::SteedDisengage | Act::SteedDodge
+                | Act::SteedFeyStep { .. } => SKIP_NATIVE,
                 Act::MagicWeapon { holder, .. } if self.allies(u, *holder) || u == *holder => 1.5,
                 Act::MagicWeapon { .. } => SKIP_NATIVE,
                 Act::SacredWeaponAttack { atk, target, .. } => {

@@ -135,7 +135,7 @@ impl Fight {
         &self, caster: usize, level: i32, free: bool, out: &mut Vec<Act>,
     ) {
         for holder in 0..self.units.len() {
-            if !self.lay_on_hands_in_reach(caster, holder) || !self.can_see(caster, holder) {
+            if !self.allies(caster, holder) || !self.lay_on_hands_in_reach(caster, holder) || !self.can_see(caster, holder) {
                 continue;
             }
             self.r34_weapon_handles(holder, |weapon| {
@@ -153,6 +153,7 @@ impl Fight {
         if !self.can_cast(caster, spell) || self.units[caster].incapacitated()
             || !self.units[caster].t.caster.as_ref().is_some_and(|s| s.spells.contains(&spell))
             || !self.cast_payments(caster, spell).contains(&(level, free))
+            || !self.allies(caster, holder)
             || !self.lay_on_hands_in_reach(caster, holder) || !self.can_see(caster, holder)
             || self.r34_magic_weapon_bonus(holder, weapon) > 0
         {
@@ -473,11 +474,8 @@ impl Fight {
             src, tgt: target,
             message: format!("is hit with {} (Bonus Action and {})", hit.spell.name(), payment),
         });
-        if self.units[target].dead() {
-            return;
-        }
         match hit.spell {
-            SpellId::SearingSmite => {
+            SpellId::SearingSmite if !self.units[target].dead() => {
                 let dc = self.spell_dc_for(src, hit.spell);
                 let obj = self.new_obj(hit.spell, ObjKind::SearingSmite { dice: hit.at_level, dc }, src, vec![target], true);
                 self.add_casted(src, target, obj, Some(60));
@@ -585,7 +583,7 @@ impl Fight {
         }
         let remaining = self.units[source].lay_on_hands_remaining;
         for target in 0..self.units.len() {
-            if !self.lay_on_hands_in_reach(source, target) || !self.can_see(source, target) {
+            if !self.lay_on_hands_in_reach(source, target) {
                 continue;
             }
             let missing = self.lay_on_hands_missing_hp(target);
@@ -786,6 +784,19 @@ mod tests {
         assert_eq!(f.attack_numbers(0, atk).0, ordinary + 3);
         f.r34_throw_weapon(0, held);
         assert_eq!(f.r34_sacred_weapon_light((5, 1)), 0);
+    }
+
+    #[test]
+    fn lay_on_hands_can_touch_an_unseen_creature_but_cannot_reach_through_a_wall() {
+        let mut f = fight(&["....."; 4], (2, 1), 34);
+        f.units[1].add_status(St::Invisible);
+        f.units[1].hp -= 2;
+        assert!(!f.can_see(0, 1));
+        assert!(f.available_moves(0).contains(&Act::LayOnHands { target: 1, heal: 2, cure_poison: false }));
+
+        let mut blocked = fight(&[".....", "..H..", ".....", "....."], (3, 1), 34);
+        blocked.units[1].hp -= 2;
+        assert!(!blocked.available_moves(0).contains(&Act::LayOnHands { target: 1, heal: 2, cure_poison: false }));
     }
 
     #[test]
