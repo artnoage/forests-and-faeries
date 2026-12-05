@@ -188,6 +188,14 @@ impl Fight {
                 k.ids = vec![self.units[*target].id.clone()];
                 k.mode = if *heal { "heal" } else { "harm" };
             }
+            Act::LayOnHands { target, heal, cure_poison } => {
+                k.ids = vec![self.units[*target].id.clone()];
+                k.mode = match (*heal, *cure_poison) {
+                    (0, true) => "cure",
+                    (_, true) => "heal_poison",
+                    _ => "heal",
+                };
+            }
             Act::CreateSpellSlot { level } | Act::ConvertSpellSlot { level } => k.at_level = level.to_string(),
             Act::SpiritualWeaponMove { to } => k.point = vec![to.0, to.1],
             Act::SpiritualWeaponAttack { target } => k.ids = vec![self.units[*target].id.clone()],
