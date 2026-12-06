@@ -569,10 +569,15 @@ pub enum SpellId {
     ShiningSmite,
     MagicWeapon,
     FindSteed,
+    // Rule 36: Warlock (Fiend Patron L1-L5)
+    EldritchBlast,
+    Hex,
+    HellishRebuke,
+    FalseLife,
 }
 
 impl SpellId {
-    pub const ALL: [SpellId; 62] = {
+    pub const ALL: [SpellId; 66] = {
         use SpellId::*;
         [
             SacredFlame, GuidingBolt, SpiritualWeapon, Bless, ShieldOfFaith, CureWounds, HealingWord, Aid, Command,
@@ -584,6 +589,7 @@ impl SpellId {
             Shillelagh, ProduceFlame, IceKnife, Longstrider, Barkskin, HoldPerson, ProtectionFromPoison,
             CallLightning, MistyStep, ShockingGrasp, Sleep, FogCloud, DivineFavor, Heroism,
             DivineSmite, SearingSmite, ShiningSmite, MagicWeapon, FindSteed,
+            EldritchBlast, Hex, HellishRebuke, FalseLife,
         ]
     };
 
@@ -743,6 +749,16 @@ pub struct Template {
     pub open_hand_technique: bool,
     pub slow_fall: bool,
     pub stunning_strike: bool,
+    // Rule 36 Warlock (Fiend Patron, SRD 5.2.1 pp. 70-76)
+    pub warlock_level: u8,
+    pub agonizing_blast: bool,
+    pub repelling_blast: bool,
+    pub eldritch_mind: bool,
+    pub devils_sight: bool,
+    pub fiendish_vigor: bool,
+    pub armor_of_shadows: bool,
+    pub one_with_shadows: bool,
+    pub dark_ones_blessing: bool,
     // Cleric
     /// Has `channel_divinity_count` (the digest's `cd`).
     pub channel_divinity: bool,
@@ -927,6 +943,14 @@ pub enum Feature {
     OpenHandTechnique,
     SlowFall,
     StunningStrike,
+    AgonizingBlast,
+    RepellingBlast,
+    EldritchMind,
+    DevilsSight,
+    FiendishVigor,
+    ArmorOfShadows,
+    OneWithShadows,
+    DarkOnesBlessing,
     Inert,
 }
 
@@ -988,6 +1012,15 @@ impl Feature {
             "open_hand_technique" => OpenHandTechnique,
             "slow_fall" => SlowFall,
             "stunning_strike" => StunningStrike,
+            "agonizing_blast" => AgonizingBlast,
+            "repelling_blast" => RepellingBlast,
+            "eldritch_mind" => EldritchMind,
+            "devils_sight" => DevilsSight,
+            "fiendish_vigor" => FiendishVigor,
+            "armor_of_shadows" => ArmorOfShadows,
+            "one_with_shadows" => OneWithShadows,
+            "dark_ones_blessing" => DarkOnesBlessing,
+            "pact_magic" | "eldritch_invocations" | "magical_cunning" | "otherworldly_patron" | "fiend_spells" => Inert,
             "unarmored_defense_monk" | "unarmored_movement" | "monastic_tradition" | "warrior_of_the_open_hand" => Inert,
             "blessed_warrior" | "paladins_smite" | "oath_of_devotion" | "faithful_steed" => Inert,
             "remarkable_athlete" => RemarkableAthlete,
@@ -1711,6 +1744,15 @@ impl Template {
             open_hand_technique: false,
             slow_fall: false,
             stunning_strike: false,
+            warlock_level: d.classes.get("warlock").copied().unwrap_or(0) as u8,
+            agonizing_blast: false,
+            repelling_blast: false,
+            eldritch_mind: false,
+            devils_sight: false,
+            fiendish_vigor: false,
+            armor_of_shadows: false,
+            one_with_shadows: false,
+            dark_ones_blessing: false,
             channel_divinity: false,
             turn_undead: false,
             divine_spark: false,
@@ -2055,6 +2097,17 @@ impl Template {
                 Feature::OpenHandTechnique => t.open_hand_technique = true,
                 Feature::SlowFall => t.slow_fall = true,
                 Feature::StunningStrike => t.stunning_strike = true,
+                Feature::AgonizingBlast => t.agonizing_blast = true,
+                Feature::RepellingBlast => t.repelling_blast = true,
+                Feature::EldritchMind => t.eldritch_mind = true,
+                Feature::DevilsSight => {
+                    t.devils_sight = true;
+                    t.darkvision = t.darkvision.max(120);
+                }
+                Feature::FiendishVigor => t.fiendish_vigor = true,
+                Feature::ArmorOfShadows => t.armor_of_shadows = true,
+                Feature::OneWithShadows => t.one_with_shadows = true,
+                Feature::DarkOnesBlessing => t.dark_ones_blessing = true,
                 Feature::ExtraAttack => {
                     let n = f.params.get("attacks").and_then(|v| v.as_i64()).unwrap_or(2);
                     t.extra_attacks = n.clamp(1, 8) as u8;
@@ -2443,19 +2496,22 @@ fn caster(sc: &SpellcastingDoc, t: &Template, metamagic: Vec<Mm>) -> Result<Cast
     }
     let spells = sc.spells.iter().map(|s| spell(s)).collect::<Result<Vec<_>, _>>()?;
     let reaction_spells = sc.reaction_spells.iter().map(|s| spell(s)).collect::<Result<Vec<_>, _>>()?;
-    if reaction_spells.iter().any(|&s| s != SpellId::Shield) || spells.contains(&SpellId::Shield) {
-        return Err("Shield is the only reaction spell implemented".into());
+    if reaction_spells.iter().any(|&s| !matches!(s, SpellId::Shield | SpellId::HellishRebuke))
+        || spells.iter().any(|&s| matches!(s, SpellId::Shield | SpellId::HellishRebuke))
+    {
+        return Err("Shield and Hellish Rebuke are the only reaction spells implemented".into());
     }
     // the engine's spell constants must agree with natural20's spell data
     for info in &sc.spell_info {
         let s = spell(&info.id)?;
+        let is_reaction = matches!(s, SpellId::Shield | SpellId::HellishRebuke);
         let bonus = match info.casting_time.as_str() {
             "1:action" => false,
             "1:bonus_action" => true,
-            "1:reaction" => s == SpellId::Shield,
+            "1:reaction" => is_reaction,
             other => return Err(format!("{}: casting time {other:?}", info.id)),
         };
-        if s.level() != info.level || (s != SpellId::Shield && s.bonus_action() != bonus) || s.concentration() != info.concentration {
+        if s.level() != info.level || (!is_reaction && s.bonus_action() != bonus) || s.concentration() != info.concentration {
             return Err(format!("{}: level / casting time / concentration differ from the engine's", info.id));
         }
     }
@@ -3313,17 +3369,19 @@ mod tests {
     #[test]
     fn global_pool_loads() {
         let pool = ContentPool::global();
-        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 53);
+        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 58);
         assert_eq!(pool.tid("guy_l3"), pool.tid("guy"));
         assert_eq!(pool.tid("ilyra_l2"), pool.tid("ilyra"));
         assert_eq!(pool.tid("vesper_l3"), pool.tid("vesper"));
         assert_eq!(pool.tid("sera_l3"), pool.tid("sera"));
         assert_eq!(pool.tid("kahiko_l3"), pool.tid("kahiko"));
+        assert_eq!(pool.tid("cassian_l3"), pool.tid("cassian"));
         for id in [
             "guy", "elion", "curogana", "mara", "ilyra", "vesper", "vesper_l1", "vesper_l2",
             "fighter_l5", "barbarian_l5", "cleric_l5", "wizard_l5", "sorcerer_l5", "bard_l5",
             "sera", "sera_l1", "sera_l2", "sera_l4", "sera_l5", "otherworldly_steed",
             "kahiko", "kahiko_l1", "kahiko_l2", "kahiko_l4", "kahiko_l5",
+            "cassian", "cassian_l1", "cassian_l2", "cassian_l4", "cassian_l5",
             "rogue_l1", "rogue_l2", "rogue_l3", "rogue_l4", "rogue_l5", "orc_fighter_l2", "orc_barbarian_l3", "orc_chief_l5", "orrin_valecourt", "homunculus", "animated_flying_sword", "flesh_golem",
             "skeleton", "zombie", "ghoul", "ghast", "specter", "shadow", "wight",
             "goblin_minion", "goblin_warrior", "goblin_boss", "mummy", "chruna",

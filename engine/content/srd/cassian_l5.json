@@ -1,0 +1,417 @@
+{
+  "schema": 1,
+  "id": "cassian_l5",
+  "base_id": "cassian",
+  "source": "srd-5.2.1",
+  "licence": "CC-BY-4.0",
+  "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
+  "provenance": {
+    "natural20_commit": "575cbc9cd6dda3cf8dbcf05793588c14af0ea124",
+    "exporter": "SRD 5.2.1 pp. 70-76, 83, 86; Rule 36 Warlock build",
+    "files": {}
+  },
+  "name": "Cassian Vance",
+  "side": "heroes",
+  "pc": true,
+  "size": "medium",
+  "races": [
+    "human"
+  ],
+  "classes": {
+    "warlock": 5
+  },
+  "ac": 13,
+  "max_hp": 38,
+  "speed": 30,
+  "climb_speed": 0,
+  "fly": false,
+  "hover": false,
+  "abilities": {
+    "str": 8,
+    "dex": 14,
+    "con": 14,
+    "int": 14,
+    "wis": 9,
+    "cha": 18
+  },
+  "saves": {
+    "str": -1,
+    "dex": 2,
+    "con": 2,
+    "int": 2,
+    "wis": 2,
+    "cha": 7
+  },
+  "skills": {
+    "acrobatics": 2,
+    "animal_handling": -1,
+    "arcana": 5,
+    "athletics": -1,
+    "deception": 4,
+    "history": 2,
+    "insight": 2,
+    "intimidation": 4,
+    "investigation": 5,
+    "medicine": -1,
+    "nature": 2,
+    "perception": 2,
+    "performance": 4,
+    "persuasion": 4,
+    "religion": 5,
+    "sleight_of_hand": 2,
+    "stealth": 2,
+    "survival": -1
+  },
+  "proficiency_bonus": 3,
+  "initiative": {
+    "bonus": 5,
+    "advantage": false
+  },
+  "passive_perception": 12,
+  "darkvision": 120,
+  "blindsight": 0,
+  "truesight": 0,
+  "damage": {
+    "resistances": [],
+    "vulnerabilities": [],
+    "immunities": []
+  },
+  "condition_immunities": [],
+  "tags": {
+    "undead": false,
+    "elf": false,
+    "object": false
+  },
+  "attacks": [
+    {
+      "name": "quarterstaff",
+      "type": "melee_attack",
+      "range": 5,
+      "range_max": 5,
+      "to_hit": 2,
+      "damage": "1d6-1",
+      "damage_type": "bludgeoning",
+      "ability": "str",
+      "proficient": true,
+      "additional": [],
+      "on_hit": [],
+      "save_attack": null,
+      "multiattack_group": null,
+      "masteries": [],
+      "riders": [],
+      "thrown": false,
+      "versatile": "1d8",
+      "item": "quarterstaff"
+    },
+    {
+      "name": "dagger",
+      "type": "melee_attack",
+      "range": 5,
+      "range_max": 5,
+      "to_hit": 5,
+      "damage": "1d4+2",
+      "damage_type": "piercing",
+      "ability": "finesse",
+      "proficient": true,
+      "additional": [],
+      "on_hit": [],
+      "save_attack": null,
+      "multiattack_group": null,
+      "masteries": [],
+      "riders": [],
+      "thrown": false,
+      "versatile": null,
+      "item": "dagger"
+    },
+    {
+      "name": "dagger",
+      "type": "ranged_attack",
+      "range": 20,
+      "range_max": 60,
+      "to_hit": 5,
+      "damage": "1d4+2",
+      "damage_type": "piercing",
+      "ability": "finesse",
+      "proficient": true,
+      "additional": [],
+      "on_hit": [],
+      "save_attack": null,
+      "multiattack_group": null,
+      "masteries": [],
+      "riders": [],
+      "thrown": true,
+      "versatile": null,
+      "item": "dagger"
+    },
+    {
+      "name": "unarmed_attack",
+      "type": "melee_attack",
+      "range": 5,
+      "range_max": 5,
+      "to_hit": 2,
+      "damage": "1-1",
+      "damage_type": "bludgeoning",
+      "ability": "str",
+      "proficient": true,
+      "additional": [],
+      "on_hit": [],
+      "save_attack": null,
+      "multiattack_group": null,
+      "masteries": [],
+      "riders": [],
+      "thrown": false,
+      "versatile": null,
+      "item": null
+    }
+  ],
+  "multiattack": [],
+  "melee_reach": 5,
+  "loadout": {
+    "equipment": [
+      {
+        "id": "leather_armor",
+        "type": "armor",
+        "hand_slots": 0.0
+      },
+      {
+        "id": "quarterstaff",
+        "type": "melee_attack",
+        "hand_slots": 1.0
+      },
+      {
+        "id": "dagger",
+        "type": "melee_attack",
+        "hand_slots": 0.5
+      }
+    ],
+    "spares": {
+      "dagger": 1
+    },
+    "wearing_armor": true
+  },
+  "features": [
+    {
+      "id": "pact_magic"
+    },
+    {
+      "id": "eldritch_invocations"
+    },
+    {
+      "id": "magical_cunning"
+    },
+    {
+      "id": "otherworldly_patron"
+    },
+    {
+      "id": "dark_ones_blessing"
+    },
+    {
+      "id": "fiend_spells"
+    },
+    {
+      "id": "ability_score_improvement"
+    },
+    {
+      "id": "eldritch_mind"
+    },
+    {
+      "id": "agonizing_blast"
+    },
+    {
+      "id": "repelling_blast"
+    },
+    {
+      "id": "fiendish_vigor"
+    },
+    {
+      "id": "devils_sight"
+    },
+    {
+      "id": "magic_initiate_cleric"
+    },
+    {
+      "id": "alert"
+    },
+    {
+      "id": "resourceful"
+    },
+    {
+      "id": "skillful"
+    },
+    {
+      "id": "versatile"
+    }
+  ],
+  "traits": [],
+  "spellcasting": {
+    "class": "warlock",
+    "level": 5,
+    "ability": "cha",
+    "attack": 7,
+    "dc": 15,
+    "slots": [
+      0,
+      0,
+      0,
+      2
+    ],
+    "spells": [
+      "eldritch_blast",
+      "poison_spray",
+      "sacred_flame",
+      "spare_the_dying",
+      "hex",
+      "protection_from_evil_and_good",
+      "misty_step",
+      "hold_person",
+      "hypnotic_pattern",
+      "healing_word",
+      "burning_hands",
+      "command",
+      "scorching_ray",
+      "fireball",
+      "false_life"
+    ],
+    "reaction_spells": [
+      "hellish_rebuke"
+    ],
+    "inert_spells": [
+      "prestidigitation",
+      "suggestion",
+      "stinking_cloud"
+    ],
+    "spell_info": [
+      {
+        "id": "eldritch_blast",
+        "name": "Eldritch Blast",
+        "level": 0,
+        "casting_time": "1:action",
+        "concentration": false
+      },
+      {
+        "id": "poison_spray",
+        "name": "Poison Spray",
+        "level": 0,
+        "casting_time": "1:action",
+        "concentration": false
+      },
+      {
+        "id": "sacred_flame",
+        "name": "Sacred Flame",
+        "level": 0,
+        "casting_time": "1:action",
+        "concentration": false
+      },
+      {
+        "id": "spare_the_dying",
+        "name": "Spare the Dying",
+        "level": 0,
+        "casting_time": "1:action",
+        "concentration": false
+      },
+      {
+        "id": "hex",
+        "name": "Hex",
+        "level": 1,
+        "casting_time": "1:bonus_action",
+        "concentration": true
+      },
+      {
+        "id": "protection_from_evil_and_good",
+        "name": "Protection from Evil and Good",
+        "level": 1,
+        "casting_time": "1:action",
+        "concentration": true
+      },
+      {
+        "id": "misty_step",
+        "name": "Misty Step",
+        "level": 2,
+        "casting_time": "1:bonus_action",
+        "concentration": false
+      },
+      {
+        "id": "hold_person",
+        "name": "Hold Person",
+        "level": 2,
+        "casting_time": "1:action",
+        "concentration": true
+      },
+      {
+        "id": "hypnotic_pattern",
+        "name": "Hypnotic Pattern",
+        "level": 3,
+        "casting_time": "1:action",
+        "concentration": true
+      },
+      {
+        "id": "healing_word",
+        "name": "Healing Word",
+        "level": 1,
+        "casting_time": "1:bonus_action",
+        "concentration": false
+      },
+      {
+        "id": "burning_hands",
+        "name": "Burning Hands",
+        "level": 1,
+        "casting_time": "1:action",
+        "concentration": false
+      },
+      {
+        "id": "command",
+        "name": "Command",
+        "level": 1,
+        "casting_time": "1:action",
+        "concentration": false
+      },
+      {
+        "id": "scorching_ray",
+        "name": "Scorching Ray",
+        "level": 2,
+        "casting_time": "1:action",
+        "concentration": false
+      },
+      {
+        "id": "fireball",
+        "name": "Fireball",
+        "level": 3,
+        "casting_time": "1:action",
+        "concentration": false
+      },
+      {
+        "id": "false_life",
+        "name": "False Life",
+        "level": 1,
+        "casting_time": "1:action",
+        "concentration": false
+      },
+      {
+        "id": "hellish_rebuke",
+        "name": "Hellish Rebuke",
+        "level": 1,
+        "casting_time": "1:reaction",
+        "concentration": false
+      }
+    ],
+    "free_casts": [
+      {
+        "spell": "healing_word",
+        "pool": "magic_initiate_cleric",
+        "uses": 1
+      },
+      {
+        "spell": "false_life",
+        "pool": "at_will",
+        "uses": 0,
+        "at_will": true
+      }
+    ],
+    "self_only": [
+      "false_life"
+    ],
+    "resources": {}
+  },
+  "has_poisoners_kit": false,
+  "healers_kit_uses": 0
+}

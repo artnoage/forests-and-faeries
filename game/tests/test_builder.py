@@ -613,7 +613,7 @@ def test_api_builder_options_preview_security_and_story_rejection(ff_app):
     opts = client.get('/api/builder/options')
     assert opts.status_code == 200
     odata = opts.get_json()
-    assert set(odata['classes']) == {'fighter', 'barbarian', 'rogue', 'cleric', 'wizard', 'sorcerer', 'bard', 'druid', 'paladin', 'monk'}
+    assert set(odata['classes']) == {'fighter', 'barbarian', 'rogue', 'cleric', 'wizard', 'sorcerer', 'bard', 'druid', 'paladin', 'monk', 'warlock'}
 
     # Preview requires CSRF
     no_csrf = post(client, '/api/builder/preview', state, {'recipe': base_bard(level=3)}, token='bad')
@@ -740,7 +740,7 @@ def test_unhashable_and_wrong_type_fields_return_400_and_preserve_session(ff_app
                 if key == 'l4_asi' and bad == {} and base['level'] < 4:
                     continue
                 if key in ('purchases', 'class_skills', 'skilled_skills', 'lore_skills',
-                           'expertise', 'metamagic', 'weapon_masteries', 'equipped_weapons',
+                           'expertise', 'metamagic', 'eldritch_invocations', 'weapon_masteries', 'equipped_weapons',
                            'class_cantrips', 'class_prepared', 'wizard_spellbook', 'prior_spellbook',
                            'evocation_savant', 'mi_cleric_cantrips', 'mi_wizard_cantrips', 'wild_shape_forms') and bad == []:
                     continue
@@ -1044,6 +1044,7 @@ def test_every_offered_origin_class_combination_is_completable_l1_to_l3():
                                 'primal_order': 'warden' if cid == 'druid' else None,
                                 'land_terrain': 'temperate' if cid == 'druid' else None,
                                 'metamagic': ['empowered_spell', 'heightened_spell'] if cid == 'sorcerer' else [],
+                                'eldritch_invocations': ['eldritch_mind', 'agonizing_blast', 'repelling_blast'] if cid == 'warlock' else [],
                                 'weapon_masteries': (['shortsword', 'dagger'] if cid == 'rogue' else (list(builder.MASTERY_WEAPONS[:cls['weapon_mastery_count']]) if cid in ('fighter', 'barbarian', 'paladin') else [])),
                                 'class_equip_choice': 'A',
                                 'bg_equip_choice': 'A',

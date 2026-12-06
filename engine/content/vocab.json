@@ -116,7 +116,8 @@
       "see_invisibility": 20,
       "vicious_mockery": 21,
       "starry_wisp": 22,
-      "bardic_inspiration": 23
+      "bardic_inspiration": 23,
+      "hex": 24
     },
     "creatures": {
       "guy": 0,
@@ -176,7 +177,8 @@
       "ape": 54,
       "sera": 55,
       "otherworldly_steed": 56,
-      "kahiko": 57
+      "kahiko": 57,
+      "cassian": 58
     },
     "classes": {
       "fighter": 0,
@@ -188,7 +190,8 @@
       "rogue": 6,
       "druid": 7,
       "paladin": 8,
-      "monk": 9
+      "monk": 9,
+      "warlock": 10
     },
     "attacks": {
       "greatsword": 0,
@@ -392,7 +395,20 @@
       "open_hand_technique": 151,
       "slow_fall": 152,
       "stunning_strike": 153,
-      "skilled": 154
+      "skilled": 154,
+      "pact_magic": 155,
+      "eldritch_invocations": 156,
+      "magical_cunning": 157,
+      "otherworldly_patron": 158,
+      "agonizing_blast": 159,
+      "repelling_blast": 160,
+      "eldritch_mind": 161,
+      "devils_sight": 162,
+      "fiendish_vigor": 163,
+      "armor_of_shadows": 164,
+      "one_with_shadows": 165,
+      "dark_ones_blessing": 166,
+      "fiend_spells": 167
     },
     "spells": {
       "sacred_flame": 0,
@@ -455,7 +471,11 @@
       "divine_smite": 57,
       "divine_favor": 58,
       "shining_smite": 59,
-      "find_steed": 60
+      "find_steed": 60,
+      "eldritch_blast": 61,
+      "hex": 62,
+      "hellish_rebuke": 63,
+      "false_life": 64
     },
     "characters": {
       "guy": 0,
@@ -478,7 +498,8 @@
       "orrin_valecourt": 17,
       "druid": 18,
       "sera": 19,
-      "kahiko": 20
+      "kahiko": 20,
+      "cassian": 21
     }
   }
 }

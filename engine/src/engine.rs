@@ -18,7 +18,7 @@ use crate::tape::{Ev, Placement, StateDigest, UnitDigest};
 use crate::trace::{RollMode, Trace};
 
 pub const MAX_ROUNDS: i32 = 50;
-pub const CURRENT_RULE_VERSION: i32 = 35;
+pub const CURRENT_RULE_VERSION: i32 = 36;
 
 /// Zero-allocation iterator over a creature's `s x s` grid cells in Natural20
 /// `Map.entity_squares_at_pos` order (`ox` outer `0..s`, `oy` inner `0..s`).
@@ -174,6 +174,8 @@ pub struct Unit {
     pub(crate) riding: Option<usize>,
     // Rule 35 Monk state & Stunning Strike trackers
     pub(crate) monk_state: Option<Box<crate::rule35::MonkState>>,
+    // Rule 36 Warlock state (lazy; None for non-Warlocks)
+    pub(crate) warlock_state: Option<Box<crate::rule36::WarlockState>>,
     pub(crate) stunned_by: Vec<usize>,
     pub(crate) stun_pass_half_speed_by: Vec<usize>,
     pub(crate) stun_pass_next_adv_by: Vec<usize>,
@@ -602,6 +604,8 @@ pub enum Act {
     StepOfTheWindDash,
     StepOfTheWindDisengageDash,
     UncannyMetabolism,
+    /// Rule 36 Warlock Bonus Action: transfer active Hex to a new target on a later turn (SRD p. 138).
+    HexTransfer { target: usize },
     /// Rule 35 Monk `select_reaction` choices (never turn candidates).
     DeflectAttacksReaction,
     DeflectAttacksRedirect { target: usize },
@@ -735,6 +739,7 @@ impl Act {
             Act::StepOfTheWindDash => "step_of_the_wind_dash",
             Act::StepOfTheWindDisengageDash => "step_of_the_wind_disengage_dash",
             Act::UncannyMetabolism => "uncanny_metabolism",
+            Act::HexTransfer { .. } => "hex_transfer",
             Act::DeflectAttacksReaction => "deflect_attacks",
             Act::DeflectAttacksRedirect { .. } => "deflect_attacks_redirect",
             Act::OpenHandChoice { mode } => match mode {
@@ -895,6 +900,8 @@ pub struct Fight {
     /// Fights with `any_large == false` skip all multi-square checks and Template dereferences.
     pub any_large: bool,
     pub(crate) interactive_champion: Option<usize>,
+    /// Recursion guard for Rule 36 Hellish Rebuke damage-triggered reaction.
+    pub(crate) r36_in_hellish_rebuke: bool,
     /// The map, shared by every fight on it.
     pub grid: Arc<Grid>,
     pub units: Vec<Unit>,
@@ -1019,6 +1026,7 @@ impl Unit {
             steed: None,
             riding: None,
             monk_state: None,
+            warlock_state: None,
             stunned_by: Vec::new(),
             stun_pass_half_speed_by: Vec::new(),
             stun_pass_next_adv_by: Vec::new(),
@@ -1178,6 +1186,7 @@ impl Fight {
             rule_version: CURRENT_RULE_VERSION,
             any_large,
             interactive_champion: None,
+            r36_in_hellish_rebuke: false,
             grid,
             units,
             occ,
@@ -3313,6 +3322,7 @@ impl Fight {
             Act::StepOfTheWindDash => self.r35_do_step_of_the_wind(src, false),
             Act::StepOfTheWindDisengageDash => self.r35_do_step_of_the_wind(src, true),
             Act::UncannyMetabolism => self.r35_apply_uncanny_metabolism(src),
+            Act::HexTransfer { target } => self.r36_exec_hex_transfer(src, *target),
             Act::DeflectAttacksReaction
             | Act::DeflectAttacksRedirect { .. }
             | Act::OpenHandChoice { .. }
@@ -5137,7 +5147,12 @@ impl Fight {
                 Some(base_applied)
             } else {
                 mastery_damage_dealt = self.adjusted_damage(tgt, amount, effective_damage_type).unwrap_or(0);
-                self.damage_event(src, tgt, amount, effective_damage_type, crit, &mut hs)
+                if self.rule_version >= 36 && self.r36_hex_active_on(src, tgt) {
+                    if amount != 0 && src != tgt { self.resolve_trigger(src, HookEv::DealtDamage); }
+                    self.r36_take_damage_with_hex(src, tgt, amount, effective_damage_type, crit, Some(&mut hs))
+                } else {
+                    self.damage_event(src, tgt, amount, effective_damage_type, crit, &mut hs)
+                }
             };
             if let (Some(idx), Some(buf)) = (ev_idx, &mut self.web_events) {
                 if let crate::web_events::WebEv::AttackOutcome { applied_damage, .. } = &mut buf[idx] {
@@ -5724,7 +5739,7 @@ impl Fight {
         (t.immune & dt.bit() == 0) && (t.vulnerable & dt.bit() != 0) && !self.resists(u, dt)
     }
 
-    fn adjusted_damage(&self, u: usize, dmg: i32, dt: Dmg) -> Option<i32> {
+    pub(crate) fn adjusted_damage(&self, u: usize, dmg: i32, dt: Dmg) -> Option<i32> {
         let t = &self.units[u].t;
         if t.immune & dt.bit() != 0 { return None; }
         let amount = match (self.resists(u, dt), t.vulnerable & dt.bit() != 0) {
@@ -5735,7 +5750,7 @@ impl Fight {
         Some(amount.max(0))
     }
 
-    fn apply_adjusted_damage(&mut self, u: usize, mut total: i32, dt: Dmg, critical: bool,
+    pub(crate) fn apply_adjusted_damage(&mut self, u: usize, mut total: i32, dt: Dmg, critical: bool,
                              hit_state: Option<&mut HitState>, attacker: Option<usize>) -> Option<i32> {
         let t = self.units[u].t.clone();
         // Rule 26: damage absorbed by temporary hit points is still damage
@@ -5759,6 +5774,11 @@ impl Fight {
             && self.units[u].has_reaction()
         {
             self.units[u].pools_init = true;
+            if self.rule_version >= 36 {
+                if let Some(att) = attacker {
+                    self.r36_try_hellish_rebuke(u, att);
+                }
+            }
         }
         let hp_before = self.units[u].hp;
         let already_down = if self.rule_version >= 32 {
@@ -5900,6 +5920,9 @@ impl Fight {
         if self.units[u].hp <= 0 {
             self.units[u].hp = 0;
         }
+        if self.rule_version >= 36 && hp_before > 0 && self.units[u].hp <= 0 && !already_down {
+            self.r36_on_unit_dropped(u, attacker);
+        }
         if total > 0 {
             if let Some(att) = attacker {
                 if !self.units[u].charmed_by.is_empty() {
@@ -5926,7 +5949,8 @@ impl Fight {
             return;
         }
         let dc = 10.max(damage.div_euclid(2));
-        let (save, roll) = self.save_with_dc(u, Ability::Con, dc, false, 0, false, false, false);
+        let eldritch_mind = self.rule_version >= 36 && self.units[u].t.eldritch_mind;
+        let (save, roll) = self.save_with_dc(u, Ability::Con, dc, false, 0, false, false, eldritch_mind);
         let obj = &self.objs[c as usize];
         let spell = obj.spell;
         let label = obj.conc_label();
@@ -6310,11 +6334,15 @@ impl Fight {
                         if self.rule_version >= 35 && u.t.focus_max > 0 {
                             m.insert("monks_focus".to_string(), i32::from(self.r35_focus_remaining(i)));
                         }
+                        if self.rule_version >= 36 && u.t.warlock_level >= 2 {
+                            m.insert("magical_cunning".to_string(), 1);
+                        }
                         if self.divine_sense_active(i) {
                             m.insert("divine_sense_until".to_string(), u.divine_sense_until.unwrap());
                         }
                         if m.is_empty() { None } else { Some(m) }
                     },
+                    hx: self.r36_hex_digest(i),
                     sp: sorcerer.then_some(u.sorcery_points),
                     isc: sorcerer.then_some(u.innate_sorcery),
                     isu: if sorcerer { u.innate_until } else { None },
@@ -6379,6 +6407,10 @@ impl Fight {
                 if self.rule_version >= 9 && c.free { s.push_str(":free"); }
                 if let Some(word) = c.cmd {
                     s.push_str(&format!(":cmd={}", word.key()));
+                }
+                if self.rule_version >= 36 && c.spell == SpellId::Hex {
+                    let ab = c.hex_ability.unwrap_or(Ability::Str);
+                    s.push_str(&format!(":ab={}", crate::rule36::hex_ability_key(ab)));
                 }
                 if let Some(mm) = c.mm {
                     if let Some(ht) = c.heightened_target.filter(|_| c.point.is_some() || c.multi) {
@@ -6452,6 +6484,7 @@ impl Fight {
             Act::StepOfTheWindDash => "step_of_the_wind:dash".to_string(),
             Act::StepOfTheWindDisengageDash => "step_of_the_wind:disengage_dash".to_string(),
             Act::UncannyMetabolism => "uncanny_metabolism".to_string(),
+            Act::HexTransfer { target } => format!("hex_transfer:>{}", self.units[*target].id),
             Act::DeflectAttacksReaction => "deflect_attacks:reaction".to_string(),
             Act::DeflectAttacksRedirect { target } => format!("deflect_attacks_redirect:>{}", self.units[*target].id),
             Act::OpenHandChoice { mode } => match mode {

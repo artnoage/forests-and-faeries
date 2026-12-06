@@ -9,6 +9,7 @@ export const ASSET_VERSIONS = Object.freeze({
   'models/blink_dog.glb': '0bb8015afe29',
   'models/boar.glb': '2aaf8c0b2a31',
   'models/bugbear_warrior.glb': 'eae2a2718f59',
+  'models/cassian.glb': '21af0e643341',
   'models/chruna.glb': '42255971af5f',
   'models/curogana.glb': '180adead51bb',
   'models/dryad.glb': '557ade7f9446',

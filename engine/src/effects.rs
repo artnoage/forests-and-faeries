@@ -69,6 +69,8 @@ pub enum EffKey {
     Heroism,
     SearingSmite,
     ShiningSmite,
+    Hex,
+    AbilityCheckAdvantageModifier,
 }
 
 impl EffKey {
@@ -102,6 +104,8 @@ impl EffKey {
             EffKey::Heroism => "heroism",
             EffKey::SearingSmite => "searing_smite",
             EffKey::ShiningSmite => "shining_smite",
+            EffKey::Hex => "hex",
+            EffKey::AbilityCheckAdvantageModifier => "ability_check_advantage_modifier",
         }
     }
 }
@@ -207,6 +211,8 @@ pub enum ObjKind {
     StarryWisp { target: usize, armed: bool },
     /// `BardicInspiration` die held by recipient (1 hour; SRD 5.2.1).
     BardicInspiration { target: usize, die: crate::content::Dice },
+    /// Rule 36: Hex (Concentration on caster; +1d6 Necrotic on attack hits & ability check Disadvantage).
+    Hex { target: usize, ability: crate::content::Ability },
     /// Rule 27: Beacon of Hope (Concentration on caster; buffs all targets).
     BeaconOfHope,
     /// Rule 27: Protection from Energy (Concentration on caster; Resistance to `dt`).
@@ -362,6 +368,9 @@ impl Fight {
             if self.rule_version >= 29 {
                 self.r29_clear_concentration(u);
             }
+            if self.rule_version >= 36 && matches!(self.objs[obj as usize].kind, ObjKind::Hex { .. }) {
+                self.r36_clear_hex(u);
+            }
         }
         if matches!(
             self.objs[obj as usize].kind,
@@ -370,7 +379,7 @@ impl Fight {
                 | ObjKind::FaerieFire
                 | ObjKind::BeaconOfHope
                 | ObjKind::ProtectionFromEnergy { .. }
-                | ObjKind::HypnoticPattern | ObjKind::Heroism { .. }
+                | ObjKind::HypnoticPattern | ObjKind::Heroism { .. } | ObjKind::Hex { .. }
         ) {
             let targets = self.objs[obj as usize].targets.clone();
             let is_hp = matches!(self.objs[obj as usize].kind, ObjKind::HypnoticPattern);
@@ -558,6 +567,14 @@ impl Fight {
                 }
                 self.objs[obj as usize].ended = true;
                 self.remove_effect(target, obj);
+            }
+            ObjKind::Hex { .. } => {
+                if self.objs[obj as usize].ended {
+                    return;
+                }
+                self.objs[obj as usize].ended = true;
+                let source = self.objs[obj as usize].source;
+                self.r36_clear_hex(source);
             }
         }
     }

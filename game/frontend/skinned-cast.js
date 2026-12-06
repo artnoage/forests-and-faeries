@@ -23,6 +23,8 @@ export const CAST_MODELS = Object.freeze({
   sera:        Object.freeze({ file: 'models/sera.glb',        height: 1.28, group: 'hero', walkSpeed: 0.960, runSpeed: 2.0211 }),
   // Kahiko (Human Warrior of the Open Hand Monk): unarmed strikes play `punch` and `kick`, Focus stances play `cast` / `guard`
   kahiko:      Object.freeze({ file: 'models/kahiko.glb',      height: 1.28, group: 'hero', walkSpeed: 0.960, runSpeed: 2.0211 }),
+  // Cassian Vance (Human Fiend Patron Warlock): twisted sapphire staff in left hand, Eldritch Blast & Hex play `cast`
+  cassian:     Object.freeze({ file: 'models/cassian.glb',     height: 1.30, group: 'hero', walkSpeed: 0.975, runSpeed: 2.0526 }),
   // Uncle Orrin Valecourt (Human Wizard, monster-side PC sheet)
   orrin:       Object.freeze({ file: 'models/orrin.glb',       height: 1.12, group: 'monster', walkSpeed: 0.840, runSpeed: 1.768 }),
   // Undead (all 8 project-original SRD 5.2.1 figures)
@@ -119,8 +121,9 @@ export function resolveCastKey(unit) {
     if (hero === 'rogue' || hero.startsWith('rogue_')) return 'naniya';
     if (hero === 'druid' || hero.startsWith('druid_') || hero === 'iak') return 'iak';
     if (hero === 'monk' || hero.startsWith('monk_') || hero === 'kahiko') return 'kahiko';
+    if (hero === 'warlock' || hero.startsWith('warlock_') || hero === 'cassian') return 'cassian';
     if (kind === 'mage' || unit.model?.base === 'mage') return hero === 'curogana' ? 'curogana' : 'ilyra';
-    return hero === 'guy' ? 'guy' : hero === 'elion' ? 'elion' : hero === 'chruna' ? 'chruna' : hero === 'vesper' ? 'vesper' : hero === 'naniya' ? 'naniya' : hero === 'iak' ? 'iak' : hero === 'sera' ? 'sera' : hero === 'kahiko' ? 'kahiko' : 'mara';
+    return hero === 'guy' ? 'guy' : hero === 'elion' ? 'elion' : hero === 'chruna' ? 'chruna' : hero === 'vesper' ? 'vesper' : hero === 'naniya' ? 'naniya' : hero === 'iak' ? 'iak' : hero === 'sera' ? 'sera' : hero === 'kahiko' ? 'kahiko' : hero === 'cassian' ? 'cassian' : 'mara';
   }
   if (kind === 'skeleton') return 'skeleton';
   if (kind === 'goblin') return 'goblin';

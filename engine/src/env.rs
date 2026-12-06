@@ -729,7 +729,8 @@ impl Env {
                 | ObjKind::ViciousMockery { target }
                 | ObjKind::StarryWisp { target, .. }
                 | ObjKind::BardicInspiration { target, .. }
-                | ObjKind::ProtectionFromEnergy { target, .. } => *target = m(*target),
+                | ObjKind::ProtectionFromEnergy { target, .. }
+                | ObjKind::Hex { target, .. } => *target = m(*target),
                 ObjKind::BeaconOfHope | ObjKind::HypnoticPattern | ObjKind::Spell
                 | ObjKind::Force { .. }
                 | ObjKind::Blur

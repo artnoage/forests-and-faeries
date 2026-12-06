@@ -46,6 +46,7 @@ MAX_LEVEL_BY_CLASS: dict[str, int] = {
     'druid': 5,
     'paladin': 5,
     'monk': 5,
+    'warlock': 5,
 }
 # SRD 5.2.1 p. 24 "Starting Equipment at Higher Levels": Level 5 adds +625 GP (500 + 5*25 GP); L2-L4 add +0 GP.
 HIGHER_LEVEL_BONUS_CP: dict[int, int] = {1: 0, 2: 0, 3: 0, 4: 0, 5: 62500}
@@ -98,10 +99,11 @@ ALLOWED_MODELS = (
     {'id': 'iak', 'label': 'Druid (Oak Staff & Wooden Shield)', 'default_class': 'druid'},
     {'id': 'sera', 'label': 'Paladin (Longsword & Shield)', 'default_class': 'paladin'},
     {'id': 'kahiko', 'label': 'Monk (Bare-Handed)', 'default_class': 'monk'},
+    {'id': 'cassian', 'label': 'Warlock (Sapphire Staff & Grimoire)', 'default_class': 'warlock'},
 )
 ALLOWED_MODEL_IDS = frozenset(m['id'] for m in ALLOWED_MODELS)
 
-CASTER_CLASSES = frozenset({'cleric', 'wizard', 'sorcerer', 'bard', 'druid', 'paladin'})
+CASTER_CLASSES = frozenset({'cleric', 'wizard', 'sorcerer', 'bard', 'druid', 'paladin', 'warlock'})
 NON_CASTER_CLASSES = frozenset({'fighter', 'barbarian', 'rogue', 'monk'})
 
 # Exact SRD 5.2.1 classes (Levels 1-3, zero new combat rules)
@@ -167,6 +169,41 @@ CLASSES: dict[str, dict[str, Any]] = {
                 'cp': 1100,
             },
             'B': {'label': 'Package B: 50 GP (buy your own gear)', 'items': [], 'cp': 5000},
+        },
+    },
+    # SRD 5.2.1 pp. 70–76 (Warlock — Fiend Patron, levels 1–5).
+    'warlock': {
+        'id': 'warlock',
+        'name': 'Warlock',
+        'hit_die': 8,
+        'saves': ('wis', 'cha'),
+        'armor_training': ('light',),
+        'weapon_proficiencies': ('simple',),
+        'skill_count': 2,
+        'skills': ('arcana', 'deception', 'history', 'intimidation', 'investigation', 'nature', 'religion'),
+        'subclass_id': 'fiend_patron',
+        'subclass_name': 'Fiend Patron',
+        'max_level': 5,
+        'casting_ability': 'cha',
+        'cantrip_counts': {1: 2, 2: 2, 3: 2, 4: 3, 5: 3},
+        'spell_slots': {1: (0, 1), 2: (0, 2), 3: (0, 0, 2), 4: (0, 0, 2), 5: (0, 0, 0, 2)},
+        'prepared_counts': {1: 2, 2: 3, 3: 4, 4: 5, 5: 6},
+        'invocation_counts': {1: 1, 2: 3, 3: 3, 4: 3, 5: 5},
+        'always_prepared_l3': ('burning_hands', 'command', 'scorching_ray', 'suggestion'),
+        'always_prepared_l5': ('fireball', 'stinking_cloud'),
+        'weapon_mastery_count': 0,
+        'default_model': 'cassian',
+        'recommended_array': {'str': 8, 'dex': 13, 'con': 14, 'int': 12, 'wis': 10, 'cha': 15},
+        'starting_equipment': {
+            'A': {
+                'label': "Package A: Leather Armor, Sickle, 2 Daggers, Arcane Focus, Book (Occult Lore), Scholar's Pack, 15 GP",
+                'items': [
+                    ('leather_armor', 1), ('sickle', 1), ('dagger', 2),
+                    ('arcane_focus', 1), ('book_occult', 1), ('scholars_pack', 1),
+                ],
+                'cp': 1500,
+            },
+            'B': {'label': 'Package B: 100 GP (buy your own gear)', 'items': [], 'cp': 10000},
         },
     },
     'fighter': {
@@ -925,6 +962,7 @@ PACK_ITEM_LABELS: dict[str, str] = {
     'explorers_pack': "Explorer's Pack",
     'priests_pack': "Priest's Pack",
     'scholars_pack': "Scholar's Pack",
+    'book_occult': 'Book (Occult Lore)',
     'entertainers_pack': "Entertainer's Pack",
     'holy_symbol': 'Holy Symbol',
     'arcane_focus': 'Arcane Focus (Crystal)',
@@ -959,12 +997,18 @@ SPELLS: dict[str, dict[str, Any]] = {
     'magic_weapon': {'name': 'Magic Weapon', 'level': 2, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('paladin',), 'combat': True, 'attack_roll': False},
     'shining_smite': {'name': 'Shining Smite', 'level': 2, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('paladin',), 'combat': True, 'attack_roll': False, 'after_hit': True},
     'zone_of_truth': {'name': 'Zone of Truth', 'level': 2, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': False, 'lists': ('paladin',), 'combat': False, 'attack_roll': False},
+    # Rule 36 Warlock spells (SRD 5.2.1 pp. 127, 130, 137-138, 169)
+    'eldritch_blast': {'name': 'Eldritch Blast', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('warlock',), 'combat': True, 'attack_roll': True, 'native_abilities': ('cha',)},
+    'hex': {'name': 'Hex', 'level': 1, 'school': 'enchantment', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('warlock',), 'combat': True, 'attack_roll': False},
+    'hellish_rebuke': {'name': 'Hellish Rebuke', 'level': 1, 'school': 'evocation', 'casting_time': '1:reaction', 'concentration': False, 'lists': ('warlock',), 'combat': True, 'reaction': True, 'attack_roll': False},
+    'false_life': {'name': 'False Life', 'level': 1, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'warlock'), 'combat': True, 'attack_roll': False},
+    'suggestion': {'name': 'Suggestion', 'level': 2, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': True, 'lists': ('bard', 'sorcerer', 'warlock', 'wizard'), 'combat': False, 'attack_roll': False},
     # Cantrips (combat-active)
     'sacred_flame': {'name': 'Sacred Flame', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric',), 'combat': True, 'attack_roll': False},
     'spare_the_dying': {'name': 'Spare the Dying', 'level': 0, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'druid'), 'combat': True, 'attack_roll': False},
     'acid_splash': {'name': 'Acid Splash', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
     'firebolt': {'name': 'Fire Bolt', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': True, 'native_abilities': ('int', 'cha')},
-    'poison_spray': {'name': 'Poison Spray', 'level': 0, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'druid'), 'combat': True, 'attack_roll': True, 'native_abilities': ('int', 'wis', 'cha')},
+    'poison_spray': {'name': 'Poison Spray', 'level': 0, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'druid', 'warlock'), 'combat': True, 'attack_roll': True, 'native_abilities': ('int', 'wis', 'cha')},
     'ray_of_frost': {'name': 'Ray of Frost', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': True, 'native_abilities': ('int', 'cha')},
     'sorcerous_burst': {'name': 'Sorcerous Burst', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('sorcerer',), 'combat': True, 'attack_roll': True, 'native_abilities': ('cha',)},
     'starry_wisp': {'name': 'Starry Wisp', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('bard', 'druid'), 'combat': True, 'attack_roll': True, 'native_abilities': ('cha', 'wis')},
@@ -974,17 +1018,17 @@ SPELLS: dict[str, dict[str, Any]] = {
     'thaumaturgy': {'name': 'Thaumaturgy', 'level': 0, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric',), 'combat': False, 'attack_roll': False},
     'resistance': {'name': 'Resistance', 'level': 0, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'druid'), 'combat': False, 'attack_roll': False},
     'mending': {'name': 'Mending', 'level': 0, 'school': 'transmutation', 'casting_time': '1:minute', 'concentration': False, 'lists': ('cleric', 'wizard', 'sorcerer', 'bard', 'druid'), 'combat': False, 'attack_roll': False},
-    'mage_hand': {'name': 'Mage Hand', 'level': 0, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard'), 'combat': False, 'attack_roll': False},
-    'minor_illusion': {'name': 'Minor Illusion', 'level': 0, 'school': 'illusion', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard'), 'combat': False, 'attack_roll': False},
+    'mage_hand': {'name': 'Mage Hand', 'level': 0, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard', 'warlock'), 'combat': False, 'attack_roll': False},
+    'minor_illusion': {'name': 'Minor Illusion', 'level': 0, 'school': 'illusion', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard', 'warlock'), 'combat': False, 'attack_roll': False},
     'elementalism': {'name': 'Elementalism', 'level': 0, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': False, 'attack_roll': False},
-    'prestidigitation': {'name': 'Prestidigitation', 'level': 0, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard'), 'combat': False, 'attack_roll': False},
+    'prestidigitation': {'name': 'Prestidigitation', 'level': 0, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard', 'warlock'), 'combat': False, 'attack_roll': False},
     # Level 1 (combat-active)
     'bless': {'name': 'Bless', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'paladin'), 'combat': True, 'attack_roll': False},
     'command': {'name': 'Command', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'bard', 'paladin'), 'combat': True, 'attack_roll': False},
     'cure_wounds': {'name': 'Cure Wounds', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid', 'paladin'), 'combat': True, 'attack_roll': False},
     'guiding_bolt': {'name': 'Guiding Bolt', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric',), 'combat': True, 'attack_roll': True, 'native_abilities': ('wis',)},
     'healing_word': {'name': 'Healing Word', 'level': 1, 'school': 'evocation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid'), 'combat': True, 'attack_roll': False},
-    'protection_from_evil_and_good': {'name': 'Protection from Evil and Good', 'level': 1, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'wizard', 'paladin'), 'combat': True, 'attack_roll': False},
+    'protection_from_evil_and_good': {'name': 'Protection from Evil and Good', 'level': 1, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'wizard', 'paladin', 'warlock'), 'combat': True, 'attack_roll': False},
     'sanctuary': {'name': 'Sanctuary', 'level': 1, 'school': 'abjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('cleric',), 'combat': True, 'attack_roll': False},
     'shield_of_faith': {'name': 'Shield of Faith', 'level': 1, 'school': 'abjuration', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('cleric', 'paladin'), 'combat': True, 'attack_roll': False},
     'burning_hands': {'name': 'Burning Hands', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
@@ -1005,7 +1049,7 @@ SPELLS: dict[str, dict[str, Any]] = {
     'spiritual_weapon': {'name': 'Spiritual Weapon', 'level': 2, 'school': 'evocation', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('cleric',), 'combat': True, 'attack_roll': True, 'native_abilities': ('wis',)},
     'blur': {'name': 'Blur', 'level': 2, 'school': 'illusion', 'casting_time': '1:action', 'concentration': True, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
     'dragons_breath': {'name': "Dragon's Breath", 'level': 2, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
-    'invisibility': {'name': 'Invisibility', 'level': 2, 'school': 'illusion', 'casting_time': '1:action', 'concentration': True, 'lists': ('wizard', 'sorcerer', 'bard'), 'combat': True, 'attack_roll': False},
+    'invisibility': {'name': 'Invisibility', 'level': 2, 'school': 'illusion', 'casting_time': '1:action', 'concentration': True, 'lists': ('wizard', 'sorcerer', 'bard', 'warlock'), 'combat': True, 'attack_roll': False},
     'scorching_ray': {'name': 'Scorching Ray', 'level': 2, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': True, 'native_abilities': ('int', 'cha')},
     'see_invisibility': {'name': 'See Invisibility', 'level': 2, 'school': 'divination', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard'), 'combat': True, 'attack_roll': False},
     'shatter': {'name': 'Shatter', 'level': 2, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard'), 'combat': True, 'attack_roll': False},
@@ -1016,7 +1060,7 @@ SPELLS: dict[str, dict[str, Any]] = {
     'lightning_bolt': {'name': 'Lightning Bolt', 'level': 3, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
     'mass_healing_word': {'name': 'Mass Healing Word', 'level': 3, 'school': 'abjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('cleric', 'bard'), 'combat': True, 'attack_roll': False},
     'revivify': {'name': 'Revivify', 'level': 3, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'druid'), 'combat': True, 'attack_roll': False, 'requires_diamond_300gp': True},
-    'hypnotic_pattern': {'name': 'Hypnotic Pattern', 'level': 3, 'school': 'illusion', 'casting_time': '1:action', 'concentration': True, 'lists': ('bard', 'sorcerer', 'wizard'), 'combat': True, 'attack_roll': False},
+    'hypnotic_pattern': {'name': 'Hypnotic Pattern', 'level': 3, 'school': 'illusion', 'casting_time': '1:action', 'concentration': True, 'lists': ('bard', 'sorcerer', 'wizard', 'warlock'), 'combat': True, 'attack_roll': False},
     'beacon_of_hope': {'name': 'Beacon of Hope', 'level': 3, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric',), 'combat': True, 'attack_roll': False},
     'protection_from_energy': {'name': 'Protection from Energy', 'level': 3, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'sorcerer', 'wizard', 'druid'), 'combat': True, 'attack_roll': False},
     # Level 3 (sheet-only / inert for now)
@@ -1033,8 +1077,8 @@ SPELLS: dict[str, dict[str, Any]] = {
     'longstrider': {'name': 'Longstrider', 'level': 1, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': False, 'lists': ('druid', 'wizard', 'bard'), 'combat': True, 'attack_roll': False},
     'sleep': {'name': 'Sleep', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': True, 'lists': ('wizard', 'sorcerer', 'bard'), 'combat': True, 'attack_roll': False},
     'barkskin': {'name': 'Barkskin', 'level': 2, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('druid',), 'combat': True, 'attack_roll': False},
-    'hold_person': {'name': 'Hold Person', 'level': 2, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid', 'cleric', 'wizard', 'sorcerer', 'bard'), 'combat': True, 'attack_roll': False},
-    'misty_step': {'name': 'Misty Step', 'level': 2, 'school': 'conjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
+    'hold_person': {'name': 'Hold Person', 'level': 2, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid', 'cleric', 'wizard', 'sorcerer', 'bard', 'warlock'), 'combat': True, 'attack_roll': False},
+    'misty_step': {'name': 'Misty Step', 'level': 2, 'school': 'conjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'warlock'), 'combat': True, 'attack_roll': False},
     'protection_from_poison': {'name': 'Protection from Poison', 'level': 2, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('druid', 'cleric', 'paladin'), 'combat': True, 'attack_roll': False},
     'web': {'name': 'Web', 'level': 2, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('wizard', 'sorcerer'), 'combat': False, 'attack_roll': False},
     'call_lightning': {'name': 'Call Lightning', 'level': 3, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid',), 'combat': True, 'attack_roll': False},
@@ -1047,7 +1091,7 @@ RECIPE_ALLOWED_KEYS = frozenset({
     'background', 'bg_asi_mode', 'bg_asi', 'l4_asi_mode', 'l4_asi', 'ability_method', 'base_abilities',
     'class_skills', 'species_skill', 'versatile_feat', 'skilled_skills',
     'primal_knowledge_skill', 'lore_skills', 'expertise', 'scholar_skill',
-    'fighting_style', 'divine_order', 'primal_order', 'land_terrain', 'wild_shape_forms', 'metamagic', 'weapon_masteries',
+    'fighting_style', 'divine_order', 'primal_order', 'land_terrain', 'wild_shape_forms', 'metamagic', 'weapon_masteries', 'eldritch_invocations',
     'class_equip_choice', 'bg_equip_choice', 'purchases',
     'equipped_armor', 'equipped_shield', 'equipped_weapons',
     'class_cantrips', 'class_prepared', 'wizard_spellbook', 'prior_spellbook', 'evocation_savant',
@@ -1667,6 +1711,8 @@ def validate_and_derive(
             err('expertise', 'Only Rogues and Level 2+ Bards select Expertise here.')
         if recipe.get('lore_skills') not in (None, []):
             err('lore_skills', 'Only Level 3 College of Lore Bards select lore_skills.')
+    if class_id != 'warlock' and recipe.get('eldritch_invocations') not in (None, []):
+        err('eldritch_invocations', 'Only Warlocks select Eldritch Invocations.')
 
     # Wizard L2 Scholar (sheet-only Expertise)
     scholar_skill = recipe.get('scholar_skill')
@@ -2362,6 +2408,39 @@ def validate_and_derive(
                 {'id': 'extra_attack', 'attacks': 2},
                 {'id': 'stunning_strike'},
             ])
+    elif class_id == 'warlock':
+        features.extend([
+            {'id': 'pact_magic'},
+            {'id': 'eldritch_invocations'},
+        ])
+        if level >= 2:
+            features.append({'id': 'magical_cunning'})
+        if level >= 3:
+            features.extend([
+                {'id': 'otherworldly_patron'},
+                {'id': 'dark_ones_blessing'},
+                {'id': 'fiend_spells'},
+            ])
+        if level >= 4:
+            features.append({'id': 'ability_score_improvement'})
+        need_inv = cls['invocation_counts'][level]
+        default_invs = (
+            ['eldritch_mind'] if level == 1
+            else ['eldritch_mind', 'agonizing_blast', 'repelling_blast'] if level <= 4
+            else ['eldritch_mind', 'agonizing_blast', 'repelling_blast', 'fiendish_vigor', 'devils_sight']
+        )
+        raw_invs = recipe.get('eldritch_invocations')
+        inv_picks = _clean_str_list(raw_invs, 'eldritch_invocations', errors, max_len=8) if raw_invs is not None else default_invs
+        valid_invs = {'eldritch_mind', 'armor_of_shadows'}
+        if level >= 2:
+            valid_invs.update({'agonizing_blast', 'repelling_blast', 'fiendish_vigor', 'devils_sight'})
+        if level >= 5:
+            valid_invs.add('one_with_shadows')
+        if len(inv_picks) != need_inv or len(set(inv_picks)) != need_inv or any(i not in valid_invs for i in inv_picks):
+            err('eldritch_invocations', f'Level {level} Warlock must pick {need_inv} distinct legal Eldritch Invocations.')
+        else:
+            for inv in inv_picks:
+                features.append({'id': inv})
     elif class_id == 'barbarian':
         features.append({
             'id': 'rage', 'uses': 3 if level >= 3 else 2, 'damage': 2,
@@ -2576,6 +2655,39 @@ def validate_and_derive(
                 free_casts_doc.append({'spell': 'divine_smite', 'pool': 'paladins_smite', 'uses': 1})
             if level >= 5:
                 free_casts_doc.append({'spell': 'find_steed', 'pool': 'faithful_steed', 'uses': 1})
+        self_only_spells: list[str] = []
+        if class_id == 'warlock':
+            inv_ids = {f['id'] for f in features}
+            if 'fiendish_vigor' in inv_ids:
+                if 'false_life' not in action_spells:
+                    action_spells.append('false_life')
+                    info = SPELLS['false_life']
+                    spell_info_list.append({
+                        'id': 'false_life', 'name': info['name'], 'level': info['level'],
+                        'casting_time': info['casting_time'], 'concentration': info['concentration'],
+                    })
+                free_casts_doc.append({'spell': 'false_life', 'pool': 'at_will', 'uses': 0, 'at_will': True})
+                self_only_spells.append('false_life')
+            if 'armor_of_shadows' in inv_ids:
+                if 'mage_armor' not in action_spells:
+                    action_spells.append('mage_armor')
+                    info = SPELLS['mage_armor']
+                    spell_info_list.append({
+                        'id': 'mage_armor', 'name': info['name'], 'level': info['level'],
+                        'casting_time': info['casting_time'], 'concentration': info['concentration'],
+                    })
+                free_casts_doc.append({'spell': 'mage_armor', 'pool': 'at_will', 'uses': 0, 'at_will': True})
+                self_only_spells.append('mage_armor')
+            if 'one_with_shadows' in inv_ids:
+                if 'invisibility' not in action_spells:
+                    action_spells.append('invisibility')
+                    info = SPELLS['invisibility']
+                    spell_info_list.append({
+                        'id': 'invisibility', 'name': info['name'], 'level': info['level'],
+                        'casting_time': info['casting_time'], 'concentration': info['concentration'],
+                    })
+                free_casts_doc.append({'spell': 'invisibility', 'pool': 'at_will', 'uses': 0, 'at_will': True})
+                self_only_spells.append('invisibility')
         if holy_water_qty > 0:
             resources['holy_water'] = holy_water_qty
         if diamond_300gp_qty > 0:
@@ -2599,6 +2711,8 @@ def validate_and_derive(
             'free_casts': free_casts_doc,
             'resources': resources,
         }
+        if self_only_spells:
+            spellcasting_doc['self_only'] = self_only_spells
 
     resistances: list[str] = []
     if species_id == 'tiefling' and lineage_id == 'abyssal':
@@ -2606,6 +2720,8 @@ def validate_and_derive(
     darkvision = sp['darkvision']
     if lineage_id and lineage_id in sp['lineages']:
         darkvision = sp['lineages'][lineage_id].get('darkvision', darkvision)
+    if class_id == 'warlock' and any(f['id'] == 'devils_sight' for f in features):
+        darkvision = max(darkvision, 120)
 
     content_doc = {
         'schema': 1,

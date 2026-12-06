@@ -123,7 +123,7 @@ impl Fight {
 
         self.consume_spell(caster, &Cast {
             spell, at_level: level, free, targets: Vec::new(), multi: false, point: Some(pos),
-            mm: None, heightened_target: None, dt: None, cmd: None,
+            mm: None, heightened_target: None, dt: None, cmd: None, hex_ability: None,
         });
         self.resolve_trigger(caster, HookEv::SpellCast);
         if let Some(prior) = self.owned_steed(caster) {

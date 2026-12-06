@@ -166,7 +166,7 @@ impl Fight {
         }
         self.consume_spell(caster, &Cast {
             spell, at_level: level, free, targets: vec![holder], multi: false, point: None,
-            mm: None, heightened_target: None, dt: None, cmd: None,
+            mm: None, heightened_target: None, dt: None, cmd: None, hex_ability: None,
         });
         self.resolve_trigger(caster, HookEv::SpellCast);
         let now = self.gt();
@@ -453,7 +453,7 @@ impl Fight {
         let dice = self.roll_dice(src, tag, count * if hit.is_crit { 2 } else { 1 }, sides);
         self.consume_spell(src, &Cast {
             spell, at_level, free, targets: vec![target], multi: false, point: None,
-            mm: None, heightened_target: None, dt: None, cmd: None,
+            mm: None, heightened_target: None, dt: None, cmd: None, hex_ability: None,
         });
         self.resolve_trigger(src, HookEv::SpellCast);
         if spell.concentration() {

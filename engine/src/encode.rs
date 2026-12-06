@@ -726,7 +726,7 @@ pub fn act_kind_index(a: &Act) -> usize {
         Act::Stand => 4,
         Act::SecondWind | Act::UncannyMetabolism => 5,
         Act::ActionSurge => 6,
-        Act::Spell(_) | Act::MagicWeapon { .. } | Act::FindSteed { .. } => 7,
+        Act::Spell(_) | Act::MagicWeapon { .. } | Act::FindSteed { .. } | Act::HexTransfer { .. } => 7,
         Act::TurnUndead | Act::DivineSense | Act::SacredWeaponAttack { .. } | Act::DismissSacredWeapon => 8,
         Act::DivineSpark { .. } | Act::SteedHeal { .. } | Act::SteedGlare { .. } => 9,
         Act::SteedFeyStep { .. } => 0,
@@ -3316,6 +3316,11 @@ fn encode_cand(cx: &Ctx, a: usize, act: &Act, row: &mut [f32], tg: &mut Targets)
             row[ai!("heals")] = 1.0;
             row[ai!("targets_self")] = 1.0;
         }
+        Act::HexTransfer { target } => {
+            row[ai!("uses_bonus_action")] = 1.0;
+            row[ai!("range_div120")] = 90.0 / 120.0;
+            tg.add(*target);
+        }
         Act::DeflectAttacksReaction => {
             row[ai!("targets_self")] = 1.0;
         }
@@ -4219,10 +4224,51 @@ fn spell_row(cx: &Ctx, a: usize, c: &Cast, row: &mut [f32], tg: &mut Targets, es
             row[ai!("heals")] = 1.0;
             row[ai!("range_div120")] = 5.0 / 120.0;
         }
+        EldritchBlast => {
+            row[ai!("ranged")] = 1.0;
+            row[ai!("range_div120")] = 1.0;
+            let cha = if unit.t.agonizing_blast {
+                crate::content::ability_mod(unit.t.abil[crate::content::Ability::Cha.idx()])
+            } else {
+                0
+            };
+            for &t in &c.targets {
+                tg.add(t);
+            }
+            for &(t, m) in &tg.list[..tg.len] {
+                spell_attack_damage(
+                    f,
+                    unit.pos,
+                    a,
+                    t,
+                    f.kind_for_spell(a, s, ranged(120)),
+                    1,
+                    10,
+                    cha,
+                    Dmg::Force,
+                    m as f64,
+                    row,
+                    est,
+                );
+            }
+        }
+        Hex => {
+            row[ai!("range_div120")] = 90.0 / 120.0;
+            if let Some(t) = t0 {
+                tg.add(t);
+            }
+        }
+        HellishRebuke => {
+            row[ai!("range_div120")] = 60.0 / 120.0;
+            dmg_desc(row, Dice::new(2 + (at - 1).max(0), 10, 0), Dmg::Fire);
+            if let Some(t) = t0 {
+                tg.add(t);
+            }
+        }
         Bless | ShieldOfFaith | ProtectionFromEvilAndGood | Sanctuary | MageArmor | Blur | DragonsBreath
         | LesserRestoration | SpareTheDying | Shield | Invisibility | SeeInvisibility
         | BeaconOfHope | ProtectionFromEnergy | DivineFavor | Heroism
-        | DivineSmite | SearingSmite | ShiningSmite | MagicWeapon | FindSteed => {
+        | DivineSmite | SearingSmite | ShiningSmite | MagicWeapon | FindSteed | FalseLife => {
             row[ai!("buff")] = 1.0;
             if s == SeeInvisibility && matches!(cx.version, Version::V5 | Version::V6) {
                 row[ai!("spell_see_invisibility")] = 1.0;

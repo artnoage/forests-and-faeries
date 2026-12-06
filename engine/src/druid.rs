@@ -935,7 +935,7 @@ impl Fight {
                 multi: false,
                 point,
                 mm: None, heightened_target: None,
-                dt: None, cmd: None
+                dt: None, cmd: None, hex_ability: None
             }))
         };
         let my_team = self.units[u].team;
@@ -990,7 +990,7 @@ impl Fight {
                                 multi: true,
                                 point: None,
                                 mm: None, heightened_target: None,
-                                dt: None, cmd: None
+                                dt: None, cmd: None, hex_ability: None
                             })));
                             let mut k = k_size;
                             while k > 0 && idx[k - 1] == pool.len() - (k_size - (k - 1)) {
@@ -1071,7 +1071,7 @@ impl Fight {
                                     point: None,
                                     mm: None,
                                     heightened_target: None,
-                                    dt: None, cmd: None
+                                    dt: None, cmd: None, hex_ability: None
                                 })));
                             }
                             let mut k = need;

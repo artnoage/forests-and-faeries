@@ -905,6 +905,19 @@ impl Fight {
                     out.push((vec![t], false, None, dt));
                 }
             }
+            EldritchBlast => {
+                let n = self.r36_eldritch_blast_beams(u);
+                let pool = self.acquire_targets(u, 120, TargetTypes::Enemies);
+                if n <= 1 {
+                    for &t in &pool {
+                        out.push((vec![t], false, None, None));
+                    }
+                } else {
+                    for combo in Fight::multisets_inner(&pool, n, None) {
+                        out.push((combo, true, None, None));
+                    }
+                }
+            }
             MagicMissile | ScorchingRay => {
                 let (n, range) = if spell == MagicMissile { (3 + (at_level - 1), 120) } else { (3 + (at_level - 2).max(0), 120) };
                 let mut pool = self.acquire_targets(u, range, TargetTypes::Enemies);
@@ -1174,6 +1187,19 @@ impl Fight {
                         _ => None,
                     };
                     out.push((vec![t], false, None, dt));
+                }
+            }
+            EldritchBlast => {
+                let n = self.r36_eldritch_blast_beams(u);
+                let pool = self.acquire_targets(u, 120, TargetTypes::Enemies);
+                if n <= 1 {
+                    for &t in &pool {
+                        out.push((vec![t], false, None, None));
+                    }
+                } else {
+                    for combo in Fight::multisets(&pool, n) {
+                        out.push((combo, true, None, None));
+                    }
                 }
             }
             MagicMissile | ScorchingRay => {
@@ -2925,7 +2951,7 @@ impl Fight {
                 multi: false,
                 point: None,
                 mm: None, heightened_target: None,
-                dt: None, cmd: None
+                dt: None, cmd: None, hex_ability: None
             }));
             let chosen = self.select_reaction(t, vec![act]);
             chosen.as_ref()?;

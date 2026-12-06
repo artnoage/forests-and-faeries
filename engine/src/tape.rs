@@ -149,6 +149,9 @@ pub struct UnitDigest {
     /// Resource pools (`entity.resources`) that exist.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pools: Option<std::collections::BTreeMap<String, i32>>,
+    /// Rule 36: active Hex state `[target_uid, ability, can_transfer]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hx: Option<(String, String, bool)>,
     /// Sorcery Points, Innate Sorcery uses and its end (game time).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sp: Option<i32>,

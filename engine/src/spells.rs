@@ -49,6 +49,8 @@ pub struct Cast {
     pub dt: Option<Dmg>,
     /// Rule 33: 5-word Command directive (Approach/Drop/Flee/Grovel/Halt; None for rule <= 32).
     pub cmd: Option<crate::reactions::CommandWord>,
+    /// Rule 36: Hex ability choice (Str/Dex/Con/Int/Wis/Cha; None for non-Hex spells).
+    pub hex_ability: Option<Ability>,
 }
 
 /// The unpaid damage rerolls and targets still to choose in one casting.
@@ -222,6 +224,10 @@ impl SpellId {
             ShiningSmite => "shining_smite",
             MagicWeapon => "magic_weapon",
             FindSteed => "find_steed",
+            EldritchBlast => "eldritch_blast",
+            Hex => "hex",
+            HellishRebuke => "hellish_rebuke",
+            FalseLife => "false_life",
         }
     }
 
@@ -271,6 +277,10 @@ impl SpellId {
             ShiningSmite => "Shining Smite",
             MagicWeapon => "Magic Weapon",
             FindSteed => "Find Steed",
+            EldritchBlast => "Eldritch Blast",
+            Hex => "Hex",
+            HellishRebuke => "Hellish Rebuke",
+            FalseLife => "False Life",
             _ => self.key(),
         }
     }
@@ -279,7 +289,8 @@ impl SpellId {
         use SpellId::*;
         match self {
             SacredFlame | SpareTheDying | SorcerousBurst | Firebolt | RayOfFrost | AcidSplash
-                | ViciousMockery | StarryWisp | PoisonSpray | Shillelagh | ProduceFlame | ShockingGrasp => 0,
+                | ViciousMockery | StarryWisp | PoisonSpray | Shillelagh | ProduceFlame | ShockingGrasp
+                | EldritchBlast => 0,
             SpiritualWeapon | Aid | LesserRestoration | Shatter | ScorchingRay | DragonsBreath
                 | Blur | Invisibility | SeeInvisibility | Barkskin | HoldPerson | ProtectionFromPoison | MistyStep | ShiningSmite | MagicWeapon | FindSteed => 2,
             Fireball | LightningBolt | MassHealingWord | Revivify | HypnoticPattern | BeaconOfHope
@@ -295,7 +306,7 @@ impl SpellId {
             self,
             SpiritualWeapon | ShieldOfFaith | HealingWord | Sanctuary | LesserRestoration | DragonsBreath
                 | MassHealingWord | Shillelagh | ProduceFlame | Barkskin | MistyStep | DivineFavor
-                | DivineSmite | SearingSmite | ShiningSmite | MagicWeapon
+                | DivineSmite | SearingSmite | ShiningSmite | MagicWeapon | Hex
         )
     }
 
@@ -306,6 +317,7 @@ impl SpellId {
             SpiritualWeapon | Bless | ShieldOfFaith | ProtectionFromEvilAndGood | DragonsBreath
                 | Blur | Invisibility | Entangle | FaerieFire | HypnoticPattern | BeaconOfHope
                 | ProtectionFromEnergy | HoldPerson | CallLightning | Sleep | FogCloud | Heroism | ShiningSmite
+                | Hex
         )
     }
 
@@ -317,7 +329,7 @@ impl SpellId {
             Bless | ShieldOfFaith | CureWounds | HealingWord | Aid | ProtectionFromEvilAndGood | Sanctuary
                 | SpareTheDying | LesserRestoration | DragonsBreath | Blur | Shield | MageArmor
                 | Invisibility | SeeInvisibility | MassHealingWord | Revivify | BeaconOfHope
-                | ProtectionFromEnergy | DivineFavor | Heroism | MagicWeapon | FindSteed
+                | ProtectionFromEnergy | DivineFavor | Heroism | MagicWeapon | FindSteed | FalseLife
         )
     }
 
@@ -510,7 +522,7 @@ impl Fight {
     pub(crate) fn save_fail_probability_ex(&self, t: usize, ab: Ability, dc: i32, extra_adv: bool, extra_dis: bool) -> f64 {
         let unit = &self.units[t];
         if matches!(ab, Ability::Str | Ability::Dex) {
-            if unit.has(St::Paralyzed) {
+            if unit.has(St::Paralyzed) || (self.rule_version >= 35 && unit.has(St::Stunned)) {
                 return 1.0;
             }
             if !unit.conscious() {
@@ -893,7 +905,12 @@ impl Fight {
         if spell.consumed_diamond() && unit.diamond < 1 {
             return false;
         }
-        if spell == SpellId::Shield || spell.is_post_hit_smite() || (self.rule_version < 34 && matches!(spell, SpellId::DivineFavor | SpellId::Heroism | SpellId::MagicWeapon | SpellId::FindSteed)) {
+        if spell == SpellId::Shield
+            || spell == SpellId::HellishRebuke
+            || spell.is_post_hit_smite()
+            || (self.rule_version < 34 && matches!(spell, SpellId::DivineFavor | SpellId::Heroism | SpellId::MagicWeapon | SpellId::FindSteed))
+            || (self.rule_version < 36 && matches!(spell, SpellId::EldritchBlast | SpellId::Hex | SpellId::FalseLife))
+        {
             return false;
         }
         let needs_slot = level > 0 && !is_at_will && (self.rule_version < 4 || !unit.free_casts.contains(&spell));
@@ -999,6 +1016,7 @@ impl Fight {
             StarryWisp => (60, TargetTypes::Enemies, 1, 1),
             PoisonSpray => (30, TargetTypes::Enemies, 1, 1),
             Heroism => (5, TargetTypes::AlliesSelf, 1 + extra, 1),
+            Hex => (90, TargetTypes::Enemies, 1, 1),
             _ => (0, TargetTypes::Enemies, 0, 0),
         }
     }
@@ -1065,7 +1083,11 @@ impl Fight {
         let fixed_lvl = caster
             .and_then(|c| c.spell_levels.iter().find(|&&(s, _)| s == spell).map(|&(_, l)| l))
             .unwrap_or(base);
-        let is_at_will = caster.is_some_and(|c| c.at_will.contains(&spell));
+        let is_at_will = caster.is_some_and(|c| c.at_will.contains(&spell))
+            && !(self.rule_version >= 36
+                && spell == SpellId::Invisibility
+                && unit.t.one_with_shadows
+                && !self.r36_one_with_shadows_usable(u));
         let mut payments = Vec::new();
         if is_at_will || unit.free_casts.contains(&spell) {
             payments.push((fixed_lvl, true));
@@ -1086,7 +1108,13 @@ impl Fight {
         // the built targets: (targets, tuple target, point, damage type)
         let mut builds: Vec<(Vec<usize>, bool, Option<Pos>, Option<Dmg>)> = Vec::new();
         let (range, types, num, min) = self.spell_param(u, spell, at_level);
-        if spell == SpellId::DivineFavor {
+        if spell == SpellId::DivineFavor || spell == SpellId::FalseLife {
+            builds.push((vec![u], false, None, None));
+        } else if self.rule_version >= 36 && free && spell == SpellId::MageArmor && self.units[u].t.armor_of_shadows {
+            if !self.units[u].t.wearing_armor {
+                builds.push((vec![u], false, None, None));
+            }
+        } else if self.rule_version >= 36 && free && spell == SpellId::Invisibility && self.units[u].t.one_with_shadows {
             builds.push((vec![u], false, None, None));
         } else if num > 0 {
             let pool = if self.rule_version >= 18 && matches!(spell, SpellId::StarryWisp | SpellId::PoisonSpray) {
@@ -1151,12 +1179,28 @@ impl Fight {
                         spell, at_level, free,
                         targets: targets.clone(), multi, point,
                         mm: None, heightened_target: None, dt, cmd: Some(word),
+                        hex_ability: None,
+                    };
+                    self.metamagic_variants(u, &cast, out);
+                    out.push(Act::Spell(Box::new(cast)));
+                }
+            } else if self.rule_version >= 36 && spell == SpellId::Hex {
+                for ab in crate::rule36::ALL_HEX_ABILITIES {
+                    let cast = Cast {
+                        spell, at_level, free,
+                        targets: targets.clone(), multi, point,
+                        mm: None, heightened_target: None, dt, cmd: None,
+                        hex_ability: Some(ab),
                     };
                     self.metamagic_variants(u, &cast, out);
                     out.push(Act::Spell(Box::new(cast)));
                 }
             } else {
-                let cast = Cast { spell, at_level, free, targets, multi, point, mm: None, heightened_target: None, dt, cmd: None };
+                let cast = Cast {
+                    spell, at_level, free, targets, multi, point,
+                    mm: None, heightened_target: None, dt, cmd: None,
+                    hex_ability: None,
+                };
                 self.metamagic_variants(u, &cast, out);
                 out.push(Act::Spell(Box::new(cast)));
             }
@@ -1403,6 +1447,50 @@ impl Fight {
                     POINTLESS
                 }
             }
+            EldritchBlast => {
+                let Some(&t) = c.targets.first() else { return 0.0 };
+                let agonizing = self.units[u].t.agonizing_blast;
+                let cha_mod = if agonizing {
+                    ability_mod(self.units[u].t.abil[Ability::Cha.idx()])
+                } else {
+                    0
+                };
+                let wk = self.kind_for_spell(u, c.spell, WeaponKind::spell_ranged(120));
+                let ((adv, dis), _) = self.attack_roll_modifiers(u, t, wk);
+                let mode = if adv && !dis {
+                    crate::trace::RollMode::Advantage
+                } else if dis && !adv {
+                    crate::trace::RollMode::Disadvantage
+                } else {
+                    crate::trace::RollMode::Normal
+                };
+                let atk_mod = self.units[u].t.caster.as_ref().map_or(0, |cs| cs.spell_attack);
+                let ac = self.attack_ac(self.units[u].pos, t);
+                let p_hit = crate::dice::prob_at_least(20, atk_mod, ac, mode);
+                p_hit * crate::dice::expected(1, 10, cha_mod)
+            }
+            HellishRebuke => {
+                let Some(&t) = c.targets.first() else { return 0.0 };
+                let dc = self.spell_dc_for(u, c.spell);
+                let unit = &self.units[t];
+                let adv = unit.t.magic_resistance;
+                let dis = self.is_restrained(t);
+                let mode = if adv && !dis {
+                    crate::trace::RollMode::Advantage
+                } else if dis && !adv {
+                    crate::trace::RollMode::Disadvantage
+                } else {
+                    crate::trace::RollMode::Normal
+                };
+                let p_save = if unit.has(St::Paralyzed) || unit.has(St::Stunned) || !unit.conscious() {
+                    0.0
+                } else {
+                    crate::dice::prob_at_least(20, unit.save_mod(Ability::Dex), dc, mode)
+                };
+                let dice = 2 + (c.at_level - 1).max(0);
+                (1.0 - p_save) * crate::dice::expected(dice, 10, 0)
+            }
+            Hex | FalseLife => 0.0,
             DivineFavor => {
                 let opponents = (0..self.units.len()).any(|t| self.opposing(u, t) && self.units[t].conscious());
                 if !opponents || self.has_effect(u, EffKey::DivineFavor) { POINTLESS } else { 2.5 }
@@ -1918,7 +2006,8 @@ impl Fight {
             | Act::Shove { .. }
             | Act::Help { .. }
             | Act::Hide
-            | Act::Ready { .. } => POINTLESS,
+            | Act::Ready { .. }
+            | Act::HexTransfer { .. } => POINTLESS,
             Act::ShakeAwake { target } => {
                 if self.opposing(u, *target) {
                     POINTLESS
@@ -2455,7 +2544,7 @@ impl Fight {
         self.acquire_targets(caster, 120, TargetTypes::Enemies).into_iter().map(|target| {
             Act::Spell(Box::new(Cast {
                 spell: SpellId::ScorchingRay, at_level: rays.level, free: rays.free,
-                targets: vec![target], multi: false, point: None, mm: rays.metamagic, heightened_target: None, dt: None, cmd: None
+                targets: vec![target], multi: false, point: None, mm: rays.metamagic, heightened_target: None, dt: None, cmd: None, hex_ability: None
             }))
         }).collect()
     }
@@ -2494,6 +2583,16 @@ impl Fight {
         }
         if crate::druid::is_rule29_spell(c.spell) {
             self.do_rule29_spell(u, c);
+            return;
+        }
+        if self.rule_version >= 36 && matches!(c.spell, EldritchBlast | Hex | FalseLife) {
+            match c.spell {
+                EldritchBlast => self.r36_cast_eldritch_blast(u, c),
+                Hex => self.r36_cast_hex(u, c),
+                FalseLife => self.r36_cast_false_life(u, c),
+                _ => unreachable!(),
+            }
+            self.consume_spell(u, c);
             return;
         }
         if c.spell == ScorchingRay {
@@ -3753,7 +3852,20 @@ impl Fight {
                 dmg_roll_fmt,
             });
         }
-        let app = self.damage_event(src, t, amount, dt, crit, hs);
+        let app = if self.rule_version >= 36
+            && save.is_none()
+            && hit
+            && !halved
+            && spell_style != "magic_missile"
+            && self.r36_hex_active_on(src, t)
+        {
+            if amount != 0 && src != t {
+                self.resolve_trigger(src, HookEv::DealtDamage);
+            }
+            self.r36_take_damage_with_hex(src, t, amount, dt, crit, Some(hs))
+        } else {
+            self.damage_event(src, t, amount, dt, crit, hs)
+        };
         if crit {
             self.offer_champion_movement(src);
         }
@@ -4073,7 +4185,7 @@ mod r29_turn_undead_tests {
                 dt: None,
                 mm: None, heightened_target: None,
                 multi: false,
-                cmd: None,
+                cmd: None, hex_ability: None,
             },
         );
         assert!(f.units[wight].concentration.is_some());

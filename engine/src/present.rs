@@ -32,7 +32,7 @@ use crate::tape::{DrawVal, Ev, Placement};
 use crate::trace::Trace;
 use crate::web_events::{DeathSave, SaveOutcome, WebEv};
 
-pub const CURRENT_WEB_REPLAY_VERSION: u8 = 38;
+pub const CURRENT_WEB_REPLAY_VERSION: u8 = 39;
 
 pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
     match replay_version {
@@ -136,7 +136,7 @@ pub(crate) struct CustomHeroMeta {
     pub doc: Arc<ContentDoc>,
 }
 
-const ALLOWED_CUSTOM_MODELS: &[&str] = &["guy", "mara", "elion", "curogana", "ilyra", "chruna", "vesper", "naniya", "iak", "sera", "kahiko"];
+const ALLOWED_CUSTOM_MODELS: &[&str] = &["guy", "mara", "elion", "curogana", "ilyra", "chruna", "vesper", "naniya", "iak", "sera", "kahiko", "cassian"];
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct LevelInput {
@@ -2564,7 +2564,7 @@ impl WebArena {
                         mm: None,
                         heightened_target: None,
                         dt: None,
-                        cmd: None,
+                        cmd: None, hex_ability: None,
                     }))
                 } else {
                     Act::Attack { atk: 0, target: trigger_unit, reaction: true }
@@ -4774,6 +4774,9 @@ impl WebArena {
                 Act::UncannyMetabolism if self.replay_version >= 38 => {
                     items.push((src, "uncanny_metabolism", "FOCUS"));
                 }
+                Act::HexTransfer { .. } if self.replay_version >= 39 => {
+                    items.push((src, "hex", "HEX"));
+                }
                 _ => {}
             }
         }
@@ -5162,6 +5165,7 @@ impl WebArena {
                     non_spell.push(Act::DivineSense);
                 }
                 f.r35_monk_candidates(actor, &mut non_spell);
+                f.r36_push_hex_transfer_candidates(actor, &mut non_spell);
                 if unit.t.nimble_escape.is_some() && unit.bonus > 0 {
                     non_spell.push(Act::DisengageBonus);
                 }

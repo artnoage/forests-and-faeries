@@ -1068,7 +1068,7 @@ impl Fight {
                         mm: None,
                         heightened_target: None,
                         dt: None,
-                        cmd: None,
+                        cmd: None, hex_ability: None,
                     };
                     self.do_cast_reaction_free_slot(readier, &cast);
                 }

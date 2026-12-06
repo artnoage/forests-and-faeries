@@ -44,6 +44,12 @@
     will_o_wisp: "Will-o'-Wisp",
     martial_arts: 'Martial Arts', unarmored_defense_monk: 'Unarmored Defense',
     monks_focus: "Monk's Focus", flurry_of_blows: 'Flurry of Blows',
+    pact_magic: 'Pact Magic', eldritch_invocations: 'Eldritch Invocations',
+    agonizing_blast: 'Agonizing Blast', repelling_blast: 'Repelling Blast',
+    eldritch_mind: 'Eldritch Mind', devils_sight: "Devil's Sight",
+    fiendish_vigor: 'Fiendish Vigor', armor_of_shadows: 'Armor of Shadows',
+    one_with_shadows: 'One with Shadows', dark_ones_blessing: "Dark One's Blessing",
+    fiend_spells: 'Fiend Spells', magical_cunning: 'Magical Cunning',
     patient_defense: 'Patient Defense', step_of_the_wind: 'Step of the Wind',
     unarmored_movement: 'Unarmored Movement', uncanny_metabolism: 'Uncanny Metabolism',
     deflect_attacks: 'Deflect Attacks', warrior_of_the_open_hand: 'Warrior of the Open Hand',
@@ -60,7 +66,7 @@
 
   const HERO_MODEL_PORTRAIT = {
     guy: 'fighter', mara: 'fighter', chruna: 'barbarian', naniya: 'rogue',
-    elion: 'cleric', ilyra: 'mage', curogana: 'sorcerer', vesper: 'bard', iak: 'dryad', sera: 'fighter', kahiko: 'fighter',
+    elion: 'cleric', ilyra: 'mage', curogana: 'sorcerer', vesper: 'bard', iak: 'dryad', sera: 'fighter', kahiko: 'fighter', cassian: 'mage',
   };
 
   function portraitSymbol(unit) {

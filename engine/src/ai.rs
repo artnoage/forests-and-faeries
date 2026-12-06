@@ -149,7 +149,8 @@ impl Fight {
             Act::SteedFeyStep { destination } => k.point = vec![destination.0, destination.1],
             Act::MartialArtsUnarmed { target }
             | Act::FlurryOfBlows { target }
-            | Act::DeflectAttacksRedirect { target } => {
+            | Act::DeflectAttacksRedirect { target }
+            | Act::HexTransfer { target } => {
                 k.ids = vec![self.units[*target].id.clone()];
             }
             Act::PatientDefenseDisengage
@@ -758,6 +759,7 @@ impl Fight {
         self.lay_on_hands_candidates(u, &mut acts);
         self.mount_action_candidates(u, &mut acts, true);
         self.r35_monk_candidates(u, &mut acts);
+        self.r36_push_hex_transfer_candidates(u, &mut acts);
         if self.r34_can_dismiss_sacred_weapon(u) {
             acts.push(Act::DismissSacredWeapon);
         }
@@ -1466,6 +1468,7 @@ impl Fight {
                 Act::StepOfTheWindDash => 0.15,
                 Act::StepOfTheWindDisengageDash => 0.35,
                 Act::UncannyMetabolism => 2.0,
+                Act::HexTransfer { .. } => 0.0,
                 Act::DeflectAttacksReaction => 3.0,
                 Act::DeflectAttacksRedirect { .. } => 2.5,
                 Act::OpenHandChoice { mode } => match mode {
