@@ -18,7 +18,7 @@ use crate::tape::{Ev, Placement, StateDigest, UnitDigest};
 use crate::trace::{RollMode, Trace};
 
 pub const MAX_ROUNDS: i32 = 50;
-pub const CURRENT_RULE_VERSION: i32 = 36;
+pub const CURRENT_RULE_VERSION: i32 = 37;
 
 /// Zero-allocation iterator over a creature's `s x s` grid cells in Natural20
 /// `Map.entity_squares_at_pos` order (`ox` outer `0..s`, `oy` inner `0..s`).
@@ -176,6 +176,8 @@ pub struct Unit {
     pub(crate) monk_state: Option<Box<crate::rule35::MonkState>>,
     // Rule 36 Warlock state (lazy; None for non-Warlocks)
     pub(crate) warlock_state: Option<Box<crate::rule36::WarlockState>>,
+    // Rule 37 Ranger state (lazy; None for non-Rangers)
+    pub(crate) ranger_state: Option<Box<crate::rule37::RangerState>>,
     pub(crate) stunned_by: Vec<usize>,
     pub(crate) stun_pass_half_speed_by: Vec<usize>,
     pub(crate) stun_pass_next_adv_by: Vec<usize>,
@@ -606,6 +608,12 @@ pub enum Act {
     UncannyMetabolism,
     /// Rule 36 Warlock Bonus Action: transfer active Hex to a new target on a later turn (SRD p. 138).
     HexTransfer { target: usize },
+    /// Rule 37: Bonus Action to move Hunter's Mark after quarry drops to 0 HP.
+    MoveHuntersMark { target: usize },
+    /// Rule 37: Hunter L3 Horde Breaker free follow-up weapon attack.
+    HordeBreakerAttack { atk: usize, target: usize },
+    /// Rule 37: Post-hit Bonus Action Ensnaring Strike reaction option.
+    EnsnaringStrike { slot_level: i32, target: usize },
     /// Rule 35 Monk `select_reaction` choices (never turn candidates).
     DeflectAttacksReaction,
     DeflectAttacksRedirect { target: usize },
@@ -740,6 +748,9 @@ impl Act {
             Act::StepOfTheWindDisengageDash => "step_of_the_wind_disengage_dash",
             Act::UncannyMetabolism => "uncanny_metabolism",
             Act::HexTransfer { .. } => "hex_transfer",
+            Act::MoveHuntersMark { .. } => "move_hunters_mark",
+            Act::HordeBreakerAttack { .. } => "horde_breaker_attack",
+            Act::EnsnaringStrike { .. } => "ensnaring_strike",
             Act::DeflectAttacksReaction => "deflect_attacks",
             Act::DeflectAttacksRedirect { .. } => "deflect_attacks_redirect",
             Act::OpenHandChoice { mode } => match mode {
@@ -902,6 +913,8 @@ pub struct Fight {
     pub(crate) interactive_champion: Option<usize>,
     /// Recursion guard for Rule 36 Hellish Rebuke damage-triggered reaction.
     pub(crate) r36_in_hellish_rebuke: bool,
+    /// Rule 37 flag: current `do_attack` call is a free Horde Breaker follow-up.
+    pub(crate) r37_in_horde_breaker: bool,
     /// The map, shared by every fight on it.
     pub grid: Arc<Grid>,
     pub units: Vec<Unit>,
@@ -984,7 +997,16 @@ impl Unit {
         let bardic_inspiration_uses = t.bardic_inspiration_uses;
         let slots = t.caster.as_ref().map_or([0; 4], |c| c.slots);
         let cd = t.caster.as_ref().map_or(0, |c| c.channel_divinity);
-        let free_casts = t.caster.as_ref().map_or(Vec::new(), |c| c.free_casts.clone());
+        let free_casts = t.caster.as_ref().map_or(Vec::new(), |c| {
+            let mut out = Vec::new();
+            for (idx, &s) in c.free_casts.iter().enumerate() {
+                let uses = c.free_cast_uses.get(idx).copied().unwrap_or(1).max(1);
+                for _ in 0..uses {
+                    out.push(s);
+                }
+            }
+            out
+        });
         let holy_water = t.caster.as_ref().map_or(0, |c| c.holy_water);
         let diamond = t.caster.as_ref().map_or(0, |c| c.diamond);
         let sorcery_points = t.caster.as_ref().map_or(0, |c| c.sorcery_points);
@@ -1027,6 +1049,7 @@ impl Unit {
             riding: None,
             monk_state: None,
             warlock_state: None,
+            ranger_state: None,
             stunned_by: Vec::new(),
             stun_pass_half_speed_by: Vec::new(),
             stun_pass_next_adv_by: Vec::new(),
@@ -1187,6 +1210,7 @@ impl Fight {
             any_large,
             interactive_champion: None,
             r36_in_hellish_rebuke: false,
+            r37_in_horde_breaker: false,
             grid,
             units,
             occ,
@@ -1686,6 +1710,9 @@ impl Fight {
                     crate::effects::ObjKind::Entangle { squares, expires_at, .. } => {
                         (if r22 { gt <= *expires_at } else { gt < *expires_at }) && squares.contains(&p)
                     }
+                    crate::effects::ObjKind::SpikeGrowth { squares, expires_at } if self.rule_version >= 37 => {
+                        gt <= *expires_at && squares.contains(&p)
+                    }
                     _ => false,
                 }
         })
@@ -1806,6 +1833,24 @@ impl Fight {
     /// pack require rule version 20+.
     #[inline]
     pub fn min_rule_version_for_template(t: &Template) -> i32 {
+        if t.ranger_level > 0 || t.hunters_lore || t.hunters_prey.is_some()
+            || t.caster.as_ref().is_some_and(|c| {
+                c.spells.iter().chain(c.reaction_spells.iter()).any(|&s| {
+                    matches!(s, SpellId::HuntersMark | SpellId::EnsnaringStrike | SpellId::SpikeGrowth | SpellId::Silence)
+                })
+            })
+        {
+            return 37;
+        }
+        if t.warlock_level > 0 || t.agonizing_blast || t.repelling_blast || t.dark_ones_blessing
+            || t.caster.as_ref().is_some_and(|c| {
+                c.spells.iter().chain(c.reaction_spells.iter()).any(|&s| {
+                    matches!(s, SpellId::EldritchBlast | SpellId::Hex | SpellId::HellishRebuke | SpellId::FalseLife)
+                })
+            })
+        {
+            return 36;
+        }
         if t.monk_level > 0 || t.martial_arts || t.flurry_of_blows || t.deflect_attacks || t.stunning_strike {
             return 35;
         }
@@ -2410,14 +2455,26 @@ impl Fight {
             let r22 = self.rule_version >= 22;
             for obj in &self.objs {
                 if !obj.ended {
-                    if let crate::effects::ObjKind::Entangle { squares, expires_at, .. } = &obj.kind {
-                        if if r22 { gt <= *expires_at } else { gt < *expires_at } {
+                    match &obj.kind {
+                        crate::effects::ObjKind::Entangle { squares, expires_at, .. }
+                            if if r22 { gt <= *expires_at } else { gt < *expires_at } =>
+                        {
                             for &(x, y) in squares {
                                 if self.grid.in_bounds(x, y) {
                                     mask.set(self.grid.index(x, y));
                                 }
                             }
                         }
+                        crate::effects::ObjKind::SpikeGrowth { squares, expires_at }
+                            if self.rule_version >= 37 && gt <= *expires_at =>
+                        {
+                            for &(x, y) in squares {
+                                if self.grid.in_bounds(x, y) {
+                                    mask.set(self.grid.index(x, y));
+                                }
+                            }
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -3323,7 +3380,15 @@ impl Fight {
             Act::StepOfTheWindDisengageDash => self.r35_do_step_of_the_wind(src, true),
             Act::UncannyMetabolism => self.r35_apply_uncanny_metabolism(src),
             Act::HexTransfer { target } => self.r36_exec_hex_transfer(src, *target),
-            Act::DeflectAttacksReaction
+            Act::MoveHuntersMark { target } => self.r37_exec_move_hm(src, *target),
+            Act::HordeBreakerAttack { atk, target } => {
+                self.r37_in_horde_breaker = true;
+                self.do_attack(src, *atk, *target, false);
+                self.r37_in_horde_breaker = false;
+                self.note_noise(src);
+            }
+            Act::EnsnaringStrike { .. }
+            | Act::DeflectAttacksReaction
             | Act::DeflectAttacksRedirect { .. }
             | Act::OpenHandChoice { .. }
             | Act::StunningStrikeChoice => {}
@@ -3594,7 +3659,17 @@ impl Fight {
             self.commit_move_r21_grappling(src, seg, cost, dest, champion_move, ts_move);
             return;
         }
-        if self.rule_version >= 11 && self.units.iter().any(Unit::hidden) {
+        if self.rule_version >= 37 {
+            let mut prev = self.units[src].pos;
+            for &step in seg.iter().skip(1) {
+                self.move_to(src, step);
+                self.r37_on_movement_step(src, prev, step);
+                prev = step;
+                if self.units[src].dead() {
+                    break;
+                }
+            }
+        } else if self.rule_version >= 11 && self.units.iter().any(Unit::hidden) {
             for &step in seg.iter().skip(1) { self.move_to(src, step); }
         } else {
             self.move_to(src, dest);
@@ -3627,8 +3702,12 @@ impl Fight {
                 let lag = drag_idx + 1;
                 drag_idx += 1;
                 if seg.len() > lag {
+                    let prev_t = self.units[t].pos;
                     let target_dest = seg[seg.len() - 1 - lag];
                     self.move_to(t, target_dest);
+                    if self.rule_version >= 37 && prev_t != target_dest {
+                        self.r37_on_movement_step(t, prev_t, target_dest);
+                    }
                 }
             }
         }
@@ -4745,12 +4824,18 @@ impl Fight {
                 u.two_weapon_atk = None;
                 u.light_extra_attack_used = true;
                 u.break_stealth();
-            } else if monk_attack.is_some() {
+            } else if monk_attack.is_some() || self.r37_in_horde_breaker {
                 self.units[src].break_stealth();
             } else {
                 self.spend_attack(src, atk, reaction, cleave, sacred.map(|choice| choice.weapon));
-                if self.rule_version >= 28 && !reaction && !cleave && def.light {
-                    self.units[src].two_weapon_atk = Some(atk);
+                if self.rule_version >= 28 && !reaction && !cleave {
+                    self.units[src].two_weapon_atk = if self.rule_version >= 37 {
+                        (self.units[src].two_weapon && def.light && !self.units[src].light_extra_attack_used).then_some(atk)
+                    } else if def.light {
+                        Some(atk)
+                    } else {
+                        self.units[src].two_weapon_atk
+                    };
                 }
             }
             if let Some(m) = graze {
@@ -4774,6 +4859,9 @@ impl Fight {
                         if current { events.insert(i, effect); } else { events.push(effect); }
                     }
                 }
+            }
+            if self.rule_version >= 37 {
+                self.r37_record_horde_breaker_attack(src, tgt, atk, reaction, self.r37_in_horde_breaker);
             }
             return;
         }
@@ -4814,6 +4902,28 @@ impl Fight {
         }
         // Cleave: the window this hit opens (`cleave_window_item`, at resolve)
         let window = if cleave || def.save_attack.is_some() { None } else { self.cleave_window(src, atk, tgt) };
+        // Non-Paladin attacks offer Deflect Attacks right before rolling additional damage
+        // (matching Natural20 `attack_action.py:1803`).
+        let deflect_offered = if self.rule_version >= 35
+            && !def.no_damage
+            && def.save_attack.is_none()
+            && self.units[src].t.lay_on_hands_max == 0
+        {
+            let pre_dt = if sacred.is_some_and(|choice| choice.radiant) {
+                Dmg::Radiant
+            } else if self.rule_version >= 29
+                && self.has_shillelagh(src)
+                && def.melee_type
+                && matches!(def.name, "club" | "quarterstaff" | "Club" | "Quarterstaff")
+            {
+                Dmg::Force
+            } else {
+                def.damage_type
+            };
+            self.r35_offer_deflect_attacks(src, tgt, pre_dt)
+        } else {
+            false
+        };
         // `_on_hit_riders`: additional damage dice (`condition: advantage`
         // ones only if the roll had Advantage; never on a save attack)
         let mut riders: Vec<(i32, Dmg, Option<String>)> = Vec::new();
@@ -4956,6 +5066,11 @@ impl Fight {
             let index = riders.len() - usize::from(smite.is_some());
             riders.insert(index, (value, Dmg::Radiant, detail));
         }
+        let ensnaring = if self.rule_version >= 37 && !def.no_damage && def.save_attack.is_none() {
+            self.r37_offer_ensnaring_strike(src, tgt, def.name != "unarmed_attack")
+        } else {
+            None
+        };
         let mut uncanny_before: Option<i32> = None;
         if self.rule_version >= 28 && !def.no_damage && (weapon_amount + sneak_damage) > 0 && def.save_attack.is_none() {
             let rider_total: i32 = if self.rule_version >= 34 {
@@ -5013,6 +5128,7 @@ impl Fight {
                 effective_damage_type,
                 &mut riders,
                 def.ranged || def.thrown,
+                deflect_offered,
             )
         } else {
             None
@@ -5146,10 +5262,21 @@ impl Fight {
                 if total > 0 { self.apply_adjusted_damage(tgt, total, fortitude_type, crit, Some(&mut hs), Some(src)); }
                 Some(base_applied)
             } else {
+                let is_weapon = def.name != "unarmed_attack";
                 mastery_damage_dealt = self.adjusted_damage(tgt, amount, effective_damage_type).unwrap_or(0);
-                if self.rule_version >= 36 && self.r36_hex_active_on(src, tgt) {
+                if (self.rule_version >= 36 && self.r36_hex_active_on(src, tgt))
+                    || (self.rule_version >= 37
+                        && (self.r37_hm_active_on(src, tgt)
+                            || self.r37_colossus_slayer_ready(src, tgt, is_weapon)))
+                {
                     if amount != 0 && src != tgt { self.resolve_trigger(src, HookEv::DealtDamage); }
-                    self.r36_take_damage_with_hex(src, tgt, amount, effective_damage_type, crit, Some(&mut hs))
+                    let app = self.r37_take_attack_damage_with_riders(
+                        src, tgt, amount, effective_damage_type, crit, is_weapon, Some(&mut hs),
+                    );
+                    if let Some(a) = app {
+                        mastery_damage_dealt = mastery_damage_dealt.max(a);
+                    }
+                    app
                 } else {
                     self.damage_event(src, tgt, amount, effective_damage_type, crit, &mut hs)
                 }
@@ -5163,6 +5290,9 @@ impl Fight {
         };
         if let Some(smite) = smite {
             self.r34_commit_smite_effect(src, tgt, &smite);
+        }
+        if let Some(ref es) = ensnaring {
+            self.r37_commit_ensnaring_strike(src, tgt, es);
         }
         if self.rule_version >= 35 {
             self.r35_post_hit_monk_features(src, tgt, self.r35_is_monk_attack(src, atk), monk_attack == Some(true));
@@ -5208,13 +5338,22 @@ impl Fight {
             u.two_weapon_atk = None;
             u.light_extra_attack_used = true;
             u.break_stealth();
-        } else if monk_attack.is_some() {
+        } else if monk_attack.is_some() || self.r37_in_horde_breaker {
             self.units[src].break_stealth();
         } else {
             self.spend_attack(src, atk, reaction, cleave, sacred.map(|choice| choice.weapon));
-            if self.rule_version >= 28 && !reaction && !cleave && def.light {
-                self.units[src].two_weapon_atk = Some(atk);
+            if self.rule_version >= 28 && !reaction && !cleave {
+                self.units[src].two_weapon_atk = if self.rule_version >= 37 {
+                    (self.units[src].two_weapon && def.light && !self.units[src].light_extra_attack_used).then_some(atk)
+                } else if def.light {
+                    Some(atk)
+                } else {
+                    self.units[src].two_weapon_atk
+                };
             }
+        }
+        if self.rule_version >= 37 {
+            self.r37_record_horde_breaker_attack(src, tgt, atk, reaction, self.r37_in_horde_breaker);
         }
         if self.rule_version >= 28 && !self.units[tgt].dead() {
             let dealt = mastery_damage_dealt > 0;
@@ -5242,7 +5381,7 @@ impl Fight {
                 continue;
             }
             let before = self.web_events.as_ref().map(Vec::len);
-            let applied = if combined { Some(rider_applied[index]) } else { self.take_damage(tgt, amount, dt, crit, Some(&mut hs), Some(src)) };
+            let applied = if combined { Some(rider_applied.get(index).copied().unwrap_or(0)) } else { self.take_damage(tgt, amount, dt, crit, Some(&mut hs), Some(src)) };
             if let (Some(before), Some(amount), Some(events)) = (before, applied, &mut self.web_events) {
                 let (plain_roll, advantage_roll) = if index < def.additional.len() { (roll, None) } else { (None, roll) };
                 let (resisted, immune, vulnerable) = rider_mods.get(index).copied().unwrap_or((false, false, false));
@@ -5731,17 +5870,18 @@ impl Fight {
     }
 
     pub(crate) fn damage_immune(&self, u: usize, dt: Dmg) -> bool {
-        self.units[u].t.immune & dt.bit() != 0
+        (self.units[u].t.immune & dt.bit() != 0)
+            || (self.rule_version >= 37 && dt == Dmg::Thunder && self.r37_in_silence(u))
     }
 
     pub(crate) fn damage_vulnerable(&self, u: usize, dt: Dmg) -> bool {
         let t = &self.units[u].t;
-        (t.immune & dt.bit() == 0) && (t.vulnerable & dt.bit() != 0) && !self.resists(u, dt)
+        !self.damage_immune(u, dt) && (t.vulnerable & dt.bit() != 0) && !self.resists(u, dt)
     }
 
     pub(crate) fn adjusted_damage(&self, u: usize, dmg: i32, dt: Dmg) -> Option<i32> {
         let t = &self.units[u].t;
-        if t.immune & dt.bit() != 0 { return None; }
+        if self.damage_immune(u, dt) { return None; }
         let amount = match (self.resists(u, dt), t.vulnerable & dt.bit() != 0) {
             (true, false) => dmg.div_euclid(2),
             (false, true) => dmg * 2,
@@ -5922,6 +6062,9 @@ impl Fight {
         }
         if self.rule_version >= 36 && hp_before > 0 && self.units[u].hp <= 0 && !already_down {
             self.r36_on_unit_dropped(u, attacker);
+        }
+        if self.rule_version >= 37 && hp_before > 0 && self.units[u].hp <= 0 && !already_down {
+            self.r37_on_unit_dropped(u);
         }
         if total > 0 {
             if let Some(att) = attacker {
@@ -6315,8 +6458,18 @@ impl Fight {
                         let mut m = std::collections::BTreeMap::new();
                         if let Some(c) = caster {
                             for (s, name) in c.free_casts.iter().zip(c.free_cast_pools.iter()) {
-                                if u.pools_init || (self.rule_version >= 34 && matches!(*name, "paladins_smite" | "faithful_steed")) {
-                                    m.insert(name.to_string(), if u.free_casts.contains(s) { 1 } else { 0 });
+                                if u.pools_init
+                                    || (self.rule_version >= 34 && matches!(*name, "paladins_smite" | "faithful_steed"))
+                                    || (self.rule_version >= 37 && *name == "favored_enemy")
+                                {
+                                    let count = if self.rule_version >= 37 && *name == "favored_enemy" {
+                                        u.free_casts.iter().filter(|&&x| x == *s).count() as i32
+                                    } else if u.free_casts.contains(s) {
+                                        1
+                                    } else {
+                                        0
+                                    };
+                                    m.insert(name.to_string(), count);
                                 }
                             }
                             if u.pools_init {
@@ -6343,6 +6496,7 @@ impl Fight {
                         if m.is_empty() { None } else { Some(m) }
                     },
                     hx: self.r36_hex_digest(i),
+                    hm: self.r37_hm_digest(i),
                     sp: sorcerer.then_some(u.sorcery_points),
                     isc: sorcerer.then_some(u.innate_sorcery),
                     isu: if sorcerer { u.innate_until } else { None },
@@ -6485,6 +6639,12 @@ impl Fight {
             Act::StepOfTheWindDisengageDash => "step_of_the_wind:disengage_dash".to_string(),
             Act::UncannyMetabolism => "uncanny_metabolism".to_string(),
             Act::HexTransfer { target } => format!("hex_transfer:>{}", self.units[*target].id),
+            Act::MoveHuntersMark { target } => format!("move_hunters_mark:>{}", self.units[*target].id),
+            Act::HordeBreakerAttack { atk, target } => {
+                let w = self.units[src].t.attacks[*atk].name;
+                format!("horde_breaker:{w}:>{}", self.units[*target].id)
+            }
+            Act::EnsnaringStrike { slot_level, .. } => format!("ensnaring_strike:l{slot_level}"),
             Act::DeflectAttacksReaction => "deflect_attacks:reaction".to_string(),
             Act::DeflectAttacksRedirect { target } => format!("deflect_attacks_redirect:>{}", self.units[*target].id),
             Act::OpenHandChoice { mode } => match mode {
@@ -7288,8 +7448,9 @@ impl Fight {
     fn do_break_free(&mut self, src: usize, tgt: usize) {
         let restraint = self.active_effects(tgt, EffKey::EscapableRestraint).into_iter().next();
         let Some(obj) = restraint else { return };
-        let dc = match self.objs[obj as usize].kind {
-            crate::effects::ObjKind::EntangleRestraint { dc, .. } => dc,
+        let (dc, is_ensnaring) = match self.objs[obj as usize].kind {
+            crate::effects::ObjKind::EntangleRestraint { dc, .. } => (dc, false),
+            crate::effects::ObjKind::EnsnaringStrike { dc, .. } if self.rule_version >= 37 => (dc, true),
             _ => return,
         };
         let ath = self.units[src].athletics_mod();
@@ -7309,7 +7470,12 @@ impl Fight {
         let success = total >= dc;
         self.units[src].action = (self.units[src].action - 1).max(0);
         if success {
-            self.dismiss_entangle_restraint(obj);
+            if is_ensnaring {
+                let caster = self.objs[obj as usize].source;
+                self.dismiss_effect(caster, obj);
+            } else {
+                self.dismiss_entangle_restraint(obj);
+            }
         }
         let src_pos = self.units[src].pos;
         if let Some(ev) = &mut self.web_events {

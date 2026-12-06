@@ -152,6 +152,9 @@ pub struct UnitDigest {
     /// Rule 36: active Hex state `[target_uid, ability, can_transfer]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hx: Option<(String, String, bool)>,
+    /// Rule 37: active Hunter's Mark state `[target_uid, can_transfer]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hm: Option<(String, bool)>,
     /// Sorcery Points, Innate Sorcery uses and its end (game time).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sp: Option<i32>,

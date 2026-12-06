@@ -235,6 +235,7 @@ impl Fight {
     /// Apply attack damage (`dmg` of type `dt`), automatically bundling Hex's +1d6 Necrotic
     /// (+2d6 on crit) rider with independent Necrotic Resistance/Immunity into a single
     /// `apply_adjusted_damage` call (SRD 5.2.1 p. 138).
+    #[allow(dead_code)]
     pub(crate) fn r36_take_damage_with_hex(
         &mut self,
         attacker: usize,
@@ -401,12 +402,13 @@ impl Fight {
             let tgt_pos = self.units[actual_t].pos;
             if beam.hit {
                 let mut hs = HitState::default();
-                let applied = self.r36_take_damage_with_hex(
+                let applied = self.r37_take_attack_damage_with_riders(
                     u,
                     actual_t,
                     beam.base_dmg,
                     Dmg::Force,
                     beam.crit,
+                    false,
                     Some(&mut hs),
                 );
                 if self.web_events.is_some() {

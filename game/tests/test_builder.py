@@ -613,7 +613,7 @@ def test_api_builder_options_preview_security_and_story_rejection(ff_app):
     opts = client.get('/api/builder/options')
     assert opts.status_code == 200
     odata = opts.get_json()
-    assert set(odata['classes']) == {'fighter', 'barbarian', 'rogue', 'cleric', 'wizard', 'sorcerer', 'bard', 'druid', 'paladin', 'monk', 'warlock'}
+    assert set(odata['classes']) == {'fighter', 'barbarian', 'rogue', 'cleric', 'wizard', 'sorcerer', 'bard', 'druid', 'paladin', 'monk', 'warlock', 'ranger'}
 
     # Preview requires CSRF
     no_csrf = post(client, '/api/builder/preview', state, {'recipe': base_bard(level=3)}, token='bad')
@@ -1045,7 +1045,8 @@ def test_every_offered_origin_class_combination_is_completable_l1_to_l3():
                                 'land_terrain': 'temperate' if cid == 'druid' else None,
                                 'metamagic': ['empowered_spell', 'heightened_spell'] if cid == 'sorcerer' else [],
                                 'eldritch_invocations': ['eldritch_mind', 'agonizing_blast', 'repelling_blast'] if cid == 'warlock' else [],
-                                'weapon_masteries': (['shortsword', 'dagger'] if cid == 'rogue' else (list(builder.MASTERY_WEAPONS[:cls['weapon_mastery_count']]) if cid in ('fighter', 'barbarian', 'paladin') else [])),
+                                'hunters_prey': 'colossus_slayer' if cid == 'ranger' else None,
+                                'weapon_masteries': (['shortsword', 'dagger'] if cid == 'rogue' else (['longbow', 'scimitar'] if cid == 'ranger' else (list(builder.MASTERY_WEAPONS[:cls['weapon_mastery_count']]) if cid in ('fighter', 'barbarian', 'paladin') else []))),
                                 'class_equip_choice': 'A',
                                 'bg_equip_choice': 'A',
                                 'purchases': [],

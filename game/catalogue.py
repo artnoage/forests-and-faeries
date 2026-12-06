@@ -76,7 +76,7 @@ def hero_ids():
     return frozenset(_pool().heroes)
 
 
-PRACTICE_HERO_ORDER = ('guy', 'elion', 'curogana', 'chruna', 'mara', 'ilyra', 'vesper', 'sera', 'kahiko', 'cassian')
+PRACTICE_HERO_ORDER = ('guy', 'elion', 'curogana', 'chruna', 'mara', 'ilyra', 'vesper', 'sera', 'kahiko', 'cassian', 'rowan')
 PRACTICE_HERO_CLASSES = {
     'guy': 'Fighter',
     'elion': 'Cleric',
@@ -88,6 +88,7 @@ PRACTICE_HERO_CLASSES = {
     'sera': 'Paladin',
     'kahiko': 'Monk',
     'cassian': 'Warlock',
+    'rowan': 'Ranger',
 }
 
 
@@ -104,7 +105,7 @@ def practice_heroes():
                 'class_label': PRACTICE_HERO_CLASSES.get(base, 'Hero'),
                 'default_content': info['content'],
             }
-            if base in ('sera', 'kahiko', 'cassian'):
+            if base in ('sera', 'kahiko', 'cassian', 'rowan'):
                 entry['level_options'] = [
                     dict(_hero_sheet(f'{base}_l{level}'), pick_id=f'{base}_l{level}')
                     for level in range(1, 6)
@@ -289,7 +290,7 @@ class Level:
                 used_custom_inputs.append(ch)
                 ordered_entries.append((None, ch['unit_id']))
             else:
-                explicit_level = raw in {f'{b}_l{level}' for b in ('sera', 'kahiko', 'cassian') for level in range(1, 6)}
+                explicit_level = raw in {f'{b}_l{level}' for b in ('sera', 'kahiko', 'cassian', 'rowan') for level in range(1, 6)}
                 base = _hero_sheet(raw)['base_id'] if explicit_level or raw in hero_ids() else raw
                 if base not in valid_bases:
                     raise ValueError(f'Unknown hero {raw!r}.')

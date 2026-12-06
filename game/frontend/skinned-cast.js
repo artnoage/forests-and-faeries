@@ -122,6 +122,7 @@ export function resolveCastKey(unit) {
     if (hero === 'druid' || hero.startsWith('druid_') || hero === 'iak') return 'iak';
     if (hero === 'monk' || hero.startsWith('monk_') || hero === 'kahiko') return 'kahiko';
     if (hero === 'warlock' || hero.startsWith('warlock_') || hero === 'cassian') return 'cassian';
+    if (hero === 'ranger' || hero.startsWith('ranger_') || hero === 'rowan') return 'naniya';
     if (kind === 'mage' || unit.model?.base === 'mage') return hero === 'curogana' ? 'curogana' : 'ilyra';
     return hero === 'guy' ? 'guy' : hero === 'elion' ? 'elion' : hero === 'chruna' ? 'chruna' : hero === 'vesper' ? 'vesper' : hero === 'naniya' ? 'naniya' : hero === 'iak' ? 'iak' : hero === 'sera' ? 'sera' : hero === 'kahiko' ? 'kahiko' : hero === 'cassian' ? 'cassian' : 'mara';
   }

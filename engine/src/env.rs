@@ -730,7 +730,9 @@ impl Env {
                 | ObjKind::StarryWisp { target, .. }
                 | ObjKind::BardicInspiration { target, .. }
                 | ObjKind::ProtectionFromEnergy { target, .. }
-                | ObjKind::Hex { target, .. } => *target = m(*target),
+                | ObjKind::Hex { target, .. }
+                | ObjKind::HuntersMark { target }
+                | ObjKind::EnsnaringStrike { target, .. } => *target = m(*target),
                 ObjKind::BeaconOfHope | ObjKind::HypnoticPattern | ObjKind::Spell
                 | ObjKind::Force { .. }
                 | ObjKind::Blur
@@ -740,7 +742,9 @@ impl Env {
                 | ObjKind::Entangle { .. }
                 | ObjKind::FaerieFire
                 | ObjKind::SeeInvisibility | ObjKind::HeldSpell { .. } | ObjKind::Heroism { .. }
-                | ObjKind::SearingSmite { .. } => {}
+                | ObjKind::SearingSmite { .. }
+                | ObjKind::SpikeGrowth { .. }
+                | ObjKind::SilenceZone { .. } => {}
             }
         }
         f.move_cache = Default::default();
@@ -776,7 +780,14 @@ impl Env {
                     | Act::LayOnHands { target, .. }
                     | Act::SacredWeaponAttack { target, .. }
                     | Act::SteedHeal { target }
-                    | Act::SteedGlare { target } => *target = m(*target),
+                    | Act::SteedGlare { target }
+                    | Act::MartialArtsUnarmed { target }
+                    | Act::FlurryOfBlows { target }
+                    | Act::DeflectAttacksRedirect { target }
+                    | Act::HexTransfer { target }
+                    | Act::MoveHuntersMark { target }
+                    | Act::HordeBreakerAttack { target, .. }
+                    | Act::EnsnaringStrike { target, .. } => *target = m(*target),
                     Act::MountSteed { steed } => *steed = m(*steed),
                     Act::MagicWeapon { holder, .. } => *holder = m(*holder),
                     Act::Ready { prepared, .. } => match prepared {

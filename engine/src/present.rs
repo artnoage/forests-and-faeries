@@ -32,7 +32,7 @@ use crate::tape::{DrawVal, Ev, Placement};
 use crate::trace::Trace;
 use crate::web_events::{DeathSave, SaveOutcome, WebEv};
 
-pub const CURRENT_WEB_REPLAY_VERSION: u8 = 39;
+pub const CURRENT_WEB_REPLAY_VERSION: u8 = 40;
 
 pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
     match replay_version {
@@ -57,12 +57,16 @@ pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
         35 => 32,
         37 => 34,
         38 => 35,
+        39 => 36,
+        40 => 37,
         _ => 33,
     }
 }
 
 fn min_web_replay_version_for_rule(min_rule: i32) -> u8 {
     match min_rule {
+        37 => 40,
+        36 => 39,
         35 => 38,
         34 => 37,
         33 => 36,
@@ -2968,6 +2972,9 @@ impl WebArena {
                     SpellId::HypnoticPattern if self.replay_version >= 32 => f.cube_area_squares(p, 30),
                     SpellId::Entangle if self.replay_version >= 32 => f.entangle_squares(p),
                     SpellId::FogCloud if self.replay_version >= 32 => self.square_radius_cells(p, 4 * c.at_level.max(1)),
+                    SpellId::SpikeGrowth | SpellId::Silence if self.replay_version >= 40 => {
+                        f.squares_in_radius(p, 20, false)
+                    }
                     SpellId::CallLightning | SpellId::Sleep | SpellId::IceKnife if self.replay_version >= 32 => {
                         self.square_radius_cells(p, 1)
                     }
@@ -4777,6 +4784,9 @@ impl WebArena {
                 Act::HexTransfer { .. } if self.replay_version >= 39 => {
                     items.push((src, "hex", "HEX"));
                 }
+                Act::MoveHuntersMark { .. } if self.replay_version >= 40 => {
+                    items.push((src, "hunters_mark", "HUNTER'S MARK"));
+                }
                 _ => {}
             }
         }
@@ -5166,6 +5176,8 @@ impl WebArena {
                 }
                 f.r35_monk_candidates(actor, &mut non_spell);
                 f.r36_push_hex_transfer_candidates(actor, &mut non_spell);
+                f.r37_push_move_hm_candidates(actor, &mut non_spell);
+                f.r37_push_horde_breaker_candidates(actor, &mut non_spell);
                 if unit.t.nimble_escape.is_some() && unit.bonus > 0 {
                     non_spell.push(Act::DisengageBonus);
                 }

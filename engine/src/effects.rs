@@ -71,6 +71,11 @@ pub enum EffKey {
     ShiningSmite,
     Hex,
     AbilityCheckAdvantageModifier,
+    HuntersMark,
+    EnsnaringStrike,
+    SpikeGrowth,
+    SilenceZone,
+    ImmunityOverride,
 }
 
 impl EffKey {
@@ -106,6 +111,11 @@ impl EffKey {
             EffKey::ShiningSmite => "shining_smite",
             EffKey::Hex => "hex",
             EffKey::AbilityCheckAdvantageModifier => "ability_check_advantage_modifier",
+            EffKey::HuntersMark => "hunters_mark",
+            EffKey::EnsnaringStrike => "ensnaring_strike",
+            EffKey::SpikeGrowth => "spike_growth",
+            EffKey::SilenceZone => "silence_zone",
+            EffKey::ImmunityOverride => "immunity_override",
         }
     }
 }
@@ -157,6 +167,7 @@ pub enum HookKind {
     StarryWispEnd,
     HeroismStart,
     SearingSmiteStart,
+    EnsnaringStrikeStart,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -223,6 +234,14 @@ pub enum ObjKind {
     HeldSpell { spell: SpellId },
     Heroism { temp_hp: i32 },
     SearingSmite { dice: i32, dc: i32 },
+    /// Rule 37: Hunter's Mark (Concentration on caster; +1d6 Force on any attack-roll hit).
+    HuntersMark { target: usize },
+    /// Rule 37: Ensnaring Strike (Concentration on caster; target Restrained + start-of-turn Piercing + Break Free).
+    EnsnaringStrike { target: usize, dc: i32, dice: i32 },
+    /// Rule 37: Spike Growth (20-ft radius Difficult Terrain + 2d4 Piercing per 5-ft step).
+    SpikeGrowth { squares: Vec<Pos>, expires_at: i32 },
+    /// Rule 37: Silence (20-ft radius sphere blocking Verbal spells + Thunder Immunity).
+    SilenceZone { squares: Vec<Pos>, expires_at: i32 },
 }
 
 #[derive(Clone, Debug)]
@@ -371,6 +390,9 @@ impl Fight {
             if self.rule_version >= 36 && matches!(self.objs[obj as usize].kind, ObjKind::Hex { .. }) {
                 self.r36_clear_hex(u);
             }
+            if self.rule_version >= 37 && matches!(self.objs[obj as usize].kind, ObjKind::HuntersMark { .. }) {
+                self.r37_clear_hm(u);
+            }
         }
         if matches!(
             self.objs[obj as usize].kind,
@@ -380,6 +402,7 @@ impl Fight {
                 | ObjKind::BeaconOfHope
                 | ObjKind::ProtectionFromEnergy { .. }
                 | ObjKind::HypnoticPattern | ObjKind::Heroism { .. } | ObjKind::Hex { .. }
+                | ObjKind::HuntersMark { .. } | ObjKind::EnsnaringStrike { .. }
         ) {
             let targets = self.objs[obj as usize].targets.clone();
             let is_hp = matches!(self.objs[obj as usize].kind, ObjKind::HypnoticPattern);
@@ -398,7 +421,16 @@ impl Fight {
         // `u.casted` (for LuringSong), so `remove_effect` won't call `obj_dismiss` unless
         // invoked directly when dismissing concentration.
         if !self.objs[obj as usize].ended
-            && matches!(self.objs[obj as usize].kind, ObjKind::LuringSong { .. } | ObjKind::Entangle { .. } | ObjKind::Vanish | ObjKind::Invisibility)
+            && matches!(
+                self.objs[obj as usize].kind,
+                ObjKind::LuringSong { .. }
+                    | ObjKind::Entangle { .. }
+                    | ObjKind::Vanish
+                    | ObjKind::Invisibility
+                    | ObjKind::SpikeGrowth { .. }
+                    | ObjKind::SilenceZone { .. }
+                    | ObjKind::EnsnaringStrike { .. }
+            )
         {
             self.obj_dismiss(obj, u);
         }
@@ -576,6 +608,49 @@ impl Fight {
                 let source = self.objs[obj as usize].source;
                 self.r36_clear_hex(source);
             }
+            ObjKind::HuntersMark { .. } => {
+                if self.objs[obj as usize].ended {
+                    return;
+                }
+                self.objs[obj as usize].ended = true;
+                let source = self.objs[obj as usize].source;
+                self.r37_clear_hm(source);
+            }
+            ObjKind::EnsnaringStrike { target, .. } => {
+                if self.objs[obj as usize].ended {
+                    return;
+                }
+                self.objs[obj as usize].ended = true;
+                let source = self.objs[obj as usize].source;
+                self.remove_effect(target, obj);
+                self.units[target].hooks.retain(|h| h.obj != obj);
+                if self.units[source].concentration == Some(obj) {
+                    self.units[source].concentration = None;
+                }
+            }
+            ObjKind::SpikeGrowth { .. } => {
+                if self.objs[obj as usize].ended {
+                    return;
+                }
+                self.objs[obj as usize].ended = true;
+                let source = self.objs[obj as usize].source;
+                self.remove_effect(source, obj);
+                if self.units[source].concentration == Some(obj) {
+                    self.units[source].concentration = None;
+                }
+            }
+            ObjKind::SilenceZone { .. } => {
+                if self.objs[obj as usize].ended {
+                    return;
+                }
+                self.objs[obj as usize].ended = true;
+                let source = self.objs[obj as usize].source;
+                self.remove_effect(source, obj);
+                if self.units[source].concentration == Some(obj) {
+                    self.units[source].concentration = None;
+                }
+                self.r37_cleanup_silence_wards();
+            }
         }
     }
 
@@ -713,6 +788,7 @@ impl Fight {
                 }
                 HookKind::HeroismStart => self.r34_heroism_start(u, h.obj),
                 HookKind::SearingSmiteStart => self.r34_searing_smite_start(u, h.obj),
+                HookKind::EnsnaringStrikeStart => self.r37_ensnaring_strike_start_of_turn(u, h.obj),
                 HookKind::StarryWispEnd => {
                     if let ObjKind::StarryWisp { armed: true, .. } = self.objs[h.obj as usize].kind {
                         self.dismiss_effect(u, h.obj);
@@ -864,7 +940,12 @@ impl Fight {
         let mut out = Vec::new();
         for (k, list) in &self.units[u].effects {
             if !list.is_empty() {
-                out.push(format!("{}:{}", k.name(), list.len()));
+                let name = if self.rule_version >= 34 && *k == EffKey::HitPointMaxOverride {
+                    "max_hp_bonus"
+                } else {
+                    k.name()
+                };
+                out.push(format!("{}:{}", name, list.len()));
             }
         }
         out

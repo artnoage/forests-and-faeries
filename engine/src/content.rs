@@ -574,10 +574,15 @@ pub enum SpellId {
     Hex,
     HellishRebuke,
     FalseLife,
+    // Rule 37: Ranger (Hunter L1-L5)
+    HuntersMark,
+    EnsnaringStrike,
+    SpikeGrowth,
+    Silence,
 }
 
 impl SpellId {
-    pub const ALL: [SpellId; 66] = {
+    pub const ALL: [SpellId; 70] = {
         use SpellId::*;
         [
             SacredFlame, GuidingBolt, SpiritualWeapon, Bless, ShieldOfFaith, CureWounds, HealingWord, Aid, Command,
@@ -590,6 +595,7 @@ impl SpellId {
             CallLightning, MistyStep, ShockingGrasp, Sleep, FogCloud, DivineFavor, Heroism,
             DivineSmite, SearingSmite, ShiningSmite, MagicWeapon, FindSteed,
             EldritchBlast, Hex, HellishRebuke, FalseLife,
+            HuntersMark, EnsnaringStrike, SpikeGrowth, Silence,
         ]
     };
 
@@ -631,6 +637,7 @@ pub struct CasterSpec {
     /// resource pool natural20 registers for each.
     pub free_casts: Vec<SpellId>,
     pub free_cast_pools: Vec<&'static str>,
+    pub free_cast_uses: Vec<i32>,
     pub holy_water: i32,
     pub diamond: i32,
     pub sorcery_points: i32,
@@ -759,6 +766,10 @@ pub struct Template {
     pub armor_of_shadows: bool,
     pub one_with_shadows: bool,
     pub dark_ones_blessing: bool,
+    // Rule 37 Ranger (Hunter, SRD 5.2.1 pp. 57-61)
+    pub ranger_level: u8,
+    pub hunters_lore: bool,
+    pub hunters_prey: Option<crate::rule37::HuntersPrey>,
     // Cleric
     /// Has `channel_divinity_count` (the digest's `cd`).
     pub channel_divinity: bool,
@@ -951,6 +962,10 @@ pub enum Feature {
     ArmorOfShadows,
     OneWithShadows,
     DarkOnesBlessing,
+    HuntersLore,
+    HuntersPrey,
+    ColossusSlayer,
+    HordeBreaker,
     Inert,
 }
 
@@ -1020,6 +1035,11 @@ impl Feature {
             "armor_of_shadows" => ArmorOfShadows,
             "one_with_shadows" => OneWithShadows,
             "dark_ones_blessing" => DarkOnesBlessing,
+            "hunters_lore" => HuntersLore,
+            "hunters_prey" => HuntersPrey,
+            "colossus_slayer" => ColossusSlayer,
+            "horde_breaker" => HordeBreaker,
+            "favored_enemy" | "deft_explorer" | "fighting_style" | "ranger_archetype" | "druidic_warrior" => Inert,
             "pact_magic" | "eldritch_invocations" | "magical_cunning" | "otherworldly_patron" | "fiend_spells" => Inert,
             "unarmored_defense_monk" | "unarmored_movement" | "monastic_tradition" | "warrior_of_the_open_hand" => Inert,
             "blessed_warrior" | "paladins_smite" | "oath_of_devotion" | "faithful_steed" => Inert,
@@ -1550,6 +1570,7 @@ fn static_pc_pool_name(pool: &str) -> Option<&'static str> {
         "elven_lineage" => "elven_lineage",
         "paladins_smite" => "paladins_smite",
         "faithful_steed" => "faithful_steed",
+        "favored_enemy" => "favored_enemy",
         _ => return None,
     })
 }
@@ -1753,6 +1774,9 @@ impl Template {
             armor_of_shadows: false,
             one_with_shadows: false,
             dark_ones_blessing: false,
+            ranger_level: d.classes.get("ranger").copied().unwrap_or(0) as u8,
+            hunters_lore: false,
+            hunters_prey: None,
             channel_divinity: false,
             turn_undead: false,
             divine_spark: false,
@@ -2108,6 +2132,19 @@ impl Template {
                 Feature::ArmorOfShadows => t.armor_of_shadows = true,
                 Feature::OneWithShadows => t.one_with_shadows = true,
                 Feature::DarkOnesBlessing => t.dark_ones_blessing = true,
+                Feature::HuntersLore => t.hunters_lore = true,
+                Feature::HuntersPrey => {
+                    if let Some(c) = f.params.get("choice").and_then(|v| v.as_str()) {
+                        t.hunters_prey = Some(match c {
+                            "horde_breaker" => crate::rule37::HuntersPrey::HordeBreaker,
+                            _ => crate::rule37::HuntersPrey::ColossusSlayer,
+                        });
+                    } else if t.hunters_prey.is_none() {
+                        t.hunters_prey = Some(crate::rule37::HuntersPrey::ColossusSlayer);
+                    }
+                }
+                Feature::ColossusSlayer => t.hunters_prey = Some(crate::rule37::HuntersPrey::ColossusSlayer),
+                Feature::HordeBreaker => t.hunters_prey = Some(crate::rule37::HuntersPrey::HordeBreaker),
                 Feature::ExtraAttack => {
                     let n = f.params.get("attacks").and_then(|v| v.as_i64()).unwrap_or(2);
                     t.extra_attacks = n.clamp(1, 8) as u8;
@@ -2496,10 +2533,10 @@ fn caster(sc: &SpellcastingDoc, t: &Template, metamagic: Vec<Mm>) -> Result<Cast
     }
     let spells = sc.spells.iter().map(|s| spell(s)).collect::<Result<Vec<_>, _>>()?;
     let reaction_spells = sc.reaction_spells.iter().map(|s| spell(s)).collect::<Result<Vec<_>, _>>()?;
-    if reaction_spells.iter().any(|&s| !matches!(s, SpellId::Shield | SpellId::HellishRebuke))
-        || spells.iter().any(|&s| matches!(s, SpellId::Shield | SpellId::HellishRebuke))
+    if reaction_spells.iter().any(|&s| !matches!(s, SpellId::Shield | SpellId::HellishRebuke | SpellId::EnsnaringStrike))
+        || spells.iter().any(|&s| matches!(s, SpellId::Shield | SpellId::HellishRebuke | SpellId::EnsnaringStrike))
     {
-        return Err("Shield and Hellish Rebuke are the only reaction spells implemented".into());
+        return Err("Shield, Hellish Rebuke, and Ensnaring Strike are the only reaction/post-hit spells implemented".into());
     }
     // the engine's spell constants must agree with natural20's spell data
     for info in &sc.spell_info {
@@ -2517,13 +2554,14 @@ fn caster(sc: &SpellcastingDoc, t: &Template, metamagic: Vec<Mm>) -> Result<Cast
     }
     let mut free_casts = Vec::new();
     let mut free_cast_pools = Vec::new();
+    let mut free_cast_uses = Vec::new();
     let mut at_will = Vec::new();
     for f in &sc.free_casts {
         if f.at_will {
             at_will.push(spell(&f.spell)?);
             continue;
         }
-        if f.uses != 1 {
+        if f.uses < 1 {
             return Err(format!("free cast pool {} with {} uses", f.pool, f.uses));
         }
         free_casts.push(spell(&f.spell)?);
@@ -2533,6 +2571,7 @@ fn caster(sc: &SpellcastingDoc, t: &Template, metamagic: Vec<Mm>) -> Result<Cast
             intern(&f.pool)
         };
         free_cast_pools.push(pool_name);
+        free_cast_uses.push(f.uses);
     }
     let mut inert_pools = Vec::new();
     for (k, &v) in &sc.resources {
@@ -2568,6 +2607,7 @@ fn caster(sc: &SpellcastingDoc, t: &Template, metamagic: Vec<Mm>) -> Result<Cast
         channel_divinity: res("channel_divinity"),
         free_casts,
         free_cast_pools,
+        free_cast_uses,
         holy_water: res("holy_water"),
         diamond: res("diamond"),
         sorcery_points: res("sorcery_points"),
@@ -3369,19 +3409,21 @@ mod tests {
     #[test]
     fn global_pool_loads() {
         let pool = ContentPool::global();
-        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 58);
+        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 63);
         assert_eq!(pool.tid("guy_l3"), pool.tid("guy"));
         assert_eq!(pool.tid("ilyra_l2"), pool.tid("ilyra"));
         assert_eq!(pool.tid("vesper_l3"), pool.tid("vesper"));
         assert_eq!(pool.tid("sera_l3"), pool.tid("sera"));
         assert_eq!(pool.tid("kahiko_l3"), pool.tid("kahiko"));
         assert_eq!(pool.tid("cassian_l3"), pool.tid("cassian"));
+        assert_eq!(pool.tid("rowan_l3"), pool.tid("rowan"));
         for id in [
             "guy", "elion", "curogana", "mara", "ilyra", "vesper", "vesper_l1", "vesper_l2",
             "fighter_l5", "barbarian_l5", "cleric_l5", "wizard_l5", "sorcerer_l5", "bard_l5",
             "sera", "sera_l1", "sera_l2", "sera_l4", "sera_l5", "otherworldly_steed",
             "kahiko", "kahiko_l1", "kahiko_l2", "kahiko_l4", "kahiko_l5",
             "cassian", "cassian_l1", "cassian_l2", "cassian_l4", "cassian_l5",
+            "rowan", "rowan_l1", "rowan_l2", "rowan_l4", "rowan_l5",
             "rogue_l1", "rogue_l2", "rogue_l3", "rogue_l4", "rogue_l5", "orc_fighter_l2", "orc_barbarian_l3", "orc_chief_l5", "orrin_valecourt", "homunculus", "animated_flying_sword", "flesh_golem",
             "skeleton", "zombie", "ghoul", "ghast", "specter", "shadow", "wight",
             "goblin_minion", "goblin_warrior", "goblin_boss", "mummy", "chruna",

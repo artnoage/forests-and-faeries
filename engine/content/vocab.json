@@ -117,7 +117,11 @@
       "vicious_mockery": 21,
       "starry_wisp": 22,
       "bardic_inspiration": 23,
-      "hex": 24
+      "hex": 24,
+      "hunters_mark": 25,
+      "ensnaring_strike": 26,
+      "spike_growth": 27,
+      "silence_zone": 28
     },
     "creatures": {
       "guy": 0,
@@ -178,7 +182,8 @@
       "sera": 55,
       "otherworldly_steed": 56,
       "kahiko": 57,
-      "cassian": 58
+      "cassian": 58,
+      "rowan": 59
     },
     "classes": {
       "fighter": 0,
@@ -191,7 +196,8 @@
       "druid": 7,
       "paladin": 8,
       "monk": 9,
-      "warlock": 10
+      "warlock": 10,
+      "ranger": 11
     },
     "attacks": {
       "greatsword": 0,
@@ -238,7 +244,8 @@
       "Gore": 41,
       "Fist": 42,
       "Rock": 43,
-      "otherworldly_slam": 44
+      "otherworldly_slam": 44,
+      "longbow": 45
     },
     "mechanics": {
       "great_weapon_fighting": 0,
@@ -408,7 +415,19 @@
       "armor_of_shadows": 164,
       "one_with_shadows": 165,
       "dark_ones_blessing": 166,
-      "fiend_spells": 167
+      "fiend_spells": 167,
+      "favored_enemy": 168,
+      "deft_explorer": 169,
+      "fighting_style": 170,
+      "archery": 171,
+      "two_weapon_fighting": 172,
+      "druidic_warrior": 173,
+      "ranger_archetype": 174,
+      "hunters_lore": 175,
+      "hunters_prey": 176,
+      "colossus_slayer": 177,
+      "horde_breaker": 178,
+      "mastery:slow": 179
     },
     "spells": {
       "sacred_flame": 0,
@@ -475,7 +494,11 @@
       "eldritch_blast": 61,
       "hex": 62,
       "hellish_rebuke": 63,
-      "false_life": 64
+      "false_life": 64,
+      "hunters_mark": 65,
+      "ensnaring_strike": 66,
+      "spike_growth": 67,
+      "silence": 68
     },
     "characters": {
       "guy": 0,
@@ -499,7 +522,8 @@
       "druid": 18,
       "sera": 19,
       "kahiko": 20,
-      "cassian": 21
+      "cassian": 21,
+      "rowan": 22
     }
   }
 }

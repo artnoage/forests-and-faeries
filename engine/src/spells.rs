@@ -228,6 +228,10 @@ impl SpellId {
             Hex => "hex",
             HellishRebuke => "hellish_rebuke",
             FalseLife => "false_life",
+            HuntersMark => "hunters_mark",
+            EnsnaringStrike => "ensnaring_strike",
+            SpikeGrowth => "spike_growth",
+            Silence => "silence",
         }
     }
 
@@ -281,6 +285,10 @@ impl SpellId {
             Hex => "Hex",
             HellishRebuke => "Hellish Rebuke",
             FalseLife => "False Life",
+            HuntersMark => "Hunter's Mark",
+            EnsnaringStrike => "Ensnaring Strike",
+            SpikeGrowth => "Spike Growth",
+            Silence => "Silence",
             _ => self.key(),
         }
     }
@@ -292,7 +300,8 @@ impl SpellId {
                 | ViciousMockery | StarryWisp | PoisonSpray | Shillelagh | ProduceFlame | ShockingGrasp
                 | EldritchBlast => 0,
             SpiritualWeapon | Aid | LesserRestoration | Shatter | ScorchingRay | DragonsBreath
-                | Blur | Invisibility | SeeInvisibility | Barkskin | HoldPerson | ProtectionFromPoison | MistyStep | ShiningSmite | MagicWeapon | FindSteed => 2,
+                | Blur | Invisibility | SeeInvisibility | Barkskin | HoldPerson | ProtectionFromPoison | MistyStep | ShiningSmite | MagicWeapon | FindSteed
+                | SpikeGrowth | Silence => 2,
             Fireball | LightningBolt | MassHealingWord | Revivify | HypnoticPattern | BeaconOfHope
                 | ProtectionFromEnergy | CallLightning => 3,
             CharmMonster => 4,
@@ -307,6 +316,7 @@ impl SpellId {
             SpiritualWeapon | ShieldOfFaith | HealingWord | Sanctuary | LesserRestoration | DragonsBreath
                 | MassHealingWord | Shillelagh | ProduceFlame | Barkskin | MistyStep | DivineFavor
                 | DivineSmite | SearingSmite | ShiningSmite | MagicWeapon | Hex
+                | HuntersMark | EnsnaringStrike
         )
     }
 
@@ -317,7 +327,16 @@ impl SpellId {
             SpiritualWeapon | Bless | ShieldOfFaith | ProtectionFromEvilAndGood | DragonsBreath
                 | Blur | Invisibility | Entangle | FaerieFire | HypnoticPattern | BeaconOfHope
                 | ProtectionFromEnergy | HoldPerson | CallLightning | Sleep | FogCloud | Heroism | ShiningSmite
-                | Hex
+                | Hex | HuntersMark | EnsnaringStrike | SpikeGrowth | Silence
+        )
+    }
+
+    /// True if this spell has a Verbal component (blocked inside `Silence`, SRD 5.2.1 p. 162).
+    pub fn has_verbal(self) -> bool {
+        use SpellId::*;
+        !matches!(
+            self,
+            HypnoticPattern | IceKnife | BurningHands | MagicMissile | Thunderwave
         )
     }
 
@@ -330,6 +349,7 @@ impl SpellId {
                 | SpareTheDying | LesserRestoration | DragonsBreath | Blur | Shield | MageArmor
                 | Invisibility | SeeInvisibility | MassHealingWord | Revivify | BeaconOfHope
                 | ProtectionFromEnergy | DivineFavor | Heroism | MagicWeapon | FindSteed | FalseLife
+                | Silence
         )
     }
 
@@ -586,7 +606,10 @@ impl Fight {
         let Some(held) = self.units[caster].concentration else { return 0.0 };
         let obj = &self.objs[held as usize];
         if let Some(s) = spell {
-            if matches!(obj.kind, ObjKind::Spell) && obj.spell == s {
+            if (matches!(obj.kind, ObjKind::Spell)
+                || (self.rule_version >= 34 && matches!(obj.kind, ObjKind::Heroism { .. })))
+                && obj.spell == s
+            {
                 return 0.0;
             }
         }
@@ -907,10 +930,15 @@ impl Fight {
         }
         if spell == SpellId::Shield
             || spell == SpellId::HellishRebuke
+            || spell == SpellId::EnsnaringStrike
             || spell.is_post_hit_smite()
             || (self.rule_version < 34 && matches!(spell, SpellId::DivineFavor | SpellId::Heroism | SpellId::MagicWeapon | SpellId::FindSteed))
             || (self.rule_version < 36 && matches!(spell, SpellId::EldritchBlast | SpellId::Hex | SpellId::FalseLife))
+            || (self.rule_version < 37 && matches!(spell, SpellId::HuntersMark | SpellId::SpikeGrowth | SpellId::Silence))
         {
+            return false;
+        }
+        if self.rule_version >= 37 && spell.has_verbal() && self.r37_in_silence(u) {
             return false;
         }
         let needs_slot = level > 0 && !is_at_will && (self.rule_version < 4 || !unit.free_casts.contains(&spell));
@@ -1017,6 +1045,7 @@ impl Fight {
             PoisonSpray => (30, TargetTypes::Enemies, 1, 1),
             Heroism => (5, TargetTypes::AlliesSelf, 1 + extra, 1),
             Hex => (90, TargetTypes::Enemies, 1, 1),
+            HuntersMark => (90, TargetTypes::Enemies, 1, 1),
             _ => (0, TargetTypes::Enemies, 0, 0),
         }
     }
@@ -1110,6 +1139,21 @@ impl Fight {
         let (range, types, num, min) = self.spell_param(u, spell, at_level);
         if spell == SpellId::DivineFavor || spell == SpellId::FalseLife {
             builds.push((vec![u], false, None, None));
+        } else if self.rule_version >= 37 && matches!(spell, SpellId::SpikeGrowth | SpellId::Silence) {
+            let max_range = if spell == SpellId::SpikeGrowth { 150 } else { 120 };
+            if auto_target {
+                if let Some(p) = self.radius_target(u, max_range, 20, false) {
+                    builds.push((Vec::new(), false, Some(p), None));
+                }
+            } else {
+                let (ux, uy) = self.units[u].pos;
+                let max_sq = max_range / 5;
+                for x in (ux - max_sq).max(0)..=(ux + max_sq).min(self.grid.w - 1) {
+                    for y in (uy - max_sq).max(0)..=(uy + max_sq).min(self.grid.h - 1) {
+                        builds.push((Vec::new(), false, Some((x, y)), None));
+                    }
+                }
+            }
         } else if self.rule_version >= 36 && free && spell == SpellId::MageArmor && self.units[u].t.armor_of_shadows {
             if !self.units[u].t.wearing_armor {
                 builds.push((vec![u], false, None, None));
@@ -1490,7 +1534,7 @@ impl Fight {
                 let dice = 2 + (c.at_level - 1).max(0);
                 (1.0 - p_save) * crate::dice::expected(dice, 10, 0)
             }
-            Hex | FalseLife => 0.0,
+            Hex | FalseLife | HuntersMark | EnsnaringStrike | SpikeGrowth | Silence => 0.0,
             DivineFavor => {
                 let opponents = (0..self.units.len()).any(|t| self.opposing(u, t) && self.units[t].conscious());
                 if !opponents || self.has_effect(u, EffKey::DivineFavor) { POINTLESS } else { 2.5 }
@@ -2007,7 +2051,10 @@ impl Fight {
             | Act::Help { .. }
             | Act::Hide
             | Act::Ready { .. }
-            | Act::HexTransfer { .. } => POINTLESS,
+            | Act::HexTransfer { .. }
+            | Act::MoveHuntersMark { .. }
+            | Act::HordeBreakerAttack { .. }
+            | Act::EnsnaringStrike { .. } => POINTLESS,
             Act::ShakeAwake { target } => {
                 if self.opposing(u, *target) {
                     POINTLESS
@@ -2590,6 +2637,16 @@ impl Fight {
                 EldritchBlast => self.r36_cast_eldritch_blast(u, c),
                 Hex => self.r36_cast_hex(u, c),
                 FalseLife => self.r36_cast_false_life(u, c),
+                _ => unreachable!(),
+            }
+            self.consume_spell(u, c);
+            return;
+        }
+        if self.rule_version >= 37 && matches!(c.spell, HuntersMark | SpikeGrowth | Silence) {
+            match c.spell {
+                HuntersMark => self.r37_cast_hunters_mark(u, c),
+                SpikeGrowth => self.r37_cast_spike_growth(u, c),
+                Silence => self.r37_cast_silence(u, c),
                 _ => unreachable!(),
             }
             self.consume_spell(u, c);
@@ -3852,17 +3909,17 @@ impl Fight {
                 dmg_roll_fmt,
             });
         }
-        let app = if self.rule_version >= 36
-            && save.is_none()
+        let app = if save.is_none()
             && hit
             && !halved
             && spell_style != "magic_missile"
-            && self.r36_hex_active_on(src, t)
+            && ((self.rule_version >= 36 && self.r36_hex_active_on(src, t))
+                || (self.rule_version >= 37 && self.r37_hm_active_on(src, t)))
         {
             if amount != 0 && src != t {
                 self.resolve_trigger(src, HookEv::DealtDamage);
             }
-            self.r36_take_damage_with_hex(src, t, amount, dt, crit, Some(hs))
+            self.r37_take_attack_damage_with_riders(src, t, amount, dt, crit, false, Some(hs))
         } else {
             self.damage_event(src, t, amount, dt, crit, hs)
         };

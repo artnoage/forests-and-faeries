@@ -150,7 +150,18 @@ impl Fight {
             Act::MartialArtsUnarmed { target }
             | Act::FlurryOfBlows { target }
             | Act::DeflectAttacksRedirect { target }
-            | Act::HexTransfer { target } => {
+            | Act::HexTransfer { target }
+            | Act::MoveHuntersMark { target } => {
+                k.ids = vec![self.units[*target].id.clone()];
+            }
+            Act::EnsnaringStrike { target, slot_level } => {
+                k.ids = vec![self.units[*target].id.clone()];
+                k.at_level = slot_level.to_string();
+            }
+            Act::HordeBreakerAttack { atk, target } => {
+                k.kind = "horde_breaker_attack";
+                let def = &self.units[src].t.attacks[*atk];
+                k.weapon = def.name;
                 k.ids = vec![self.units[*target].id.clone()];
             }
             Act::PatientDefenseDisengage
@@ -760,6 +771,8 @@ impl Fight {
         self.mount_action_candidates(u, &mut acts, true);
         self.r35_monk_candidates(u, &mut acts);
         self.r36_push_hex_transfer_candidates(u, &mut acts);
+        self.r37_push_move_hm_candidates(u, &mut acts);
+        self.r37_push_horde_breaker_candidates(u, &mut acts);
         if self.r34_can_dismiss_sacred_weapon(u) {
             acts.push(Act::DismissSacredWeapon);
         }
@@ -1468,7 +1481,10 @@ impl Fight {
                 Act::StepOfTheWindDash => 0.15,
                 Act::StepOfTheWindDisengageDash => 0.35,
                 Act::UncannyMetabolism => 2.0,
-                Act::HexTransfer { .. } => 0.0,
+                Act::HexTransfer { .. }
+                | Act::MoveHuntersMark { .. }
+                | Act::EnsnaringStrike { .. } => 0.0,
+                Act::HordeBreakerAttack { atk, target } => self.ai_attack_value(u, *atk, *target),
                 Act::DeflectAttacksReaction => 3.0,
                 Act::DeflectAttacksRedirect { .. } => 2.5,
                 Act::OpenHandChoice { mode } => match mode {
@@ -1600,7 +1616,8 @@ impl Fight {
                 Act::BreakFree { target } => {
                     if let Some(obj) = self.active_effects(*target, crate::effects::EffKey::EscapableRestraint).into_iter().next() {
                         let dc = match self.objs[obj as usize].kind {
-                            crate::effects::ObjKind::EntangleRestraint { dc, .. } => dc,
+                            crate::effects::ObjKind::EntangleRestraint { dc, .. }
+                            | crate::effects::ObjKind::EnsnaringStrike { dc, .. } => dc,
                             _ => 12,
                         };
                         let ath = self.units[u].athletics_mod();
@@ -1754,6 +1771,7 @@ impl Fight {
                             return false;
                         }
                         match other {
+                            Act::LayOnHands { target: t, heal, .. } if self.rule_version >= 34 && !cursed && *t == target && *heal > 0 => true,
                             Act::Spell(c) => {
                                 if c.spell == crate::content::SpellId::SpareTheDying && c.targets.contains(&target) {
                                     return true;
@@ -1910,12 +1928,13 @@ impl Fight {
         if group {
             row_of.reserve(keyed.len());
             let mut row = 0;
-            let square = |a: &Act| match a {
-                Act::BlindAttack { square, .. } => Some(*square),
-                _ => None,
+            let extra_row = |a: &Act| match a {
+                Act::BlindAttack { square, .. } => (Some(*square), None),
+                Act::Spell(c) if self.rule_version >= 36 && c.spell == crate::content::SpellId::Hex => (None, c.hex_ability),
+                _ => (None, None),
             };
             for i in 0..keyed.len() {
-                if i > 0 && (keyed[i].0 != keyed[i - 1].0 || square(&keyed[i].1) != square(&keyed[i - 1].1)) {
+                if i > 0 && (keyed[i].0 != keyed[i - 1].0 || extra_row(&keyed[i].1) != extra_row(&keyed[i - 1].1)) {
                     row += 1;
                 }
                 row_of.push(row);

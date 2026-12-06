@@ -66,7 +66,7 @@
 
   const HERO_MODEL_PORTRAIT = {
     guy: 'fighter', mara: 'fighter', chruna: 'barbarian', naniya: 'rogue',
-    elion: 'cleric', ilyra: 'mage', curogana: 'sorcerer', vesper: 'bard', iak: 'dryad', sera: 'fighter', kahiko: 'fighter', cassian: 'mage',
+    elion: 'cleric', ilyra: 'mage', curogana: 'sorcerer', vesper: 'bard', iak: 'dryad', sera: 'fighter', kahiko: 'fighter', cassian: 'mage', rowan: 'rogue',
   };
 
   function portraitSymbol(unit) {

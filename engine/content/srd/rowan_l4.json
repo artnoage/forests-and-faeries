@@ -1,0 +1,333 @@
+{
+  "schema": 1,
+  "id": "rowan_l4",
+  "base_id": "rowan",
+  "source": "srd-5.2.1",
+  "licence": "CC-BY-4.0",
+  "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
+  "provenance": {
+    "natural20_commit": "ab0d6f7c16a8d55d459f616dd6857c5fc1108caa",
+    "exporter": "SRD 5.2.1 pp. 57-61, 83, 86; Rule 37 Ranger build",
+    "files": {}
+  },
+  "name": "Rowan Ashwood",
+  "side": "heroes",
+  "pc": true,
+  "size": "medium",
+  "races": [
+    "elf"
+  ],
+  "classes": {
+    "ranger": 4
+  },
+  "ac": 16,
+  "max_hp": 36,
+  "speed": 35,
+  "climb_speed": 0,
+  "fly": false,
+  "hover": false,
+  "abilities": {
+    "str": 10,
+    "dex": 18,
+    "con": 14,
+    "int": 8,
+    "wis": 15,
+    "cha": 12
+  },
+  "saves": {
+    "str": 2,
+    "dex": 6,
+    "con": 2,
+    "int": -1,
+    "wis": 2,
+    "cha": 1
+  },
+  "skills": {
+    "acrobatics": 4,
+    "animal_handling": 2,
+    "arcana": -1,
+    "athletics": 2,
+    "deception": 1,
+    "history": -1,
+    "insight": 2,
+    "intimidation": 1,
+    "investigation": -1,
+    "medicine": 2,
+    "nature": 1,
+    "perception": 6,
+    "performance": 1,
+    "persuasion": 1,
+    "religion": -1,
+    "sleight_of_hand": 6,
+    "stealth": 6,
+    "survival": 4
+  },
+  "proficiency_bonus": 2,
+  "initiative": {
+    "bonus": 6,
+    "advantage": false
+  },
+  "passive_perception": 16,
+  "darkvision": 60,
+  "blindsight": 0,
+  "truesight": 0,
+  "damage": {
+    "resistances": [],
+    "vulnerabilities": [],
+    "immunities": []
+  },
+  "condition_immunities": [],
+  "tags": {
+    "undead": false,
+    "elf": true,
+    "object": false
+  },
+  "attacks": [
+    {
+      "name": "longbow",
+      "type": "ranged_attack",
+      "range": 150,
+      "range_max": 600,
+      "to_hit": 6,
+      "damage": "1d8+4",
+      "damage_type": "piercing",
+      "ability": "dex",
+      "proficient": true,
+      "additional": [],
+      "on_hit": [],
+      "save_attack": null,
+      "multiattack_group": null,
+      "masteries": [
+        "slow"
+      ],
+      "riders": [],
+      "thrown": false,
+      "versatile": null,
+      "light": false,
+      "item": "longbow"
+    },
+    {
+      "name": "scimitar",
+      "type": "melee_attack",
+      "range": 5,
+      "range_max": 5,
+      "to_hit": 6,
+      "damage": "1d6+4",
+      "damage_type": "slashing",
+      "ability": "finesse",
+      "proficient": true,
+      "additional": [],
+      "on_hit": [],
+      "save_attack": null,
+      "multiattack_group": null,
+      "masteries": [
+        "nick"
+      ],
+      "riders": [],
+      "thrown": false,
+      "versatile": null,
+      "light": true,
+      "item": "scimitar"
+    },
+    {
+      "name": "shortsword",
+      "type": "melee_attack",
+      "range": 5,
+      "range_max": 5,
+      "to_hit": 6,
+      "damage": "1d6+4",
+      "damage_type": "piercing",
+      "ability": "finesse",
+      "proficient": true,
+      "additional": [],
+      "on_hit": [],
+      "save_attack": null,
+      "multiattack_group": null,
+      "masteries": [],
+      "riders": [],
+      "thrown": false,
+      "versatile": null,
+      "light": true,
+      "item": "shortsword"
+    },
+    {
+      "name": "unarmed_attack",
+      "type": "melee_attack",
+      "range": 5,
+      "range_max": 5,
+      "to_hit": 2,
+      "damage": "1+0",
+      "damage_type": "bludgeoning",
+      "ability": "str",
+      "proficient": true,
+      "additional": [],
+      "on_hit": [],
+      "save_attack": null,
+      "multiattack_group": null,
+      "masteries": [],
+      "riders": [],
+      "thrown": false,
+      "versatile": null,
+      "light": false,
+      "item": null
+    }
+  ],
+  "multiattack": [],
+  "melee_reach": 5,
+  "loadout": {
+    "equipment": [
+      {
+        "id": "studded_leather",
+        "type": "armor",
+        "hand_slots": 0.0
+      },
+      {
+        "id": "longbow",
+        "type": "ranged_attack",
+        "hand_slots": 2.0
+      },
+      {
+        "id": "scimitar",
+        "type": "melee_attack",
+        "hand_slots": 0.5
+      },
+      {
+        "id": "shortsword",
+        "type": "melee_attack",
+        "hand_slots": 0.5
+      }
+    ],
+    "spares": {},
+    "wearing_armor": true
+  },
+  "features": [
+    {
+      "id": "spellcasting"
+    },
+    {
+      "id": "favored_enemy"
+    },
+    {
+      "id": "weapon_mastery"
+    },
+    {
+      "id": "alert"
+    },
+    {
+      "id": "elven_lineage"
+    },
+    {
+      "id": "fey_ancestry"
+    },
+    {
+      "id": "keen_senses"
+    },
+    {
+      "id": "trance"
+    },
+    {
+      "id": "deft_explorer"
+    },
+    {
+      "id": "fighting_style"
+    },
+    {
+      "id": "archery"
+    },
+    {
+      "id": "ranger_archetype"
+    },
+    {
+      "id": "hunters_lore"
+    },
+    {
+      "id": "hunters_prey"
+    },
+    {
+      "id": "colossus_slayer"
+    },
+    {
+      "id": "ability_score_improvement"
+    }
+  ],
+  "traits": [],
+  "spellcasting": {
+    "class": "ranger",
+    "level": 4,
+    "ability": "wis",
+    "attack": 4,
+    "dc": 12,
+    "slots": [
+      0,
+      3
+    ],
+    "spells": [
+      "hunters_mark",
+      "fog_cloud",
+      "entangle",
+      "cure_wounds",
+      "longstrider"
+    ],
+    "reaction_spells": [
+      "ensnaring_strike"
+    ],
+    "inert_spells": [
+      "druidcraft"
+    ],
+    "spell_info": [
+      {
+        "id": "hunters_mark",
+        "name": "Hunter's Mark",
+        "level": 1,
+        "casting_time": "1:bonus_action",
+        "concentration": true
+      },
+      {
+        "id": "fog_cloud",
+        "name": "Fog Cloud",
+        "level": 1,
+        "casting_time": "1:action",
+        "concentration": true
+      },
+      {
+        "id": "entangle",
+        "name": "Entangle",
+        "level": 1,
+        "casting_time": "1:action",
+        "concentration": true
+      },
+      {
+        "id": "cure_wounds",
+        "name": "Cure Wounds",
+        "level": 1,
+        "casting_time": "1:action",
+        "concentration": false
+      },
+      {
+        "id": "longstrider",
+        "name": "Longstrider",
+        "level": 1,
+        "casting_time": "1:action",
+        "concentration": false
+      },
+      {
+        "id": "ensnaring_strike",
+        "name": "Ensnaring Strike",
+        "level": 1,
+        "casting_time": "1:bonus_action",
+        "concentration": true
+      }
+    ],
+    "free_casts": [
+      {
+        "spell": "hunters_mark",
+        "pool": "favored_enemy",
+        "uses": 2
+      }
+    ],
+    "self_only": [],
+    "resources": {}
+  },
+  "has_poisoners_kit": false,
+  "healers_kit_uses": 0
+}

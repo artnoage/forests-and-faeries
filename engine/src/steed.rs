@@ -108,10 +108,12 @@ impl Fight {
         template.celestial = kind == SteedType::Celestial;
         template.fey = kind == SteedType::Fey;
         template.fiend = kind == SteedType::Fiend;
+        let to_hit = self.spell_dc_for(caster, spell) - 8;
         let attack = &mut template.attacks[0];
-        attack.to_hit = self.spell_dc_for(caster, spell) - 8;
+        attack.to_hit = to_hit;
         attack.damage = Dice::new(1, 8, level);
         attack.damage_type = kind.damage_type();
+        template.erd = (vec![(Some(to_hit), 4.5 + f64::from(level))], 1);
         let id = format!("{}-steed-{}", self.units[caster].id, self.units.len());
         let index = self.units.len();
         let mut unit = Unit::from_template(id, pos, tid, TemplateRef::from_arc(Arc::new(template)), self.grid.cells());

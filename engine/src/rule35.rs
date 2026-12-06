@@ -348,6 +348,27 @@ impl Fight {
         }
     }
 
+    /// Offer Deflect Attacks before additional damage dice roll for non-Paladin attacks
+    /// (matching Natural20 `attack_action.py:1803` `offer_deflect_attacks` ordering).
+    pub(crate) fn r35_offer_deflect_attacks(
+        &mut self,
+        attacker: usize,
+        defender: usize,
+        primary_type: Dmg,
+    ) -> bool {
+        if self.rule_version < 35 || attacker == defender {
+            return false;
+        }
+        if !self.units[defender].t.deflect_attacks || !self.units[defender].has_reaction() {
+            return false;
+        }
+        if !is_bps_damage(primary_type) {
+            return false;
+        }
+        self.r35_emit_select_reaction(defender, "deflect_attacks:reaction");
+        true
+    }
+
     /// SRD 5.2.1 p. 51 Deflect Attacks (L3 Reaction on hit including BPS damage):
     /// Reduces raw damage BEFORE Resistance/Vulnerability using Joseph's Issue #24 #3
     /// largest-segment-first allocation.
@@ -360,6 +381,7 @@ impl Fight {
         primary_type: Dmg,
         riders: &mut [(i32, Dmg, Option<String>)],
         ranged: bool,
+        already_offered: bool,
     ) -> Option<DeflectResult> {
         if self.rule_version < 35 || attacker == defender {
             return None;
@@ -377,8 +399,10 @@ impl Fight {
             return None;
         }
 
-        // Record unscored select_reaction decision (matching Natural20 generic_controller & rogue.rs)
-        self.r35_emit_select_reaction(defender, "deflect_attacks:reaction");
+        // Record unscored select_reaction decision if not already offered pre-riders
+        if !already_offered {
+            self.r35_emit_select_reaction(defender, "deflect_attacks:reaction");
+        }
 
         // Consume reaction & roll 1d10 + DEX mod + Monk level
         self.units[defender].reaction -= 1;
@@ -552,6 +576,12 @@ impl Fight {
                 break;
             }
             self.move_to(target, next);
+            if self.rule_version >= 37 {
+                self.r37_on_movement_step(target, cur, next);
+                if self.units[target].dead() {
+                    break;
+                }
+            }
             cur = next;
         }
     }
@@ -794,7 +824,7 @@ mod tests {
         let mut weapon_amt = 4;
         let mut sneak_amt = 0;
         let mut riders = vec![];
-        let res = f.r35_apply_deflect_attacks(1, 0, &mut weapon_amt, &mut sneak_amt, Dmg::Slashing, &mut riders, false).unwrap();
+        let res = f.r35_apply_deflect_attacks(1, 0, &mut weapon_amt, &mut sneak_amt, Dmg::Slashing, &mut riders, false, false).unwrap();
         assert_eq!(res.remaining_total, 0);
         assert_eq!(f.units[0].reaction, 0);
         assert!(f.r35_resolve_deflect_redirect(0, 1, false, Dmg::Slashing));

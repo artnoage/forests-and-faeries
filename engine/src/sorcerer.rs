@@ -1439,8 +1439,30 @@ impl Fight {
                 BurningHands => self.squares_in_cone(origin, p, 3, true),
                 Thunderwave => self.cube_squares(origin, p, 3),
                 LightningBolt => self.squares_in_line(origin, p, 100, 5),
-                FaerieFire => self.faerie_fire_squares(p),
-                HypnoticPattern => self.cube_area_squares(p, 30),
+                FaerieFire => {
+                    let mut sqs = Vec::new();
+                    for dx in 0..4 {
+                        for dy in 0..4 {
+                            let sq = (p.0 + dx, p.1 + dy);
+                            if self.grid.in_bounds(sq.0, sq.1) && !self.grid.is_wall(sq.0, sq.1) {
+                                sqs.push(sq);
+                            }
+                        }
+                    }
+                    sqs
+                }
+                HypnoticPattern => {
+                    let mut sqs = Vec::new();
+                    for dx in 0..6 {
+                        for dy in 0..6 {
+                            let sq = (p.0 + dx, p.1 + dy);
+                            if self.grid.in_bounds(sq.0, sq.1) && !self.grid.is_wall(sq.0, sq.1) {
+                                sqs.push(sq);
+                            }
+                        }
+                    }
+                    sqs
+                }
                 Sleep => self.squares_in_radius(p, 5, true),
                 _ => Vec::new(),
             };

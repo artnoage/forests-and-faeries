@@ -720,13 +720,19 @@ pub fn act_kind_index(a: &Act) -> usize {
         | Act::FlurryOfBlows { .. }
         | Act::DeflectAttacksRedirect { .. }
         | Act::OpenHandChoice { .. }
-        | Act::StunningStrikeChoice => 1,
+        | Act::StunningStrikeChoice
+        | Act::HordeBreakerAttack { .. } => 1,
         Act::Dash | Act::SteedDash => 2,
         Act::Dodge | Act::SteedDodge | Act::PatientDefenseDodge | Act::DeflectAttacksReaction => 3,
         Act::Stand => 4,
         Act::SecondWind | Act::UncannyMetabolism => 5,
         Act::ActionSurge => 6,
-        Act::Spell(_) | Act::MagicWeapon { .. } | Act::FindSteed { .. } | Act::HexTransfer { .. } => 7,
+        Act::Spell(_)
+        | Act::MagicWeapon { .. }
+        | Act::FindSteed { .. }
+        | Act::HexTransfer { .. }
+        | Act::MoveHuntersMark { .. }
+        | Act::EnsnaringStrike { .. } => 7,
         Act::TurnUndead | Act::DivineSense | Act::SacredWeaponAttack { .. } | Act::DismissSacredWeapon => 8,
         Act::DivineSpark { .. } | Act::SteedHeal { .. } | Act::SteedGlare { .. } => 9,
         Act::SteedFeyStep { .. } => 0,
@@ -3316,9 +3322,19 @@ fn encode_cand(cx: &Ctx, a: usize, act: &Act, row: &mut [f32], tg: &mut Targets)
             row[ai!("heals")] = 1.0;
             row[ai!("targets_self")] = 1.0;
         }
-        Act::HexTransfer { target } => {
+        Act::HexTransfer { target } | Act::MoveHuntersMark { target } => {
             row[ai!("uses_bonus_action")] = 1.0;
             row[ai!("range_div120")] = 90.0 / 120.0;
+            tg.add(*target);
+        }
+        Act::HordeBreakerAttack { atk, target } => {
+            let def = &f.units[a].t.attacks[*atk];
+            row[ai!("no_cost")] = 1.0;
+            row[ai!("range_div120")] = (def.range_max.max(def.range) as f32 / 120.0).min(1.0);
+            tg.add(*target);
+        }
+        Act::EnsnaringStrike { target, .. } => {
+            row[ai!("uses_bonus_action")] = 1.0;
             tg.add(*target);
         }
         Act::DeflectAttacksReaction => {
@@ -4252,11 +4268,17 @@ fn spell_row(cx: &Ctx, a: usize, c: &Cast, row: &mut [f32], tg: &mut Targets, es
                 );
             }
         }
-        Hex => {
+        Hex | HuntersMark => {
             row[ai!("range_div120")] = 90.0 / 120.0;
             if let Some(t) = t0 {
                 tg.add(t);
             }
+        }
+        SpikeGrowth => {
+            row[ai!("range_div120")] = 150.0 / 120.0;
+        }
+        Silence => {
+            row[ai!("range_div120")] = 120.0 / 120.0;
         }
         HellishRebuke => {
             row[ai!("range_div120")] = 60.0 / 120.0;
@@ -4268,7 +4290,7 @@ fn spell_row(cx: &Ctx, a: usize, c: &Cast, row: &mut [f32], tg: &mut Targets, es
         Bless | ShieldOfFaith | ProtectionFromEvilAndGood | Sanctuary | MageArmor | Blur | DragonsBreath
         | LesserRestoration | SpareTheDying | Shield | Invisibility | SeeInvisibility
         | BeaconOfHope | ProtectionFromEnergy | DivineFavor | Heroism
-        | DivineSmite | SearingSmite | ShiningSmite | MagicWeapon | FindSteed | FalseLife => {
+        | DivineSmite | SearingSmite | ShiningSmite | MagicWeapon | FindSteed | FalseLife | EnsnaringStrike => {
             row[ai!("buff")] = 1.0;
             if s == SeeInvisibility && matches!(cx.version, Version::V5 | Version::V6) {
                 row[ai!("spell_see_invisibility")] = 1.0;

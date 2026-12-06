@@ -47,6 +47,7 @@ MAX_LEVEL_BY_CLASS: dict[str, int] = {
     'paladin': 5,
     'monk': 5,
     'warlock': 5,
+    'ranger': 5,
 }
 # SRD 5.2.1 p. 24 "Starting Equipment at Higher Levels": Level 5 adds +625 GP (500 + 5*25 GP); L2-L4 add +0 GP.
 HIGHER_LEVEL_BONUS_CP: dict[int, int] = {1: 0, 2: 0, 3: 0, 4: 0, 5: 62500}
@@ -103,7 +104,7 @@ ALLOWED_MODELS = (
 )
 ALLOWED_MODEL_IDS = frozenset(m['id'] for m in ALLOWED_MODELS)
 
-CASTER_CLASSES = frozenset({'cleric', 'wizard', 'sorcerer', 'bard', 'druid', 'paladin', 'warlock'})
+CASTER_CLASSES = frozenset({'cleric', 'wizard', 'sorcerer', 'bard', 'druid', 'paladin', 'warlock', 'ranger'})
 NON_CASTER_CLASSES = frozenset({'fighter', 'barbarian', 'rogue', 'monk'})
 
 # Exact SRD 5.2.1 classes (Levels 1-3, zero new combat rules)
@@ -169,6 +170,40 @@ CLASSES: dict[str, dict[str, Any]] = {
                 'cp': 1100,
             },
             'B': {'label': 'Package B: 50 GP (buy your own gear)', 'items': [], 'cp': 5000},
+        },
+    },
+    # SRD 5.2.1 pp. 57–61 (Ranger — Hunter, levels 1–5).
+    'ranger': {
+        'id': 'ranger',
+        'name': 'Ranger',
+        'hit_die': 10,
+        'saves': ('str', 'dex'),
+        'armor_training': ('light', 'medium', 'shield'),
+        'weapon_proficiencies': ('simple', 'martial'),
+        'skill_count': 3,
+        'skills': ('animal_handling', 'athletics', 'insight', 'investigation', 'nature', 'perception', 'stealth', 'survival'),
+        'subclass_id': 'hunter',
+        'subclass_name': 'Hunter',
+        'max_level': 5,
+        'casting_ability': 'wis',
+        'cantrip_counts': {1: 0, 2: 0, 3: 0, 4: 0, 5: 0},
+        'spell_slots': {1: (0, 2), 2: (0, 2), 3: (0, 3), 4: (0, 3), 5: (0, 4, 2)},
+        'prepared_counts': {1: 2, 2: 3, 3: 4, 4: 5, 5: 6},
+        'always_prepared_l1': ('hunters_mark',),
+        'weapon_mastery_count': 2,
+        'default_model': 'naniya',
+        'recommended_array': {'str': 10, 'dex': 15, 'con': 13, 'int': 8, 'wis': 14, 'cha': 12},
+        'starting_equipment': {
+            'A': {
+                'label': "Package A: Studded Leather Armor, Scimitar, Shortsword, Longbow, 20 Arrows, Quiver, Druidic Focus, Explorer's Pack, 7 GP",
+                'items': [
+                    ('studded_leather', 1), ('scimitar', 1), ('shortsword', 1),
+                    ('longbow', 1), ('arrows', 20), ('quiver', 1),
+                    ('druidic_focus', 1), ('explorers_pack', 1),
+                ],
+                'cp': 700,
+            },
+            'B': {'label': 'Package B: 150 GP (buy your own gear)', 'items': [], 'cp': 15000},
         },
     },
     # SRD 5.2.1 pp. 70–76 (Warlock — Fiend Patron, levels 1–5).
@@ -687,6 +722,34 @@ PALADIN_FIGHTING_STYLES = {
     },
 }
 
+RANGER_FIGHTING_STYLES = {
+    **FIGHTING_STYLES,
+    'archery': {'id': 'archery', 'name': 'Archery', 'summary': '+2 to attack rolls with Ranged weapons.'},
+    'two_weapon_fighting': {
+        'id': 'two_weapon_fighting',
+        'name': 'Two-Weapon Fighting',
+        'summary': 'Add your ability modifier to the damage of the Light property’s extra attack.',
+    },
+    'druidic_warrior': {
+        'id': 'druidic_warrior',
+        'name': 'Druidic Warrior',
+        'summary': 'Learn two Druid cantrips and cast them with Wisdom.',
+    },
+}
+
+HUNTERS_PREY_OPTIONS = {
+    'colossus_slayer': {
+        'id': 'colossus_slayer',
+        'name': 'Colossus Slayer',
+        'summary': 'Once per turn on a weapon hit against a creature missing Hit Points, deal an extra 1d8 damage.',
+    },
+    'horde_breaker': {
+        'id': 'horde_breaker',
+        'name': 'Horde Breaker',
+        'summary': 'Once per turn when you make a weapon attack, make another free attack with the same weapon against a different creature within 5 ft of the original target.',
+    },
+}
+
 DIVINE_ORDERS = {
     'protector': {
         'id': 'protector',
@@ -966,6 +1029,7 @@ PACK_ITEM_LABELS: dict[str, str] = {
     'entertainers_pack': "Entertainer's Pack",
     'holy_symbol': 'Holy Symbol',
     'arcane_focus': 'Arcane Focus (Crystal)',
+    'druidic_focus': 'Druidic Focus (Sprig of Mistletoe)',
     'spellbook': 'Spellbook',
     'robe': 'Robe',
     'lute': 'Musical Instrument (Lute)',
@@ -1003,6 +1067,12 @@ SPELLS: dict[str, dict[str, Any]] = {
     'hellish_rebuke': {'name': 'Hellish Rebuke', 'level': 1, 'school': 'evocation', 'casting_time': '1:reaction', 'concentration': False, 'lists': ('warlock',), 'combat': True, 'reaction': True, 'attack_roll': False},
     'false_life': {'name': 'False Life', 'level': 1, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'warlock'), 'combat': True, 'attack_roll': False},
     'suggestion': {'name': 'Suggestion', 'level': 2, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': True, 'lists': ('bard', 'sorcerer', 'warlock', 'wizard'), 'combat': False, 'attack_roll': False},
+    # Rule 37 Ranger spells (SRD 5.2.1 pp. 57-61, 128, 141, 151, 162, 164)
+    'hunters_mark': {'name': "Hunter's Mark", 'level': 1, 'school': 'divination', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('ranger',), 'combat': True, 'attack_roll': False},
+    'ensnaring_strike': {'name': 'Ensnaring Strike', 'level': 1, 'school': 'conjuration', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('ranger',), 'combat': True, 'reaction': True, 'after_hit': True, 'attack_roll': False},
+    'spike_growth': {'name': 'Spike Growth', 'level': 2, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid', 'ranger'), 'combat': True, 'attack_roll': False},
+    'silence': {'name': 'Silence', 'level': 2, 'school': 'illusion', 'casting_time': '1:action', 'concentration': True, 'lists': ('bard', 'cleric', 'ranger'), 'combat': True, 'attack_roll': False},
+    'pass_without_trace': {'name': 'Pass without Trace', 'level': 2, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid', 'ranger'), 'combat': False, 'attack_roll': False},
     # Cantrips (combat-active)
     'sacred_flame': {'name': 'Sacred Flame', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric',), 'combat': True, 'attack_roll': False},
     'spare_the_dying': {'name': 'Spare the Dying', 'level': 0, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'druid'), 'combat': True, 'attack_roll': False},
@@ -1025,7 +1095,7 @@ SPELLS: dict[str, dict[str, Any]] = {
     # Level 1 (combat-active)
     'bless': {'name': 'Bless', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'paladin'), 'combat': True, 'attack_roll': False},
     'command': {'name': 'Command', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'bard', 'paladin'), 'combat': True, 'attack_roll': False},
-    'cure_wounds': {'name': 'Cure Wounds', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid', 'paladin'), 'combat': True, 'attack_roll': False},
+    'cure_wounds': {'name': 'Cure Wounds', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid', 'paladin', 'ranger'), 'combat': True, 'attack_roll': False},
     'guiding_bolt': {'name': 'Guiding Bolt', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric',), 'combat': True, 'attack_roll': True, 'native_abilities': ('wis',)},
     'healing_word': {'name': 'Healing Word', 'level': 1, 'school': 'evocation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid'), 'combat': True, 'attack_roll': False},
     'protection_from_evil_and_good': {'name': 'Protection from Evil and Good', 'level': 1, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'wizard', 'paladin', 'warlock'), 'combat': True, 'attack_roll': False},
@@ -1040,12 +1110,12 @@ SPELLS: dict[str, dict[str, Any]] = {
     'thunderwave': {'name': 'Thunderwave', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard', 'druid'), 'combat': True, 'attack_roll': False},
     'faerie_fire': {'name': 'Faerie Fire', 'level': 1, 'school': 'evocation', 'casting_time': '1:action', 'concentration': True, 'lists': ('bard', 'druid'), 'combat': True, 'attack_roll': False},
     # Level 1 (sheet-only / inert)
-    'detect_magic': {'name': 'Detect Magic', 'level': 1, 'school': 'divination', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'wizard', 'bard', 'paladin'), 'combat': False, 'attack_roll': False},
+    'detect_magic': {'name': 'Detect Magic', 'level': 1, 'school': 'divination', 'casting_time': '1:action', 'concentration': True, 'lists': ('cleric', 'wizard', 'bard', 'paladin', 'ranger'), 'combat': False, 'attack_roll': False},
     'disguise_self': {'name': 'Disguise Self', 'level': 1, 'school': 'illusion', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'bard'), 'combat': False, 'attack_roll': False},
-    'animal_friendship': {'name': 'Animal Friendship', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': False, 'lists': ('bard',), 'combat': False, 'attack_roll': False},
+    'animal_friendship': {'name': 'Animal Friendship', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': False, 'lists': ('bard', 'ranger'), 'combat': False, 'attack_roll': False},
     # Level 2 (combat-active)
-    'aid': {'name': 'Aid', 'level': 2, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid', 'paladin'), 'combat': True, 'attack_roll': False},
-    'lesser_restoration': {'name': 'Lesser Restoration', 'level': 2, 'school': 'abjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid', 'paladin'), 'combat': True, 'attack_roll': False},
+    'aid': {'name': 'Aid', 'level': 2, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid', 'paladin', 'ranger'), 'combat': True, 'attack_roll': False},
+    'lesser_restoration': {'name': 'Lesser Restoration', 'level': 2, 'school': 'abjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('cleric', 'bard', 'druid', 'paladin', 'ranger'), 'combat': True, 'attack_roll': False},
     'spiritual_weapon': {'name': 'Spiritual Weapon', 'level': 2, 'school': 'evocation', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('cleric',), 'combat': True, 'attack_roll': True, 'native_abilities': ('wis',)},
     'blur': {'name': 'Blur', 'level': 2, 'school': 'illusion', 'casting_time': '1:action', 'concentration': True, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
     'dragons_breath': {'name': "Dragon's Breath", 'level': 2, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
@@ -1071,15 +1141,15 @@ SPELLS: dict[str, dict[str, Any]] = {
     'produce_flame': {'name': 'Produce Flame', 'level': 0, 'school': 'conjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('druid',), 'combat': True, 'attack_roll': True, 'native_abilities': ('wis',)},
     'shocking_grasp': {'name': 'Shocking Grasp', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': True, 'native_abilities': ('int', 'cha')},
     'druidcraft': {'name': 'Druidcraft', 'level': 0, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': False, 'lists': ('druid',), 'combat': False, 'attack_roll': False},
-    'entangle': {'name': 'Entangle', 'level': 1, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid',), 'combat': True, 'attack_roll': False},
-    'fog_cloud': {'name': 'Fog Cloud', 'level': 1, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid', 'wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
+    'entangle': {'name': 'Entangle', 'level': 1, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid', 'ranger'), 'combat': True, 'attack_roll': False},
+    'fog_cloud': {'name': 'Fog Cloud', 'level': 1, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid', 'wizard', 'sorcerer', 'ranger'), 'combat': True, 'attack_roll': False},
     'ice_knife': {'name': 'Ice Knife', 'level': 1, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('druid', 'wizard', 'sorcerer'), 'combat': True, 'attack_roll': True, 'native_abilities': ('int', 'wis', 'cha')},
-    'longstrider': {'name': 'Longstrider', 'level': 1, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': False, 'lists': ('druid', 'wizard', 'bard'), 'combat': True, 'attack_roll': False},
+    'longstrider': {'name': 'Longstrider', 'level': 1, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': False, 'lists': ('druid', 'wizard', 'bard', 'ranger'), 'combat': True, 'attack_roll': False},
     'sleep': {'name': 'Sleep', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': True, 'lists': ('wizard', 'sorcerer', 'bard'), 'combat': True, 'attack_roll': False},
-    'barkskin': {'name': 'Barkskin', 'level': 2, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('druid',), 'combat': True, 'attack_roll': False},
+    'barkskin': {'name': 'Barkskin', 'level': 2, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('druid', 'ranger'), 'combat': True, 'attack_roll': False},
     'hold_person': {'name': 'Hold Person', 'level': 2, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid', 'cleric', 'wizard', 'sorcerer', 'bard', 'warlock'), 'combat': True, 'attack_roll': False},
     'misty_step': {'name': 'Misty Step', 'level': 2, 'school': 'conjuration', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'warlock'), 'combat': True, 'attack_roll': False},
-    'protection_from_poison': {'name': 'Protection from Poison', 'level': 2, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('druid', 'cleric', 'paladin'), 'combat': True, 'attack_roll': False},
+    'protection_from_poison': {'name': 'Protection from Poison', 'level': 2, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('druid', 'cleric', 'paladin', 'ranger'), 'combat': True, 'attack_roll': False},
     'web': {'name': 'Web', 'level': 2, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('wizard', 'sorcerer'), 'combat': False, 'attack_roll': False},
     'call_lightning': {'name': 'Call Lightning', 'level': 3, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid',), 'combat': True, 'attack_roll': False},
     'sleet_storm': {'name': 'Sleet Storm', 'level': 3, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid', 'wizard', 'sorcerer'), 'combat': False, 'attack_roll': False},
@@ -1091,7 +1161,7 @@ RECIPE_ALLOWED_KEYS = frozenset({
     'background', 'bg_asi_mode', 'bg_asi', 'l4_asi_mode', 'l4_asi', 'ability_method', 'base_abilities',
     'class_skills', 'species_skill', 'versatile_feat', 'skilled_skills',
     'primal_knowledge_skill', 'lore_skills', 'expertise', 'scholar_skill',
-    'fighting_style', 'divine_order', 'primal_order', 'land_terrain', 'wild_shape_forms', 'metamagic', 'weapon_masteries', 'eldritch_invocations',
+    'fighting_style', 'divine_order', 'primal_order', 'land_terrain', 'wild_shape_forms', 'metamagic', 'weapon_masteries', 'eldritch_invocations', 'hunters_prey',
     'class_equip_choice', 'bg_equip_choice', 'purchases',
     'equipped_armor', 'equipped_shield', 'equipped_weapons',
     'class_cantrips', 'class_prepared', 'wizard_spellbook', 'prior_spellbook', 'evocation_savant',
@@ -1261,6 +1331,8 @@ def builder_options() -> dict[str, Any]:
         'origin_feats': ORIGIN_FEATS,
         'fighting_styles': FIGHTING_STYLES,
         'paladin_fighting_styles': PALADIN_FIGHTING_STYLES,
+        'ranger_fighting_styles': RANGER_FIGHTING_STYLES,
+        'hunters_prey_options': HUNTERS_PREY_OPTIONS,
         'divine_orders': DIVINE_ORDERS,
         'primal_orders': PRIMAL_ORDERS,
         'land_terrains': LAND_TERRAINS,
@@ -1503,8 +1575,24 @@ def validate_and_derive(
             err('fighting_style', 'A level 2 or higher Paladin must choose a Fighting Style or Blessed Warrior.')
         else:
             feats.append(fighting_style)
+    elif class_id == 'ranger' and level >= 2:
+        if fighting_style in (None, ''):
+            fighting_style = 'archery'
+        if not isinstance(fighting_style, str) or fighting_style not in RANGER_FIGHTING_STYLES:
+            err('fighting_style', 'A level 2 or higher Ranger must choose a Fighting Style or Druidic Warrior.')
+        else:
+            feats.append(fighting_style)
     elif fighting_style not in (None, ''):
-        err('fighting_style', 'Fighting Style applies to Fighters and level 2 or higher Paladins.')
+        err('fighting_style', 'Fighting Style applies to Fighters and level 2 or higher Paladins or Rangers.')
+
+    hunters_prey = recipe.get('hunters_prey')
+    if class_id == 'ranger' and level >= 3:
+        if hunters_prey in (None, ''):
+            hunters_prey = 'colossus_slayer'
+        if not isinstance(hunters_prey, str) or hunters_prey not in HUNTERS_PREY_OPTIONS:
+            err('hunters_prey', 'Level 3+ Hunter Ranger must choose Colossus Slayer or Horde Breaker.')
+    elif hunters_prey not in (None, ''):
+        err('hunters_prey', "Hunter's Prey is available only to Level 3+ Rangers.")
 
     divine_order = recipe.get('divine_order')
     if class_id == 'cleric':
@@ -1706,9 +1794,27 @@ def validate_and_derive(
                     expertise.append(s)
         if recipe.get('lore_skills') not in (None, []):
             err('lore_skills', 'Only Level 3 College of Lore Bards select lore_skills.')
+    elif class_id == 'ranger':
+        if level >= 2:
+            raw_exp = recipe.get('expertise')
+            if raw_exp in (None, []):
+                if skills:
+                    expertise.append(skills[0])
+            else:
+                exp_raw = _clean_str_list(raw_exp, 'expertise', errors, max_len=4)
+                if len(exp_raw) != 1 or len(set(exp_raw)) != 1:
+                    err('expertise', 'Level 2+ Ranger (Deft Explorer) must choose 1 proficient skill for Expertise.')
+                elif exp_raw[0] not in skills:
+                    err('expertise', f'Expertise requires proficiency in {exp_raw[0]}.')
+                else:
+                    expertise.append(exp_raw[0])
+        elif recipe.get('expertise') not in (None, []):
+            err('expertise', 'Ranger Deft Explorer Expertise is gained at level 2.')
+        if recipe.get('lore_skills') not in (None, []):
+            err('lore_skills', 'Only Level 3 College of Lore Bards select lore_skills.')
     else:
         if recipe.get('expertise') not in (None, []):
-            err('expertise', 'Only Rogues and Level 2+ Bards select Expertise here.')
+            err('expertise', 'Only Rogues and Level 2+ Bards or Rangers select Expertise here.')
         if recipe.get('lore_skills') not in (None, []):
             err('lore_skills', 'Only Level 3 College of Lore Bards select lore_skills.')
     if class_id != 'warlock' and recipe.get('eldritch_invocations') not in (None, []):
@@ -1963,10 +2069,12 @@ def validate_and_derive(
         # Class Cantrips
         need_cantrips = cls['cantrip_counts'][level] + (1 if class_id == 'cleric' and divine_order == 'thaumaturge' else 0) + (1 if class_id == 'druid' and primal_order == 'magician' else 0)
         blessed = class_id == 'paladin' and level >= 2 and fighting_style == 'blessed_warrior'
-        if blessed:
+        druidic_w = class_id == 'ranger' and level >= 2 and fighting_style == 'druidic_warrior'
+        if blessed or druidic_w:
             need_cantrips = 2
         class_cantrips = _clean_str_list(recipe.get('class_cantrips'), 'class_cantrips', errors, max_len=10)
-        valid_cls_c0 = set(_spells_for_class('cleric' if blessed else class_id, 0))
+        cantrip_list_cls = 'cleric' if blessed else ('druid' if druidic_w else class_id)
+        valid_cls_c0 = set(_spells_for_class(cantrip_list_cls, 0))
         if len(class_cantrips) != need_cantrips or len(set(class_cantrips)) != need_cantrips:
             err('class_cantrips', f"{cls['name']} must choose {need_cantrips} distinct cantrips.")
         else:
@@ -1977,7 +2085,9 @@ def validate_and_derive(
                     err('class_cantrips', f'{SPELLS[s]["name"]} is already granted by your species/Origin feat; pick a different class cantrip (or swap via Magic Initiate Spell Change on level-up).')
 
         # Include class grants before oath/domain grants and deduplicate by spell ID.
-        always_prepared: list[str] = list(cls.get('always_prepared_l2', ())) if level >= 2 else []
+        always_prepared: list[str] = list(cls.get('always_prepared_l1', ()))
+        if level >= 2:
+            always_prepared.extend(spell for spell in cls.get('always_prepared_l2', ()) if spell not in always_prepared)
         if level >= 3:
             always_prepared.extend(spell for spell in cls.get('always_prepared_l3', ()) if spell not in always_prepared)
         if level >= 5:
@@ -2251,7 +2361,7 @@ def validate_and_derive(
             'type': 'ranged_attack' if is_ranged else 'melee_attack',
             'range': w['range'],
             'range_max': w.get('range_max', w['range']),
-            'to_hit': atk_mod + pb + (2 if is_ranged and 'archery' in feats else 0),
+            'to_hit': atk_mod + pb,
             'damage': _fmt_damage(die, atk_mod),
             'damage_type': w['damage_type'],
             'ability': atk_ability,
@@ -2408,6 +2518,28 @@ def validate_and_derive(
                 {'id': 'extra_attack', 'attacks': 2},
                 {'id': 'stunning_strike'},
             ])
+    elif class_id == 'ranger':
+        features.extend([
+            {'id': 'spellcasting'},
+            {'id': 'favored_enemy'},
+            {'id': 'weapon_mastery'},
+        ])
+        if level >= 2:
+            features.extend([
+                {'id': 'deft_explorer'},
+                {'id': 'fighting_style'},
+            ])
+        if level >= 3:
+            features.extend([
+                {'id': 'ranger_archetype'},
+                {'id': 'hunters_lore'},
+                {'id': 'hunters_prey'},
+                {'id': hunters_prey or 'colossus_slayer'},
+            ])
+        if level >= 4:
+            features.append({'id': 'ability_score_improvement'})
+        if level >= 5:
+            features.append({'id': 'extra_attack', 'attacks': 2})
     elif class_id == 'warlock':
         features.extend([
             {'id': 'pact_magic'},
@@ -2583,7 +2715,7 @@ def validate_and_derive(
         cast_ab = cls['casting_ability']
         cast_atk = pb + mods[cast_ab]
         cast_dc = 8 + cast_atk
-        c0_cnt = len(class_cantrips) if class_id == 'paladin' else cls['cantrip_counts'][level]
+        c0_cnt = len(class_cantrips) if class_id in ('paladin', 'ranger') else cls['cantrip_counts'][level]
         slots = {
             1: [c0_cnt, 2],
             2: [c0_cnt, 3],
@@ -2655,6 +2787,9 @@ def validate_and_derive(
                 free_casts_doc.append({'spell': 'divine_smite', 'pool': 'paladins_smite', 'uses': 1})
             if level >= 5:
                 free_casts_doc.append({'spell': 'find_steed', 'pool': 'faithful_steed', 'uses': 1})
+        if class_id == 'ranger':
+            fe_uses = 3 if level >= 5 else 2
+            free_casts_doc.append({'spell': 'hunters_mark', 'pool': 'favored_enemy', 'uses': fe_uses})
         self_only_spells: list[str] = []
         if class_id == 'warlock':
             inv_ids = {f['id'] for f in features}
@@ -2843,6 +2978,15 @@ def validate_and_derive(
                 gained.append('Ability Score Improvement (+2 to one ability or +1/+1, cap 20)')
             elif nxt == 5:
                 gained.append('Proficiency Bonus +3, Extra Attack, two Level 2 slots and Faithful Steed')
+        elif class_id == 'ranger':
+            if nxt == 2:
+                gained.append('Deft Explorer (1 Expertise, 2 languages), Fighting Style or Druidic Warrior, +1 prepared spell (3)')
+            elif nxt == 3:
+                gained.append("Hunter subclass (Hunter's Lore, Hunter's Prey: Colossus Slayer or Horde Breaker), +1 L1 slot (3), +1 prepared spell (4)")
+            elif nxt == 4:
+                gained.append('Ability Score Improvement (+2 to one ability or +1/+1, cap 20), +1 prepared spell (5)')
+            elif nxt == 5:
+                gained.append("Proficiency Bonus +3, Extra Attack, Favored Enemy rises to 3 free Hunter's Mark casts, +1 L1 slot (4), +2 L2 slots (Spike Growth, Silence), +1 prepared spell (6)")
         elif class_id == 'barbarian':
             if nxt == 2:
                 gained.append('Danger Sense, Reckless Attack')
