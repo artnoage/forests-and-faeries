@@ -290,10 +290,10 @@ impl Fight {
             }
         }
         let mut legal: Vec<Act> = first.iter().map(|&i| cands[i].clone()).collect();
-        if self.creature_space_rules && (self.rule_version < 6 || self.units[u].t.pc)
+        if self.creature_space_rules && (self.rule_version < 17 || self.units[u].t.pc)
             && self.units[u].riding.is_none()
         {
-            if self.rule_version >= 26 {
+            if self.rule_version >= 37 {
                 // `GeneralArena`: a crossing path the native list already offers
                 // (a rule-26 pass-through run) stays one row.
                 for path in crate::batch::movement_paths(self, u, 0, true, None) {
@@ -827,7 +827,7 @@ impl Env {
             creatures: [0; 2],
         };
         for (i, u) in f.units.iter().enumerate() {
-            if f.rule_version >= 34 && f.steed_dismissed(i) {
+            if f.rule_version >= 37 && f.steed_dismissed(i) {
                 continue;
             }
             let t = u.team as usize;

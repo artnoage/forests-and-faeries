@@ -29,53 +29,46 @@ use crate::tape::{DrawVal, Ev, Placement};
 use crate::trace::Trace;
 
 pub const CURRENT_WEB_REPLAY_VERSION: u8 = 40;
+pub const RETAINED_WEB_REPLAY_VERSIONS: &[u8] = &[1, 19, CURRENT_WEB_REPLAY_VERSION];
+
+#[inline]
+pub const fn is_retained_web_replay_version(version: u8) -> bool {
+    matches!(version, 1 | 19 | CURRENT_WEB_REPLAY_VERSION)
+}
+
+pub fn check_retained_web_replay_version(version: u8) -> Result<u8, String> {
+    if is_retained_web_replay_version(version) {
+        Ok(version)
+    } else if (1..=CURRENT_WEB_REPLAY_VERSION).contains(&version) {
+        Err(format!(
+            "web replay_version={version} was retired in Consolidation Phase 2 \
+             (live versions: {{1, 19, {CURRENT_WEB_REPLAY_VERSION}}}); \
+             replay archived sessions with archived reader {}",
+            crate::engine::ARCHIVED_READER_TAG
+        ))
+    } else {
+        Err(format!(
+            "unsupported web replay version {version} (live versions: {{1, 19, {CURRENT_WEB_REPLAY_VERSION}}})"
+        ))
+    }
+}
 
 pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
     match replay_version {
-        1..=3 => i32::from(replay_version),
-        4 => 3,
-        5..=18 => i32::from(replay_version - 1),
+        1 => 1,
         19 => 17,
-        20 => 18,
-        21 => 19,
-        22 => 20,
-        23 => 21,
-        24 => 22,
-        25 => 23,
-        26 => 24,
-        27 => 25,
-        28 => 26,
-        29 => 27,
-        30 => 28,
-        31 | 32 => 29,
-        33 => 30,
-        34 => 31,
-        35 => 32,
-        37 => 34,
-        38 => 35,
-        39 => 36,
-        40 => 37,
-        _ => 33,
+        CURRENT_WEB_REPLAY_VERSION => crate::engine::CURRENT_RULE_VERSION,
+        _ => unreachable!("retired web replay_version={replay_version} must be rejected at entry"),
     }
 }
 
 fn min_web_replay_version_for_rule(min_rule: i32) -> u8 {
-    match min_rule {
-        37 => 40,
-        36 => 39,
-        35 => 38,
-        34 => 37,
-        33 => 36,
-        32 => 35,
-        31 => 34,
-        30 => 33,
-        29 => 31,
-        28 => 30,
-        27 => 29,
-        24 => 26,
-        23 => 25,
-        20 => 22,
-        _ => 1,
+    if min_rule >= crate::engine::CURRENT_RULE_VERSION {
+        CURRENT_WEB_REPLAY_VERSION
+    } else if min_rule >= 17 {
+        19
+    } else {
+        1
     }
 }
 const MAX_LOG: usize = 180;

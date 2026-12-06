@@ -57,7 +57,7 @@ impl Fight {
         adv: bool,
         dis: bool,
     ) -> bool {
-        if self.rule_version < 28 {
+        if self.rule_version < 37 {
             return false;
         }
         let u = &self.units[src];
@@ -99,7 +99,7 @@ impl Fight {
 
     /// Whether `src` can pair Cunning Strike `strike` with Sneak Attack against `tgt`.
     pub fn can_cunning_strike(&self, src: usize, tgt: usize, strike: CunningStrike) -> bool {
-        if self.rule_version < 28 {
+        if self.rule_version < 37 {
             return false;
         }
         let u = &self.units[src];
@@ -110,7 +110,7 @@ impl Fight {
             // size_rank: tiny=0, small=1, medium=2, large=3, huge=4, gargantuan=5
             CunningStrike::Trip => self.units[tgt].t.size_rank <= 3,
             CunningStrike::Withdraw => self.speed_of(src) >= 10,
-            CunningStrike::Poison => u.t.has_poisoners_kit && (self.rule_version < 33 || !self.units[tgt].t.immune_poisoned),
+            CunningStrike::Poison => u.t.has_poisoners_kit && (self.rule_version < 37 || !self.units[tgt].t.immune_poisoned),
         }
     }
 
@@ -169,7 +169,7 @@ impl Fight {
         if !self.units[tgt].dead()
             && self.units[tgt].unconscious()
             && !self.units[tgt].has(St::Stable)
-            && (self.rule_version < 32 || self.units[tgt].hp <= 0)
+            && (self.rule_version < 37 || self.units[tgt].hp <= 0)
         {
             let unit = &mut self.units[tgt];
             unit.add_status(St::Stable);
@@ -191,7 +191,7 @@ impl Fight {
                 if !passed {
                     self.knock_prone(tgt);
                 }
-                if self.web_replay_version >= 35 {
+                if self.web_replay_version >= 40 {
                     self.emit_web(crate::web_events::WebEv::CunningStrikeResult {
                         src, tgt, strike: "Trip", dc, save_total: Some(total),
                         passed, immune: false, withdraw_ft: 0,
@@ -203,7 +203,7 @@ impl Fight {
                     return;
                 }
                 if self.units[tgt].t.immune_poisoned {
-                    if self.web_replay_version >= 35 {
+                    if self.web_replay_version >= 40 {
                         self.emit_web(crate::web_events::WebEv::CunningStrikeResult {
                             src, tgt, strike: "Poison", dc, save_total: None,
                             passed: true, immune: true, withdraw_ft: 0,
@@ -217,7 +217,7 @@ impl Fight {
                     self.units[tgt].add_status(St::Poisoned);
                     self.units[tgt].cunning_strike_poison.push(dc);
                 }
-                if self.web_replay_version >= 35 {
+                if self.web_replay_version >= 40 {
                     self.emit_web(crate::web_events::WebEv::CunningStrikeResult {
                         src, tgt, strike: "Poison", dc, save_total: Some(total),
                         passed, immune: false, withdraw_ft: 0,
@@ -229,7 +229,7 @@ impl Fight {
                 if half >= 5 {
                     self.units[src].cunning_strike_withdraw_ft = half;
                 }
-                if self.web_replay_version >= 35 {
+                if self.web_replay_version >= 40 {
                     self.emit_web(crate::web_events::WebEv::CunningStrikeResult {
                         src, tgt, strike: "Withdraw", dc, save_total: None,
                         passed: false, immune: false, withdraw_ft: half,
@@ -264,7 +264,7 @@ impl Fight {
 
     pub fn try_uncanny_dodge_ex(&mut self, src: usize, tgt: usize, raw_damage: i32) -> crate::reactions::UncannyOutcome {
         use crate::reactions::{DecisionClass, PendingDecision, PendingWindowKind, ReactionOption, ReactionPref, UncannyOutcome};
-        if self.rule_version < 28 || src == tgt {
+        if self.rule_version < 37 || src == tgt {
             return UncannyOutcome::No;
         }
         let u = &self.units[tgt];
@@ -274,7 +274,7 @@ impl Fight {
         if !self.can_see_for_uncanny_dodge(tgt, src) {
             return UncannyOutcome::No;
         }
-        if self.rule_version >= 33 {
+        if self.rule_version >= 37 {
             let pref = self.effective_reaction_pref(tgt);
             if pref == ReactionPref::Never {
                 return UncannyOutcome::No;
@@ -323,7 +323,7 @@ impl Fight {
                 return UncannyOutcome::Pending;
             }
         }
-        if self.rule_version >= 33 && self.trace.on() {
+        if self.rule_version >= 37 && self.trace.on() {
             self.trace.emit(crate::tape::Ev::Dec {
                 ctx: String::from("select_reaction"),
                 who: self.units[tgt].id.clone(),
@@ -353,7 +353,7 @@ impl Fight {
     /// SRD 5.2.1 p. 90: Nick Weapon Mastery eligibility for an extra Light attack
     /// as part of the Attack action (once per turn, no Bonus Action spent).
     pub fn can_use_nick(&self, src: usize, first_atk: usize, second_atk: usize) -> bool {
-        if self.rule_version < 28 {
+        if self.rule_version < 37 {
             return false;
         }
         let u = &self.units[src];
@@ -362,7 +362,7 @@ impl Fight {
         }
         let a1 = u.t.attacks.get(first_atk);
         let a2 = u.t.attacks.get(second_atk);
-        if self.rule_version >= 33 {
+        if self.rule_version >= 37 {
             if let (Some(d1), Some(d2)) = (a1, a2) {
                 if d1.name == d2.name && !self.has_second_weapon_copy(src, d2) {
                     return false;
@@ -377,12 +377,12 @@ impl Fight {
     /// Failure -> Poisoned until end of homunculus's next turn.
     /// Failure by 5+ (total <= dc - 5) -> Poisoned 1 min + Unconscious (wakes on damage).
     pub fn apply_homunculus_bite(&mut self, src: usize, tgt: usize, dc: i32) {
-        if self.rule_version < 28 || self.units[tgt].dead() || self.units[tgt].t.immune_poisoned {
+        if self.rule_version < 37 || self.units[tgt].dead() || self.units[tgt].t.immune_poisoned {
             return;
         }
         let total = self.save_with_dc(tgt, Ability::Con, dc, false, 0, false, false, false).0;
         if total >= dc {
-            if self.web_replay_version >= 35 {
+            if self.web_replay_version >= 40 {
                 self.emit_web(crate::web_events::WebEv::HomunculusBiteSave {
                     src, tgt, dc, total, passed: true, fail_by_5: false, unconscious_applied: false,
                 });
@@ -402,7 +402,7 @@ impl Fight {
             let own = !self.order.is_empty() && self.current() == src;
             self.units[tgt].homunculus_poison_from = Some((src, if own { 2 } else { 1 }));
         }
-        if self.web_replay_version >= 35 {
+        if self.web_replay_version >= 40 {
             self.emit_web(crate::web_events::WebEv::HomunculusBiteSave {
                 src, tgt, dc, total, passed: false, fail_by_5, unconscious_applied,
             });
@@ -411,7 +411,7 @@ impl Fight {
 
     /// SRD 5.2.1 p. 280: Flesh Golem Berserk start-of-turn check when Bloodied.
     pub fn check_flesh_golem_berserk(&mut self, u: usize) {
-        if self.rule_version < 28 || !self.units[u].t.berserk || self.units[u].dead() {
+        if self.rule_version < 37 || !self.units[u].t.berserk || self.units[u].dead() {
             return;
         }
         let mhp = self.max_hp_of(u);
@@ -431,7 +431,7 @@ impl Fight {
     /// End-of-turn Rule 28 condition/effect ticks (Cunning Strike Poison repeat
     /// CON saves, Aversion to Fire expiry, Vex expiry, Homunculus poison expiry).
     pub fn end_turn_rule28(&mut self, u: usize) {
-        if self.rule_version < 28 {
+        if self.rule_version < 37 {
             return;
         }
         // Steady Aim ends at end of turn
@@ -463,7 +463,7 @@ impl Fight {
                 if !passed {
                     keep.push(dc);
                 }
-                if self.web_replay_version >= 35 {
+                if self.web_replay_version >= 40 {
                     self.emit_web(crate::web_events::WebEv::RepeatConditionSave {
                         tgt: u,
                         spell: "Cunning Strike (Poison)",
@@ -491,7 +491,7 @@ impl Fight {
                         let was_sleep = self.units[i].homunculus_sleep;
                         self.units[i].homunculus_poison_from = None;
                         self.units[i].homunculus_sleep = false;
-                        if self.rule_version >= 32 && was_sleep && self.units[i].hp > 0 {
+                        if self.rule_version >= 37 && was_sleep && self.units[i].hp > 0 {
                             self.units[i].remove_status(St::Unconscious);
                         }
                         if self.units[i].cunning_strike_poison.is_empty() {
@@ -508,7 +508,7 @@ impl Fight {
     /// Push Rule 28 turn candidates (Cunning Action, Steady Aim, Adrenaline Rush,
     /// TwoWeaponAttack / Nick, Cunning Strike Withdraw, Fast Hands First Aid).
     pub fn push_rule28_candidates(&self, u: usize, out: &mut Vec<Act>) {
-        if self.rule_version < 28 {
+        if self.rule_version < 37 {
             return;
         }
         let unit = &self.units[u];
@@ -541,7 +541,7 @@ impl Fight {
             for (i, other) in self.units.iter().enumerate() {
                 if i != u && !other.dead() && other.unconscious()
                     && !other.has(St::Stable)
-                    && (self.rule_version < 32 || other.hp <= 0)
+                    && (self.rule_version < 37 || other.hp <= 0)
                     && (self.dist(u, i) * 5) <= 5 && self.can_see(u, i)
                 {
                     out.push(Act::FirstAidBonus { target: i });
@@ -556,7 +556,7 @@ impl Fight {
                     if !def.light || !self.attack_available(u, atk_i) {
                         continue;
                     }
-                    if self.rule_version >= 33 {
+                    if self.rule_version >= 37 {
                         if let Some(d1) = first_def {
                             if d1.name == def.name && !self.has_second_weapon_copy(u, def) {
                                 continue;
@@ -587,7 +587,7 @@ impl Fight {
     /// Natural20 `entity.py:4470`: heals raw lightning damage before immunity/
     /// resistance, returns immediately with no Concentration check).
     pub fn try_lightning_absorption(&mut self, u: usize, raw_dmg: i32, dt: Dmg) -> bool {
-        if self.rule_version < 28 || dt != Dmg::Lightning || raw_dmg <= 0 {
+        if self.rule_version < 37 || dt != Dmg::Lightning || raw_dmg <= 0 {
             return false;
         }
         if !self.units[u].t.lightning_absorption || self.units[u].dead() {

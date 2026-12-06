@@ -635,9 +635,7 @@ impl BatchEnv {
         }
         let version = Version::parse(feature_version).map_err(verr)?;
         let moves = MoveMode::parse(moves).map_err(verr)?;
-        if !(1..=CURRENT_RULE_VERSION).contains(&rule_version) {
-            return Err(verr(format!("rule_version must be in 1..={CURRENT_RULE_VERSION}, not {rule_version}")));
-        }
+        ember::engine::check_retained_rule_version(rule_version).map_err(verr)?;
         let health = match objective {
             "health_score" => true,
             "native" => false,

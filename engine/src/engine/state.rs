@@ -950,7 +950,7 @@ impl Fight {
         if let Some(buf) = &mut self.web_events {
             // Discovery takes effect on the crossed square. Announce the relocation
             // before the discoveries it caused, within this movement segment.
-            if self.rule_version >= 12 && matches!(ev, WebEv::MoveExecuted { .. }
+            if self.rule_version >= 17 && matches!(ev, WebEv::MoveExecuted { .. }
                 | WebEv::ThunderwavePush { .. } | WebEv::Redirected { .. }) {
                 let found = buf.iter().rev().take_while(|e| matches!(e, WebEv::HiddenFound { .. })).count();
                 buf.insert(buf.len() - found, ev);

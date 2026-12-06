@@ -20,7 +20,8 @@ mod tests {
                                        Placement { id: "skeleton-1".into(), x: 1, y: 1 }],
             custom_heroes: Vec::new(),
         };
-        for version in [15, CURRENT_WEB_REPLAY_VERSION] {
+        assert!(WebArena::with_trace(level.clone(), Trace::web_free(1), 0, "csrf".into(), "enc".into(), 15).is_err());
+        for version in [1, 19, CURRENT_WEB_REPLAY_VERSION] {
             let mut game = WebArena::with_trace(level.clone(), Trace::web_free(1), 0, "csrf".into(), "enc".into(), version).unwrap();
             game.monster_control = "manual".into();
             game.start().unwrap();
@@ -36,7 +37,7 @@ mod tests {
             game.build_candidates();
             let f = game.fight.as_ref().unwrap();
             let offered = game.candidates.values().any(|c| f.describe(skeleton, &c.act) == "attack:shortbow:@13,2");
-            assert_eq!(offered, version >= 16);
+            assert_eq!(offered, version >= 19);
         }
     }
 
@@ -1041,14 +1042,13 @@ mod tests {
             }
             (rehidden, named)
         };
-        for seed in [45, 54, 107] {
-            let (_, named) = play(26, seed);
-            assert!(named > 0, "v26 seed {seed}: old wording must stay (recorded games replay byte-for-byte)");
+        for retired in [26u8, 27u8] {
+            let err = WebArena::with_trace(level.clone(), Trace::web_free(45), 0, "csrf".into(), "enc".into(), retired).err().expect("retired web version must fail closed");
+            assert!(err.contains("08fd73e"), "retired web v{retired} must fail closed: {err}");
         }
         for seed in [10, 45, 54, 107] {
-            let (rehidden, named) = play(27, seed);
-            assert!(seed != 10 || rehidden > 0, "v27 seed 10 must exercise a goblin that hides again on its turn");
-            assert_eq!(named, 0, "v27 seed {seed}: a goblin that ended its turn hidden was named in the log");
+            let (_rehidden, named) = play(CURRENT_WEB_REPLAY_VERSION, seed);
+            assert_eq!(named, 0, "v{CURRENT_WEB_REPLAY_VERSION} seed {seed}: a goblin that ended its turn hidden was named in the log");
         }
     }
 

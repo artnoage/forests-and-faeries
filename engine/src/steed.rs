@@ -91,7 +91,7 @@ impl Fight {
 
     pub(crate) fn do_find_steed(&mut self, caster: usize, kind: SteedType, pos: Pos, level: i32, free: bool) {
         let spell = SpellId::FindSteed;
-        if self.rule_version < 34 || self.units.len() >= 32 || !self.can_cast(caster, spell)
+        if self.rule_version < 37 || self.units.len() >= 32 || !self.can_cast(caster, spell)
             || !self.units[caster].t.caster.as_ref().is_some_and(|s| s.spells.contains(&spell))
             || self.units[caster].incapacitated() || !self.cast_payments(caster, spell).contains(&(level, free))
             || !self.steed_space_clear(caster, pos)
@@ -181,7 +181,7 @@ impl Fight {
     pub(crate) fn heal_from_slotted_spell(&mut self, target: usize, amount: i32, level: i32) {
         let before = self.units[target].hp;
         self.heal(target, amount);
-        if self.rule_version >= 34 && level >= 1 && self.units[target].hp > before {
+        if self.rule_version >= 37 && level >= 1 && self.units[target].hp > before {
             if let Some(steed) = self.owned_steed(target).filter(|&s| self.dist(target, s) <= 1) {
                 self.heal(steed, self.units[target].hp - before);
             }
@@ -189,7 +189,7 @@ impl Fight {
     }
 
     pub(crate) fn riding_controlled(&self, rider: usize) -> Option<usize> {
-        if self.rule_version < 34 || self.units[rider].incapacitated() {
+        if self.rule_version < 37 || self.units[rider].incapacitated() {
             return None;
         }
         self.units[rider].riding.filter(|&steed| {
@@ -202,7 +202,7 @@ impl Fight {
     }
 
     pub(crate) fn mount_available(&self, rider: usize, steed: usize) -> bool {
-        self.rule_version >= 34 && self.units[rider].riding.is_none()
+        self.rule_version >= 37 && self.units[rider].riding.is_none()
             && self.owned_steed(rider) == Some(steed)
             && self.units[rider].t.size_rank < self.units[steed].t.size_rank
             && self.units[steed].conscious() && !self.units[steed].incapacitated()
@@ -283,7 +283,7 @@ impl Fight {
     pub(crate) fn knock_prone(&mut self, unit: usize) {
         let already_prone = self.units[unit].prone();
         self.units[unit].do_prone();
-        if self.rule_version >= 34 && !already_prone && self.units[unit].prone() {
+        if self.rule_version >= 37 && !already_prone && self.units[unit].prone() {
             if let Some(steed) = self.units[unit].riding.or_else(|| self.units[unit].steed.map(|_| unit)) {
                 self.r34_check_steed_fall(steed);
             }
@@ -304,7 +304,7 @@ impl Fight {
     }
 
     pub(crate) fn mount_action_candidates(&mut self, rider: usize, out: &mut Vec<Act>, all_cells: bool) {
-        if self.rule_version < 34 { return; }
+        if self.rule_version < 37 { return; }
         if let Some(steed) = self.units[rider].riding {
             if self.can_dismount(rider) {
                 out.extend(self.adjacent_mount_spaces(rider, steed).into_iter().map(|pos| Act::DismountSteed { pos }));
@@ -434,7 +434,7 @@ mod tests {
         let rows = vec!["........".to_owned(); 6];
         let grid = Arc::new(Grid::from_rows(&rows).unwrap());
         let mut fight = Fight::on_map(ContentPool::global(), grid, &ids, &placements, 30, Trace::free(1)).unwrap();
-        fight.set_rule_version(34);
+        fight.set_rule_version(crate::engine::CURRENT_RULE_VERSION);
         fight.order = vec![0, 1];
         fight.units[0].action = 1;
         fight.units[0].movement = 30;
@@ -506,7 +506,7 @@ mod tests {
         let rows = vec!["........".to_owned(); 6];
         let grid = Arc::new(Grid::from_rows(&rows).unwrap());
         let mut fight = Fight::on_map(ContentPool::global(), grid, &ids, &placements, 30, Trace::free(1)).unwrap();
-        fight.set_rule_version(34);
+        fight.set_rule_version(crate::engine::CURRENT_RULE_VERSION);
         fight.started = true;
         fight.order = vec![0, 1];
         fight.turn_idx = 0;

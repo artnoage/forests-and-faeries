@@ -146,14 +146,14 @@ fn nimble_escape_rows_and_the_native_hide_value() {
         }
     }
 
-    // Archived v5 native games still take the old Disengage tie.
+    // Rule 1 legacy native games still take the old Disengage tie.
     let mut notes = Notes::default();
     for seed in 0..20u64 {
         let mut f = fight(
             &[("mara", 3, 7), ("ilyra", 2, 6), ("goblin_warrior-1", 12, 2), ("goblin_minion-1", 12, 6), ("skeleton-1", 13, 4)],
             seed,
         );
-        f.set_rule_version(5);
+        f.set_rule_version(1);
         f.run();
         notes.add(&f.notes);
     }

@@ -33,7 +33,7 @@ impl Fight {
 
     /// Compute the dice and their annotations from the same pre-roll state.
     pub(crate) fn attack_roll_modifiers(&self, src: usize, tgt: usize, wk: WeaponKind) -> ((bool, bool), String) {
-        if self.web_events.is_none() || self.rule_version < 6 {
+        if self.web_events.is_none() || self.rule_version < 17 {
             return (self.advantage_flags(src, tgt, wk), String::new());
         }
         let (mut advantages, mut disadvantages) = (Vec::new(), Vec::new());
@@ -76,8 +76,8 @@ impl Fight {
         let mut dis = |reason| { disadvantageous = true; on_dis(reason); };
         let s = &self.units[src];
         let t = &self.units[tgt];
-        let current = self.rule_version >= 6;
-        if self.rule_version >= 29 && s.t.bloodied_fury && s.hp <= (s.max_hp() / 2) {
+        let current = self.rule_version >= 17;
+        if self.rule_version >= 37 && s.t.bloodied_fury && s.hp <= (s.max_hp() / 2) {
             adv("Bloodied Fury");
         }
         if self.has_help_distract(src, tgt) {
@@ -88,12 +88,12 @@ impl Fight {
             adv("Pack Tactics");
         }
         if self.has_effect(tgt, EffKey::TargetedAdvantageOverride) { adv("Guiding Bolt"); }
-        if self.rule_version >= 18 && self.has_effect(tgt, EffKey::FaerieFire) && self.can_see(src, tgt) { adv("Faerie Fire"); }
-        if self.rule_version >= 34 && self.has_effect(tgt, EffKey::ShiningSmite) { adv("Shining Smite"); }
-        if self.rule_version >= 18 && self.has_effect(src, EffKey::ViciousMockery) { dis("Vicious Mockery"); }
-        if self.rule_version >= 28 && s.steady_aim_adv { adv("Steady Aim"); }
-        if self.rule_version >= 28 && s.vex_target == Some(tgt) { adv("Vex"); }
-        if self.rule_version >= 28 && s.aversion_to_fire_turns > 0 { dis("Aversion to Fire"); }
+        if self.rule_version >= 37 && self.has_effect(tgt, EffKey::FaerieFire) && self.can_see(src, tgt) { adv("Faerie Fire"); }
+        if self.rule_version >= 37 && self.has_effect(tgt, EffKey::ShiningSmite) { adv("Shining Smite"); }
+        if self.rule_version >= 37 && self.has_effect(src, EffKey::ViciousMockery) { dis("Vicious Mockery"); }
+        if self.rule_version >= 37 && s.steady_aim_adv { adv("Steady Aim"); }
+        if self.rule_version >= 37 && s.vex_target == Some(tgt) { adv("Vex"); }
+        if self.rule_version >= 37 && s.aversion_to_fire_turns > 0 { dis("Aversion to Fire"); }
         if wk.spell && self.innate_active(src) { adv("Innate Sorcery"); }
         for obj in self.active_effects(tgt, EffKey::AttackedAdvantageModifier) {
             let o = &self.objs[obj as usize];
@@ -115,7 +115,7 @@ impl Fight {
         if self.is_restrained(tgt) { adv("target restrained"); }
         if s.is_grappled() && !s.grappled_by.iter().any(|&(g, _)| g == tgt) { dis("grappled"); }
         if t.has(St::Paralyzed) { adv("target paralyzed"); }
-        if self.rule_version >= 35 && t.has(St::Stunned) { adv("target stunned"); }
+        if self.rule_version >= 37 && t.has(St::Stunned) { adv("target stunned"); }
         if self.r35_has_stun_next_adv(tgt) { adv("stunning strike"); }
         if current && t.unconscious() { adv("target unconscious"); }
         if t.prone() {
@@ -156,18 +156,18 @@ impl Fight {
     pub(crate) fn benefits_from_dodge(&self, u: usize) -> bool {
         self.units[u].dodge
             && !self.units[u].incapacitated()
-            && !(self.rule_version >= 19 && self.units[u].is_grappled())
+            && !(self.rule_version >= 37 && self.units[u].is_grappled())
             && self.speed_of(u) > 0
     }
 
     pub(crate) fn lose_dodge_if_ineligible(&mut self, u: usize) {
-        if self.rule_version >= 13 && self.units[u].dodge && !self.benefits_from_dodge(u) {
+        if self.rule_version >= 17 && self.units[u].dodge && !self.benefits_from_dodge(u) {
             self.units[u].dodge = false;
         }
     }
 
     pub(super) fn ranged_attack_threatened(&self, src: usize) -> bool {
-        if self.rule_version < 6 { return self.enemy_in_melee_range(src); }
+        if self.rule_version < 17 { return self.enemy_in_melee_range(src); }
         self.units.iter().enumerate().any(|(i, unit)| self.opposing(i, src) && !unit.incapacitated()
             && self.feet(i, src) <= 5 && self.can_see(i, src))
     }
@@ -199,10 +199,10 @@ impl Fight {
     pub fn attack_numbers_ex(&self, u: usize, atk: usize, no_ability_mod: bool) -> (i32, Dice, Option<i32>) {
         let unit = &self.units[u];
         let def = &unit.t.attacks[atk];
-        if !unit.t.pc || (self.rule_version >= 29 && self.is_wild_shaped(u)) {
+        if !unit.t.pc || (self.rule_version >= 37 && self.is_wild_shaped(u)) {
             return (def.to_hit, def.damage, def.graze);
         }
-        let is_shillelagh = self.rule_version >= 29
+        let is_shillelagh = self.rule_version >= 37
             && self.has_shillelagh(u)
             && def.melee_type
             && matches!(def.name, "club" | "quarterstaff" | "Club" | "Quarterstaff");
@@ -228,7 +228,7 @@ impl Fight {
         if unit.t.barbarian && self.is_raging(u) && def.melee_type && m == unit.str_mod() {
             dm += unit.t.rage_damage;
         }
-        let archery = if self.rule_version >= 34 && unit.t.archery && def.ranged && !def.thrown { 2 } else { 0 };
+        let archery = if self.rule_version >= 37 && unit.t.archery && def.ranged && !def.thrown { 2 } else { 0 };
         let handle = self.r34_default_weapon_handle(u, atk);
         let sacred = handle.map_or(0, |weapon| self.r34_sacred_weapon_attack_bonus(u, weapon));
         let enhancement = handle.map_or(0, |weapon| self.r34_magic_weapon_bonus(u, weapon));
@@ -285,7 +285,7 @@ impl Fight {
             return unit.bonus > 0;
         }
         if unit.action > 0
-            || (self.rule_version >= 23 && unit.t.pc && unit.extra_attacks_remaining > 0)
+            || (self.rule_version >= 37 && unit.t.pc && unit.extra_attacks_remaining > 0)
         {
             return true;
         }
@@ -359,7 +359,7 @@ impl Fight {
     pub(crate) fn do_attack(&mut self, src: usize, atk: usize, tgt: usize, reaction: bool) {
         let was_unseen = self.units[src].hidden() || self.units[src].invisible();
         self.do_attack_ex(src, atk, tgt, reaction, false);
-        if self.rule_version >= 33 && reaction && self.pending_decision.is_none() {
+        if self.rule_version >= 37 && reaction && self.pending_decision.is_none() {
             if was_unseen && !self.units[src].hidden() && !self.units[src].invisible() {
                 self.dispatch_ready_triggers("becomes_visible", src, None);
             }
@@ -382,7 +382,7 @@ impl Fight {
 
     /// Spend any active `Vicious Mockery` Disadvantage on `src`'s attack roll.
     pub(crate) fn consume_vicious_mockery(&mut self, src: usize) {
-        if self.rule_version < 18 {
+        if self.rule_version < 37 {
             return;
         }
         for obj in self.active_effects(src, EffKey::ViciousMockery) {
@@ -442,7 +442,7 @@ impl Fight {
         let def = &t.attacks[atk];
         let atk_name = crate::web_events::pc_or_npc_attack_name(t.pc, def.name);
         let off_hand_no_modifier = two_weapon_nick.is_some()
-            && (self.rule_version < 34 || !t.two_weapon_fighting);
+            && (self.rule_version < 37 || !t.two_weapon_fighting);
         let (mut to_hit, mut dmg, graze) = self.attack_numbers_ex(src, atk, cleave || off_hand_no_modifier);
         if let Some(selected) = sacred.filter(|_| def.thrown) {
             let default = self.r34_default_weapon_handle(src, atk);
@@ -591,7 +591,7 @@ impl Fight {
                 self.units[src].sap = None;
                 self.notes.sap_spent += 1;
             }
-            if self.rule_version >= 28 {
+            if self.rule_version >= 37 {
                 if self.units[src].steady_aim_adv {
                     self.units[src].steady_aim_adv = false;
                 }
@@ -632,7 +632,7 @@ impl Fight {
             let nat20 = face == 20;
             let nat1 = face == 1;
             let critical_roll = nat20 || (t.improved_critical && face >= 19);
-            if self.rule_version >= 18
+            if self.rule_version >= 37
                 && !critical_roll
                 && !nat1
                 && total < ac
@@ -652,7 +652,7 @@ impl Fight {
                 crate::reactions::ShieldOutcome::Cast { blocks, at_level } => {
                     force_miss = blocks;
                     shield_cast = Some((at_level, total, ac));
-                    if self.rule_version >= 33 {
+                    if self.rule_version >= 37 {
                         effective_ac = ac + 5;
                         self.emit_web(crate::web_events::WebEv::ShieldCast {
                             u: tgt, pos: self.units[tgt].pos, slot_level: at_level,
@@ -662,7 +662,7 @@ impl Fight {
                 }
                 crate::reactions::ShieldOutcome::None => {}
             }
-            if self.rule_version >= 18
+            if self.rule_version >= 37
                 && !critical_roll
                 && !nat1
                 && total >= effective_ac
@@ -674,7 +674,7 @@ impl Fight {
                     crate::reactions::CuttingWordsOutcome::Applied((_bard, cw_roll, new_total, turned_miss)) => {
                         cutting_words_used = true;
                         total = new_total;
-                        if turned_miss || (self.rule_version >= 33 && new_total < effective_ac) {
+                        if turned_miss || (self.rule_version >= 37 && new_total < effective_ac) {
                             force_miss = true;
                         }
                         if let Some(ref mut text) = atk_roll_fmt {
@@ -693,16 +693,16 @@ impl Fight {
             // rule 26: any attack within 5 ft (SRD 5.2.1 pp. 186, 191)
             if !c
                 && (self.units[tgt].has(St::Paralyzed) || self.units[tgt].unconscious())
-                && (def.melee_type || self.rule_version >= 26)
+                && (def.melee_type || self.rule_version >= 37)
                 && self.dist(src, tgt) * 5 <= 5
             {
                 c = true;
             }
             crit = c;
-            if self.rule_version >= 28 && self.can_sneak_attack(src, tgt, def, had_adv, had_dis) {
+            if self.rule_version >= 37 && self.can_sneak_attack(src, tgt, def, had_adv, had_dis) {
                 let mut dice = self.units[src].t.sneak_attack_dice as i32;
                 if let Some(cs) = cunning_strike {
-                    if self.can_cunning_strike(src, tgt, cs) && (dice > 1 || (self.rule_version >= 32 && dice >= 1)) {
+                    if self.can_cunning_strike(src, tgt, cs) && (dice > 1 || (self.rule_version >= 37 && dice >= 1)) {
                         dice -= 1;
                         applied_cunning_strike = Some(cs);
                     }
@@ -734,7 +734,7 @@ impl Fight {
         }
         if let Some((slot_level, total, ac)) = shield_cast {
             self.apply_shield(tgt);
-            if self.rule_version < 33 {
+            if self.rule_version < 37 {
                 self.emit_web(crate::web_events::WebEv::ShieldCast {
                     u: tgt, pos: self.units[tgt].pos, slot_level, attacker: src, attack_name: atk_name, total, ac,
                 });
@@ -806,7 +806,7 @@ impl Fight {
                 self.units[src].break_stealth();
             } else {
                 self.spend_attack(src, atk, reaction, cleave, sacred.map(|choice| choice.weapon));
-                if self.rule_version >= 28 && !reaction && !cleave {
+                if self.rule_version >= 37 && !reaction && !cleave {
                     self.units[src].two_weapon_atk = if self.rule_version >= 37 {
                         (self.units[src].two_weapon && def.light && !self.units[src].light_extra_attack_used).then_some(atk)
                     } else if def.light {
@@ -824,7 +824,7 @@ impl Fight {
                     let index = self.web_events.as_ref().map(Vec::len);
                     let applied = self.take_damage(tgt, m, def.damage_type, false, None, None).unwrap_or(0).max(0);
                     if let (Some(i), Some(events)) = (index, &mut self.web_events) {
-                        let current = self.rule_version >= 6;
+                        let current = self.rule_version >= 17;
                         let effect = crate::web_events::WebEv::Graze {
                             src,
                             tgt,
@@ -858,7 +858,7 @@ impl Fight {
             if second.iter().sum::<i32>() > base.iter().sum::<i32>() {
                 std::mem::swap(&mut base, &mut second);
             }
-            if self.rule_version >= 14 && self.web_events.is_some() {
+            if self.rule_version >= 17 && self.web_events.is_some() {
                 self.emit_web(crate::web_events::WebEv::SavageRoll { source: src, sides: dmg.sides, kept: base.clone(), discarded: second });
             }
         }
@@ -875,22 +875,21 @@ impl Fight {
             }
         }
         // Rule 28: Sneak Attack hit consumes once-per-turn usage
-        if self.rule_version >= 28 && (sneak_damage > 0 || applied_cunning_strike.is_some()) {
+        if self.rule_version >= 37 && (sneak_damage > 0 || applied_cunning_strike.is_some()) {
             self.units[src].sneak_attack_turn = Some((self.round, self.turn_idx));
         }
         // Cleave: the window this hit opens (`cleave_window_item`, at resolve)
         let window = if cleave || def.save_attack.is_some() { None } else { self.cleave_window(src, atk, tgt) };
         // Non-Paladin attacks offer Deflect Attacks right before rolling additional damage
         // (matching Natural20 `attack_action.py:1803`).
-        let deflect_offered = if self.rule_version >= 35
+        let deflect_offered = if self.rule_version >= 37
             && !def.no_damage
             && def.save_attack.is_none()
             && self.units[src].t.lay_on_hands_max == 0
         {
             let pre_dt = if sacred.is_some_and(|choice| choice.radiant) {
                 Dmg::Radiant
-            } else if self.rule_version >= 29
-                && self.has_shillelagh(src)
+            } else if self.has_shillelagh(src)
                 && def.melee_type
                 && matches!(def.name, "club" | "quarterstaff" | "Club" | "Quarterstaff")
             {
@@ -909,7 +908,7 @@ impl Fight {
             let n = if crit { d.count * 2 } else { d.count };
             let rolls = self.roll_dice(src, "additional_damage", n, d.sides);
             let value = rolls.iter().sum::<i32>() + d.modifier;
-            let detail = (self.rule_version >= 10 && self.web_events.is_some()).then(||
+            let detail = (self.rule_version >= 17 && self.web_events.is_some()).then(||
                 crate::web_events::fmt_dice_roll(d.sides, &rolls, d.modifier, false, value));
             riders.push((value, *dt, detail));
         }
@@ -919,7 +918,7 @@ impl Fight {
                 let n = if crit { d.count * 2 } else { d.count };
                 let rolls = self.roll_dice(src, "additional_damage", n, d.sides);
                 let value = rolls.iter().sum::<i32>() + d.modifier;
-                let detail = (self.rule_version >= 7 && self.web_events.is_some()).then(||
+                let detail = (self.rule_version >= 17 && self.web_events.is_some()).then(||
                     crate::web_events::fmt_dice_roll(d.sides, &rolls, d.modifier, false, value));
                 riders.push((value, *dt, detail));
             }
@@ -935,7 +934,7 @@ impl Fight {
         // Rule 29 Boar Charge: if moved >= charge.distance_ft straight toward target
         // (Chebyshev closing from turn_start_pos >= distance_ft), deal extra charge
         // damage (1d6 piercing) and knock Medium-or-smaller target Prone (no save).
-        if self.rule_version >= 29 && !reaction {
+        if self.rule_version >= 37 && !reaction {
             if let Some(ch) = def.charge {
                 let sp0 = self.units[src].turn_start_pos;
                 let sp1 = self.units[src].pos;
@@ -947,7 +946,7 @@ impl Fight {
                     let n = if crit { ch.damage_die.count * 2 } else { ch.damage_die.count };
                     let rolls = self.roll_dice(src, "charge_damage", n, ch.damage_die.sides);
                     let value = rolls.iter().sum::<i32>() + ch.damage_die.modifier;
-                    let detail = (self.rule_version >= 10 && self.web_events.is_some()).then(||
+                    let detail = (self.rule_version >= 17 && self.web_events.is_some()).then(||
                         crate::web_events::fmt_dice_roll(ch.damage_die.sides, &rolls, ch.damage_die.modifier, false, value));
                     riders.push((value, ch.damage_type, detail));
                     if ch.prone && self.units[tgt].t.size_rank <= ch.max_size_rank {
@@ -1006,7 +1005,7 @@ impl Fight {
         }
         // commit: the damage item, then riders and effects in order
         let mut weapon_amount: i32 = base.iter().sum::<i32>() + frenzy + dmg.modifier;
-        if self.rule_version >= 18 && !def.no_damage && dmg.sides > 0 && !cutting_words_used && weapon_amount > 0 {
+        if self.rule_version >= 37 && !def.no_damage && dmg.sides > 0 && !cutting_words_used && weapon_amount > 0 {
             match self.try_cutting_words_damage_roll_ex(src, weapon_amount, &[(tgt, false)]) {
                 crate::reactions::CuttingWordsOutcome::Pending => return,
                 crate::reactions::CuttingWordsOutcome::Applied((_bard, _cw_roll, new_amount)) => {
@@ -1015,7 +1014,7 @@ impl Fight {
                 crate::reactions::CuttingWordsOutcome::None => {}
             }
         }
-        let smite = if self.rule_version >= 34 && !def.no_damage && def.save_attack.is_none()
+        let smite = if self.rule_version >= 37 && !def.no_damage && def.save_attack.is_none()
             && def.melee_type && (def.item.is_some() || def.name == "unarmed_attack")
             && !reaction
         {
@@ -1034,7 +1033,7 @@ impl Fight {
         } else {
             None
         };
-        if self.rule_version >= 34 && !def.no_damage && def.item.is_some()
+        if self.rule_version >= 37 && !def.no_damage && def.item.is_some()
             && self.has_effect(src, EffKey::DivineFavor)
         {
             let dice = self.roll_dice(src, "spells.divine_favor", if crit { 2 } else { 1 }, 4);
@@ -1050,8 +1049,8 @@ impl Fight {
             None
         };
         let mut uncanny_before: Option<i32> = None;
-        if self.rule_version >= 28 && !def.no_damage && (weapon_amount + sneak_damage) > 0 && def.save_attack.is_none() {
-            let rider_total: i32 = if self.rule_version >= 34 {
+        if self.rule_version >= 37 && !def.no_damage && (weapon_amount + sneak_damage) > 0 && def.save_attack.is_none() {
+            let rider_total: i32 = if self.rule_version >= 37 {
                 riders.iter().map(|rider| rider.0).sum()
             } else {
                 0
@@ -1066,8 +1065,8 @@ impl Fight {
                 for r in riders.iter_mut() {
                     r.0 /= 2;
                 }
-                    if self.web_replay_version >= 35 {
-                        let raw_after = weapon_amount + sneak_damage + if self.rule_version >= 34 {
+                    if self.web_replay_version >= 40 {
+                        let raw_after = weapon_amount + sneak_damage + if self.rule_version >= 37 {
                             riders.iter().map(|rider| rider.0).sum()
                         } else {
                             0
@@ -1084,11 +1083,11 @@ impl Fight {
                 crate::reactions::UncannyOutcome::No => {}
             }
         }
-        let mut hs = HitState { kill_at_zero: def.kill_at_zero, pool_concentration: self.rule_version >= 26, ..HitState::default() };
+        let mut hs = HitState { kill_at_zero: def.kill_at_zero, pool_concentration: self.rule_version >= 37, ..HitState::default() };
         // a `no_damage` action has no damage event (`damage_event` skipped)
         let effective_damage_type = if sacred.is_some_and(|choice| choice.radiant) {
             Dmg::Radiant
-        } else if self.rule_version >= 29
+        } else if self.rule_version >= 37
             && self.has_shillelagh(src)
             && def.melee_type
             && matches!(def.name, "club" | "quarterstaff" | "Club" | "Quarterstaff")
@@ -1097,7 +1096,7 @@ impl Fight {
         } else {
             def.damage_type
         };
-        let deflect_res = if self.rule_version >= 35 && !def.no_damage && def.save_attack.is_none() {
+        let deflect_res = if self.rule_version >= 37 && !def.no_damage && def.save_attack.is_none() {
             self.r35_apply_deflect_attacks(
                 src,
                 tgt,
@@ -1112,7 +1111,7 @@ impl Fight {
             None
         };
         let amount: i32 = weapon_amount + sneak_damage;
-        let combined = self.rule_version >= 7 && !def.no_damage && !riders.is_empty();
+        let combined = self.rule_version >= 17 && !def.no_damage && !riders.is_empty();
         let mut rider_applied = Vec::new();
         let mut rider_offset = self.web_events.as_ref().map(|events| events.len() + usize::from(!def.no_damage));
         let mut mastery_damage_dealt = 0i32;
@@ -1153,7 +1152,7 @@ impl Fight {
         } else {
             let sp = self.units[src].pos;
             let tp = self.units[tgt].pos;
-            let log_damage_type = if self.rule_version >= 34 { effective_damage_type } else { def.damage_type };
+            let log_damage_type = if self.rule_version >= 37 { effective_damage_type } else { def.damage_type };
             let base_resisted = self.damage_resisted(tgt, log_damage_type);
             let base_immune = self.damage_immune(tgt, log_damage_type);
             let base_vulnerable = self.damage_vulnerable(tgt, effective_damage_type);
@@ -1175,11 +1174,11 @@ impl Fight {
                     &base,
                     dmg.modifier,
                     frenzy_rolls.as_deref(),
-                    if self.web_replay_version >= 35 { sneak_rolls.as_deref() } else { None },
-                    if self.web_replay_version >= 35 { uncanny_before } else { None },
+                    if self.web_replay_version >= 40 { sneak_rolls.as_deref() } else { None },
+                    if self.web_replay_version >= 40 { uncanny_before } else { None },
                     amount,
-                    self.rule_version >= 5,
-                    self.web_replay_version >= 34,
+                    self.rule_version >= 17,
+                    self.web_replay_version >= 40,
                 ))
             } else {
                 None
@@ -1242,7 +1241,7 @@ impl Fight {
             } else {
                 let is_weapon = def.name != "unarmed_attack";
                 mastery_damage_dealt = self.adjusted_damage(tgt, amount, effective_damage_type).unwrap_or(0);
-                if (self.rule_version >= 36 && self.r36_hex_active_on(src, tgt))
+                if (self.rule_version >= 37 && self.r36_hex_active_on(src, tgt))
                     || (self.rule_version >= 37
                         && (self.r37_hm_active_on(src, tgt)
                             || self.r37_colossus_slayer_ready(src, tgt, is_weapon)))
@@ -1272,7 +1271,7 @@ impl Fight {
         if let Some(ref es) = ensnaring {
             self.r37_commit_ensnaring_strike(src, tgt, es);
         }
-        if self.rule_version >= 35 {
+        if self.rule_version >= 37 {
             self.r35_post_hit_monk_features(src, tgt, self.r35_is_monk_attack(src, atk), monk_attack == Some(true));
         }
         if def.sap && !self.units[tgt].dead() {
@@ -1320,7 +1319,7 @@ impl Fight {
             self.units[src].break_stealth();
         } else {
             self.spend_attack(src, atk, reaction, cleave, sacred.map(|choice| choice.weapon));
-            if self.rule_version >= 28 && !reaction && !cleave {
+            if self.rule_version >= 37 && !reaction && !cleave {
                 self.units[src].two_weapon_atk = if self.rule_version >= 37 {
                     (self.units[src].two_weapon && def.light && !self.units[src].light_extra_attack_used).then_some(atk)
                 } else if def.light {
@@ -1333,7 +1332,7 @@ impl Fight {
         if self.rule_version >= 37 {
             self.r37_record_horde_breaker_attack(src, tgt, atk, reaction, self.r37_in_horde_breaker);
         }
-        if self.rule_version >= 28 && !self.units[tgt].dead() {
+        if self.rule_version >= 37 && !self.units[tgt].dead() {
             let dealt = mastery_damage_dealt > 0;
             if dealt && def.vex {
                 self.units[src].vex_target = Some(tgt);
@@ -1358,20 +1357,17 @@ impl Fight {
             if !combined && self.units[tgt].dead() {
                 continue;
             }
-            let before = self.web_events.as_ref().map(Vec::len);
             let applied = if combined { Some(rider_applied.get(index).copied().unwrap_or(0)) } else { self.take_damage(tgt, amount, dt, crit, Some(&mut hs), Some(src)) };
-            if let (Some(before), Some(amount), Some(events)) = (before, applied, &mut self.web_events) {
+            if let (Some(amount), Some(events)) = (applied, &mut self.web_events) {
                 let (plain_roll, advantage_roll) = if index < def.additional.len() { (roll, None) } else { (None, roll) };
                 let (resisted, immune, vulnerable) = rider_mods.get(index).copied().unwrap_or((false, false, false));
                 let event = crate::web_events::WebEv::RiderDamage {
                     tgt, applied_damage: amount.max(0), dt, plain_roll, advantage_roll, resisted, immune, vulnerable,
                 };
-                if self.rule_version >= 6 {
+                if self.rule_version >= 17 {
                     let next = rider_offset.as_mut().unwrap();
                     events.insert(*next, event);
                     *next += 1;
-                } else if self.rule_version >= 5 {
-                    events.insert(before, event);
                 } else {
                     events.push(event);
                 }
@@ -1519,7 +1515,7 @@ impl Fight {
                             attacker: src, target: tgt, src_pos: sp, tgt_pos: tp,
                             drain: v, strength_before, died: is_dead,
                         };
-                        if self.rule_version >= 12 {
+                        if self.rule_version >= 17 {
                             events.insert(index, event); // Roll before a death caused by the drain.
                         } else {
                             events.push(event);
@@ -1538,7 +1534,7 @@ impl Fight {
         let before = self.max_hp_of(u);
         self.units[u].max_hp_reduction += amount;
         let mhp = self.max_hp_of(u);
-        if self.rule_version >= 14 && mhp != before {
+        if self.rule_version >= 17 && mhp != before {
             self.emit_web(crate::web_events::WebEv::LifeDrainMaximum { target: u, before, after: mhp });
         }
         if mhp <= 0 {
@@ -1610,7 +1606,7 @@ impl Fight {
         let feared = unit.frightened_by.iter().any(|&(f, until, _)| gt < until && !self.units[f].dead() && self.can_see(u, f))
             || unit.source_fear.iter().any(|&(f, _, _)| !self.units[f].dead() && self.can_see(u, f));
         let dis = unit.poisoned() || feared;
-        let helped = self.rule_version >= 33 && self.consume_help_check(u, "stealth");
+        let helped = self.rule_version >= 37 && self.consume_help_check(u, "stealth");
         let mode = RollMode::from_flags(helped, dis);
         let face = self.roll_d20(u, "dice roll for stealth", mode);
         let mut total = face + plus_string_modifier(modifier);
@@ -1666,7 +1662,7 @@ impl Fight {
         } else {
             total >= self.attack_ac(origin, tgt)
         };
-        if (self.rule_version < 12 && !would_hit) || (spec.requires_sight && !self.can_see(tgt, attacker)) {
+        if (self.rule_version < 17 && !would_hit) || (spec.requires_sight && !self.can_see(tgt, attacker)) {
             return None;
         }
         let mut allies: Vec<usize> = (0..self.units.len())
@@ -1754,11 +1750,11 @@ impl Fight {
                 u.reaction = (u.reaction - 1).max(0);
             } else if def.bonus_action {
                 u.bonus = (u.bonus - 1).max(0);
-            } else if self.rule_version >= 23 && t.pc && u.extra_attacks_remaining > 0 {
+            } else if self.rule_version >= 37 && t.pc && u.extra_attacks_remaining > 0 {
                 u.extra_attacks_remaining -= 1;
             } else {
                 u.action = (u.action - 1).max(0);
-                if self.rule_version >= 23 && t.pc && t.extra_attacks > 1 {
+                if self.rule_version >= 37 && t.pc && t.extra_attacks > 1 {
                     u.extra_attacks_remaining = i32::from(t.extra_attacks) - 1;
                 }
             }
@@ -1770,7 +1766,7 @@ impl Fight {
             // the attack reveals a hidden attacker
             u.break_stealth();
         }
-        if (t.pc && !(self.rule_version >= 29 && self.is_wild_shaped(src))) || def.bonus_action {
+        if (t.pc && !(self.rule_version >= 37 && self.is_wild_shaped(src))) || def.bonus_action {
             return;
         }
         let name = def.name;
@@ -1830,13 +1826,13 @@ impl Fight {
         hit_state: Option<&mut HitState>,
         attacker: Option<usize>,
     ) -> Option<i32> {
-        if self.rule_version >= 28 && self.try_lightning_absorption(u, dmg, dt) {
+        if self.rule_version >= 37 && self.try_lightning_absorption(u, dmg, dt) {
             return Some(0);
         }
         let was_up = self.units[u].hp > 0;
         let total = self.adjusted_damage(u, dmg, dt)?;
         let res = self.apply_adjusted_damage(u, total, dt, critical, hit_state, attacker);
-        if self.rule_version >= 33 && was_up && self.units[u].hp <= 0 && self.pending_decision.is_none() {
+        if self.rule_version >= 37 && was_up && self.units[u].hp <= 0 && self.pending_decision.is_none() {
             self.dispatch_ready_triggers_ex("goes_down", u, None, attacker);
         }
         res
@@ -1880,7 +1876,7 @@ impl Fight {
             let absorbed = total.min(temp_before);
             total -= absorbed;
             self.units[u].temp_hp -= absorbed;
-            if self.web_replay_version >= 36 && absorbed > 0 {
+            if self.web_replay_version >= 40 && absorbed > 0 {
                 self.emit_web(crate::web_events::WebEv::TempHpAbsorbed { target: u, absorbed });
             }
         }
@@ -1892,19 +1888,19 @@ impl Fight {
             && self.units[u].has_reaction()
         {
             self.units[u].pools_init = true;
-            if self.rule_version >= 36 {
+            if self.rule_version >= 37 {
                 if let Some(att) = attacker {
                     self.r36_try_hellish_rebuke(u, att);
                 }
             }
         }
         let hp_before = self.units[u].hp;
-        let already_down = if self.rule_version >= 32 {
+        let already_down = if self.rule_version >= 37 {
             self.units[u].dead() || (self.units[u].unconscious() && hp_before <= 0)
         } else {
             self.units[u].unconscious() || self.units[u].dead()
         };
-        let already_dying = if self.rule_version >= 32 {
+        let already_dying = if self.rule_version >= 37 {
             !self.units[u].dead() && self.units[u].unconscious() && hp_before <= 0
         } else {
             self.units[u].unconscious()
@@ -1920,10 +1916,10 @@ impl Fight {
                 h.overflow = overflow;
             }
         }
-        if self.rule_version >= 29 && taken > 0 {
+        if self.rule_version >= 37 && taken > 0 {
             self.r29_wake_sleep(u);
         }
-        if self.rule_version >= 28 && total > 0 {
+        if self.rule_version >= 37 && total > 0 {
             if self.units[u].homunculus_sleep {
                 self.units[u].homunculus_sleep = false;
                 if self.units[u].hp > 0 {
@@ -1941,7 +1937,7 @@ impl Fight {
                 if let Some(h) = hs.as_deref_mut() {
                     h.overflow = 0;
                 }
-            } else if self.rule_version >= 28
+            } else if self.rule_version >= 37
                 && !kill_at_zero
                 && overflow < self.max_hp_of(u)
                 && t.relentless_endurance
@@ -1953,7 +1949,7 @@ impl Fight {
                 if let Some(h) = hs.as_deref_mut() {
                     h.overflow = 0;
                 }
-                if self.web_replay_version >= 35 {
+                if self.web_replay_version >= 40 {
                     let pos = self.units[u].pos;
                     self.emit_web(crate::web_events::WebEv::RelentlessEndurance { u, pos });
                 }
@@ -1977,7 +1973,7 @@ impl Fight {
             }
         }
         let hp = self.units[u].hp;
-        if self.rule_version >= 7 && hp <= 0 {
+        if self.rule_version >= 17 && hp <= 0 {
             if let Some(c) = self.units[u].concentration {
                 let obj = &self.objs[c as usize];
                 let spell = obj.spell;
@@ -1992,7 +1988,7 @@ impl Fight {
             self.notes.kill_at_zero += 1;
             self.make_dead_with_reason(u, Some("Rotting Fist"));
         } else if hp < 0 && overflow >= max_now {
-            if self.rule_version < 13 || t.pc {
+            if self.rule_version < 17 || t.pc {
                 self.emit_web(crate::web_events::WebEv::MassiveDamage { target: u, excess: overflow, maximum: max_now });
             }
             self.make_dead_with_reason(u, if t.pc { Some("massive damage") } else { None });
@@ -2006,7 +2002,7 @@ impl Fight {
             if let Some(c) = self.units[u].concentration {
                 self.dismiss_effect(u, c);
             }
-        } else if self.rule_version >= 26 {
+        } else if self.rule_version >= 37 {
             if self.units[u].concentration.is_some() && taken > 0 {
                 match hs.as_deref_mut().filter(|h| h.pool_concentration) {
                     Some(h) => {
@@ -2023,7 +2019,7 @@ impl Fight {
                     None => self.concentration_check(u, taken),
                 }
             }
-        } else if let Some(c) = self.units[u].concentration.filter(|_| total > 0 || self.rule_version < 7) {
+        } else if let Some(c) = self.units[u].concentration.filter(|_| total > 0 || self.rule_version < 17) {
             // concentration check: DC max(10, half the damage taken)
             let dc = 10.max(total.div_euclid(2));
             let (save, roll) = self.save_with_dc(u, Ability::Con, dc, false, 0, false, false, false);
@@ -2038,7 +2034,7 @@ impl Fight {
         if self.units[u].hp <= 0 {
             self.units[u].hp = 0;
         }
-        if self.rule_version >= 36 && hp_before > 0 && self.units[u].hp <= 0 && !already_down {
+        if self.rule_version >= 37 && hp_before > 0 && self.units[u].hp <= 0 && !already_down {
             self.r36_on_unit_dropped(u, attacker);
         }
         if self.rule_version >= 37 && hp_before > 0 && self.units[u].hp <= 0 && !already_down {
@@ -2070,7 +2066,7 @@ impl Fight {
             return;
         }
         let dc = 10.max(damage.div_euclid(2));
-        let eldritch_mind = self.rule_version >= 36 && self.units[u].t.eldritch_mind;
+        let eldritch_mind = self.rule_version >= 37 && self.units[u].t.eldritch_mind;
         let (save, roll) = self.save_with_dc(u, Ability::Con, dc, false, 0, false, false, eldritch_mind);
         let obj = &self.objs[c as usize];
         let spell = obj.spell;
@@ -2157,7 +2153,7 @@ impl Fight {
         let unit = &mut self.units[u];
         unit.add_status(St::Dead);
         unit.dead_at = gt;
-        if self.rule_version >= 8 {
+        if self.rule_version >= 17 {
             if !self.any_large {
                 let cell = self.grid.index(pos.0, pos.1);
                 if self.occ[cell] == Some(u as u8) {
@@ -2175,7 +2171,7 @@ impl Fight {
         unit.do_prone();
         unit.remove_status(St::Stable);
         unit.remove_status(St::Unconscious);
-        if self.rule_version >= 26 {
+        if self.rule_version >= 37 {
             // Rule 26 (`Entity.make_dead`): dying only breaks Concentration
             // (SRD 5.2.1 p. 179); the creature's other effects persist.
             if let Some(obj) = self.units[u].concentration {
@@ -2230,7 +2226,7 @@ impl Fight {
         }
         if self.units[u].cursed && amount != 0 {
             self.notes.heals_blocked += 1;
-            if self.rule_version >= 8 && amount > 0 {
+            if self.rule_version >= 17 && amount > 0 {
                 self.emit_web(crate::web_events::WebEv::HealingBlocked { target: u });
             }
         }
@@ -2239,7 +2235,7 @@ impl Fight {
         // `heal_override` (the curse): nothing is restored
         let amount = if unit.cursed { 0 } else { amount };
         unit.hp = mhp.min(unit.hp + amount);
-        if self.rule_version >= 28 && unit.berserk_active && unit.hp >= mhp {
+        if self.rule_version >= 37 && unit.berserk_active && unit.hp >= mhp {
             unit.berserk_active = false;
         }
         if unit.hp > 0 && amount > 0 {
@@ -2256,14 +2252,14 @@ impl Fight {
     pub(super) fn death_saving_throw(&mut self, u: usize) {
         let mode = if self.has_effect(u, EffKey::BeaconOfHope) { RollMode::Advantage } else { RollMode::Normal };
         let (face, draw) = self.roll_d20_raw(u, "death_saving_throw", mode);
-        let bless = (self.rule_version >= 13 && self.has_effect(u, EffKey::Bless))
+        let bless = (self.rule_version >= 17 && self.has_effect(u, EffKey::Bless))
             .then(|| self.roll_dice(u, "bless", 1, 4)[0]);
         let passed = face != 1 && face + bless.unwrap_or(0) >= 10;
         let regained_hp = face == 20 && !self.units[u].cursed;
         let stabilized = !regained_hp && passed && (self.units[u].death_saves + 1) >= 3;
         if self.web_events.is_some() {
             let mut description = crate::web_events::fmt_d20_roll(draw, mode, 0, bless);
-            if self.rule_version >= 13 && face == 1 {
+            if self.rule_version >= 17 && face == 1 {
                 description.push_str(" (2 failures)");
             }
             let outcome = DeathSave::Roll { passed, description, stabilized, regained_hp };

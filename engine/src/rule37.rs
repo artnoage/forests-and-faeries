@@ -512,7 +512,7 @@ impl Fight {
         is_weapon: bool,
         hit_state: Option<&mut HitState>,
     ) -> Option<i32> {
-        let has_hex = self.rule_version >= 36 && self.r36_hex_active_on(attacker, target);
+        let has_hex = self.rule_version >= 37 && self.r36_hex_active_on(attacker, target);
         let has_hm = self.rule_version >= 37 && self.r37_hm_active_on(attacker, target);
         let has_cs = self.r37_colossus_slayer_ready(attacker, target, is_weapon);
 
@@ -542,7 +542,7 @@ impl Fight {
             None
         };
 
-        if self.rule_version >= 28 && self.try_lightning_absorption(target, dmg, dt) {
+        if self.rule_version >= 37 && self.try_lightning_absorption(target, dmg, dt) {
             let mut extra_total = 0;
             let mut any_non_immune = false;
             if let Some(h) = hex_raw {
@@ -581,7 +581,7 @@ impl Fight {
         }
         let combined = adj_primary.unwrap_or(0) + adj_hex.unwrap_or(0) + adj_hm.unwrap_or(0);
         let res = self.apply_adjusted_damage(target, combined, dt, critical, hit_state, Some(attacker));
-        if self.rule_version >= 33 && was_up && self.units[target].hp <= 0 && self.pending_decision.is_none() {
+        if self.rule_version >= 37 && was_up && self.units[target].hp <= 0 && self.pending_decision.is_none() {
             self.dispatch_ready_triggers_ex("goes_down", target, None, Some(attacker));
         }
         res

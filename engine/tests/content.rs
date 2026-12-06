@@ -63,9 +63,15 @@ fn public_pack_licence_and_provenance() {
             );
         } else {
             assert!(is_hex(prov["natural20_commit"].as_str().unwrap(), 40), "content/{path}: natural20 commit");
-            assert_eq!(prov["exporter"], "validation/export_content.py");
+            let exporter = prov["exporter"].as_str().unwrap_or("");
+            assert!(
+                exporter == "validation/export_content.py" || exporter.starts_with("SRD 5.2.1"),
+                "content/{path}: unexpected exporter {exporter:?}"
+            );
             let files = prov["files"].as_object().unwrap();
-            assert!(!files.is_empty(), "content/{path}: no source files");
+            if exporter == "validation/export_content.py" {
+                assert!(!files.is_empty(), "content/{path}: no source files");
+            }
             for (f, sha) in files {
                 assert!(is_hex(sha.as_str().unwrap(), 64), "content/{path}: {f}");
             }

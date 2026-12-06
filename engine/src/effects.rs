@@ -384,10 +384,10 @@ impl Fight {
     pub fn dismiss_effect(&mut self, u: usize, obj: u32) {
         if self.units[u].concentration == Some(obj) {
             self.units[u].concentration = None;
-            if self.rule_version >= 29 {
+            if self.rule_version >= 37 {
                 self.r29_clear_concentration(u);
             }
-            if self.rule_version >= 36 && matches!(self.objs[obj as usize].kind, ObjKind::Hex { .. }) {
+            if self.rule_version >= 37 && matches!(self.objs[obj as usize].kind, ObjKind::Hex { .. }) {
                 self.r36_clear_hex(u);
             }
             if self.rule_version >= 37 && matches!(self.objs[obj as usize].kind, ObjKind::HuntersMark { .. }) {
@@ -664,7 +664,7 @@ impl Fight {
             list.retain(|e| e.obj != obj);
         }
         unit.hooks.retain(|h| h.obj != obj);
-        if self.rule_version >= 30 {
+        if self.rule_version >= 37 {
             let source = self.objs[obj as usize].source;
             if self.units[source].concentration == Some(obj) {
                 let still_active = self.objs[obj as usize].targets.iter().any(|&t| {
@@ -819,7 +819,7 @@ impl Fight {
         }
         let caster = self.objs[obj as usize].source;
         let mut added = false;
-        if self.rule_version >= 33 {
+        if self.rule_version >= 37 {
             use crate::reactions::CommandWord;
             match word {
                 CommandWord::Grovel => {
@@ -922,7 +922,7 @@ impl Fight {
         if t.pc && !self.units[u].effects.is_empty() && self.has_effect(u, EffKey::AcOverride) {
             ac = crate::spells::mage_armor_ac(t);
         }
-        if self.rule_version >= 29 && self.has_barkskin(u) {
+        if self.rule_version >= 37 && self.has_barkskin(u) {
             ac = ac.max(17);
         }
         let active = self.active_effects(u, EffKey::AcBonus);
@@ -940,7 +940,7 @@ impl Fight {
         let mut out = Vec::new();
         for (k, list) in &self.units[u].effects {
             if !list.is_empty() {
-                let name = if self.rule_version >= 34 && *k == EffKey::HitPointMaxOverride {
+                let name = if self.rule_version >= 37 && *k == EffKey::HitPointMaxOverride {
                     "max_hp_bonus"
                 } else {
                     k.name()

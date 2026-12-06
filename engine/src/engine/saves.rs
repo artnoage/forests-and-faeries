@@ -61,8 +61,8 @@ impl Fight {
     pub(crate) fn auto_fails_save(&self, u: usize, ab: Ability) -> bool {
         matches!(ab, Ability::Str | Ability::Dex)
             && (self.units[u].has(St::Paralyzed)
-                || (self.rule_version >= 26 && self.units[u].has(St::Unconscious))
-                || (self.rule_version >= 35 && self.units[u].has(St::Stunned)))
+                || (self.rule_version >= 37 && self.units[u].has(St::Unconscious))
+                || (self.rule_version >= 37 && self.units[u].has(St::Stunned)))
     }
 
     pub(crate) fn save_throw_with_cover(&mut self, u: usize, ab: Ability, disadvantage: bool, cover: i32) -> (i32, String) {
@@ -89,7 +89,7 @@ impl Fight {
         // magical effects; Fey Ancestry: on saves vs Charmed.
         let adv_rage = ab == Ability::Str && self.is_raging(u);
         let adv_danger = ab == Ability::Dex && self.units[u].t.danger_sense && !self.units[u].incapacitated();
-        let adv_dodge = ab == Ability::Dex && self.rule_version >= 6 && self.benefits_from_dodge(u);
+        let adv_dodge = ab == Ability::Dex && self.rule_version >= 17 && self.benefits_from_dodge(u);
         let adv_mr = is_magical && self.units[u].t.magic_resistance;
         let adv_fey = is_charmed && self.units[u].t.fey_ancestry;
         let adv_beacon = ab == Ability::Wis && self.has_effect(u, EffKey::BeaconOfHope);
@@ -123,7 +123,7 @@ impl Fight {
         };
         let fmt = if self.web_events.is_some() {
             let mut s = crate::web_events::fmt_d20_roll(dv, mode, m, bless);
-            if self.rule_version >= 27 && (adv || dis) {
+            if self.rule_version >= 37 && (adv || dis) {
                 let mut adv_reasons: Vec<&'static str> = Vec::new();
                 if adv_mr { adv_reasons.push("Magic Resistance"); }
                 if adv_fey { adv_reasons.push("Fey Ancestry"); }
@@ -174,7 +174,7 @@ impl Fight {
     ) -> (i32, String) {
         let auto_fail = self.auto_fails_save(u, ab);
         let (mut total, mut fmt) = self.save_throw_ex(u, ab, disadvantage, cover, is_magical, is_charmed, extra_adv);
-        if self.rule_version >= 18 && !auto_fail && total < dc {
+        if self.rule_version >= 37 && !auto_fail && total < dc {
             if let Some((bi_roll, new_total)) = self.try_bardic_inspiration(u, total, dc, "saving throw") {
                 total = new_total;
                 if self.web_events.is_some() {
@@ -308,14 +308,14 @@ impl Fight {
     pub(super) fn skip_dead_turns(&mut self) {
         for _ in 0..self.order.len() {
             let current = self.current();
-            if self.rule_version >= 34 && self.is_controlled_steed(current) {
+            if self.rule_version >= 37 && self.is_controlled_steed(current) {
                 self.advance_turn_index();
                 continue;
             }
             if !self.units[current].dead() {
                 return;
             }
-            if self.rule_version >= 26 {
+            if self.rule_version >= 37 {
                 // The dead creature's turn never starts: its Sap markers,
                 // Dodge and Disengage end here (`Battle.skip_dead_turns`).
                 self.expire_mastery(current);
@@ -369,18 +369,18 @@ impl Fight {
         // the observation's trail of this turn (no rule reads it)
         let here = self.units[u].pos;
         self.units[u].turn_start_pos = here;
-        if self.rule_version >= 29 { self.r29_start_of_turn(u); }
-        if self.rule_version >= 35 { self.r35_on_unit_turn_start(u); }
+        if self.rule_version >= 37 { self.r29_start_of_turn(u); }
+        if self.rule_version >= 37 { self.r35_on_unit_turn_start(u); }
         self.units[u].trail.clear();
         self.units[u].trail.push(here);
         if self.trace.on() {
             self.trace.emit(Ev::Turn { who: self.units[u].id.clone(), round: self.round });
         }
         self.turns += 1;
-        if (8..26).contains(&self.rule_version) { self.units[u].dodge = false; }
+        if self.rule_version == 17 { self.units[u].dodge = false; }
         if self.units[u].unconscious()
             && !self.units[u].has(St::Stable)
-            && (self.rule_version < 32 || self.units[u].hp <= 0)
+            && (self.rule_version < 37 || self.units[u].hp <= 0)
         {
             self.death_saving_throw(u);
         }
@@ -397,7 +397,7 @@ impl Fight {
                 }
             }
         }
-        if self.rule_version >= 26 {
+        if self.rule_version >= 37 {
             // Rule 26 (`Battle._start_turn`): the Sap markers it applied end
             // for every creature, and Dodge/Disengage end at the start of
             // its turn even when it cannot act (after the death save, so a
@@ -412,7 +412,7 @@ impl Fight {
             self.barbarian_start_of_turn(u);
             self.resolve_trigger(u, HookEv::StartOfTurn);
             // and the weapon-mastery markers it applied end (N20-032)
-            if self.rule_version < 26 {
+            if self.rule_version < 37 {
                 self.expire_mastery(u);
             }
         }
@@ -442,7 +442,7 @@ impl Fight {
                     && !self.units[o].dead()
                     && self.square_distance(self.units[o].pos, pos) * 5 <= 5
                     // Rule 26: an Emanation stops at Total Cover (SRD 5.2.1 p. 177).
-                    && (self.rule_version < 26 || self.emanation_reaches(o, u))
+                    && (self.rule_version < 37 || self.emanation_reaches(o, u))
             })
             .collect();
         if sources.is_empty() || self.units[u].t.immune_poisoned {
@@ -490,7 +490,7 @@ impl Fight {
         unit.nick_used = false;
         unit.light_extra_attack_used = false;
         self.expire_mastery(u);
-        if self.rule_version >= 33 {
+        if self.rule_version >= 37 {
             self.expire_help_by(u);
             self.clear_ready_action(u);
         }
@@ -499,7 +499,7 @@ impl Fight {
         self.barbarian_start_of_turn(u);
         self.resolve_trigger(u, HookEv::StartOfTurn);
         self.cleanup_effects(u);
-        if self.rule_version >= 34 {
+        if self.rule_version >= 37 {
             self.r34_reset_controlled_steed(u);
         }
         let unit = &mut self.units[u];
@@ -571,7 +571,7 @@ impl Fight {
                 self.units[o].sap = None;
                 self.notes.sap_expired += 1;
             }
-            if self.rule_version >= 28 && self.units[o].mastery_slow_from == Some(u) {
+            if self.rule_version >= 37 && self.units[o].mastery_slow_from == Some(u) {
                 self.units[o].mastery_slow_from = None;
             }
         }
@@ -581,11 +581,11 @@ impl Fight {
     pub(super) fn battle_end_turn(&mut self) {
         self.scorching_rays = None;
         let current = self.current();
-        if self.rule_version >= 29 { self.r29_end_of_turn(current); }
+        if self.rule_version >= 37 { self.r29_end_of_turn(current); }
         self.units[current].champion_movement = 0;
         // `extra_attacks_remaining` resets in `reset_turn` (Natural20 `battle.py:846`), not `end_turn`.
         self.units[current].tactical_shift_movement = 0;
-        if self.rule_version >= 8 && !self.units[current].dead() && self.units[current].t.size != "tiny" {
+        if self.rule_version >= 17 && !self.units[current].dead() && self.units[current].t.size != "tiny" {
             let size_rank = |size: &str| ["tiny", "small", "medium", "large", "huge", "gargantuan"].iter().position(|&s| s == size);
             let actor = &self.units[current];
             if self.units.iter().enumerate().any(|(i, other)| i != current && actor.riding != Some(i)
@@ -626,7 +626,7 @@ impl Fight {
             let damage = self.roll_dice(u, "incorporeal_movement", 1, 10)[0];
             let before = self.web_events.as_ref().map(Vec::len);
             let applied = self.take_damage(u, damage, Dmg::Force, false, None, None);
-            if self.rule_version >= 10 {
+            if self.rule_version >= 17 {
                 if let (Some(index), Some(events)) = (before, &mut self.web_events) {
                     events.insert(index, crate::web_events::WebEv::IncorporealDamage {
                         target: u, roll: damage, applied: applied.unwrap_or(0), round: self.round,
@@ -720,7 +720,7 @@ impl Fight {
 
     /// `Battle.execute_action` (resolve + commit) with Rule 33 checkpoint-replay support.
     pub fn execute_action(&mut self, src: usize, act: &Act) {
-        if self.rule_version >= 33 && self.web_human_reactions && self.pending_checkpoint.is_none() {
+        if self.rule_version >= 37 && self.web_human_reactions && self.pending_checkpoint.is_none() {
             let mut snap = self.clone();
             snap.pending_checkpoint = None;
             self.execute_action_inner(src, act);
@@ -738,7 +738,7 @@ impl Fight {
     }
 
     pub(crate) fn execute_action_inner(&mut self, src: usize, act: &Act) {
-        let was_unseen_before_act: Vec<bool> = if self.rule_version >= 33 {
+        let was_unseen_before_act: Vec<bool> = if self.rule_version >= 37 {
             self.units.iter().map(|u| u.hidden() || u.invisible()).collect()
         } else {
             Vec::new()
@@ -755,7 +755,7 @@ impl Fight {
         if !matches!(act, Act::Cleave { .. }) {
             self.lapse_cleave(src);
         }
-        if !matches!(act, Act::CunningStrikeWithdraw(_)) && self.rule_version >= 28 {
+        if !matches!(act, Act::CunningStrikeWithdraw(_)) && self.rule_version >= 37 {
             self.units[src].cunning_strike_withdraw_ft = 0;
         }
         match act {
@@ -780,7 +780,7 @@ impl Fight {
                 u.action -= 1;
             }
             Act::Dodge => {
-                let eligible = self.rule_version < 16
+                let eligible = self.rule_version < 17
                     || (!self.units[src].incapacitated()
                         && !self.units[src].is_grappled()
                         && self.speed_of(src) > 0);
@@ -807,7 +807,7 @@ impl Fight {
                 let healed = (self.units[src].hp - hp_before).max(0);
                 let u = &mut self.units[src];
                 u.bonus = (u.bonus - 1).max(0);
-                if self.rule_version >= 23
+                if self.rule_version >= 37
                     && self.units[src].t.tactical_shift
                     && !self.units[src].incapacitated()
                     && !self.units[src].is_grappled()
@@ -868,7 +868,7 @@ impl Fight {
             Act::NpcVanish => self.do_npc_vanish(src),
             Act::BardicInspiration { target } => self.do_bardic_inspiration(src, *target),
             Act::FontOfInspiration { level } => self.do_font_of_inspiration(src, *level),
-            Act::ShakeAwake { target } => { if self.rule_version >= 29 { self.r29_wake_sleep(*target); } self.do_shake_awake(src, *target); }
+            Act::ShakeAwake { target } => { if self.rule_version >= 37 { self.r29_wake_sleep(*target); } self.do_shake_awake(src, *target); }
             Act::DashBonus => self.do_dash_bonus(src),
             Act::SteadyAim => self.do_steady_aim(src),
             Act::AdrenalineRush => self.do_adrenaline_rush(src),
@@ -934,7 +934,7 @@ impl Fight {
         // the end of `Battle.commit`: pooled Concentration saves (rule 26),
         // then conditions whose source dropped or lapsed end
         self.flush_pending_concentration();
-        if self.rule_version >= 33 && self.pending_decision.is_none() {
+        if self.rule_version >= 37 && self.pending_decision.is_none() {
             let is_reaction = matches!(
                 act,
                 Act::Attack { reaction: true, .. }
@@ -964,7 +964,7 @@ impl Fight {
                 }
             }
         }
-        if self.rule_version >= 29 { self.check_wild_shape_incapacitated_reverts(); }
+        if self.rule_version >= 37 { self.check_wild_shape_incapacitated_reverts(); }
         self.expire_timed_conditions();
     }
 

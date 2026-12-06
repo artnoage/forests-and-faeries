@@ -9,6 +9,30 @@
 
 pub const MAX_ROUNDS: i32 = 50;
 pub const CURRENT_RULE_VERSION: i32 = 37;
+pub const RETAINED_RULE_VERSIONS: &[i32] = &[1, 17, CURRENT_RULE_VERSION];
+pub const ARCHIVED_READER_TAG: &str =
+    "08fd73e434eb59a37451dbf56ab86b2cee7ad3bd (consolidation-p0p1-from-r33.bundle)";
+
+#[inline]
+pub const fn is_retained_rule_version(version: i32) -> bool {
+    matches!(version, 1 | 17 | CURRENT_RULE_VERSION)
+}
+
+pub fn check_retained_rule_version(version: i32) -> Result<i32, String> {
+    if is_retained_rule_version(version) {
+        Ok(version)
+    } else if (1..=CURRENT_RULE_VERSION).contains(&version) {
+        Err(format!(
+            "rule_version={version} was retired in Consolidation Phase 2 \
+             (live versions: {{1, 17, {CURRENT_RULE_VERSION}}}); \
+             replay archived recordings with archived reader {ARCHIVED_READER_TAG}"
+        ))
+    } else {
+        Err(format!(
+            "rule_version must be one of {{1, 17, {CURRENT_RULE_VERSION}}}, not {version}"
+        ))
+    }
+}
 
 mod state;
 mod actions;

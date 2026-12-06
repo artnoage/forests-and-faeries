@@ -118,8 +118,8 @@ fn find_action(state: &Value, pred: impl Fn(&Value) -> bool) -> Option<String> {
 
 #[test]
 fn rule32_version_constants() {
-    assert_eq!(CURRENT_RULE_VERSION, 33);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 36);
+    assert_eq!(CURRENT_RULE_VERSION, 37);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 40);
 }
 
 #[test]
@@ -129,7 +129,7 @@ fn item2b_sleep_2024_immunity_exhaustion_and_elf() {
     let mut f = make_fight(
         rows,
         &[("druid_l5", (1, 1)), ("skeleton-1", (3, 1))],
-        32,
+        CURRENT_RULE_VERSION,
     );
     let act = Act::Spell(Box::new(Cast {
         spell: SpellId::Sleep,
@@ -163,7 +163,7 @@ fn item3a_hold_person_upcast_targets_two_humanoids_within_30ft() {
     let mut f = make_fight(
         rows,
         &[("druid_l5", (1, 1)), ("mara", (4, 1)), ("guy", (8, 1))],
-        32,
+        CURRENT_RULE_VERSION,
     );
     f.units[0].team = 0;
     f.units[1].team = 1;
@@ -189,7 +189,7 @@ fn item3a_hold_person_upcast_targets_two_humanoids_within_30ft() {
     assert!(!has_far_pair, "Hold Person upcast targets > 30 ft apart must NOT be offered");
 
     // On Rule 31, multi-target Hold Person is NOT emitted (backwards compatibility)
-    f.set_rule_version(31);
+    f.set_rule_version(17);
     f.units[2].pos = (8, 1);
     let mut acts_r31 = Vec::new();
     f.human_spell_candidates(0, &mut acts_r31);
@@ -205,7 +205,7 @@ fn item4_cunning_strike_generated_and_exposed_for_rogue_l5() {
     let f = make_fight(
         rows,
         &[("rogue_l5", (2, 1)), ("guy", (4, 1)), ("goblin_warrior-1", (3, 1))],
-        32,
+        CURRENT_RULE_VERSION,
     );
     assert!(f.can_cunning_strike(0, 2, CunningStrike::Trip), "Naniya L5 must be eligible for Cunning Strike: Trip");
     assert!(f.can_cunning_strike(0, 2, CunningStrike::Withdraw), "Naniya L5 must be eligible for Cunning Strike: Withdraw");
@@ -222,7 +222,7 @@ fn item4_cunning_strike_generated_and_exposed_for_rogue_l5() {
         fixed_draw("guy", "initiative", 20, "a", DrawVal::Two([5, 5])),
         fixed_draw("goblin_warrior-1", "initiative", 20, "n", DrawVal::One(1)),
     ];
-    let mut arena = WebArena::with_versioned_replay_draws(level, draws, 0, "c".into(), "e".into(), 35).unwrap();
+    let mut arena = WebArena::with_versioned_replay_draws(level, draws, 0, "c".into(), "e".into(), CURRENT_WEB_REPLAY_VERSION).unwrap();
     arena.configure(&pjson, &json!("manual")).unwrap();
     let state = arena.start().unwrap();
     assert!(!state["actions"].as_array().unwrap().is_empty());
@@ -239,7 +239,7 @@ fn item5c_non_dying_unconscious_no_death_saves_no_damage_fail_no_first_aid() {
     let mut f = make_fight(
         rows,
         &[("guy", (1, 1)), ("rogue_l3", (2, 1)), ("goblin_warrior-1", (4, 1))],
-        32,
+        CURRENT_RULE_VERSION,
     );
 
     // Make Naniya unconscious with full HP (>0), e.g., from Sleep or Homunculus venom
@@ -284,7 +284,7 @@ fn item11_monster_side_pc_pursues_heroes_instead_of_idling() {
     let mut f = make_fight(
         rows,
         &[("guy", (1, 1)), ("mara", (9, 1))],
-        32,
+        CURRENT_RULE_VERSION,
     );
     f.units[0].team = 0;
     f.units[1].team = 1;
@@ -318,7 +318,7 @@ fn item13_barbarian_skips_reckless_attack_when_no_enemy_walk_reachable() {
     let mut f = make_fight(
         rows,
         &[("chruna", (1, 2)), ("goblin_warrior-1", (10, 2))],
-        32,
+        CURRENT_RULE_VERSION,
     );
     for _ in 0..4 {
         let Some(act) = f.move_for(0) else { break };
@@ -389,7 +389,7 @@ fn item16_wild_shape_merged_beast_sheet_on_v35() {
         fixed_draw("druid_l5", "initiative", 20, "n", DrawVal::One(20)),
         fixed_draw("goblin_warrior-1", "initiative", 20, "n", DrawVal::One(1)),
     ];
-    let mut arena = WebArena::with_versioned_replay_draws(level, draws, 0, "c".into(), "e".into(), 35).unwrap();
+    let mut arena = WebArena::with_versioned_replay_draws(level, draws, 0, "c".into(), "e".into(), CURRENT_WEB_REPLAY_VERSION).unwrap();
     arena.configure(&pjson, &json!("manual")).unwrap();
     let st0 = arena.start().unwrap();
     assert!(!st0["actions"].as_array().unwrap().is_empty());
@@ -416,35 +416,25 @@ fn item2b_v35_sleep_immune_log_and_v34_isolation() {
         fixed_draw("druid_l5", "initiative", 20, "n", DrawVal::One(20)),
         fixed_draw("skeleton-1", "initiative", 20, "n", DrawVal::One(1)),
     ];
-    let mut arena_v35 = WebArena::with_versioned_replay_draws(level.clone(), draws.clone(), 0, "c".into(), "e".into(), 35).unwrap();
+    let mut arena_v35 = WebArena::with_versioned_replay_draws(level.clone(), draws.clone(), 0, "c".into(), "e".into(), CURRENT_WEB_REPLAY_VERSION).unwrap();
     arena_v35.configure(&pjson, &json!("manual")).unwrap();
     let st35 = arena_v35.start().unwrap();
-    assert_eq!(st35["replay_version"].as_u64(), Some(35));
+    assert_eq!(st35["replay_version"].as_u64(), Some(u64::from(CURRENT_WEB_REPLAY_VERSION)));
     let sid35 = find_action(&st35, |a| a["spell"] == "sleep")
         .unwrap_or_else(|| panic!("no sleep action in {:?}", st35["action_defs"]));
     let after35 = arena_v35.perform(&sid35).unwrap();
     let logs35 = log_texts(&after35);
     assert!(
         logs35.iter().any(|l| l.contains("immune to Exhaustion") || l.contains("automatically succeeds")),
-        "v35 must log Sleep immunity reason; logs = {logs35:?}"
+        "current replay must log Sleep immunity reason; logs = {logs35:?}"
     );
-
-    let mut arena_v34 = WebArena::with_versioned_replay_draws(level, draws, 0, "c".into(), "e".into(), 34).unwrap();
-    arena_v34.configure(&pjson, &json!("manual")).unwrap();
-    let st34 = arena_v34.start().unwrap();
-    assert_eq!(st34["replay_version"].as_u64(), Some(34));
-    let sid34 = find_action(&st34, |a| a["spell"] == "sleep")
-        .expect("sleep on v34");
-    let after34 = arena_v34.perform(&sid34).unwrap();
-    let logs34 = log_texts(&after34);
-    assert!(
-        !logs34.iter().any(|l| l.contains("automatically succeeds")),
-        "v34 must NOT emit v35 SleepImmune log; logs = {logs34:?}"
-    );
+    // Retired v34 fails closed with archived reader hint.
+    let err34 = WebArena::with_versioned_replay_draws(level, draws, 0, "c".into(), "e".into(), 34).err().expect("retired v34 must fail closed");
+    assert!(err34.contains("08fd73e"), "expected archived reader hint: {err34}");
 }
 
 #[test]
-fn rule32_oracle_fixtures_replay_zero_diffs() {
+fn rule32_archived_fixtures_intact_and_fail_closed() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/r32");
     let mut tapes: Vec<_> = std::fs::read_dir(&dir)
         .expect("fixtures/r32 exists")
@@ -453,16 +443,15 @@ fn rule32_oracle_fixtures_replay_zero_diffs() {
         .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("jsonl"))
         .collect();
     tapes.sort();
-    assert_eq!(tapes.len(), 9, "expected 7 bidirectional Rule 32 Oracle tapes in fixtures/r32");
+    assert_eq!(tapes.len(), 9, "expected 9 archived Rule 32 Oracle tapes in fixtures/r32");
     for path in tapes {
         let tape = ember_rs::tape::Tape::load(&path)
             .unwrap_or_else(|e| panic!("failed to load {}: {e}", path.display()));
-        let rep = ember_rs::replay::replay_tape(&tape);
-        assert!(
-            matches!(rep, ember_rs::replay::Outcome::Match { .. }),
-            "Rule 32 Oracle tape {} did not match",
-            path.display()
-        );
+        assert_eq!(tape.header.version, 32);
+        match ember_rs::replay::replay_tape(&tape) {
+            ember_rs::replay::Outcome::Setup(msg) => assert!(msg.contains("08fd73e"), "expected archived reader hint, got {msg}"),
+            _ => panic!("archived Rule 32 tape {} must fail closed", path.display()),
+        }
     }
 }
 
@@ -529,7 +518,7 @@ fn scorching_ray_r32_retarget_hit_miss_uid_tiebreak_and_exclusions() {
         fixed_draw("curogana", "spells.scorching_ray", 6, "n", DrawVal::One(3)),
         fixed_draw("curogana", "spells.scorching_ray", 6, "n", DrawVal::One(4)),
     ];
-    let mut arena = WebArena::with_versioned_replay_draws(level, draws, 0, "c".into(), "e".into(), 35).unwrap();
+    let mut arena = WebArena::with_versioned_replay_draws(level, draws, 0, "c".into(), "e".into(), CURRENT_WEB_REPLAY_VERSION).unwrap();
     arena.configure(&pjson, &json!("manual")).unwrap();
     let st0 = arena.start().unwrap();
     // On v35, Scorching Ray must emit multi-target allocation (target_ids.len() == 3) and NO ray_number/ray_count
@@ -591,7 +580,7 @@ fn scorching_ray_r32_ordered_aba_vs_aab_distinct_and_v34_sequential_preserved() 
             fixed_draw("curogana", "spells.scorching_ray", 6, "n", DrawVal::One(2)),
             fixed_draw("curogana", "spells.scorching_ray", 6, "n", DrawVal::One(2)),
         ]),
-        0, "c".into(), "e".into(), 35,
+        0, "c".into(), "e".into(), CURRENT_WEB_REPLAY_VERSION,
     ).unwrap();
     a_aba.configure(&pjson, &json!("manual")).unwrap();
     let st0 = a_aba.start().unwrap();
@@ -610,7 +599,7 @@ fn scorching_ray_r32_ordered_aba_vs_aab_distinct_and_v34_sequential_preserved() 
         make_draws(vec![
             fixed_draw("curogana", "Ranged Spell Attack: Scorching Ray", 20, "n", DrawVal::One(1)),
         ]),
-        0, "c".into(), "e".into(), 35,
+        0, "c".into(), "e".into(), CURRENT_WEB_REPLAY_VERSION,
     ).unwrap();
     a_aab.configure(&pjson, &json!("manual")).unwrap();
     let st0b = a_aab.start().unwrap();
@@ -631,7 +620,7 @@ fn scorching_ray_r32_ordered_aba_vs_aab_distinct_and_v34_sequential_preserved() 
             fixed_draw("goblin_warrior-1", "initiative", 20, "n", DrawVal::One(1)),
             fixed_draw("goblin_warrior-2", "initiative", 20, "n", DrawVal::One(1)),
         ],
-        0, "c".into(), "e".into(), 34,
+        0, "c".into(), "e".into(), 19,
     ).unwrap();
     a_v34.configure(&pjson, &json!("manual")).unwrap();
     let st34 = a_v34.start().unwrap();

@@ -345,7 +345,7 @@ fn rule21_dest_squeeze_entry_exit_and_passthrough() {
     ];
     let e = fixed(&squeeze_arena, &[("guy", 5, 1)], &[("ogre-1", 4, 4)]);
     let s = EpisodeSpec { encounter: "t".into(), map_seed: 0, layout_seed: 0, dice_seed: 13, offset_x: 0, offset_y: 0 };
-    let mut g = Game::with_rule_version(&e, &s, [EXT, EXT], &[], &cfg(), ContentPool::global(), 21).unwrap();
+    let mut g = Game::with_rule_version(&e, &s, [EXT, EXT], &[], &cfg(), ContentPool::global(), ember_rs::engine::CURRENT_RULE_VERSION).unwrap();
     g.moves = MoveMode::Dest;
     while g.env.fight.units[g.env.decision().unwrap().actor].id != "ogre-1" {
         end_turn(&mut g);
@@ -385,7 +385,7 @@ fn rule21_dest_squeeze_entry_exit_and_passthrough() {
         "HHHHHHHHHH",
     ];
     let e2 = fixed(&passthrough, &[("guy", 7, 5)], &[("ogre-1", 4, 4)]);
-    let mut g2 = Game::with_rule_version(&e2, &s, [EXT, EXT], &[], &cfg(), ContentPool::global(), 21).unwrap();
+    let mut g2 = Game::with_rule_version(&e2, &s, [EXT, EXT], &[], &cfg(), ContentPool::global(), ember_rs::engine::CURRENT_RULE_VERSION).unwrap();
     g2.moves = MoveMode::Dest;
     while g2.env.fight.units[g2.env.decision().unwrap().actor].id != "ogre-1" {
         end_turn(&mut g2);
@@ -412,7 +412,7 @@ fn rule21_dest_squeeze_entry_exit_and_passthrough() {
         "HHHHHHHHHH",
     ];
     let e3 = fixed(&open, &[("guy", 1, 1)], &[("ogre-1", 5, 3), ("skeleton-1", 4, 4)]);
-    let mut g3 = Game::with_rule_version(&e3, &s, [EXT, EXT], &[], &cfg(), ContentPool::global(), 21).unwrap();
+    let mut g3 = Game::with_rule_version(&e3, &s, [EXT, EXT], &[], &cfg(), ContentPool::global(), ember_rs::engine::CURRENT_RULE_VERSION).unwrap();
     g3.moves = MoveMode::Dest;
     while g3.env.fight.units[g3.env.decision().unwrap().actor].id != "ogre-1" {
         end_turn(&mut g3);
@@ -439,7 +439,7 @@ fn rule30_pc_pass_through_multi_square_native_choice_maps_to_dest_row() {
     let s = EpisodeSpec { encounter: e.id.clone(), map_seed: 0, layout_seed: 5, dice_seed: 5, offset_x: -1, offset_y: -1 };
     let mut c = cfg();
     c.scores = true;
-    for rv in [30] {
+    for rv in [ember_rs::engine::CURRENT_RULE_VERSION] {
         let mut g = Game::with_rule_version(&e, &s, [EXT, Controller::Native], &[], &c, ContentPool::global(), rv).unwrap();
         g.moves = MoveMode::Dest;
         // Advance to mara_l3's turn

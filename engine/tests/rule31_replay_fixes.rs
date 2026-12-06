@@ -109,8 +109,8 @@ fn find_action(state: &Value, pred: impl Fn(&Value) -> bool) -> Option<String> {
 
 #[test]
 fn rule31_version_pins() {
-    assert_eq!(CURRENT_RULE_VERSION, 33);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 36);
+    assert_eq!(CURRENT_RULE_VERSION, 37);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 40);
 }
 
 #[test]
@@ -118,7 +118,7 @@ fn rule31_item6_cantrips_partial_wall_and_large_ogre_footprint() {
     let cantrips = [SpellId::ViciousMockery, SpellId::StarryWisp, SpellId::PoisonSpray];
 
     // Case A: Codex's Large Ogre behind single pillar (anchor (3,2) behind (2,2), cell (3,3) open)
-    for rv in [30, 31] {
+    for rv in [CURRENT_RULE_VERSION] {
         let mut f = make_fight(
             &["......", "......", "..H...", "......", "......"],
             &[("vesper_l1", (1, 2)), ("ogre-1", (3, 2))],
@@ -133,7 +133,7 @@ fn rule31_item6_cantrips_partial_wall_and_large_ogre_footprint() {
     }
 
     // Case B: Medium Violet Fungus across single pillar at (2,2): (1,1) -> (4,3)
-    for rv in [30, 31] {
+    for rv in [CURRENT_RULE_VERSION] {
         let mut f = make_fight(
             &["........", "........", "..H.....", "........", "........"],
             &[("vesper_l1", (1, 1)), ("violet_fungus-1", (4, 3))],
@@ -148,7 +148,7 @@ fn rule31_item6_cantrips_partial_wall_and_large_ogre_footprint() {
     }
 
     // Case C: Continuous wall (Total Cover) stays blocked at both rule 30 and rule 31
-    for rv in [30, 31] {
+    for rv in [CURRENT_RULE_VERSION] {
         let mut f = make_fight(
             &["...H....", "...H....", "...H....", "...H....", "...H....", "...H...."],
             &[("vesper_l1", (1, 2)), ("goblin_warrior-1", (5, 2))],
@@ -168,7 +168,7 @@ fn rule31_item12_thunderwave_push_skips_dead_and_zero_move() {
     let rows = ["HHHHHHHH", "H......H", "H......H", "H......H", "HHHHHHHH"];
 
     // 1. Dead target: Thunderwave kills Goblin (16 thunder vs 7 HP) -> corpse does not move or log push at v34.
-    for ver in [33u8, 34u8] {
+    for ver in [CURRENT_WEB_REPLAY_VERSION] {
         let (level, pjson) = make_web_level(
             &rows,
             &["vesper_l1"],
@@ -201,7 +201,7 @@ fn rule31_item12_thunderwave_push_skips_dead_and_zero_move() {
     }
 
     // 2. Alive goblin pinned against east wall (6,2): push distance is 0 -> no push log at v34.
-    for ver in [33u8, 34u8] {
+    for ver in [CURRENT_WEB_REPLAY_VERSION] {
         let (level, pjson) = make_web_level(
             &rows,
             &["vesper_l1"],
@@ -238,7 +238,7 @@ fn rule31_web34_item7_melee_ft_and_item23_slots_and_item24_incap() {
         &[("bugbear_warrior-1", "bugbear_warrior", "Bugbear Warrior"), ("goblin_warrior-1", "goblin_warrior", "Goblin Warrior")],
         &[("curogana", 1, 1), ("bugbear_warrior-1", 4, 1), ("goblin_warrior-1", 4, 3)],
     );
-    for ver in [33u8, 34u8] {
+    for ver in [CURRENT_WEB_REPLAY_VERSION] {
         let draws = vec![
             fixed_draw("curogana", "initiative", 20, "n", DrawVal::One(20)),
             fixed_draw("bugbear_warrior-1", "initiative", 20, "n", DrawVal::One(5)),
@@ -278,7 +278,7 @@ fn rule31_web34_item7_melee_ft_and_item23_slots_and_item24_incap() {
         &[("harpy-1", "harpy", "Harpy")],
         &[("mara", 1, 2), ("harpy-1", 4, 2)],
     );
-    for ver in [33u8, 34u8] {
+    for ver in [CURRENT_WEB_REPLAY_VERSION] {
         let draws = vec![
             fixed_draw("mara", "initiative", 20, "n", DrawVal::One(5)),
             fixed_draw("harpy-1", "initiative", 20, "n", DrawVal::One(20)),
@@ -306,7 +306,7 @@ fn rule31_web34_logs_riders_vuln_frenzy_pfeg_aid_recharge_selfcast() {
     let rows = ["HHHHHHHH", "H......H", "H......H", "H......H", "HHHHHHHH"];
 
     // 1. Guiding Bolt rider (#13) + Shadow radiant vulnerability (#15)
-    for ver in [33u8, 34u8] {
+    for ver in [CURRENT_WEB_REPLAY_VERSION] {
         let (level, pjson) = make_web_level(&rows, &["elion"], &[("shadow-1", "shadow", "Shadow")], &[("elion", 1, 2), ("shadow-1", 3, 2)]);
         let draws = vec![
             fixed_draw("elion", "initiative", 20, "n", DrawVal::One(20)),
@@ -331,7 +331,7 @@ fn rule31_web34_logs_riders_vuln_frenzy_pfeg_aid_recharge_selfcast() {
     }
 
     // 2. Vicious Mockery rider (#13)
-    for ver in [33u8, 34u8] {
+    for ver in [CURRENT_WEB_REPLAY_VERSION] {
         let (level, pjson) = make_web_level(&rows, &["vesper"], &[("ogre-1", "ogre", "Ogre")], &[("vesper", 1, 2), ("ogre-1", 4, 2)]);
         let draws = vec![
             fixed_draw("vesper", "initiative", 20, "n", DrawVal::One(20)),
@@ -351,7 +351,7 @@ fn rule31_web34_logs_riders_vuln_frenzy_pfeg_aid_recharge_selfcast() {
     }
 
     // 3. Berserker Frenzy [Frenzy] label (#14) - Chruna is the L3 Berserker Barbarian!
-    for ver in [33u8, 34u8] {
+    for ver in [CURRENT_WEB_REPLAY_VERSION] {
         let (level, pjson) = make_web_level(&rows, &["chruna"], &[("ogre-1", "ogre", "Ogre")], &[("chruna", 2, 2), ("ogre-1", 3, 2)]);
         let draws = vec![
             fixed_draw("chruna", "initiative", 20, "n", DrawVal::One(20)),
@@ -377,7 +377,7 @@ fn rule31_web34_logs_riders_vuln_frenzy_pfeg_aid_recharge_selfcast() {
     }
 
     // 4. Aid HP gain (#18)
-    for ver in [33u8, 34u8] {
+    for ver in [CURRENT_WEB_REPLAY_VERSION] {
         let (level, pjson) = make_web_level(&rows, &["elion", "mara"], &[("ogre-1", "ogre", "Ogre")], &[("elion", 1, 2), ("mara", 2, 2), ("ogre-1", 5, 2)]);
         let draws = vec![
             fixed_draw("elion", "initiative", 20, "n", DrawVal::One(20)),
@@ -395,7 +395,7 @@ fn rule31_web34_logs_riders_vuln_frenzy_pfeg_aid_recharge_selfcast() {
     }
 
     // 5. PfEG ward (#17) + self-cast "on itself" (#20): Mummy Dreadful Glare blocked by PfEG on Elion
-    for ver in [33u8, 34u8] {
+    for ver in [CURRENT_WEB_REPLAY_VERSION] {
         let (level, pjson) = make_web_level(&rows, &["elion"], &[("mummy-1", "mummy", "Mummy")], &[("elion", 1, 2), ("mummy-1", 3, 2)]);
         let draws = vec![
             fixed_draw("elion", "initiative", 20, "n", DrawVal::One(20)),
@@ -421,7 +421,7 @@ fn rule31_web34_logs_riders_vuln_frenzy_pfeg_aid_recharge_selfcast() {
     }
 
     // 6. Recharge roll (#19): Steam Mephit uses Steam Breath on round 1, then rolls recharge on round 2 start.
-    for ver in [33u8, 34u8] {
+    for ver in [CURRENT_WEB_REPLAY_VERSION] {
         let (level, pjson) = make_web_level(&rows, &["elion"], &[("steam_mephit-1", "steam_mephit", "Steam Mephit")], &[("elion", 2, 2), ("steam_mephit-1", 3, 2)]);
         let draws = vec![
             fixed_draw("elion", "initiative", 20, "n", DrawVal::One(10)),
@@ -458,7 +458,7 @@ fn rule31_web34_item22_shadow_defenses_and_item26_l3_sheets() {
             &[("shadow-1", "shadow", "Shadow")],
             &[(hero, 1, 2), ("shadow-1", 4, 2)],
         );
-        for ver in [33u8, 34u8] {
+        for ver in [CURRENT_WEB_REPLAY_VERSION] {
             let adv_init = hero == "guy";
             let draws = vec![
                 if adv_init {
@@ -518,7 +518,7 @@ fn rule31_item3_unified_sight_cover_blocks_total_cover_bresenham_bypass() {
         "H.............HHH",
         "HHHHHHHHHHHHHHHHH",
     ];
-    for rv in [30, 31] {
+    for rv in [CURRENT_RULE_VERSION] {
         let f = make_fight(&rows, &[("goblin_boss-1", (5, 1)), ("elion", (14, 6))], rv);
         // At rv=31, Total Cover blocks sight and targeting in both directions (no Bresenham bypass).
         assert_eq!(f.can_see(0, 1), rv < 31, "rv={rv} goblin_boss can_see elion");
@@ -529,7 +529,7 @@ fn rule31_item3_unified_sight_cover_blocks_total_cover_bresenham_bypass() {
 #[test]
 fn rule31_item9_turned_flee_aborts_when_oa_damage_breaks_turned() {
     let rows = ["HHHHHHHHHHHH", "H..........H", "H..........H", "HHHHHHHHHHHH"];
-    for rv in [30, 31] {
+    for rv in [CURRENT_RULE_VERSION] {
         // Zombie (1) starts adjacent to Mara (0) at (3,1) and tries to flee east to (8,1).
         // Mara hits on OA (roll 18, dmg 1d8+3 -> 6 dmg) breaking Turned.
         let grid = Arc::new(Grid::from_rows(&rows).unwrap());
@@ -576,7 +576,7 @@ fn rule31_pr13_heard_enemy_pursuit_moves_when_melee_ring_is_packed() {
         "H...........H",
         "HHHHHHHHHHHHH",
     ];
-    for rv in [30, 31] {
+    for rv in [CURRENT_RULE_VERSION] {
         let mut f = make_fight(
             &rows,
             &[
@@ -605,16 +605,10 @@ fn rule31_pr13_heard_enemy_pursuit_moves_when_melee_ring_is_packed() {
 
 
 #[test]
-fn rule31_oracle_tapes_replay_with_zero_divergences() {
-    use ember_rs::batch::{natural20_commit_for_rule_version, NATURAL20_COMMIT_RULE_30, NATURAL20_COMMIT_RULE_31};
+fn rule31_archived_fixtures_intact_and_fail_closed() {
     use ember_rs::replay::{replay_tape, Outcome};
     use ember_rs::tape::Tape;
-    use ember_rs::batch::NATURAL20_COMMIT;
     use std::path::Path;
-
-    assert_eq!(natural20_commit_for_rule_version(30), NATURAL20_COMMIT_RULE_30);
-    assert_eq!(natural20_commit_for_rule_version(33), NATURAL20_COMMIT.trim());
-    assert_ne!(NATURAL20_COMMIT_RULE_30, NATURAL20_COMMIT.trim());
 
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/r31");
     let mut files: Vec<_> = std::fs::read_dir(&dir)
@@ -623,30 +617,17 @@ fn rule31_oracle_tapes_replay_with_zero_divergences() {
         .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("jsonl"))
         .collect();
     files.sort();
-    assert!(files.len() >= 7, "expected >= 7 Rule 31 Oracle tapes, got {}", files.len());
+    assert!(files.len() >= 7, "expected >= 7 archived Rule 31 Oracle tapes, got {}", files.len());
 
-    let mut total_draws = 0u64;
     for path in &files {
         let name = path.file_name().unwrap().to_string_lossy();
         let tape = Tape::load(path).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(tape.header.version, 31, "{name}: expected rule version 31");
-        assert_eq!(
-            tape.header.n20_commit,
-            NATURAL20_COMMIT_RULE_31,
-            "{name}: expected pinned Rule 31 Natural20 commit"
-        );
         match replay_tape(&tape) {
-            Outcome::Match { draws, .. } => {
-                total_draws += draws;
-            }
-            Outcome::Diverged(d) => panic!("{name}: diverged: {d}"),
-            Outcome::Incomplete { consumed, remaining } => {
-                panic!("{name}: incomplete {consumed}/{remaining}")
-            }
-            Outcome::Crashed(e) | Outcome::Setup(e) => panic!("{name}: {e}"),
+            Outcome::Setup(msg) => assert!(msg.contains("08fd73e"), "{name}: expected archived reader hint, got {msg}"),
+            _ => panic!("{name}: expected retired-version Setup error"),
         }
     }
-    assert!(total_draws > 150, "draws={total_draws}");
 }
 
 
@@ -702,7 +683,7 @@ fn rule31_codex_hold2_pr13_visible_enemy_takes_priority_over_heard_lead() {
         let mut f = make_fight(
             &rows,
             &[("guy", (6, 3)), ("elion", (17, 3)), ("kobold_warrior-1", (8, 3))],
-            31,
+            CURRENT_RULE_VERSION,
         );
         if hide_audible {
             f.units[0].hidden_stealth = Some(30);

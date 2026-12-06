@@ -322,7 +322,7 @@ fn add_multisquare_threat(f: &Fight, i: usize, reach: i32, sc: &mut Scratch) {
 fn prepare_multisquare_walkable(f: &Fight, a: usize, h: usize, masked: u32, walkable: &mut [u64; 34], free: &mut [u64; 34]) {
     let g = &f.grid;
     for (i, u) in f.units.iter().enumerate() {
-        if i != a && masked & (1 << i) == 0 && (f.rule_version() < 8 || !u.dead()) {
+        if i != a && masked & (1 << i) == 0 && (f.rule_version() < 17 || !u.dead()) {
             if f.effective_token_size(i) == 1 {
                 free[u.pos.1 as usize + 1] &= !(1u64 << u.pos.0);
             } else {
@@ -464,7 +464,7 @@ fn prepare(f: &Fight, view: u8, actor: Option<usize>, moves: bool, far: bool, ma
         let mut free = walkable;
         if !any_large {
             for (i, u) in f.units.iter().enumerate() {
-                if i != a && masked & (1 << i) == 0 && (f.rule_version() < 8 || !u.dead()) {
+                if i != a && masked & (1 << i) == 0 && (f.rule_version() < 17 || !u.dead()) {
                     free[u.pos.1 as usize + 1] &= !(1u64 << u.pos.0);
                 }
             }

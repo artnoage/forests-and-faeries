@@ -20,9 +20,9 @@ mod srd_level_tests {
         use crate::effects::{EffKey, ObjKind};
         use crate::tape::{DrawVal, Ev};
         for (version, face, bonus, cursed, saves, fails, hp) in [
-            (13, 8, Some(2), false, 1, 0, 0), (13, 5, Some(4), false, 0, 1, 0),
-            (13, 1, Some(4), false, 0, 2, 0), (13, 20, Some(1), false, 0, 0, 1),
-            (13, 20, Some(1), true, 1, 0, 0), (12, 8, None, false, 0, 1, 0),
+            (17, 8, Some(2), false, 1, 0, 0), (17, 5, Some(4), false, 0, 1, 0),
+            (17, 1, Some(4), false, 0, 2, 0), (17, 20, Some(1), false, 0, 0, 1),
+            (17, 20, Some(1), true, 1, 0, 0), (1, 8, None, false, 0, 1, 0),
         ] {
             let mut f = fight(&["....."], &[("guy", (0,0)), ("elion", (1,0))]);
             f.set_rule_version(version);
@@ -45,21 +45,21 @@ mod srd_level_tests {
 
     #[test]
     fn dodge_is_lost_on_knockout_even_if_healed_before_the_next_turn() {
-        for version in [12, 13] {
+        for version in [1, 17, CURRENT_RULE_VERSION] {
             let mut f = fight(&["....."], &[("guy", (0,0)), ("elion", (1,0))]);
             f.set_rule_version(version);
             f.units[0].dodge = true;
             f.units[0].hp = 0;
             f.make_unconscious(0);
             f.heal(0, 5);
-            assert_eq!(f.benefits_from_dodge(0), version == 12);
+            assert_eq!(f.benefits_from_dodge(0), version == 1);
         }
     }
 
     #[test]
-    fn dodge_ends_when_grappled_in_rule_19_but_persists_in_rules_17_and_18() {
+    fn dodge_ends_when_grappled_in_current_rule_but_persists_in_rule_17() {
         use crate::trace::RollMode;
-        for version in [17, 18, 19] {
+        for version in [17, CURRENT_RULE_VERSION] {
             let mut f = fight(
                 &["......"],
                 &[("guy", (2, 0)), ("bugbear_warrior-1", (1, 0)), ("bugbear_warrior-2", (3, 0))],
@@ -69,8 +69,7 @@ mod srd_level_tests {
             f.execute_action(0, &Act::Dodge);
             assert!(f.units[0].dodge && f.benefits_from_dodge(0));
 
-            // Before being grappled, Bugbear 1's Grab attack roll still has Disadvantage
-            // in all versions (17, 18, 19).
+            // Before being grappled, Bugbear 1's Grab attack roll still has Disadvantage.
             let grab_idx = f.units[1].t.attacks.iter().position(|a| a.name == "grab").unwrap();
             let (adv0, dis0) = f.advantage(1, 0, &f.units[1].t.attacks[grab_idx]);
             assert_eq!(Fight::mode_of(adv0, dis0), RollMode::Disadvantage);
@@ -107,9 +106,9 @@ mod srd_level_tests {
             assert_eq!(f.trace.remaining(), 0);
             assert!(f.units[0].is_grappled());
 
-            // In rule 19, Grappled sets Speed to 0 so Dodge is lost immediately;
-            // in rules 17 and 18, Dodge persists byte-identically.
-            let expect_dodge = version < 19;
+            // In current rules, Grappled sets Speed to 0 so Dodge is lost immediately;
+            // in rule 17, Dodge persists byte-identically.
+            let expect_dodge = version < CURRENT_RULE_VERSION;
             assert_eq!(f.units[0].dodge, expect_dodge, "version {version} dodge status");
             assert_eq!(f.benefits_from_dodge(0), expect_dodge, "version {version} benefits_from_dodge");
 
@@ -239,11 +238,8 @@ mod srd_level_tests {
         assert_eq!(f.cover_bonus_from(b, 0), 2);
         assert_eq!(f.known_point_cover(a, 1, 0), 5);
         assert_eq!(f.known_point_cover(b, 0, 0), 0);
-        f.set_rule_version(10);
-        assert_eq!(f.cover_bonus_from(b, 0), 5);
-        f.set_rule_version(9);
-        assert!(f.can_see(0, 1));
-        assert!(!f.can_see(1, 0));
+        f.set_rule_version(1);
+        assert!(!f.can_see(0, 1) && !f.can_see(1, 0));
     }
 
     #[test]
@@ -277,8 +273,8 @@ mod srd_level_tests {
             ("guy", (1, 2)), ("animated_armor-1", (2, 1))]);
         assert_eq!(f.known_point_cover(src, 1, 0), 2);
         assert_eq!(f.attack_ac(src, 1), f.armor_class(1));
-        f.set_rule_version(10);
-        assert_eq!(f.attack_ac(src, 1), f.armor_class(1) + 2);
+        f.set_rule_version(17);
+        assert_eq!(f.attack_ac(src, 1), f.armor_class(1));
 
         for (side, visible) in [("....", true), (".H..", false)] {
             let f = fight(&["....", "..H.", side, "...."], &[("mara", src), ("goblin_boss-1", dst)]);
@@ -304,12 +300,12 @@ mod srd_level_tests {
             f.units[1].hidden_stealth = Some(40);
             f.units[1].add_status(St::Hidden);
             assert_eq!(f.grid.corner_wall_grade(origin, target), grade);
-            for version in [14, 15] {
+            for version in [1, 17, CURRENT_RULE_VERSION] {
                 f.set_rule_version(version);
                 let moves = f.available_moves(0);
                 let shortbow = moves.iter().any(|a| matches!(a, Act::BlindAttack { atk, square, heard: false }
                     if f.units[0].t.attacks[*atk].name == "shortbow" && *square == target));
-                assert_eq!(shortbow, version >= 15 && grade < 4, "v{version} {origin:?} -> {target:?}");
+                assert_eq!(shortbow, version >= 17 && grade < 4, "v{version} {origin:?} -> {target:?}");
             }
         }
     }
@@ -338,7 +334,7 @@ mod srd_level_tests {
         assert_eq!(f.cover_bonus_from((3,0), 0), 5);
         assert!(!f.sees_hider_clearly(1, 0));
         f.units[0].hidden_stealth = Some(40);
-        f.set_rule_version(10);
+        f.set_rule_version(1);
         f.move_to(0, (3,3));
         assert!(f.units[0].hidden());
     }
@@ -347,7 +343,7 @@ mod srd_level_tests {
     fn redirect_on_a_miss_can_be_declined_or_chosen() {
         let mut f = fight(&["....."; 3], &[("mara", (1, 1)), ("goblin_boss-1", (2, 1)), ("goblin_minion-1", (3, 1))]);
         let origin = f.units[0].pos;
-        f.set_rule_version(11);
+        f.set_rule_version(1);
         assert_eq!(f.redirect_window(0, 1, 10, 15, true, origin), None);
         assert!(f.trace.recorded().is_empty());
 
@@ -370,7 +366,7 @@ mod srd_level_tests {
         let force = f.new_obj(SpellId::SpiritualWeapon, ObjKind::Force {
             level: 2, pos: (1, 1), modifier: 3, cast_turn: (-1, 0), last_attack_turn: None, expires_at: 1000,
         }, 0, Vec::new(), true);
-        f.set_rule_version(11);
+        f.set_rule_version(1);
         assert_eq!(f.force_attack_origin(0, 1, Some(force)), (1, 1));
         f.set_rule_version(CURRENT_RULE_VERSION);
         assert_eq!(f.force_attack_origin(0, 1, Some(force)), (4, 1));
@@ -429,7 +425,7 @@ mod srd_level_tests {
 
     #[test]
     fn multisquare_ogre_and_owlbear_rules_and_pins() {
-        use crate::batch::{natural20_commit_for_rule_version, DEFAULT_BATCH_RULE_VERSION, NATURAL20_COMMIT_RULE_17, NATURAL20_COMMIT_RULE_18_19};
+        use crate::batch::{natural20_commit_for_rule_version, DEFAULT_BATCH_RULE_VERSION, NATURAL20_COMMIT_RULE_17};
         let pool = ContentPool::global();
         let ogre_t = pool.template(pool.tid("ogre").expect("ogre loaded"));
         let owlbear_t = pool.template(pool.tid("owlbear").expect("owlbear loaded"));
@@ -445,9 +441,7 @@ mod srd_level_tests {
         assert_eq!(owlbear_t.speed, 40);
         assert_eq!(DEFAULT_BATCH_RULE_VERSION, 17);
         assert_eq!(natural20_commit_for_rule_version(17), NATURAL20_COMMIT_RULE_17);
-        assert_eq!(natural20_commit_for_rule_version(18), NATURAL20_COMMIT_RULE_18_19);
-        assert_eq!(natural20_commit_for_rule_version(19), NATURAL20_COMMIT_RULE_18_19);
-        assert_ne!(natural20_commit_for_rule_version(20), NATURAL20_COMMIT_RULE_18_19);
+        assert_ne!(natural20_commit_for_rule_version(CURRENT_RULE_VERSION), NATURAL20_COMMIT_RULE_17);
 
         // 2x2 occupancy, distance, move_to, opportunity attacks, partial-area deduplication, blind attack, death cleanup
         let open = [
@@ -459,7 +453,7 @@ mod srd_level_tests {
             "........",
         ];
         let mut f = fight(&open, &[("ogre-1", (3, 2)), ("guy", (5, 2))]);
-        f.set_rule_version(20);
+        f.set_rule_version(CURRENT_RULE_VERSION);
         for c in [(3, 2), (3, 3), (4, 2), (4, 3)] {
             assert_eq!(f.token_at(c), Some(0));
             assert!(f.unit_occupies(0, c));
@@ -514,33 +508,32 @@ mod srd_level_tests {
             assert_eq!(f.token_at(c), None);
         }
 
-        // Squeeze block vs 2-wide doorway (TODO(multi-square-squeeze-block))
+        // 1-wide squeeze vs 2-wide doorway
         let wall_1 = [
             "HHH.HHH",
             ".......",
             ".......",
             ".......",
         ];
-        let mut f1 = fight(&wall_1, &[("ogre-1", (2, 1)), ("guy", (0, 1))]);
-        f1.set_rule_version(20);
-        assert!(!f1.passable(0, (3, 0)));
-        assert!(!f1.placeable(0, (3, 0)));
+        let f1 = fight(&wall_1, &[("ogre-1", (2, 1)), ("guy", (0, 1))]);
+        assert!(f1.passable(0, (3, 0)));
+        assert!(f1.requires_squeeze(0, (3, 0)));
         let wall_2 = [
             "HH..HHH",
             ".......",
             ".......",
             ".......",
         ];
-        let mut f2 = fight(&wall_2, &[("ogre-1", (2, 1)), ("guy", (0, 1))]);
-        f2.set_rule_version(20);
+        let f2 = fight(&wall_2, &[("ogre-1", (2, 1)), ("guy", (0, 1))]);
         assert!(f2.passable(0, (2, 0)));
         assert!(f2.placeable(0, (2, 0)));
 
-        // Rule-20 minimum enforced on game creation, replay, and web replay
+        // Current rule minimum enforced on game creation, replay, and web replay; retired versions fail closed
         assert!(f1.validate_rule_version(17).is_err());
         assert!(f1.validate_rule_version(18).is_err());
         assert!(f1.validate_rule_version(19).is_err());
-        assert!(f1.validate_rule_version(20).is_ok());
+        assert!(f1.validate_rule_version(20).is_err());
+        assert!(f1.validate_rule_version(CURRENT_RULE_VERSION).is_ok());
 
         // Catalog fixed-footprint validation and multi-square zone auto-placement
         {
@@ -605,13 +598,13 @@ mod srd_level_tests {
             let entry = std::sync::Arc::new(Entry::from_json(&good_fixed, pool).unwrap());
             let spec = EpisodeSpec { encounter: "good-ogre".into(), map_seed: 0, layout_seed: 0, dice_seed: 7, offset_x: 0, offset_y: 0 };
             let cfg = EnvConfig { scores: false, health: true, max_rounds: 30, standing_weight: 0.5, max_steps: 256 };
-            for bad_ver in [17, 18, 19] {
+            for bad_ver in [1, 17, 18, 19, 20] {
                 assert!(
                     Game::with_rule_version(&entry, &spec, [Controller::External, Controller::Native], &[], &cfg, pool, bad_ver).is_err(),
                     "rule {bad_ver} must reject Ogre"
                 );
             }
-            assert!(Game::with_rule_version(&entry, &spec, [Controller::External, Controller::Native], &[], &cfg, pool, 20).is_ok());
+            assert!(Game::with_rule_version(&entry, &spec, [Controller::External, Controller::Native], &[], &cfg, pool, CURRENT_RULE_VERSION).is_ok());
 
             // v5 observation: full 2x2 enemy footprint + threat plane + reach at (6, 3)
             use crate::encode::{Obs, Objective, Version, CELLS, N, R, S};
@@ -626,7 +619,7 @@ mod srd_level_tests {
                 "H........H",
                 "HHHHHHHHHH",
             ];
-            let mut f_obs = Fight::on_map(
+            let f_obs = Fight::on_map(
                 pool,
                 Grid::shared(&obs_room).unwrap(),
                 &["guy".into(), "ogre-1".into()],
@@ -634,7 +627,6 @@ mod srd_level_tests {
                 30,
                 Trace::free(1),
             ).unwrap();
-            f_obs.set_rule_version(20);
             let mut env = Env::new(
                 f_obs,
                 Control { teams: [Controller::External, Controller::External], external_units: vec![] },
@@ -659,10 +651,10 @@ mod srd_level_tests {
             assert_eq!(obs.creature_rel[(1 * N + 0) * R + 4], 1);
         }
 
-        // Web replay v21 omits token_size/cells/climb_speed (1x1) and rejects Large creatures; v22 includes them
+        // Web replay v19 omits token_size/cells/climb_speed (1x1) and rejects Large creatures; current includes them
         use crate::present::{LevelInput, WebArena, CURRENT_WEB_REPLAY_VERSION};
         use crate::tape::Placement;
-        assert!(CURRENT_WEB_REPLAY_VERSION >= 36);
+        assert!(CURRENT_WEB_REPLAY_VERSION >= 40);
         let level_skel = LevelInput {
             encounter_id: "test-skel".into(),
             preset_id: "test-skel".into(),
@@ -679,12 +671,12 @@ mod srd_level_tests {
             ],
             custom_heroes: Vec::new(),
         };
-        let mut a21 = WebArena::with_trace(level_skel, Trace::web_free(7), 0, "c".into(), "e".into(), 21).unwrap();
-        let st21 = a21.start().unwrap();
-        let sk21 = st21["units"].as_array().unwrap().iter().find(|u| u["id"] == "skeleton-1").unwrap();
-        assert!(sk21.get("token_size").is_none());
-        assert!(sk21.get("cells").is_none());
-        assert!(sk21.get("climb_speed").is_none());
+        let mut a19 = WebArena::with_trace(level_skel, Trace::web_free(7), 0, "c".into(), "e".into(), 19).unwrap();
+        let st19 = a19.start().unwrap();
+        let sk19 = st19["units"].as_array().unwrap().iter().find(|u| u["id"] == "skeleton-1").unwrap();
+        assert!(sk19.get("token_size").is_none());
+        assert!(sk19.get("cells").is_none());
+        assert!(sk19.get("climb_speed").is_none());
 
         let level = LevelInput {
             encounter_id: "test".into(),
@@ -703,15 +695,15 @@ mod srd_level_tests {
             custom_heroes: Vec::new(),
         };
         assert!(
-            WebArena::with_trace(level.clone(), Trace::web_free(7), 0, "c".into(), "e".into(), 21).is_err(),
-            "web replay v21 must reject Owlbear"
+            WebArena::with_trace(level.clone(), Trace::web_free(7), 0, "c".into(), "e".into(), 19).is_err(),
+            "web replay v19 must reject Owlbear"
         );
-        let mut a22 = WebArena::with_trace(level, Trace::web_free(7), 0, "c".into(), "e".into(), 22).unwrap();
-        let st22 = a22.start().unwrap();
-        let owl22 = st22["units"].as_array().unwrap().iter().find(|u| u["id"] == "owlbear-1").unwrap();
-        assert_eq!(owl22["token_size"], 2);
-        assert_eq!(owl22["climb_speed"], 40);
-        assert_eq!(owl22["cells"], serde_json::json!([[3, 2], [3, 3], [4, 2], [4, 3]]));
+        let mut acur = WebArena::with_trace(level, Trace::web_free(7), 0, "c".into(), "e".into(), CURRENT_WEB_REPLAY_VERSION).unwrap();
+        let stcur = acur.start().unwrap();
+        let owl = stcur["units"].as_array().unwrap().iter().find(|u| u["id"] == "owlbear-1").unwrap();
+        assert_eq!(owl["token_size"], 2);
+        assert_eq!(owl["climb_speed"], 40);
+        assert_eq!(owl["cells"], serde_json::json!([[3, 2], [3, 3], [4, 2], [4, 3]]));
     }
 
     #[test]
@@ -746,9 +738,7 @@ mod srd_level_tests {
         assert!(!f.units[0].squeezed());
         assert_eq!(f.unit_cells(0).collect::<Vec<_>>().len(), 4);
 
-        // 2. Greatest cover over ALL source x target pairs (1a7eeb03) vs rule 20 early return.
-        //    Fighter at (1,1), Ogre at (5,1) covering (5,1),(5,2),(6,1),(6,2), wall pillar at (4,2)
-        //    creating cover on the later target square (6,2) while (5,1) has clean LOS.
+        // 2. Greatest cover over ALL source x target pairs (1a7eeb03).
         let cover_map = [
             "HHHHHHHHHH",
             "H........H",
@@ -757,18 +747,11 @@ mod srd_level_tests {
             "H........H",
             "HHHHHHHHHH",
         ];
-        let mut fc = fight(&cover_map, &[("guy", (1, 1)), ("ogre-1", (5, 1))]);
-        fc.set_rule_version(20);
-        let cov20 = fc.known_cover_from_unit(0, 1, 0);
-        fc.set_rule_version(21);
-        let cov21 = fc.known_cover_from_unit(0, 1, 0);
-        assert_eq!(cov20, 0, "rule 20 stops at first LOS pair (1,1)->(5,1) with 0 cover");
-        assert!(cov21 >= 2, "rule 21 scans all pairs and takes greatest cover (got {cov21})");
+        let fc = fight(&cover_map, &[("guy", (1, 1)), ("ogre-1", (5, 1))]);
+        let cov = fc.known_cover_from_unit(0, 1, 0);
+        assert!(cov >= 2, "current rule scans all pairs and takes greatest cover (got {cov})");
 
         // 3. Drag clamp (8f46774a + 1a7eeb03):
-        //    (a) Ally pass-through: Bugbear at (2,2) grappling Guy at (1,2) crosses ally at (3,2) -> (4,2).
-        //        Rule 20 leaves Guy stacked on ally (3,2); Rule 21 clamps Guy to (2,2) while grapple holds
-        //        until Bugbear's next turn start.
         let open = [
             "HHHHHHHHHH",
             "H........H",
@@ -778,15 +761,14 @@ mod srd_level_tests {
             "H........H",
             "HHHHHHHHHH",
         ];
-        for (rv, expect_guy) in [(20, (3, 2)), (21, (2, 2))] {
+        {
             let mut fd = fight(&open, &[("guy", (1, 2)), ("bugbear_warrior-1", (2, 2)), ("skeleton-1", (3, 2))]);
-            fd.set_rule_version(rv);
             fd.apply_grapple(1, 0, Some(12));
             fd.units[1].movement = 30;
             fd.commit_move_segment(1, vec![(2, 2), (3, 2), (4, 2)]);
             assert_eq!(fd.units[1].pos, (4, 2));
             assert_eq!(fd.units[2].pos, (3, 2));
-            assert_eq!(fd.units[0].pos, expect_guy, "rule {rv} ally pass-through drag");
+            assert_eq!(fd.units[0].pos, (2, 2), "ally pass-through drag clamps to (2,2)");
         }
         //    (b) Medium grappler at (4,3) holding Large Ogre at (5,3):
         //        stepping south to (4,4) clamps Ogre at (5,3); stepping west to (3,3) legally pulls Ogre to (4,3).
@@ -809,12 +791,12 @@ mod srd_level_tests {
         assert_eq!(fg.units[0].pos, (2, 3));
         assert_eq!(fg.units[1].pos, (3, 2), "Large grappler stay_squares prevent dropping catch inside body");
 
-        // 4. Web replay v23 exposes rule 21 (v22 stays rule 20) and squeezed `cells` + condition.
-        use crate::present::{LevelInput, WebArena};
+        // 4. Current web replay exposes 2x2 cells and retired v22/v23 fail closed.
+        use crate::present::{LevelInput, WebArena, CURRENT_WEB_REPLAY_VERSION};
         use crate::tape::Placement;
         let sq_level = LevelInput {
-            encounter_id: "sq-v23".into(),
-            preset_id: "sq-v23".into(),
+            encounter_id: "sq-cur".into(),
+            preset_id: "sq-cur".into(),
             theme: "woodland".into(),
             map_name: "squeeze".into(),
             rows: squeeze_arena.iter().map(|s| s.to_string()).collect(),
@@ -828,12 +810,11 @@ mod srd_level_tests {
             ],
             custom_heroes: Vec::new(),
         };
-        let mut a22 = WebArena::with_trace(sq_level.clone(), Trace::web_free(9), 0, "c".into(), "e".into(), 22).unwrap();
-        a22.start().unwrap();
-        let mut a23 = WebArena::with_trace(sq_level, Trace::web_free(9), 0, "c".into(), "e".into(), 23).unwrap();
-        let st23 = a23.start().unwrap();
-        let og23 = st23["units"].as_array().unwrap().iter().find(|u| u["id"] == "ogre-1").unwrap();
-        assert_eq!(og23["cells"], serde_json::json!([[4, 4], [4, 5], [5, 4], [5, 5]]));
+        assert!(WebArena::with_trace(sq_level.clone(), Trace::web_free(9), 0, "c".into(), "e".into(), 22).is_err());
+        let mut acur = WebArena::with_trace(sq_level, Trace::web_free(9), 0, "c".into(), "e".into(), CURRENT_WEB_REPLAY_VERSION).unwrap();
+        let stcur = acur.start().unwrap();
+        let og = stcur["units"].as_array().unwrap().iter().find(|u| u["id"] == "ogre-1").unwrap();
+        assert_eq!(og["cells"], serde_json::json!([[4, 4], [4, 5], [5, 4], [5, 5]]));
 
         // 5. Edge squeeze (Claude audit #4): borderless floor reaching last row/col must never
         //    panic in PathCompute::footprint_difficult or difficult_ignoring_masked, and must
@@ -900,9 +881,9 @@ mod srd_level_tests {
         f.add_casted(1, 1, zone_obj, Some(60));
         f.concentration_on(1, zone_obj);
 
-        // Round 10 (gt == 60 < 66): difficult terrain under both rule 21 and rule 22.
+        // Round 10 (gt == 60 < 66): difficult terrain under both rule 17 and current rule.
         f.round = 10;
-        for rv in [21, 22] {
+        for rv in [17, CURRENT_RULE_VERSION] {
             f.set_rule_version(rv);
             assert!(f.is_entangle_square(zone_sq), "round 10 rule {rv}: zone active");
             assert_eq!(f.step_cost(0, zone_sq), 2, "round 10 rule {rv}: 10 ft step cost");
@@ -910,16 +891,16 @@ mod srd_level_tests {
         }
 
         // Round 11 (gt == 66 == expires_at), BEFORE dryad-1's turn:
-        // - Rule 21 (legacy): terrain switches off at top of round 11 (5 ft).
-        // - Rule 22 (SRD 5.2.1 / Natural20): terrain stays difficult until dryad-1's cleanup (10 ft).
+        // - Rule 17 (legacy): terrain switches off at top of round 11 (5 ft).
+        // - Current rule (SRD 5.2.1 / Natural20): terrain stays difficult until dryad-1's cleanup (10 ft).
         f.round = 11;
-        f.set_rule_version(21);
-        assert!(!f.is_entangle_square(zone_sq), "rule 21 preserves legacy top-of-round-11 expiry");
+        f.set_rule_version(17);
+        assert!(!f.is_entangle_square(zone_sq), "rule 17 preserves legacy top-of-round-11 expiry");
         assert_eq!(f.step_cost(0, zone_sq), 1);
         assert!(!f.occupied_mask(0).get(f.grid.index(zone_sq.0, zone_sq.1)));
 
-        f.set_rule_version(22);
-        assert!(f.is_entangle_square(zone_sq), "rule 22 keeps Entangle terrain active before caster's turn in round r+10");
+        f.set_rule_version(CURRENT_RULE_VERSION);
+        assert!(f.is_entangle_square(zone_sq), "current rule keeps Entangle terrain active before caster's turn in round r+10");
         assert_eq!(f.step_cost(0, zone_sq), 2);
         assert!(f.occupied_mask(0).get(f.grid.index(zone_sq.0, zone_sq.1)));
 
@@ -931,8 +912,9 @@ mod srd_level_tests {
         assert_eq!(f.step_cost(0, zone_sq), 1);
         assert!(!f.occupied_mask(0).get(f.grid.index(zone_sq.0, zone_sq.1)));
 
-        // Web replay v23 preserves rule 21 while v24 maps to rule 22.
-        assert_eq!(crate::present::web_replay_rule_version(23), 21);
-        assert_eq!(crate::present::web_replay_rule_version(24), 22);
+        // Retained web replay mappings: v1 -> r1, v19 -> r17, current -> CURRENT_RULE_VERSION.
+        assert_eq!(crate::present::web_replay_rule_version(1), 1);
+        assert_eq!(crate::present::web_replay_rule_version(19), 17);
+        assert_eq!(crate::present::web_replay_rule_version(crate::present::CURRENT_WEB_REPLAY_VERSION), CURRENT_RULE_VERSION);
     }
 }

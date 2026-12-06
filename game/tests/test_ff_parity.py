@@ -524,32 +524,13 @@ def test_batch_env_rule_version_isolation_and_rule17_curogana_compat(tmp_path: P
     assert hdr17['version'] == 17
     assert hdr17['n20_commit'] == 'ef91112bf07b933734bff12a94d7e724ca8f3fee'
 
-    # Explicit historical rule pins preserve their frozen Natural20 commits; rule 26 stamps the current pin.
+    # Retained live rule pins: 17 (RL baseline) and CURRENT_RULE_VERSION (37).
+    # Retired intermediate versions (2..16, 18..36) fail closed pointing to archived reader 08fd73e.
     rule_pins = {
         17: 'ef91112bf07b933734bff12a94d7e724ca8f3fee',
-        18: 'c0025a88679950621baa29a64a66e1aadcd40ea9',
-        19: 'c0025a88679950621baa29a64a66e1aadcd40ea9',
-        20: 'ddb92d5a0cd6401e27530ccb1e5b956c7771dfbf',
-        21: 'cc11193aaab2d9f9d9ae06c97342f8f533bd40ea',
-        22: '5c14de200422d2d9f183cf64825ca3907c678079',
-        23: '8ed9d15bde3d4c4e118636feebd5478573b4ccb9',
-        24: '0a21c2b91b01b0af7ca583df45c14a619bd6c6ca',
-        25: 'c965f9a74bc7c2c2542be5005ef916d1814f520c',
-        26: '92ac9e92840bfd5f786da30a6da55d1f58d9fd03',
-        27: 'b6f9e3137cc6560e11dcf5be742df479471c41eb',
-        28: 'ddcb715090c134ffc9fd7ddc2c1ad81349626b49',
-        29: '5b5a19adc91b4062b67a2b8c45ba5789a5082c28',
-        30: 'afa3da430b23b292785ba9bb5e539c33ef6d45d0',
-        31: 'b0b083b77695574f8531a546224c712b07f9296b',
-        32: '732bf8939b7f635a121d1ad09014712c1a148984',
-        33: '7eb8f5294695b310ad87804f381fe060307b6f30',
-        34: '46dacc898c5a70ec2171f936d4e5b2d740abd442',
-        35: 'ee45634ed4ce9df54314307fbaa656e886f340ae',
-        36: '575cbc9cd6dda3cf8dbcf05793588c14af0ea124',
-        37: ember_rs.NATURAL20_COMMIT,
+        ember_rs.CURRENT_RULE_VERSION: ember_rs.NATURAL20_COMMIT,
     }
-    for rv in range(18, 38):
-        expected_commit = rule_pins[rv]
+    for rv, expected_commit in rule_pins.items():
         env_v = ember_rs.BatchEnv(n_slots=1, catalog=[row], threads=1, rule_version=rv)
         assert env_v.rule_version == rv
         env_v.reset([0], spec, ctrl)
@@ -559,32 +540,26 @@ def test_batch_env_rule_version_isolation_and_rule17_curogana_compat(tmp_path: P
         assert hdr_v['version'] == rv
         assert hdr_v['n20_commit'] == expected_commit
 
-    # Every rule-version pin must match real provenance / reference history (never a typo or made-up hash).
+    for retired_rv in (2, 14, 18, 20, 26, 33, 36):
+        with pytest.raises(ValueError, match='08fd73e'):
+            ember_rs.BatchEnv(n_slots=1, catalog=[row], threads=1, rule_version=retired_rv)
+
+    # Retained pins must match real provenance / reference history.
     repo_root = Path(__file__).resolve().parents[2]
     ref_pin = (repo_root / 'engine' / 'reference' / 'NATURAL20_COMMIT').read_text(encoding='utf-8').strip()
-    assert rule_pins[37] == ref_pin
+    assert rule_pins[ember_rs.CURRENT_RULE_VERSION] == ref_pin
     srd_commits = {
         json.loads(p.read_text(encoding='utf-8')).get('provenance', {}).get('natural20_commit')
         for p in (repo_root / 'engine' / 'content' / 'srd').glob('*.json')
     }
-    assert rule_pins[34] in srd_commits, f'rule 34 pin {rule_pins[34]} not found in engine/content/srd provenance'
-    assert rule_pins[35] in srd_commits, f'rule 35 pin {rule_pins[35]} not found in engine/content/srd provenance'
-    assert rule_pins[36] in srd_commits, f'rule 36 pin {rule_pins[36]} not found in engine/content/srd provenance'
-    assert rule_pins[37] in srd_commits, f'rule 37 pin {rule_pins[37]} not found in engine/content/srd provenance'
-    assert rule_pins[18] in srd_commits, f'rule 18/19 pin {rule_pins[18]} not found in engine/content/srd provenance'
-    assert rule_pins[22] in srd_commits, f'rule 22 pin {rule_pins[22]} not found in engine/content/srd provenance'
-    assert rule_pins[23] in srd_commits, f'rule 23 pin {rule_pins[23]} not found in engine/content/srd provenance'
-    assert rule_pins[24] in srd_commits, f'rule 24 pin {rule_pins[24]} not found in engine/content/srd provenance'
+    assert rule_pins[ember_rs.CURRENT_RULE_VERSION] in srd_commits
     if (repo_root / '.git').exists():
         import subprocess
         hist = subprocess.check_output(
             ['git', '-C', str(repo_root), 'log', '--format=', '-p', 'engine/reference/NATURAL20_COMMIT'],
             text=True,
         )
-        for rv, sha in rule_pins.items():
-            assert len(sha) == 40 and all(c in '0123456789abcdef' for c in sha), f'rule {rv} pin malformed: {sha}'
-            if rv < 27:
-                assert sha in hist, f'rule {rv} pin {sha} not found in engine/reference/NATURAL20_COMMIT git history'
+        assert rule_pins[17] in hist
     priv_repo = repo_root.parent / 'forests-and-faeries-private'
     if (priv_repo / '.git').exists():
         import subprocess
@@ -596,7 +571,7 @@ def test_batch_env_rule_version_isolation_and_rule17_curogana_compat(tmp_path: P
             assert rc == 0, f'rule {rv} pin {sha} does not resolve in reference repository'
 
     # Rule-17 content/srd directory containing the 09bec740 curogana.json (burning_hands)
-    # loads cleanly for rule_version=17 and is rejected for rule_version=18.
+    # loads cleanly for rule_version=17 and is rejected for CURRENT_RULE_VERSION.
     srd_dir = tmp_path / 'content' / 'srd'
     srd_dir.mkdir(parents=True)
     cur_curo = json.loads((repo_root / 'engine' / 'content' / 'srd' / 'curogana.json').read_text(encoding='utf-8'))
@@ -622,7 +597,5 @@ def test_batch_env_rule_version_isolation_and_rule17_curogana_compat(tmp_path: P
     assert pool17.max_rule_version == 17
     env_from_17 = ember_rs.BatchEnv(n_slots=1, content=pool17, catalog=[row], threads=1)
     assert env_from_17.rule_version == 17
-    with pytest.raises(ValueError, match='rule-18 content pack'):
-        ember_rs.BatchEnv(n_slots=1, content=pool17, catalog=[row], threads=1, rule_version=18)
-    with pytest.raises(ValueError, match='rule-19 content pack'):
-        ember_rs.BatchEnv(n_slots=1, content=pool17, catalog=[row], threads=1, rule_version=19)
+    with pytest.raises(ValueError, match=f'rule-{ember_rs.CURRENT_RULE_VERSION} content pack'):
+        ember_rs.BatchEnv(n_slots=1, content=pool17, catalog=[row], threads=1, rule_version=ember_rs.CURRENT_RULE_VERSION)

@@ -52,8 +52,8 @@ fn open_fight(units: &[(&str, (i32, i32))], seed: u64) -> Fight {
 
 #[test]
 fn rule33_version_constants_and_v6_encoder() {
-    assert_eq!(CURRENT_RULE_VERSION, 33);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 36);
+    assert_eq!(CURRENT_RULE_VERSION, 37);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 40);
     assert_eq!(Version::V6.name(), FEATURE_VERSION_V6);
     assert_eq!(Version::parse("ember-gen-v6").unwrap(), Version::V6);
     assert_eq!(Version::V6.creature(), Version::V5.creature());
@@ -251,7 +251,7 @@ fn rule33_five_word_command_and_rule34_paladin_attack_continuation_contract() {
 
 
 #[test]
-fn rule33_bidirectional_oracle_tapes_replay_with_zero_divergences() {
+fn rule33_archived_fixtures_intact_and_fail_closed() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/r33");
     let mut tapes: Vec<_> = std::fs::read_dir(&dir)
         .expect("fixtures/r33 exists")
@@ -260,10 +260,13 @@ fn rule33_bidirectional_oracle_tapes_replay_with_zero_divergences() {
         .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("jsonl"))
         .collect();
     tapes.sort();
-    assert_eq!(tapes.len(), 8, "expected 8 bidirectional Rule 33 Oracle tapes in fixtures/r33");
+    assert_eq!(tapes.len(), 8, "expected 8 archived Rule 33 Oracle tapes in fixtures/r33");
     for path in tapes {
         let tape = ember_rs::tape::Tape::load(&path).expect("valid tape");
-        let rep = ember_rs::replay::replay_tape(&tape);
-        assert!(matches!(rep, ember_rs::replay::Outcome::Match { .. }), "Rule 33 Oracle tape {} did not match", path.display());
+        assert_eq!(tape.header.version, 33);
+        match ember_rs::replay::replay_tape(&tape) {
+            ember_rs::replay::Outcome::Setup(msg) => assert!(msg.contains("08fd73e"), "expected archived reader hint, got {msg}"),
+            _ => panic!("archived Rule 33 tape {} must fail closed", path.display()),
+        }
     }
 }

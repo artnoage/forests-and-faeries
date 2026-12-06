@@ -1,6 +1,5 @@
 use ember_rs::batch::{
-    natural20_commit_for_rule_version, DEFAULT_BATCH_RULE_VERSION, NATURAL20_COMMIT,
-    NATURAL20_COMMIT_RULE_23, NATURAL20_COMMIT_RULE_24, NATURAL20_COMMIT_RULE_25, NATURAL20_COMMIT_RULE_26, NATURAL20_COMMIT_RULE_27,
+    natural20_commit_for_rule_version, DEFAULT_BATCH_RULE_VERSION, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_17,
 };
 use ember_rs::content::{ContentDoc, ContentPool, SpellId, Template};
 use ember_rs::effects::{EffKey, ObjKind};
@@ -255,13 +254,10 @@ fn make_custom_hero_input(id: &str, doc: Value) -> CustomHeroInput {
 #[test]
 fn rule24_versioning_pins_and_template_gating() {
     assert_eq!(DEFAULT_BATCH_RULE_VERSION, 17);
-    assert_eq!(CURRENT_RULE_VERSION, 33);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 36);
-    assert_eq!(natural20_commit_for_rule_version(23), NATURAL20_COMMIT_RULE_23);
-    assert_eq!(natural20_commit_for_rule_version(24), NATURAL20_COMMIT_RULE_24);
-    assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);
-    assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT_RULE_26);
-    assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT_RULE_27);
+    assert_eq!(CURRENT_RULE_VERSION, 37);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 40);
+    assert_eq!(natural20_commit_for_rule_version(17), NATURAL20_COMMIT_RULE_17);
+    assert_eq!(natural20_commit_for_rule_version(CURRENT_RULE_VERSION), NATURAL20_COMMIT.trim());
     assert_eq!(natural20_commit_for_rule_version(33), NATURAL20_COMMIT.trim());
 
     let pool = ContentPool::global();
@@ -272,12 +268,11 @@ fn rule24_versioning_pins_and_template_gating() {
         assert!(!t.fast_movement);
         assert_eq!(t.speed, 30);
     }
-    // Shipped Fighter L5 stays Rule 23!
+    // Shipped Fighter L5 and Barbarian L5 require CURRENT_RULE_VERSION!
     let f5 = pool.template(pool.tid("fighter_l5").unwrap());
-    assert_eq!(Fight::min_rule_version_for_template(f5), 23);
-    // Exported reference Barbarian L5 requires Rule 24 and has Speed 40 (no double-count)!
+    assert_eq!(Fight::min_rule_version_for_template(f5), CURRENT_RULE_VERSION);
     let b5 = pool.template(pool.tid("barbarian_l5").unwrap());
-    assert_eq!(Fight::min_rule_version_for_template(b5), 24);
+    assert_eq!(Fight::min_rule_version_for_template(b5), CURRENT_RULE_VERSION);
     assert_eq!(b5.barbarian_level, 5);
     assert_eq!(b5.extra_attacks, 2);
     assert!(b5.fast_movement);
@@ -298,9 +293,9 @@ fn rule24_versioning_pins_and_template_gating() {
     let t5_heavy = Template::from_custom_doc(&d5_heavy).unwrap();
 
     assert_eq!(Fight::min_rule_version_for_template(&t3), 1);
-    assert_eq!(Fight::min_rule_version_for_template(&t4), 24);
-    assert_eq!(Fight::min_rule_version_for_template(&t5), 24);
-    assert_eq!(Fight::min_rule_version_for_template(&t5_heavy), 24);
+    assert_eq!(Fight::min_rule_version_for_template(&t4), CURRENT_RULE_VERSION);
+    assert_eq!(Fight::min_rule_version_for_template(&t5), CURRENT_RULE_VERSION);
+    assert_eq!(Fight::min_rule_version_for_template(&t5_heavy), CURRENT_RULE_VERSION);
     assert_eq!(t3.max_hp, 29);
     assert_eq!(t4.max_hp, 41);
     assert_eq!(t5.max_hp, 50);
@@ -679,7 +674,7 @@ fn rule24_web_replay_25_vs_26_custom_barbarian_sheet_and_hud() {
         ],
         custom_heroes: vec![make_custom_hero_input("custom_1", b3_doc)],
     };
-    let mut a25 = WebArena::with_versioned_replay_draws(
+    let mut a19 = WebArena::with_versioned_replay_draws(
         level_b3.clone(),
         vec![
             fixed_draw("custom_1", "initiative", 20, "n", DrawVal::One(20)),
@@ -688,19 +683,19 @@ fn rule24_web_replay_25_vs_26_custom_barbarian_sheet_and_hud() {
         0,
         "c".into(),
         "e".into(),
-        25,
+        19,
     )
     .unwrap();
-    let setup25 = a25.state();
-    let u25_setup = setup25["units"].as_array().unwrap().iter().find(|u| u["id"] == "custom_1").unwrap();
-    let rage25_setup = u25_setup["sheet"]["features"].as_array().unwrap().iter().find(|f| f["name"] == "Rage").unwrap()["text"].as_str().unwrap();
-    assert!(rage25_setup.contains("+2 STR melee damage"), "replay 25 setup must preserve legacy Rage text: {rage25_setup}");
-    let live25 = a25.start().unwrap();
-    let u25_live = live25["units"].as_array().unwrap().iter().find(|u| u["id"] == "custom_1").unwrap();
-    let rage25_live = u25_live["sheet"]["features"].as_array().unwrap().iter().find(|f| f["name"] == "Rage").unwrap()["text"].as_str().unwrap();
-    assert!(rage25_live.contains("+2 STR melee damage"), "replay 25 live must preserve legacy Rage text: {rage25_live}");
+    let setup19 = a19.state();
+    let u19_setup = setup19["units"].as_array().unwrap().iter().find(|u| u["id"] == "custom_1").unwrap();
+    let rage19_setup = u19_setup["sheet"]["features"].as_array().unwrap().iter().find(|f| f["name"] == "Rage").unwrap()["text"].as_str().unwrap();
+    assert!(rage19_setup.contains("+2 STR melee damage"), "replay 19 setup must preserve legacy Rage text: {rage19_setup}");
+    let live19 = a19.start().unwrap();
+    let u19_live = live19["units"].as_array().unwrap().iter().find(|u| u["id"] == "custom_1").unwrap();
+    let rage19_live = u19_live["sheet"]["features"].as_array().unwrap().iter().find(|f| f["name"] == "Rage").unwrap()["text"].as_str().unwrap();
+    assert!(rage19_live.contains("+2 STR melee damage"), "replay 19 live must preserve legacy Rage text: {rage19_live}");
 
-    // 2. Replay-25 must reject L5 Barbarian; Replay-26 accepts it and renders Fast Movement,
+    // 2. Replay-19 must reject L5 Barbarian; current replay accepts it and renders Fast Movement,
     //    Speed 40 ft, new "+2 Strength attack damage" Rage text, and 40 ft live movement HUD.
     let b5_doc = make_barbarian_doc_value("custom_1", 5, None, false, "greataxe", 18, 15, 14);
     let level_b5 = LevelInput {
@@ -719,16 +714,16 @@ fn rule24_web_replay_25_vs_26_custom_barbarian_sheet_and_hud() {
         ],
         custom_heroes: vec![make_custom_hero_input("custom_1", b5_doc)],
     };
-    let err25 = WebArena::with_versioned_replay_draws(level_b5.clone(), Vec::new(), 0, "c".into(), "e".into(), 25)
+    let err19 = WebArena::with_versioned_replay_draws(level_b5.clone(), Vec::new(), 0, "c".into(), "e".into(), 19)
         .err()
-        .expect("replay 25 must reject L5 Barbarian");
-    assert!(err25.contains("replay_version >= 26") && err25.contains("rule_version >= 24"), "unexpected error: {err25}");
+        .expect("replay 19 must reject L5 Barbarian");
+    assert!(err19.contains("rule_version >= 37"), "unexpected error: {err19}");
 
     let draws = vec![
         fixed_draw("custom_1", "initiative", 20, "n", DrawVal::One(20)),
         fixed_draw("zombie-1", "initiative", 20, "n", DrawVal::One(2)),
     ];
-    let mut a26 = WebArena::with_versioned_replay_draws(level_b5, draws, 0, "c".into(), "e".into(), 26).unwrap();
+    let mut a26 = WebArena::with_versioned_replay_draws(level_b5, draws, 0, "c".into(), "e".into(), CURRENT_WEB_REPLAY_VERSION).unwrap();
     let setup26 = a26.state();
     let u26_setup = setup26["units"].as_array().unwrap().iter().find(|u| u["id"] == "custom_1").unwrap();
     assert!(u26_setup["sheet"]["stats"].as_str().unwrap().contains("Speed 40 ft"));
@@ -748,12 +743,11 @@ fn rule24_web_replay_25_vs_26_custom_barbarian_sheet_and_hud() {
 }
 
 #[test]
-fn rule24_barbarian_l5_fixtures_replay_without_divergence() {
+fn rule24_archived_fixtures_intact_and_fail_closed() {
     use std::path::Path;
-    use ember_rs::replay::{check_stats, install_quiet_hook, replay_file, Outcome};
+    use ember_rs::replay::{check_stats, replay_file, Outcome};
     use ember_rs::tape::Tape;
 
-    install_quiet_hook();
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures").join("r24");
     let mut files: Vec<_> = std::fs::read_dir(&dir)
         .expect("fixtures/r24/ directory")
@@ -761,89 +755,16 @@ fn rule24_barbarian_l5_fixtures_replay_without_divergence() {
         .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
         .collect();
     files.sort();
-    assert!(files.len() >= 3, "expected >= 3 rule-24 Barbarian L5 fixtures, got {}", files.len());
+    assert!(files.len() >= 3, "expected >= 3 archived rule-24 Barbarian L5 fixtures, got {}", files.len());
     let pool = ContentPool::global();
-    let mut failures = Vec::new();
-    let mut saw_ear = false;
-    let mut saw_frenzy = false;
-    let mut saw_rage = false;
-    let mut saw_reckless = false;
-    let mut saw_cleave = false;
-    let mut max_non_dash_move_ft: i32 = 0;
-
     for f in &files {
         let name = f.file_name().unwrap().to_string_lossy().into_owned();
         let tape = Tape::load(f).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(tape.header.version, 24, "{name}: expected rule version 24");
-        let pinned = NATURAL20_COMMIT_RULE_24;
-        assert_eq!(tape.header.n20_commit, pinned, "{name}: expected pinned Rule 24 commit {pinned}");
-        assert!(tape.header.units.iter().any(|u| u == "barbarian_l5"), "{name}: expected barbarian_l5 unit");
         check_stats(&tape.header, pool).unwrap_or_else(|e| panic!("{name}: {e}"));
-
-        let mut cur_who = String::new();
-        let mut cur_dashed = false;
-        let mut cur_move_ft = 0;
-        for ev in &tape.events {
-            match ev {
-                Ev::Turn { who, .. } => {
-                    if cur_who == "barbarian_l5" && !cur_dashed {
-                        max_non_dash_move_ft = max_non_dash_move_ft.max(cur_move_ft);
-                    }
-                    cur_who = who.clone();
-                    cur_dashed = false;
-                    cur_move_ft = 0;
-                }
-                Ev::Act { who, a } if who == "barbarian_l5" => {
-                    if a == "rage" {
-                        saw_rage = true;
-                    } else if a == "reckless_attack" {
-                        saw_reckless = true;
-                    } else if a.starts_with("cleave:") {
-                        saw_cleave = true;
-                    } else if a == "dash" {
-                        cur_dashed = true;
-                    } else if let Some(rest) = a.strip_prefix("move:") {
-                        let cells = rest.split(';').filter(|s| !s.is_empty()).count();
-                        let steps = cells.saturating_sub(1).max(1) as i32;
-                        cur_move_ft += steps * 5;
-                    }
-                }
-                Ev::Draw { who, tag, .. } if who == "barbarian_l5" && tag == "frenzy" => {
-                    saw_frenzy = true;
-                }
-                Ev::State(s) => {
-                    for u in &s.units {
-                        if u.id == "barbarian_l5" && u.ear.unwrap_or(0) > 0 {
-                            saw_ear = true;
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-        if cur_who == "barbarian_l5" && !cur_dashed {
-            max_non_dash_move_ft = max_non_dash_move_ft.max(cur_move_ft);
-        }
-
         match replay_file(f) {
-            Ok(Outcome::Match { .. }) => {}
-            Ok(Outcome::Diverged(d)) => failures.push(format!("{name}: {d}")),
-            Ok(Outcome::Incomplete { consumed, remaining }) => {
-                failures.push(format!("{name}: stopped after {consumed} events, {remaining} left"))
-            }
-            Ok(Outcome::Crashed(m)) => failures.push(format!("{name}: crashed: {m}")),
-            Ok(Outcome::Setup(m)) => failures.push(format!("{name}: setup: {m}")),
-            Err(e) => failures.push(format!("{name}: {e}")),
+            Ok(Outcome::Setup(msg)) => assert!(msg.contains("08fd73e"), "{name}: expected archived reader hint, got {msg}"),
+            _ => panic!("{name}: expected retired-version Setup error"),
         }
     }
-    assert!(saw_ear, "expected fixtures/r24/ tapes to exercise pending Extra Attack (ear > 0)");
-    assert!(saw_frenzy, "expected fixtures/r24/ tapes to exercise Frenzy damage draws");
-    assert!(saw_rage, "expected fixtures/r24/ tapes to exercise Rage");
-    assert!(saw_reckless, "expected fixtures/r24/ tapes to exercise Reckless Attack");
-    assert!(saw_cleave, "expected fixtures/r24/ tapes to exercise Greataxe Cleave");
-    assert!(
-        max_non_dash_move_ft >= 35,
-        "expected fixtures/r24/ tapes to prove >= 35 ft open-ground non-Dash Fast Movement, got {max_non_dash_move_ft} ft"
-    );
-    assert!(failures.is_empty(), "{} of {} r24 tapes failed:\n{}", failures.len(), files.len(), failures.join("\n"));
 }

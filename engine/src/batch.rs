@@ -50,106 +50,16 @@ pub const POTENTIAL_SCALE: f64 = 0.3;
 pub const DEFAULT_BATCH_RULE_VERSION: i32 = 17;
 
 /// The natural20 commit whose rules this engine mirrors (written into the
-/// header of rule-20+ tapes the environment records).
+/// header of current-rule tapes the environment records).
 pub const NATURAL20_COMMIT: &str = include_str!("../reference/NATURAL20_COMMIT");
 
 /// The natural20 commit for rule-17 (r4 First Aid baseline) tapes.
 pub const NATURAL20_COMMIT_RULE_17: &str = "ef91112bf07b933734bff12a94d7e724ca8f3fee";
 
-/// The natural20 commit for rule-18 and rule-19 (Vesper + Dodge-ends-on-grapple) tapes.
-pub const NATURAL20_COMMIT_RULE_18_19: &str = "c0025a88679950621baa29a64a66e1aadcd40ea9";
-
-/// The natural20 commit for rule-20 (initial multi-square Large/Huge with temporary squeeze/drag blocks) tapes.
-pub const NATURAL20_COMMIT_RULE_20: &str = "ddb92d5a0cd6401e27530ccb1e5b956c7771dfbf";
-
-/// The natural20 commit for rule-21 (upstream squeeze, drag clamp, Dodge, cover, melee ring) tapes.
-pub const NATURAL20_COMMIT_RULE_21: &str = "cc11193aaab2d9f9d9ae06c97342f8f533bd40ea";
-
-/// The natural20 commit for rule-22 (Entangle duration, Step 1 Practice Character Builder) tapes.
-pub const NATURAL20_COMMIT_RULE_22: &str = "5c14de200422d2d9f183cf64825ca3907c678079";
-
-/// The natural20 commit for rule-23 (Step 2 Practice Character Builder: Fighter L4-L5, Extra Attack, Tactical Shift) tapes.
-pub const NATURAL20_COMMIT_RULE_23: &str = "8ed9d15bde3d4c4e118636feebd5478573b4ccb9";
-
-/// The natural20 commit for rule-24 (Step 3 Practice Character Builder: Barbarian L4-L5, Fast Movement) tapes.
-pub const NATURAL20_COMMIT_RULE_24: &str = "0a21c2b91b01b0af7ca583df45c14a619bd6c6ca";
-
-/// The natural20 commit for rule-25 (Natural20 alignment: Bardic Inspiration, squeeze pursuit, escape-grapple check) tapes.
-pub const NATURAL20_COMMIT_RULE_25: &str = "c965f9a74bc7c2c2542be5005ef916d1814f520c";
-
-/// The natural20 commit for rule-26 (Natural20 catch-up: upstream 5a0f2fef merge + rules review) tapes.
-pub const NATURAL20_COMMIT_RULE_26: &str = "92ac9e92840bfd5f786da30a6da55d1f58d9fd03";
-
-/// The natural20 commit for rule-27 (Batch 4A: L4-L5 Casters + 7 Level-3 Spells) tapes.
-pub const NATURAL20_COMMIT_RULE_27: &str = "b6f9e3137cc6560e11dcf5be742df479471c41eb";
-
-/// The natural20 commit for rule-28 (Step 5A: Rogue Thief L1-L5, Orc, Constructs) tapes.
-pub const NATURAL20_COMMIT_RULE_28: &str = "ddcb715090c134ffc9fd7ddc2c1ad81349626b49";
-
-/// The natural20 commit for rule-29 (Step 5B: Druid L1-L5, Wild Shape, 6 Beasts, 12 Spells) tapes.
-pub const NATURAL20_COMMIT_RULE_29: &str = "5b5a19adc91b4062b67a2b8c45ba5789a5082c28";
-
-/// The natural20 commit for rule-30 (playtest fixes: Invisibility, Charmed OA, Heightened target, Large self-cover) tapes.
-pub const NATURAL20_COMMIT_RULE_30: &str = "afa3da430b23b292785ba9bb5e539c33ef6d45d0";
-
-/// The natural20 commit for rule-31 (unified 2024 sight/cover grade-4 veto, PR #13 heard pursuit, Turned-OA abort, dead Thunderwave) tapes.
-pub const NATURAL20_COMMIT_RULE_31: &str = "b0b083b77695574f8531a546224c712b07f9296b";
-
-/// The natural20 commit for rule-32 (shipped Rule 32 + Twenty-Five Words) tapes.
-pub const NATURAL20_COMMIT_RULE_32: &str = "732bf8939b7f635a121d1ad09014712c1a148984";
-
-/// The natural20 commit for rule-33 (Catch-up + Reactions + 5 Standard Actions) tapes.
-pub const NATURAL20_COMMIT_RULE_33: &str = "7eb8f5294695b310ad87804f381fe060307b6f30";
-
-/// Return the Natural20 reference commit corresponding to `rule_version`.
-/// The natural20 commit for rule-34 (Paladin + Find Steed + Mounted Combat) tapes.
-pub const NATURAL20_COMMIT_RULE_34: &str = "46dacc898c5a70ec2171f936d4e5b2d740abd442";
-
-/// The natural20 commit for rule-35 (Monk Warrior of the Open Hand L1-L5) tapes.
-pub const NATURAL20_COMMIT_RULE_35: &str = "ee45634ed4ce9df54314307fbaa656e886f340ae";
-
-/// The natural20 commit for rule-36 (Warlock Fiend Patron L1-L5) tapes.
-pub const NATURAL20_COMMIT_RULE_36: &str = "575cbc9cd6dda3cf8dbcf05793588c14af0ea124";
-
+/// Return the Natural20 reference commit corresponding to a retained `rule_version`.
 pub fn natural20_commit_for_rule_version(version: i32) -> &'static str {
     if version < 18 {
         NATURAL20_COMMIT_RULE_17
-    } else if version < 20 {
-        NATURAL20_COMMIT_RULE_18_19
-    } else if version < 21 {
-        NATURAL20_COMMIT_RULE_20
-    } else if version < 22 {
-        NATURAL20_COMMIT_RULE_21
-    } else if version < 23 {
-        NATURAL20_COMMIT_RULE_22
-    } else if version < 24 {
-        NATURAL20_COMMIT_RULE_23
-    } else if version < 25 {
-        NATURAL20_COMMIT_RULE_24
-    } else if version < 26 {
-        NATURAL20_COMMIT_RULE_25
-    } else if version < 27 {
-        NATURAL20_COMMIT_RULE_26
-    } else if version < 28 {
-        NATURAL20_COMMIT_RULE_27
-    } else if version < 29 {
-        NATURAL20_COMMIT_RULE_28
-    } else if version < 30 {
-        NATURAL20_COMMIT_RULE_29
-    } else if version < 31 {
-        NATURAL20_COMMIT_RULE_30
-    } else if version < 32 {
-        NATURAL20_COMMIT_RULE_31
-    } else if version < 33 {
-        NATURAL20_COMMIT_RULE_32
-    } else if version < 34 {
-        NATURAL20_COMMIT_RULE_33
-    } else if version < 35 {
-        NATURAL20_COMMIT_RULE_34
-    } else if version < 36 {
-        NATURAL20_COMMIT_RULE_35
-    } else if version < 37 {
-        NATURAL20_COMMIT_RULE_36
     } else {
         NATURAL20_COMMIT.trim()
     }
@@ -271,7 +181,7 @@ pub fn dest_decision(env: &Env) -> Option<(Decision, Vec<RowKind>)> {
     let mut legal = Vec::with_capacity(dests.len() + d.legal.len());
     let mut kinds = Vec::with_capacity(legal.capacity());
     let mut native: Vec<Option<usize>> = Vec::with_capacity(legal.capacity());
-    let multi_native = f.rule_version() >= 30 || (f.rule_version() >= 6 && !f.units[d.actor].t.pc);
+    let multi_native = f.rule_version() >= 37 || (f.rule_version() >= 17 && !f.units[d.actor].t.pc);
     let chosen_path = d.native_choice.and_then(|i| match &d.legal[i] {
         Act::Move(path) if multi_native => Some(path),
         _ => None,
@@ -349,7 +259,7 @@ fn movement_paths_1x1(f: &Fight, a: usize, masked: u32, crossings_only: bool, fi
     let mut result = Vec::new();
     best[g.index(start.0, start.1)] = 0;
     let mut initial = vec![None; g.cells()];
-    if let Some(rows) = first_rows.filter(|_| masked == 0 || f.rule_version < 7) {
+    if let Some(rows) = first_rows.filter(|_| masked == 0 || f.rule_version < 17) {
         let mut seeds: Vec<_> = rows.iter().filter_map(|act| match act {
             Act::Move(p) if p.len() > 1 && p[0] == start => Some(p),
             _ => None,
@@ -401,7 +311,7 @@ fn movement_paths_1x1(f: &Fight, a: usize, masked: u32, crossings_only: bool, fi
             if !g.in_bounds(q.0, q.1) || (!hidden(q) && !f.passable(a, q)) {
                 continue;
             }
-            if f.rule_version >= 5 {
+            if f.rule_version >= 17 {
                 if !f.step_clears_corner(a, p, q) { continue; }
             } else if u.t.pc && dx != 0 && dy != 0 && !(free((p.0 + dx, p.1)) && free((p.0, p.1 + dy))) {
                 continue;
@@ -430,12 +340,12 @@ fn movement_paths_multisquare(f: &Fight, a: usize, masked: u32, crossings_only: 
     let u = &f.units[a];
     let start = u.pos;
     let sz = u.t.token_size;
-    let r21_large = f.rule_version >= 21 && sz > 1;
+    let r21_large = f.rule_version >= 37 && sz > 1;
     if budget < if crossings_only && !r21_large { 2 } else { 1 } {
         return Vec::new();
     }
     if crossings_only && !r21_large {
-        let near_token = if sz == 1 || f.rule_version >= 21 {
+        let near_token = if sz == 1 || f.rule_version >= 37 {
             // Mirrors `movement.py:282`: checks `battle_map.entity_at(start+dx, start+dy)`.
             DIRECTIONS.iter().any(|&(dx, dy)| {
                 let p = (start.0 + dx, start.1 + dy);
@@ -475,7 +385,7 @@ fn movement_paths_multisquare(f: &Fight, a: usize, masked: u32, crossings_only: 
     let mut result = Vec::new();
     best[g.index(start.0, start.1)] = 0;
     let mut initial = vec![None; g.cells()];
-    if let Some(rows) = first_rows.filter(|_| masked == 0 || f.rule_version < 7) {
+    if let Some(rows) = first_rows.filter(|_| masked == 0 || f.rule_version < 17) {
         let mut seeds: Vec<_> = rows.iter().filter_map(|act| match act {
             Act::Move(p) if p.len() > 1 && p[0] == start => Some(p),
             _ => None,
@@ -536,13 +446,13 @@ fn movement_paths_multisquare(f: &Fight, a: usize, masked: u32, crossings_only: 
             if !step_ok {
                 continue;
             }
-            if f.rule_version >= 5 {
+            if f.rule_version >= 17 {
                 if !f.step_clears_corner(a, p, q) { continue; }
             } else if u.t.pc && dx != 0 && dy != 0 && !(free((p.0 + dx, p.1)) && free((p.0, p.1 + dy))) {
                 continue;
             }
             let next = cost + if masked != 0 && hidden(q) && (sz == 1 || !f.difficult_ignoring_masked(a, q, masked)) {
-                let sq = if f.rule_version >= 21 && sz > 1 {
+                let sq = if f.rule_version >= 37 && sz > 1 {
                     i32::from(!f.passable_with_size(a, q, masked, sz) && f.passable_with_size(a, q, masked, sz - 1))
                 } else {
                     0
@@ -757,7 +667,7 @@ impl Game {
         let mut moved = 0;
         let mut start = 0;
         let mut attempted = false;
-        let hidden = if self.env.fight.rule_version() >= 7 {
+        let hidden = if self.env.fight.rule_version() >= 17 {
             masked_from(&self.env.fight, self.env.fight.units[a].team)
         } else { 0 };
         let contact = |f: &Fight, p: Pos| f.token_at(p).is_some_and(|u| hidden & (1 << u) != 0);
@@ -1031,78 +941,33 @@ mod pin_tests {
             .to_string();
         let pins = [
             (17, natural20_commit_for_rule_version(17)),
-            (18, natural20_commit_for_rule_version(18)),
-            (19, natural20_commit_for_rule_version(19)),
-            (20, natural20_commit_for_rule_version(20)),
-            (21, natural20_commit_for_rule_version(21)),
-            (22, natural20_commit_for_rule_version(22)),
-            (23, natural20_commit_for_rule_version(23)),
-            (24, natural20_commit_for_rule_version(24)),
-            (25, natural20_commit_for_rule_version(25)),
-            (26, natural20_commit_for_rule_version(26)),
-            (27, natural20_commit_for_rule_version(27)),
-            (28, natural20_commit_for_rule_version(28)),
-            (29, natural20_commit_for_rule_version(29)),
-            (30, natural20_commit_for_rule_version(30)),
-            (31, natural20_commit_for_rule_version(31)),
-            (32, natural20_commit_for_rule_version(32)),
-            (33, natural20_commit_for_rule_version(33)),
-            (34, natural20_commit_for_rule_version(34)),
-            (35, natural20_commit_for_rule_version(35)),
-            (36, natural20_commit_for_rule_version(36)),
-            (37, natural20_commit_for_rule_version(37)),
+            (crate::engine::CURRENT_RULE_VERSION, natural20_commit_for_rule_version(crate::engine::CURRENT_RULE_VERSION)),
         ];
         for (rv, sha) in pins {
             assert_eq!(sha.len(), 40, "rule {rv} pin must be 40 hex chars: {sha}");
             assert!(sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')), "rule {rv} pin must be hex: {sha}");
         }
         assert_eq!(natural20_commit_for_rule_version(17), NATURAL20_COMMIT_RULE_17);
-        assert_eq!(natural20_commit_for_rule_version(18), NATURAL20_COMMIT_RULE_18_19);
-        assert_eq!(natural20_commit_for_rule_version(19), NATURAL20_COMMIT_RULE_18_19);
-        assert_eq!(natural20_commit_for_rule_version(20), NATURAL20_COMMIT_RULE_20);
-        assert_eq!(natural20_commit_for_rule_version(21), NATURAL20_COMMIT_RULE_21);
-        assert_eq!(natural20_commit_for_rule_version(22), NATURAL20_COMMIT_RULE_22);
-        assert_eq!(natural20_commit_for_rule_version(23), NATURAL20_COMMIT_RULE_23);
-        assert_eq!(natural20_commit_for_rule_version(24), NATURAL20_COMMIT_RULE_24);
-        assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);
-        assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT_RULE_26);
-        assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT_RULE_27);
-        assert_eq!(natural20_commit_for_rule_version(28), NATURAL20_COMMIT_RULE_28);
-        assert_eq!(natural20_commit_for_rule_version(29), NATURAL20_COMMIT_RULE_29);
-        assert_eq!(natural20_commit_for_rule_version(30), NATURAL20_COMMIT_RULE_30);
-        assert_eq!(natural20_commit_for_rule_version(31), NATURAL20_COMMIT_RULE_31);
-        assert_eq!(natural20_commit_for_rule_version(32), NATURAL20_COMMIT_RULE_32);
-        assert_eq!(natural20_commit_for_rule_version(33), NATURAL20_COMMIT_RULE_33);
-        assert_eq!(natural20_commit_for_rule_version(34), NATURAL20_COMMIT_RULE_34);
-        assert_eq!(natural20_commit_for_rule_version(35), NATURAL20_COMMIT_RULE_35);
-        assert_eq!(natural20_commit_for_rule_version(36), NATURAL20_COMMIT_RULE_36);
-        assert_eq!(natural20_commit_for_rule_version(37), ref_pin);
-        assert_ne!(NATURAL20_COMMIT_RULE_24, NATURAL20_COMMIT_RULE_25, "rule 25 re-pins Natural20 (escape-grapple estimate)");
-        assert_ne!(NATURAL20_COMMIT_RULE_25, ref_pin, "rule 26 re-pins Natural20 (upstream catch-up)");
+        assert_eq!(natural20_commit_for_rule_version(crate::engine::CURRENT_RULE_VERSION), ref_pin);
 
-        // Historical rule pins must match actual SRD provenance exported from Natural20.
+        // Retired intermediate versions fail closed with archived reader pointer.
+        for retired in (2..=16).chain(18..crate::engine::CURRENT_RULE_VERSION) {
+            let err = crate::engine::check_retained_rule_version(retired).unwrap_err();
+            assert!(err.contains("08fd73e"), "retired rv {retired} error should reference archived reader: {err}");
+        }
+        for retired_wv in (2..=18u8).chain(20..crate::present::CURRENT_WEB_REPLAY_VERSION) {
+            let err = crate::present::check_retained_web_replay_version(retired_wv).unwrap_err();
+            assert!(err.contains("08fd73e"), "retired wv {retired_wv} error should reference archived reader: {err}");
+        }
+
+        // Current SRD provenance must match engine/reference/NATURAL20_COMMIT.
         let srd_dir = root.join("content").join("srd");
         let read_prov = |file: &str| -> String {
             let doc: Value = serde_json::from_str(&std::fs::read_to_string(srd_dir.join(file)).unwrap()).unwrap();
             doc["provenance"]["natural20_commit"].as_str().unwrap().to_string()
         };
-        assert_eq!(NATURAL20_COMMIT_RULE_18_19, read_prov("vesper.json"));
-        assert_eq!(NATURAL20_COMMIT_RULE_18_19, read_prov("curogana.json"));
-        assert_eq!(NATURAL20_COMMIT_RULE_22, read_prov("ogre.json"));
-        assert_eq!(NATURAL20_COMMIT_RULE_22, read_prov("owlbear.json"));
-        assert_eq!(NATURAL20_COMMIT_RULE_23, read_prov("fighter_l5.json"));
-        assert_eq!(NATURAL20_COMMIT_RULE_24, read_prov("barbarian_l5.json"));
-        assert_eq!(NATURAL20_COMMIT_RULE_27, read_prov("cleric_l5.json"));
-        assert_eq!(NATURAL20_COMMIT_RULE_28, read_prov("rogue_l5.json"));
-        assert_eq!(NATURAL20_COMMIT_RULE_29, read_prov("druid_l5.json"));
-        assert_eq!(NATURAL20_COMMIT_RULE_34, read_prov("sera_l5.json"));
-        assert_eq!(NATURAL20_COMMIT_RULE_34, read_prov("otherworldly_steed.json"));
-        assert_eq!(NATURAL20_COMMIT_RULE_35, read_prov("kahiko_l5.json"));
-        assert_eq!(NATURAL20_COMMIT_RULE_36, read_prov("cassian_l5.json"));
         assert_eq!(ref_pin, read_prov("rowan_l5.json"));
 
-        // If git metadata is available, every historical pin (17, 18/19, 20, 21, 22, 23, 24, 25) must exist in
-        // engine/reference/NATURAL20_COMMIT's commit history (preventing typos or invented hashes).
         let repo_root = root.parent().unwrap();
         if repo_root.join(".git").exists() {
             let out = std::process::Command::new("git")
@@ -1111,21 +976,8 @@ mod pin_tests {
                 .expect("git log on NATURAL20_COMMIT");
             assert!(out.status.success());
             let hist = String::from_utf8_lossy(&out.stdout);
-            for (rv, sha) in [
-                (17, NATURAL20_COMMIT_RULE_17),
-                (18, NATURAL20_COMMIT_RULE_18_19),
-                (19, NATURAL20_COMMIT_RULE_18_19),
-                (20, NATURAL20_COMMIT_RULE_20),
-                (21, NATURAL20_COMMIT_RULE_21),
-                (22, NATURAL20_COMMIT_RULE_22),
-                (23, NATURAL20_COMMIT_RULE_23),
-                (24, NATURAL20_COMMIT_RULE_24),
-                (25, NATURAL20_COMMIT_RULE_25),
-            ] {
-                assert!(hist.contains(sha), "rule {rv} pin {sha} missing from NATURAL20_COMMIT git history");
-            }
+            assert!(hist.contains(NATURAL20_COMMIT_RULE_17), "rule 17 pin missing from NATURAL20_COMMIT git history");
         }
-        // If the private Natural20 repo is available locally, verify every rule pin resolves to a real commit.
         let n20_repo = std::env::var("EMBER_N20_REPO")
             .map(std::path::PathBuf::from)
             .ok()

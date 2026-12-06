@@ -1,10 +1,7 @@
 //! Rule 27 (Batch 4A): Cleric (Life), Wizard (Evoker), Sorcerer (Draconic),
 //! Bard (College of Lore) Levels 4-5 + 7 Core Level-3 Combat Spells (SRD 5.2.1).
 
-use ember_rs::batch::{
-    natural20_commit_for_rule_version, NATURAL20_COMMIT_RULE_25,
-    NATURAL20_COMMIT_RULE_26, NATURAL20_COMMIT_RULE_27,
-};
+use ember_rs::batch::{natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_17};
 use ember_rs::content::{ContentPool, Dmg, SpellId};
 use ember_rs::effects::EffKey;
 use ember_rs::engine::{Act, Fight, St, CURRENT_RULE_VERSION};
@@ -39,11 +36,10 @@ fn make_fight(units: &[(&str, &str, u8, (i32, i32))], seed: u64, rule_version: i
 
 #[test]
 fn rule27_pins_and_four_l5_caster_templates_load() {
-    assert_eq!(CURRENT_RULE_VERSION, 33);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 36);
-    assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);
-    assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT_RULE_26);
-    assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT_RULE_27);
+    assert_eq!(CURRENT_RULE_VERSION, 37);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 40);
+    assert_eq!(natural20_commit_for_rule_version(17), NATURAL20_COMMIT_RULE_17);
+    assert_eq!(natural20_commit_for_rule_version(CURRENT_RULE_VERSION), NATURAL20_COMMIT.trim());
 
     let pool = ContentPool::global();
     let cl = pool.template(pool.tid("cleric_l5").expect("cleric_l5"));
@@ -53,21 +49,21 @@ fn rule27_pins_and_four_l5_caster_templates_load() {
     assert!(cl.sear_undead);
     assert_eq!(cl.caster.as_ref().unwrap().slots, [0, 4, 3, 2]);
     assert_eq!(cl.caster.as_ref().unwrap().diamond, 1);
-    assert_eq!(Fight::min_rule_version_for_template(cl), 27);
+    assert_eq!(Fight::min_rule_version_for_template(cl), CURRENT_RULE_VERSION);
 
     let wz = pool.template(pool.tid("wizard_l5").expect("wizard_l5"));
     assert_eq!(wz.max_hp, 37);
     assert_eq!(wz.ac, 11);
     assert_eq!(wz.caster.as_ref().unwrap().slots, [0, 4, 3, 2]);
     assert!(wz.potent_cantrip);
-    assert_eq!(Fight::min_rule_version_for_template(wz), 27);
+    assert_eq!(Fight::min_rule_version_for_template(wz), CURRENT_RULE_VERSION);
 
     let sr = pool.template(pool.tid("sorcerer_l5").expect("sorcerer_l5"));
     assert_eq!(sr.max_hp, 32);
     assert_eq!(sr.ac, 17);
     assert_eq!(sr.caster.as_ref().unwrap().slots, [0, 4, 3, 2]);
     assert_eq!(sr.caster.as_ref().unwrap().sorcery_points, 5);
-    assert_eq!(Fight::min_rule_version_for_template(sr), 27);
+    assert_eq!(Fight::min_rule_version_for_template(sr), CURRENT_RULE_VERSION);
 
     let bd = pool.template(pool.tid("bard_l5").expect("bard_l5"));
     assert_eq!(bd.max_hp, 38);
@@ -76,7 +72,7 @@ fn rule27_pins_and_four_l5_caster_templates_load() {
     assert_eq!(bd.bardic_inspiration_uses, 4);
     assert_eq!(bd.bardic_inspiration_die.sides, 8);
     assert_eq!(bd.caster.as_ref().unwrap().slots, [0, 4, 3, 2]);
-    assert_eq!(Fight::min_rule_version_for_template(bd), 27);
+    assert_eq!(Fight::min_rule_version_for_template(bd), CURRENT_RULE_VERSION);
 
     // Shipped L3 casters must stay below Rule 27 min_rule_version
     for id in ["elion", "ilyra_l3", "curogana", "vesper"] {
@@ -87,7 +83,7 @@ fn rule27_pins_and_four_l5_caster_templates_load() {
 
 #[test]
 fn rule27_sorcerer_l3_font_of_magic_and_bard_font_of_inspiration() {
-    let mut f = make_fight(&[("sorc", "sorcerer_l5", 0, (2, 2)), ("gob", "goblin_warrior", 1, (6, 2))], 42, 27);
+    let mut f = make_fight(&[("sorc", "sorcerer_l5", 0, (2, 2)), ("gob", "goblin_warrior", 1, (6, 2))], 42, CURRENT_RULE_VERSION);
     assert_eq!(f.units[0].sorcery_points, 5);
     assert_eq!(f.units[0].slots, [0, 4, 3, 2]);
     f.units[0].bonus = 1;
@@ -98,7 +94,7 @@ fn rule27_sorcerer_l3_font_of_magic_and_bard_font_of_inspiration() {
     assert_eq!(f.units[0].sorcery_points, 3);
     assert_eq!(f.units[0].slots[3], 2);
 
-    let mut fb = make_fight(&[("bard", "bard_l5", 0, (2, 2)), ("gob", "goblin_warrior", 1, (6, 2))], 43, 27);
+    let mut fb = make_fight(&[("bard", "bard_l5", 0, (2, 2)), ("gob", "goblin_warrior", 1, (6, 2))], 43, CURRENT_RULE_VERSION);
     fb.units[0].bardic_inspiration_count = 0;
     fb.units[0].action = 1;
     fb.units[0].bonus = 1;
@@ -115,7 +111,7 @@ fn rule27_sear_undead_deals_radiant_without_ending_turn_undead() {
     let mut f = make_fight(
         &[("cleric", "cleric_l5", 0, (2, 2)), ("skel", "skeleton", 1, (3, 2))],
         7,
-        27,
+        CURRENT_RULE_VERSION,
     );
     f.units[1].hp = 60;
     // Try seeds until skeleton fails its WIS save against DC 15
@@ -124,7 +120,7 @@ fn rule27_sear_undead_deals_radiant_without_ending_turn_undead() {
         let mut t = make_fight(
             &[("cleric", "cleric_l5", 0, (2, 2)), ("skel", "skeleton", 1, (3, 2))],
             seed,
-            27,
+            CURRENT_RULE_VERSION,
         );
         t.units[1].hp = 60;
         t.units[0].action = 1;
@@ -149,7 +145,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
             ("g2", "goblin_warrior", 1, (6, 4)),
         ],
         101,
-        27,
+        CURRENT_RULE_VERSION,
     );
     f.units[1].hp = 100;
     f.units[2].hp = 100;
@@ -198,7 +194,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
             ("gob", "goblin_warrior", 1, (7, 2)),
         ],
         202,
-        27,
+        CURRENT_RULE_VERSION,
     );
     fc.units[1].hp = 1;
     fc.units[0].action = 1;
@@ -300,7 +296,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
                 ("g2", "goblin_warrior", 1, (6, 2)),
             ],
             seed,
-            27,
+            CURRENT_RULE_VERSION,
         );
         fh.units[0].action = 1;
         fh.execute_action(
@@ -336,7 +332,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
 
 
 #[test]
-fn rule27_casters_l5_fixtures_replay_without_divergence() {
+fn rule27_archived_fixtures_intact_and_fail_closed() {
     use ember_rs::replay::{check_stats, replay_file, Outcome};
     use ember_rs::tape::Tape;
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/r27");
@@ -346,27 +342,18 @@ fn rule27_casters_l5_fixtures_replay_without_divergence() {
         .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
         .collect();
     files.sort();
-    assert!(files.len() >= 6, "expected >= 6 rule-27 caster fixtures, got {}", files.len());
+    assert!(files.len() >= 6, "expected >= 6 archived rule-27 caster fixtures, got {}", files.len());
     let pool = ContentPool::global();
-    let mut failures = Vec::new();
     for f in &files {
         let name = f.file_name().unwrap().to_string_lossy().into_owned();
         let tape = Tape::load(f).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(tape.header.version, 27, "{name}: expected rule version 27");
-        assert_eq!(tape.header.n20_commit, NATURAL20_COMMIT_RULE_27, "{name}: expected pinned Rule 27 commit");
         check_stats(&tape.header, pool).unwrap_or_else(|e| panic!("{name}: {e}"));
         match replay_file(f) {
-            Ok(Outcome::Match { .. }) => {}
-            Ok(Outcome::Diverged(d)) => failures.push(format!("{name}: {d}")),
-            Ok(Outcome::Incomplete { consumed, remaining }) => {
-                failures.push(format!("{name}: stopped after {consumed} events, {remaining} left"))
-            }
-            Ok(Outcome::Crashed(m)) => failures.push(format!("{name}: crashed: {m}")),
-            Ok(Outcome::Setup(m)) => failures.push(format!("{name}: setup: {m}")),
-            Err(e) => failures.push(format!("{name}: {e}")),
+            Ok(Outcome::Setup(msg)) => assert!(msg.contains("08fd73e"), "{name}: expected archived reader hint, got {msg}"),
+            _ => panic!("{name}: expected retired-version Setup error"),
         }
     }
-    assert!(failures.is_empty(), "Rule 27 fixture divergences:\n{}", failures.join("\n"));
 }
 
 
@@ -386,7 +373,7 @@ fn rule27_review_e1_e2_m1_m2_hypnotic_pattern_and_shake_awake() {
                 ("g2", "goblin_warrior", 1, (6, 4)),
             ],
             seed,
-            27,
+            CURRENT_RULE_VERSION,
         );
         // Make g2 Blinded so it cannot see the pattern (E1).
         f.units[3].statuses.push(St::Blinded);
@@ -450,7 +437,7 @@ fn rule27_review_e1_e2_m1_m2_hypnotic_pattern_and_shake_awake() {
                 ("g1", "goblin_warrior", 1, (5, 4)),
             ],
             seed,
-            27,
+            CURRENT_RULE_VERSION,
         );
         f.units[0].action = 1;
         f.execute_action(
@@ -489,7 +476,7 @@ fn rule27_review_e3_m4_m5_m6_parity() {
                 ("wisp", "will_o_wisp", 1, (3, 2)),
             ],
             7,
-            27,
+            CURRENT_RULE_VERSION,
         );
         // Clone the wisp template with immune_incapacitated = true.
         let mut t_clone = (*f.units[1].t).clone();
@@ -509,7 +496,7 @@ fn rule27_review_e3_m4_m5_m6_parity() {
                     ("wisp", "will_o_wisp", 1, (3, 2)),
                 ],
                 seed,
-                27,
+                CURRENT_RULE_VERSION,
             );
             let mut tc = (*g.units[1].t).clone();
             tc.immune_incapacitated = true;
@@ -541,7 +528,7 @@ fn rule27_review_e3_m4_m5_m6_parity() {
                 ("gob", "goblin_warrior", 1, (4, 2)),
             ],
             11,
-            27,
+            CURRENT_RULE_VERSION,
         );
         f.units[0].action = 1;
         let mut human_out = Vec::new();
@@ -577,7 +564,7 @@ fn rule27_review_e3_m4_m5_m6_parity() {
 
     // M5: Font of Inspiration is allowed while Incapacitated (needs no action).
     {
-        let mut f = make_fight(&[("bard", "bard_l5", 0, (2, 2)), ("gob", "goblin_warrior", 1, (5, 2))], 13, 27);
+        let mut f = make_fight(&[("bard", "bard_l5", 0, (2, 2)), ("gob", "goblin_warrior", 1, (5, 2))], 13, CURRENT_RULE_VERSION);
         f.units[0].bardic_inspiration_count = 3;
         f.units[0].statuses.push(St::Incapacitated);
         let mut cands = Vec::new();
@@ -594,7 +581,7 @@ fn rule27_review_e3_m4_m5_m6_parity() {
                 ("gob", "goblin_warrior", 1, (6, 2)),
             ],
             17,
-            27,
+            CURRENT_RULE_VERSION,
         );
         let mut tw = (*f.units[0].t).clone();
         if let Some(ref mut caster) = tw.caster {

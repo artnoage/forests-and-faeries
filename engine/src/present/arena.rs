@@ -46,9 +46,7 @@ impl WebArena {
         encounter_token: String,
         version: u8,
     ) -> Result<Self, String> {
-        if !(1..=CURRENT_WEB_REPLAY_VERSION).contains(&version) {
-            return Err(format!("unsupported web replay version {version}"));
-        }
+        check_retained_web_replay_version(version)?;
         Self::with_trace(level, Trace::web_replay_draws(draws), revision, csrf_token, encounter_token, version)
     }
 
@@ -60,6 +58,7 @@ impl WebArena {
         encounter_token: String,
         replay_version: u8,
     ) -> Result<Self, String> {
+        check_retained_web_replay_version(replay_version)?;
         if replay_version == 1 {
             if let Some(view) = level.level_view.as_object_mut() {
                 view.remove("hero_level");
@@ -257,7 +256,7 @@ impl WebArena {
 
     pub(super) fn push_log_raw(&mut self, text: &str, tone: &str, round: i32) {
         self.log_counter += 1;
-        let cap = if self.replay_version >= 29 { MAX_LOG_V29 } else { MAX_LOG };
+        let cap = if self.replay_version >= 40 { MAX_LOG_V29 } else { MAX_LOG };
         while self.log.len() >= cap {
             self.log.pop_front();
         }
@@ -343,7 +342,7 @@ impl WebArena {
             effect["form"] = json!(form);
             effect["temp_hp"] = json!(temp_hp);
         }
-        if self.replay_version >= 32 {
+        if self.replay_version >= 40 {
             let position = json!({"x": pos.0, "y": pos.1});
             effect["style"] = json!("wild_shape");
             effect["type"] = json!("attack");
@@ -476,7 +475,7 @@ impl WebArena {
     }
 
     pub(super) fn concealed_from_heroes(&self, u: usize) -> bool {
-        if self.replay_version < 6 || self.finished || self.monster_control == "manual" { return false; }
+        if self.replay_version < 19 || self.finished || self.monster_control == "manual" { return false; }
         let f = self.fight.as_ref().unwrap();
         // A dead creature is no longer hidden: its death is announced and its body is shown.
         if self.replay_version >= 19 && f.units[u].dead() {
@@ -501,7 +500,7 @@ impl WebArena {
         if !(unit.team != 0 && unit.conscious() && unit.invisible() && !self.concealed_from_heroes(u)) {
             return false;
         }
-        if self.replay_version >= 20 {
+        if self.replay_version >= 40 {
             if f.has_effect(u, EffKey::FaerieFire) || f.has_effect(u, EffKey::StarryWisp) {
                 return false;
             }
@@ -615,7 +614,7 @@ impl WebArena {
         for (fi, &ri) in fight_to_roster.iter().enumerate() {
             fight.units[fi].display_name = self.roster[ri].name.clone();
         }
-        if self.replay_version >= 36 {
+        if self.replay_version >= 40 {
             fight.web_human_reactions = true;
             fight.web_manual_monsters = self.monster_control == "manual";
             for u in &mut fight.units {
@@ -663,7 +662,7 @@ impl WebArena {
     pub(super) fn parse_lands_aid_custom_action(&self, action_id: &str) -> Option<HumanCandidate> {
         let rest = action_id.strip_prefix("la:")?;
         let f = self.fight.as_ref()?;
-        if f.rule_version() < 29 {
+        if f.rule_version() < 37 {
             return None;
         }
         let actor = self.acting_unit(f);
@@ -729,7 +728,7 @@ impl WebArena {
     /// Rule 32 / Web Replay v35: parse ordered Scorching Ray allocation `sr:<base_id>:<u0>,<u1>,...`
     /// so player tap order (e.g. A,B,A vs A,A,B) is preserved through legal action ID, execution, and tape.
     pub(super) fn parse_scorching_ray_ordered_action(&self, action_id: &str) -> Option<HumanCandidate> {
-        if self.replay_version < 35 {
+        if self.replay_version < 40 {
             return None;
         }
         let rest = action_id.strip_prefix("sr:")?;
@@ -785,7 +784,7 @@ impl WebArena {
         if self.replay_version >= 19 {
             self.fight.as_mut().unwrap().web_human_blind_attack = true;
         }
-        if self.replay_version >= 36 {
+        if self.replay_version >= 40 {
             self.recorded_inputs.push(crate::reactions::WebInputRecord::Perform {
                 action_id: action_id.to_string(),
             });
@@ -819,13 +818,13 @@ impl WebArena {
             if f.pending_rays(self.acting_unit(f)).is_some() {
                 return Err("Choose a target for the next Scorching Ray.".to_string());
             }
-            if self.replay_version >= 36 {
+            if self.replay_version >= 40 {
                 if let Some(msg) = f.command_blocks_end_turn(self.acting_unit(f)) {
                     return Err(msg.to_string());
                 }
             }
         }
-        if self.replay_version >= 36 {
+        if self.replay_version >= 40 {
             self.recorded_inputs.push(crate::reactions::WebInputRecord::EndTurn);
         }
         if self.interrupted_move.is_some() {
@@ -875,7 +874,7 @@ impl WebArena {
             choice_id: choice_id.to_string(),
         };
         self.recorded_reactions.push(reply.clone());
-        if self.replay_version >= 36 {
+        if self.replay_version >= 40 {
             self.recorded_inputs.push(crate::reactions::WebInputRecord::React {
                 actor_id,
                 window_kind: dec.window_key.clone(),
@@ -956,7 +955,7 @@ impl WebArena {
         if let Some(cp) = self.pending_checkpoint.as_mut() {
             cp.deferred_pref_edits.push((u, pref));
         }
-        if self.replay_version >= 36 {
+        if self.replay_version >= 40 {
             self.recorded_inputs.push(crate::reactions::WebInputRecord::SetReactionPref {
                 unit_id: unit_id.to_string(),
                 pref: pref_str.to_string(),
@@ -1103,13 +1102,13 @@ impl WebArena {
         if self.human_controlled_fight(actor) && !autoplay {
             return Err("Use autoplay=true to automate a human-controlled figure.".to_string());
         }
-        if self.replay_version >= 27 {
+        if self.replay_version >= 40 {
             let round = self.current_round();
             if self.hidden_turn_log.map_or(true, |(a, r, _)| a != actor || r != round) {
                 self.hidden_turn_log = self.concealed_from_heroes(actor).then_some((actor, round, self.log_counter));
             }
         }
-        if self.replay_version >= 36 {
+        if self.replay_version >= 40 {
             self.recorded_inputs.push(crate::reactions::WebInputRecord::Advance { autoplay });
         }
         let prev_human_react = self.fight.as_ref().unwrap().web_human_reactions;
@@ -1131,7 +1130,7 @@ impl WebArena {
             }
             let chosen = self.fight.as_mut().unwrap().move_for(actor);
             let Some(act) = chosen else {
-                if self.replay_version >= 36 && actions_taken == 1 {
+                if self.replay_version >= 40 && actions_taken == 1 {
                     let cmd_opt = self.fight.as_ref().and_then(|f| f.units[actor].command_word);
                     if let Some((word, caster)) = cmd_opt {
                         let who = self.unit_display_name(actor).to_string();
@@ -1221,7 +1220,7 @@ impl WebArena {
     }
 
     pub(super) fn spell_display_name(&self, key: &str) -> String {
-        if self.replay_version < 20 && key == "ray_of_sickness" {
+        if self.replay_version < 40 && key == "ray_of_sickness" {
             return present_text::title_words(key);
         }
         present_text::spell_display_name(key)
@@ -1245,7 +1244,7 @@ impl WebArena {
         let was_finished = self.finished;
         let mut done = self.fight.as_mut().unwrap().finish_if_needed();
         let mut round_cap = false;
-        if !done && self.replay_version >= 18 {
+        if !done && self.replay_version >= 19 {
             let f = self.fight.as_mut().unwrap();
             if f.max_rounds > 0 && f.round >= f.max_rounds {
                 f.finished = true;
@@ -1284,12 +1283,12 @@ impl WebArena {
             let round = self.current_round();
             let who = self.unit_display_name(actor).to_string();
             let hide_turn = self.replay_version >= 19 && self.concealed_from_heroes(actor);
-            if acted_ready && self.replay_version >= 15 && !hide_turn {
+            if acted_ready && self.replay_version >= 19 && !hide_turn {
                 self.push_log(&format!("{who} — turn begins."), "turn", round);
             }
             self.process_non_action_events(evs);
             if acted_ready {
-                if self.replay_version < 15 && !hide_turn {
+                if self.replay_version < 19 && !hide_turn {
                     self.push_log(&format!("{who} — turn begins."), "turn", round);
                 }
                 return;
@@ -1319,7 +1318,7 @@ impl WebArena {
         from_human_perform: bool,
         was_interrupt: bool,
     ) {
-        if self.replay_version >= 36
+        if self.replay_version >= 40
             && self.fight.as_ref().is_some_and(|f| f.web_human_reactions)
             && self.pending_checkpoint.is_none()
         {
@@ -1384,11 +1383,11 @@ impl WebArena {
                     }
                 }
                 let suffix = if extra.is_empty() { String::new() } else { format!(" ({})", extra.join(", ")) };
-                let on_targets = if self.replay_version >= 32 {
+                let on_targets = if self.replay_version >= 40 {
                     let mode = c.dt.map(|d| format!(" ({})", d.name())).unwrap_or_default();
                     if let Some(p) = c.point {
                         format!("{mode} at [{}, {}]", p.0, p.1)
-                    } else if self.replay_version >= 34 && c.targets.len() == 1 && c.targets[0] == src {
+                    } else if c.targets.len() == 1 && c.targets[0] == src {
                         format!("{mode} on itself")
                     } else if !c.targets.is_empty() {
                         let names: Vec<&str> = c.targets.iter().map(|&t| {
@@ -1396,36 +1395,6 @@ impl WebArena {
                         }).collect();
                         format!("{mode} on {}", names.join(", "))
                     } else { mode }
-                } else if self.replay_version >= 29 {
-                    if c.spell == SpellId::Entangle {
-                        c.point.map(|p| format!(" at [{}, {}]", p.0, p.1)).unwrap_or_default()
-                    } else if matches!(
-                        c.spell,
-                        SpellId::Bless
-                            | SpellId::Aid
-                            | SpellId::ShieldOfFaith
-                            | SpellId::CharmMonster
-                            | SpellId::ProtectionFromEvilAndGood
-                            | SpellId::Sanctuary
-                            | SpellId::MageArmor
-                            | SpellId::SpareTheDying
-                            | SpellId::LesserRestoration
-                            | SpellId::Invisibility
-                            | SpellId::DragonsBreath
-                            | SpellId::CureWounds
-                            | SpellId::HealingWord
-                    ) && !c.targets.is_empty()
-                    {
-                        let names: Vec<String> = c.targets.iter().map(|&t| self.unit_display_name(t).to_string()).collect();
-                        let dt_note = if c.spell == SpellId::DragonsBreath {
-                            c.dt.map(|d| format!(" ({})", d.name())).unwrap_or_default()
-                        } else {
-                            String::new()
-                        };
-                        format!("{dt_note} on {}", names.join(", "))
-                    } else {
-                        String::new()
-                    }
                 } else {
                     String::new()
                 };
@@ -1467,7 +1436,7 @@ impl WebArena {
             Act::CunningStrikeWithdraw(_) if !was_hidden => self.push_log(&format!("{who} withdraws without provoking Opportunity Attacks."), "info", round),
             Act::WildShape { form_idx } if !was_hidden => {
                 let form = self.fight.as_ref().unwrap().units[src].t.wild_shape_forms.get(*form_idx).map(|s| s.as_str()).unwrap_or("beast").to_string();
-                let form = if self.replay_version >= 32 { present_text::title_words(&form) } else { form };
+                let form = if self.replay_version >= 40 { present_text::title_words(&form) } else { form };
                 self.push_log(&format!("{who} uses Wild Shape to transform into a {form}."), "spell", round);
             }
             Act::RevertWildShape if !was_hidden => self.push_log(&format!("{who} reverts from Wild Shape."), "spell", round),
@@ -1507,14 +1476,14 @@ impl WebArena {
                 self.fight.as_mut().unwrap().do_exhale_at(src, aim);
                 self.fight.as_mut().unwrap().expire_timed_conditions();
             } else {
-                if self.replay_version >= 36 && self.fight.as_ref().is_some_and(|f| f.web_human_reactions) {
+                if self.replay_version >= 40 && self.fight.as_ref().is_some_and(|f| f.web_human_reactions) {
                     self.fight.as_mut().unwrap().execute_action_inner(src, &cand.act);
                 } else {
                     self.fight.as_mut().unwrap().execute_action(src, &cand.act);
                 }
             }
             if self.fight.as_ref().is_some_and(|f| f.pending_decision.is_some()) {
-                if self.replay_version >= 36 {
+                if self.replay_version >= 40 {
                     if let Some(line) = deferred_spell_log {
                         if !self.concealed_from_heroes(src) {
                             self.push_log(&line, "spell", round);
@@ -1533,7 +1502,7 @@ impl WebArena {
                 }
             }
             let mut evs = self.fight.as_mut().unwrap().take_web_events();
-            let ready_split = if self.replay_version >= 36 {
+            let ready_split = if self.replay_version >= 40 {
                 evs.iter().position(|e| matches!(e, WebEv::ReadyFired { .. }))
             } else {
                 None
@@ -1554,12 +1523,12 @@ impl WebArena {
         let f = self.fight.as_ref().unwrap();
         let hidden_contact = |path: &[Pos]| path.iter().skip(1).position(|&p|
             f.token_at(p).is_some_and(|i| self.concealed_from_heroes(i)));
-        let mut contact = if self.replay_version >= 8 && f.units[mover].team == 0 {
+        let mut contact = if self.replay_version >= 19 && f.units[mover].team == 0 {
             hidden_contact(path)
         } else { None };
         // The menu offers destinations using what the party can see. Honor a reachable
         // destination via an open route even if the preview's tie-break hit a hidden enemy.
-        let alternative = if self.replay_version >= 9 && contact.is_some() {
+        let alternative = if self.replay_version >= 19 && contact.is_some() {
             crate::batch::movement_paths(f, mover, 0, false, None).into_iter()
                 .find(|route| route.last() == path.last() && hidden_contact(route).is_none())
         } else { None };
@@ -1585,7 +1554,7 @@ impl WebArena {
     }
 
     pub(super) fn continue_move(&mut self, mover: usize, path: &[Pos], moves: Vec<Pos>, oas: Vec<(usize, usize)>) {
-        if self.replay_version >= 36 {
+        if self.replay_version >= 40 {
             self.continue_move_v36(mover, path, moves, oas);
             return;
         }
@@ -1877,7 +1846,7 @@ impl WebArena {
         let mut cursor = 0;
         let mut oas = oas.into_iter();
         while let Some((reactor, index)) = oas.next() {
-            if self.replay_version >= 8 && index - 1 > cursor {
+            if self.replay_version >= 19 && index - 1 > cursor {
                 let before = self.presentation_snapshot();
                 let effect = self.effect_counter;
                 let prefix = moves[cursor..index].to_vec();
@@ -1892,9 +1861,9 @@ impl WebArena {
             let original: Vec<Pos> = moves[cursor..index].to_vec();
             let (was_prone, was_turned) = {
                 let f = self.fight.as_ref().unwrap();
-                (f.units[mover].prone(), f.rule_version >= 31 && f.is_turned(mover))
+                (f.units[mover].prone(), f.rule_version >= 37 && f.is_turned(mover))
             };
-            if self.replay_version >= 36 {
+            if self.replay_version >= 40 {
                 let (skip, replayed, ask_opts) = {
                     let f = self.fight.as_mut().unwrap();
                     if !f.units[mover].conscious()
@@ -2018,7 +1987,7 @@ impl WebArena {
                 let oa_act = self.fight.as_mut().unwrap().opportunity_attack_listener(reactor, mover);
                 if let Some(Act::Attack { atk, target, .. }) = oa_act {
                     let oa = Act::Attack { atk, target, reaction: true };
-                    if self.replay_version >= 7 && !self.concealed_from_heroes(mover) && !self.concealed_from_heroes(reactor) {
+                    if self.replay_version >= 19 && !self.concealed_from_heroes(mover) && !self.concealed_from_heroes(reactor) {
                         let (x, y) = moves[index - 1];
                         let name = self.unit_display_name(mover);
                         let enemy = self.unit_display_name(reactor);
@@ -2041,7 +2010,7 @@ impl WebArena {
                 !f.units[mover].conscious()
                     || (f.units[mover].prone() && (!was_prone || !f.creature_space_rules))
                     || (was_turned && !f.is_turned(mover))
-                    || (self.replay_version >= 36 && f.units[mover].is_grappled())
+                    || (self.replay_version >= 40 && f.units[mover].is_grappled())
             };
             if self.fight.as_ref().unwrap().units[reactor].champion_movement > 0 {
                 let remaining = if stop { Vec::new() } else { oas.map(|(r, i)| (r, i - cursor)).collect() };
@@ -2079,7 +2048,7 @@ impl WebArena {
         let mv_act = Act::Move(path.to_vec());
         let (executed_moves, mv_blind_tgt) = self.process_action_events(mover, &mv_act, None, mv_evs, false);
         self.record_action(mover, &mv_act, None, mv_blind_tgt, move_before, move_first_effect, executed_moves, false);
-        if self.replay_version >= 36 && self.fight.as_ref().is_some_and(|f| f.pending_decision.is_none()) && moves.len() >= 2 {
+        if self.replay_version >= 40 && self.fight.as_ref().is_some_and(|f| f.pending_decision.is_none()) && moves.len() >= 2 {
             self.fight.as_mut().unwrap().dispatch_ready_triggers("movement", mover, Some(&moves));
             let r_evs = self.fight.as_mut().unwrap().take_web_events();
             if !r_evs.is_empty() {

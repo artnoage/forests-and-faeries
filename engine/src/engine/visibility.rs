@@ -25,7 +25,7 @@ impl Fight {
             return 1;
         }
         let base = self.units[u].t.token_size;
-        if self.rule_version >= 21 && base > 1 && self.units[u].squeezed() {
+        if self.rule_version >= 37 && base > 1 && self.units[u].squeezed() {
             base - 1
         } else {
             base
@@ -102,10 +102,10 @@ impl Fight {
     /// `Starry Wisp` (SRD 5.2.1, rules v18+).
     pub fn effective_light_level(&self, pos: Pos) -> u8 {
         let mut base = self.grid.light_level(pos);
-        if self.rule_version >= 34 && base < 2 {
+        if self.rule_version >= 37 && base < 2 {
             base = base.max(self.r34_sacred_weapon_light(pos));
         }
-        if self.rule_version >= 34 && base < 2 && (0..self.units.len()).any(|unit| {
+        if self.rule_version >= 37 && base < 2 && (0..self.units.len()).any(|unit| {
             !self.units[unit].dead() && self.has_effect(unit, EffKey::ShiningSmite)
                 && self.unit_cells(unit).any(|origin| {
                     self.square_distance(origin, pos) <= 1 && self.clear_effect(origin, pos)
@@ -113,7 +113,7 @@ impl Fight {
         }) {
             return 2;
         }
-        if base >= 1 || self.rule_version < 18 {
+        if base >= 1 || self.rule_version < 37 {
             return base;
         }
         let lit = (0..self.units.len()).any(|o| {
@@ -129,7 +129,7 @@ impl Fight {
     pub(crate) fn sees_lit_square(&self, observer: usize, pos: Pos) -> bool {
         if !self.any_large {
             let u = &self.units[observer];
-            if self.rule_version >= 9 && self.grid.in_bounds(pos.0, pos.1) && self.effective_light_level(pos) == 0 {
+            if self.rule_version >= 17 && self.grid.in_bounds(pos.0, pos.1) && self.effective_light_level(pos) == 0 {
                 let senses = u.t.darkvision.max(u.t.blindsight).max(u.t.truesight);
                 if self.square_distance(u.pos, pos) * 5 > senses { return false; }
             }
@@ -143,7 +143,7 @@ impl Fight {
     pub(super) fn sees_lit_square_multisquare(&self, observer: usize, pos: Pos) -> bool {
         let u = &self.units[observer];
         if self.effective_token_size(observer) == 1 {
-            if self.rule_version >= 9 && self.grid.in_bounds(pos.0, pos.1) && self.effective_light_level(pos) == 0 {
+            if self.rule_version >= 17 && self.grid.in_bounds(pos.0, pos.1) && self.effective_light_level(pos) == 0 {
                 let senses = u.t.darkvision.max(u.t.blindsight).max(u.t.truesight);
                 if self.square_distance(u.pos, pos) * 5 > senses { return false; }
             }
@@ -166,7 +166,7 @@ impl Fight {
         if !has_los {
             return false;
         }
-        if self.rule_version >= 9 && self.grid.in_bounds(pos.0, pos.1) && self.effective_light_level(pos) == 0 {
+        if self.rule_version >= 17 && self.grid.in_bounds(pos.0, pos.1) && self.effective_light_level(pos) == 0 {
             let senses = u.t.darkvision.max(u.t.blindsight).max(u.t.truesight);
             if sighting_dist * 5 > senses {
                 return false;
@@ -205,7 +205,7 @@ impl Fight {
     pub(crate) fn sees_hider_clearly(&self, observer: usize, hider: usize) -> bool {
         if !self.any_large {
             let pos = self.units[hider].pos;
-            if self.rule_version < 11 { return self.sees_lit_square(observer, pos); }
+            if self.rule_version < 17 { return self.sees_lit_square(observer, pos); }
             return self.effective_light_level(pos) > 0 && self.sees_lit_square(observer, pos)
                 && self.grid.corner_wall_grade(self.units[observer].pos, pos) < 3;
         }
@@ -219,11 +219,11 @@ impl Fight {
         let ob = self.effective_token_size(hider);
         if oa == 1 && ob == 1 {
             let pos = self.units[hider].pos;
-            if self.rule_version < 11 { return self.sees_lit_square(observer, pos); }
+            if self.rule_version < 17 { return self.sees_lit_square(observer, pos); }
             return self.effective_light_level(pos) > 0 && self.sees_lit_square(observer, pos)
                 && self.grid.corner_wall_grade(self.units[observer].pos, pos) < 3;
         }
-        if self.rule_version < 11 {
+        if self.rule_version < 17 {
             return self.unit_cells(hider).any(|pos| self.sees_lit_square(observer, pos));
         }
         for p1 in self.unit_cells(observer) {
@@ -242,7 +242,7 @@ impl Fight {
     }
 
     pub(crate) fn reveal_exposed_hiders(&mut self) {
-        if self.rule_version < 11 { return; }
+        if self.rule_version < 17 { return; }
         for hider in 0..self.units.len() {
             if !self.units[hider].hidden() { continue; }
             let exposed = (0..self.units.len()).any(|observer| self.opposing(observer, hider)
@@ -261,7 +261,7 @@ impl Fight {
         let Some(caster) = self.units[u].t.caster.as_ref() else {
             return Vec::new();
         };
-        let legacy_curogana = self.rule_version < 18 && &*self.units[u].t.id == "curogana";
+        let legacy_curogana = self.rule_version < 37 && &*self.units[u].t.id == "curogana";
         caster
             .spells
             .iter()
@@ -288,10 +288,10 @@ impl Fight {
         }
         if !self.any_large {
             if self.units[b].invisible() {
-                let negated = self.rule_version >= 18
+                let negated = self.rule_version >= 37
                     && (self.has_effect(b, EffKey::FaerieFire)
                         || self.has_effect(b, EffKey::StarryWisp)
-                        || (self.rule_version >= 34 && self.has_effect(b, EffKey::ShiningSmite))
+                        || (self.rule_version >= 37 && self.has_effect(b, EffKey::ShiningSmite))
                         || self.has_effect(a, EffKey::SeeInvisibility));
                 if !negated {
                     let sense = self.units[a].t.blindsight.max(self.units[a].t.truesight);
@@ -320,10 +320,10 @@ impl Fight {
     pub(super) fn can_see_multisquare(&self, a: usize, b: usize) -> bool {
         if self.effective_token_size(a) == 1 && self.effective_token_size(b) == 1 {
             if self.units[b].invisible() {
-                let negated = self.rule_version >= 18
+                let negated = self.rule_version >= 37
                     && (self.has_effect(b, EffKey::FaerieFire)
                         || self.has_effect(b, EffKey::StarryWisp)
-                        || (self.rule_version >= 34 && self.has_effect(b, EffKey::ShiningSmite))
+                        || (self.rule_version >= 37 && self.has_effect(b, EffKey::ShiningSmite))
                         || self.has_effect(a, EffKey::SeeInvisibility));
                 if !negated {
                     let sense = self.units[a].t.blindsight.max(self.units[a].t.truesight);
@@ -365,10 +365,10 @@ impl Fight {
         let dist_ft = sighting_dist * 5;
         let ua = &self.units[a];
         if self.units[b].invisible() {
-            let negated = self.rule_version >= 18
+            let negated = self.rule_version >= 37
                 && (self.has_effect(b, EffKey::FaerieFire)
                     || self.has_effect(b, EffKey::StarryWisp)
-                        || (self.rule_version >= 34 && self.has_effect(b, EffKey::ShiningSmite))
+                        || (self.rule_version >= 37 && self.has_effect(b, EffKey::ShiningSmite))
                     || self.has_effect(a, EffKey::SeeInvisibility));
             if !negated {
                 let sense = ua.t.blindsight.max(ua.t.truesight);
@@ -377,7 +377,7 @@ impl Fight {
                 }
             }
         }
-        if self.rule_version >= 9 && max_light == 0 {
+        if self.rule_version >= 17 && max_light == 0 {
             let senses = ua.t.darkvision.max(ua.t.blindsight).max(ua.t.truesight);
             if dist_ft > senses {
                 return false;
@@ -437,7 +437,7 @@ impl Fight {
     /// True if `p` is inside an active `Entangle` difficult-terrain zone.
     pub fn is_entangle_square(&self, p: Pos) -> bool {
         let gt = self.gt();
-        let r22 = self.rule_version >= 22;
+        let r22 = self.rule_version >= 37;
         self.objs.iter().any(|o| {
             !o.ended
                 && match &o.kind {
@@ -484,7 +484,7 @@ impl Fight {
         if sa == 1 && sb == 1 {
             return self.square_distance(anchor_a, ub.pos);
         }
-        if self.rule_version >= 6 {
+        if self.rule_version >= 17 {
             return Self::footprint_chebyshev(anchor_a, i32::from(sa), ub.pos, i32::from(sb));
         }
         let mut best = i32::MAX;
@@ -512,7 +512,7 @@ impl Fight {
         if s == 1 {
             return self.square_distance(unit.pos, p);
         }
-        if self.rule_version >= 6 {
+        if self.rule_version >= 17 {
             return Self::footprint_chebyshev(unit.pos, i32::from(s), p, 1);
         }
         UnitCells::new(unit.pos, s).map(|c| distance(c, p)).min().unwrap_or(0)
@@ -521,12 +521,12 @@ impl Fight {
     /// SRD square-grid ranges count the shortest sequence of adjacent squares.
     #[inline]
     pub fn square_distance(&self, a: Pos, b: Pos) -> i32 {
-        if self.rule_version >= 6 { (a.0 - b.0).abs().max((a.1 - b.1).abs()) } else { distance(a, b) }
+        if self.rule_version >= 17 { (a.0 - b.0).abs().max((a.1 - b.1).abs()) } else { distance(a, b) }
     }
 
     #[inline]
     pub(crate) fn within_reach(&self, a: Pos, b: Pos, feet: i32) -> bool {
-        if self.rule_version >= 6 { self.square_distance(a, b) * 5 <= feet } else { within_melee(a, b, feet) }
+        if self.rule_version >= 17 { self.square_distance(a, b) * 5 <= feet } else { within_melee(a, b, feet) }
     }
 
     #[inline]
@@ -552,7 +552,7 @@ impl Fight {
         if !self.any_large || (sa == 1 && sb == 1) {
             return self.within_reach(a, b, feet);
         }
-        if self.rule_version >= 6 {
+        if self.rule_version >= 17 {
             Self::footprint_chebyshev(a, i32::from(sa), b, i32::from(sb)) * 5 <= feet
         } else {
             UnitCells::new(a, sa)
@@ -560,57 +560,30 @@ impl Fight {
         }
     }
 
-    /// Minimum engine rule version required by a creature template.
-    /// Level 4-5 Barbarian templates and Fast Movement require rule 24+.
-    /// Level 4-5 Fighter templates and Extra Attack / Tactical Shift require rule 23+.
-    /// Multi-square footprints (token_size > 1) and the SRD 5.2.1 Ogre/Owlbear
-    /// pack require rule version 20+.
+    /// Minimum retained engine rule version required by a creature template.
+    /// Any post-Rule-17 template (multi-square Large/Huge, L4–L5 classes, Rogue,
+    /// Druid, Paladin, Monk, Warlock, Ranger) requires `CURRENT_RULE_VERSION`.
     #[inline]
     pub fn min_rule_version_for_template(t: &Template) -> i32 {
-        if t.ranger_level > 0 || t.hunters_lore || t.hunters_prey.is_some()
-            || t.caster.as_ref().is_some_and(|c| {
-                c.spells.iter().chain(c.reaction_spells.iter()).any(|&s| {
-                    matches!(s, SpellId::HuntersMark | SpellId::EnsnaringStrike | SpellId::SpikeGrowth | SpellId::Silence)
-                })
-            })
-        {
-            return 37;
-        }
-        if t.warlock_level > 0 || t.agonizing_blast || t.repelling_blast || t.dark_ones_blessing
-            || t.caster.as_ref().is_some_and(|c| {
-                c.spells.iter().chain(c.reaction_spells.iter()).any(|&s| {
-                    matches!(s, SpellId::EldritchBlast | SpellId::Hex | SpellId::HellishRebuke | SpellId::FalseLife)
-                })
-            })
-        {
-            return 36;
-        }
-        if t.monk_level > 0 || t.martial_arts || t.flurry_of_blows || t.deflect_attacks || t.stunning_strike {
-            return 35;
-        }
-        if t.lay_on_hands_max > 0 || t.divine_sense || t.archery || t.two_weapon_fighting
-            || &*t.base_id == "otherworldly_steed"
-            || t.caster.as_ref().is_some_and(|c| c.spells.iter().any(|&s| {
-                s.is_post_hit_smite() || matches!(s, SpellId::Heroism | SpellId::DivineFavor | SpellId::MagicWeapon | SpellId::FindSteed)
-            }))
-        {
-            return 34;
-        }
-        let needs_r29 = t.druid_level > 0
+        let needs_current = t.ranger_level > 0
+            || t.hunters_lore
+            || t.hunters_prey.is_some()
+            || t.warlock_level > 0
+            || t.agonizing_blast
+            || t.repelling_blast
+            || t.dark_ones_blessing
+            || t.monk_level > 0
+            || t.martial_arts
+            || t.flurry_of_blows
+            || t.deflect_attacks
+            || t.stunning_strike
+            || t.lay_on_hands_max > 0
+            || t.divine_sense
+            || t.archery
+            || t.two_weapon_fighting
+            || t.druid_level > 0
             || t.bloodied_fury
-            || t.attacks.iter().any(|a| a.charge.is_some() || a.on_hit.iter().any(|o| matches!(o, crate::content::OnHit::Prone { .. })))
-            || t.caster.as_ref().is_some_and(|c| c.spells.iter().any(|s| matches!(
-                s,
-                SpellId::Shillelagh | SpellId::ProduceFlame | SpellId::IceKnife | SpellId::Longstrider
-                    | SpellId::Barkskin | SpellId::HoldPerson | SpellId::ProtectionFromPoison
-                    | SpellId::CallLightning | SpellId::MistyStep | SpellId::ShockingGrasp
-                    | SpellId::Sleep | SpellId::FogCloud
-            )))
-            || matches!(&*t.base_id, "wolf" | "panther" | "boar" | "giant_badger" | "black_bear" | "ape" | "druid_l1" | "druid_l2" | "druid_l3" | "druid_l4" | "druid_l5");
-        if needs_r29 {
-            return 29;
-        }
-        let needs_r28 = t.sneak_attack_dice > 0
+            || t.sneak_attack_dice > 0
             || t.cunning_action
             || t.steady_aim
             || t.fast_hands
@@ -621,42 +594,81 @@ impl Fight {
             || t.aversion_to_fire
             || t.berserk
             || t.lightning_absorption
-            || t.attacks.iter().any(|a| a.vex || a.slow || a.nick || a.homunculus_bite_dc.is_some())
-            || matches!(&*t.base_id, "homunculus" | "animated_flying_sword" | "flesh_golem" | "orc_fighter_l2" | "orc_barbarian_l3" | "orc_chief_l5" | "orrin_valecourt");
-        if needs_r28 {
-            return 28;
-        }
-        let needs_r27 = t.sear_undead
+            || t.sear_undead
             || t.font_of_inspiration
+            || t.fast_movement
+            || (t.pc && (t.barbarian_level >= 4 || t.fighter_level >= 4))
+            || t.extra_attacks > 1
+            || t.tactical_shift
+            || t.token_size > 1
+            || t.attacks.iter().any(|a| {
+                a.charge.is_some()
+                    || a.vex
+                    || a.slow
+                    || a.nick
+                    || a.homunculus_bite_dc.is_some()
+                    || a.on_hit.iter().any(|o| matches!(o, crate::content::OnHit::Prone { .. }))
+            })
             || t.caster.as_ref().is_some_and(|c| {
                 c.slots[3] > 0
                     || (t.pc && t.level >= 4)
-                    || c.spells.iter().any(|s| matches!(
-                        s,
-                        SpellId::Fireball
-                            | SpellId::LightningBolt
-                            | SpellId::MassHealingWord
-                            | SpellId::Revivify
-                            | SpellId::HypnoticPattern
-                            | SpellId::BeaconOfHope
-                            | SpellId::ProtectionFromEnergy
-                    ))
-            });
-        if needs_r27 {
-            27
-        } else if t.fast_movement || (t.pc && t.barbarian_level >= 4) {
-            24
-        } else if t.extra_attacks > 1 || t.tactical_shift || (t.pc && t.fighter_level >= 4) {
-            23
-        } else if t.token_size > 1 || matches!(&*t.base_id, "ogre" | "owlbear") {
-            20
+                    || c.spells.iter().chain(c.reaction_spells.iter()).any(|&s| {
+                        s.is_post_hit_smite()
+                            || matches!(
+                                s,
+                                SpellId::HuntersMark
+                                    | SpellId::EnsnaringStrike
+                                    | SpellId::SpikeGrowth
+                                    | SpellId::Silence
+                                    | SpellId::EldritchBlast
+                                    | SpellId::Hex
+                                    | SpellId::HellishRebuke
+                                    | SpellId::FalseLife
+                                    | SpellId::Heroism
+                                    | SpellId::DivineFavor
+                                    | SpellId::MagicWeapon
+                                    | SpellId::FindSteed
+                                    | SpellId::Shillelagh
+                                    | SpellId::ProduceFlame
+                                    | SpellId::IceKnife
+                                    | SpellId::Longstrider
+                                    | SpellId::Barkskin
+                                    | SpellId::HoldPerson
+                                    | SpellId::ProtectionFromPoison
+                                    | SpellId::CallLightning
+                                    | SpellId::MistyStep
+                                    | SpellId::ShockingGrasp
+                                    | SpellId::Sleep
+                                    | SpellId::FogCloud
+                                    | SpellId::Fireball
+                                    | SpellId::LightningBolt
+                                    | SpellId::MassHealingWord
+                                    | SpellId::Revivify
+                                    | SpellId::HypnoticPattern
+                                    | SpellId::BeaconOfHope
+                                    | SpellId::ProtectionFromEnergy
+                            )
+                    })
+            })
+            || matches!(
+                &*t.base_id,
+                "otherworldly_steed"
+                    | "wolf" | "panther" | "boar" | "giant_badger" | "black_bear" | "ape"
+                    | "druid_l1" | "druid_l2" | "druid_l3" | "druid_l4" | "druid_l5"
+                    | "homunculus" | "animated_flying_sword" | "flesh_golem"
+                    | "orc_fighter_l2" | "orc_barbarian_l3" | "orc_chief_l5" | "orrin_valecourt"
+                    | "ogre" | "owlbear"
+            );
+        if needs_current {
+            super::CURRENT_RULE_VERSION
         } else {
             1
         }
     }
 
-    /// Validate that every unit in this fight is supported by `version`.
+    /// Validate that `version` is retained and every unit in this fight is supported by it.
     pub fn validate_rule_version(&self, version: i32) -> Result<(), String> {
+        super::check_retained_rule_version(version)?;
         for u in &self.units {
             let min = Self::min_rule_version_for_template(&u.t);
             if version < min {
@@ -675,7 +687,7 @@ impl Fight {
             return None;
         }
         let top = self.occ[self.grid.index(p.0, p.1)]? as usize;
-        if self.rule_version >= 8 && self.units[top].dead() {
+        if self.rule_version >= 17 && self.units[top].dead() {
             return self.token_at_live_fallback(p);
         }
         Some(top)
@@ -696,29 +708,30 @@ impl Fight {
     }
 
     /// Select the recorded combat rules before initiative or any controller choice.
+    /// Panics if a retired intermediate rule version is passed directly.
     pub fn set_rule_version(&mut self, version: i32) {
+        if let Err(msg) = super::check_retained_rule_version(version) {
+            panic!("{msg}");
+        }
         if !self.started {
             for unit in &mut self.units {
-                unit.reaction = i32::from(version >= 6);
+                unit.reaction = i32::from(version >= 17);
             }
         }
-        self.champion_moves_enabled = version >= 2;
-        self.creature_space_rules = version >= 3;
+        self.champion_moves_enabled = version >= 17;
+        self.creature_space_rules = version >= 17;
         self.rule_version = version;
         self.sync_sight_grid();
     }
 
-    /// The map's sight rays follow the rule version: symmetric from rule 7,
-    /// the canonical Bresenham ray from rule 26. `on_map` keeps the grid it
-    /// is given (a shared, warm line-of-sight cache) and stamps
-    /// `CURRENT_RULE_VERSION`; this swaps the grid only when the two
-    /// disagree, so a fight built without `set_rule_version` still plays its
-    /// rule's sight (`Env::from_units`, `ember bench`). A no-op whenever
-    /// `set_rule_version` already ran.
+    /// The map's sight rays follow the retained rule versions: symmetric from
+    /// rule 17+, canonical Bresenham ray from rule 37 (`CURRENT_RULE_VERSION`).
     pub(crate) fn sync_sight_grid(&mut self) {
         let version = self.rule_version;
-        if self.grid.symmetric_sight != (version >= 7) || self.grid.canonical_sight != (version >= 26) {
-            self.grid = Grid::shared_for_sight(&self.grid.rows, version >= 7, version >= 26).expect("validated map");
+        let sym = version >= 17;
+        let canon = version >= super::CURRENT_RULE_VERSION;
+        if self.grid.symmetric_sight != sym || self.grid.canonical_sight != canon {
+            self.grid = Grid::shared_for_sight(&self.grid.rows, sym, canon).expect("validated map");
         }
     }
 
@@ -733,7 +746,7 @@ impl Fight {
 
     #[inline]
     pub(super) fn single_pair_cover(&self, origin: Pos, pos: Pos, hidden: u32, ignore_src: Option<usize>, ignore_tgt: Option<usize>) -> i32 {
-        let exclude_self = self.rule_version >= 30;
+        let exclude_self = self.rule_version >= 37;
         let grade = self.grid.corner_cover_grade(origin, pos, |p| {
             self.token_at(p).is_some_and(|u| {
                 hidden & (1 << u) == 0
@@ -742,7 +755,7 @@ impl Fight {
         });
         // Rule 26: `directional_cover` tests `partial_wall_sight` only; the
         // canonical sight ray is no longer implied by it.
-        let excluded = if self.rule_version >= 26 { !self.partial_wall_sight(origin, pos) } else { !self.clear_sight(origin, pos) };
+        let excluded = if self.rule_version >= 37 { !self.partial_wall_sight(origin, pos) } else { !self.clear_sight(origin, pos) };
         match grade {
             4 if excluded => 0, // Total cover excludes direct targeting.
             3..=4 => 5,
@@ -764,7 +777,7 @@ impl Fight {
             for t_pos in self.unit_cells(target) {
                 if !self.grid.in_bounds(t_pos.0, t_pos.1) { continue; }
                 max_ac = max_ac.max(self.single_pair_cover(s_pos, t_pos, hidden, src_unit, Some(target)));
-                if self.rule_version < 21 && self.clear_sight(s_pos, t_pos) {
+                if self.rule_version < 37 && self.clear_sight(s_pos, t_pos) {
                     return max_ac;
                 }
             }
@@ -774,7 +787,7 @@ impl Fight {
 
     #[inline]
     pub(crate) fn known_cover(&self, origin: Pos, target: usize, hidden: u32) -> i32 {
-        if self.rule_version < 11 { return self.known_point_cover(origin, target, hidden); }
+        if self.rule_version < 17 { return self.known_point_cover(origin, target, hidden); }
         if !self.any_large {
             return self.single_pair_cover(origin, self.units[target].pos, hidden, None, Some(target));
         }
@@ -792,7 +805,7 @@ impl Fight {
 
     #[inline]
     pub(crate) fn known_cover_from_unit(&self, src: usize, target: usize, hidden: u32) -> i32 {
-        if self.rule_version < 11 { return self.known_point_cover(self.units[src].pos, target, hidden); }
+        if self.rule_version < 17 { return self.known_point_cover(self.units[src].pos, target, hidden); }
         if !self.any_large {
             return self.single_pair_cover(self.units[src].pos, self.units[target].pos, hidden, Some(src), Some(target));
         }
@@ -809,17 +822,17 @@ impl Fight {
     }
 
     pub(crate) fn known_point_cover(&self, origin: Pos, target: usize, hidden: u32) -> i32 {
-        if self.rule_version < 9 { return 0; }
+        if self.rule_version < 17 { return 0; }
         let pos = self.units[target].pos;
-        let exclude_self = self.rule_version >= 30;
+        let exclude_self = self.rule_version >= 37;
         let (walls, creatures) = self.grid.cover_rays(origin, pos, |p| {
             self.token_at(p).is_some_and(|u| hidden & (1 << u) == 0 && (!exclude_self || u != target))
         });
-        if self.rule_version >= 31 && !self.clear_effect(origin, pos) {
+        if self.rule_version >= 37 && !self.clear_effect(origin, pos) {
             return 0;
         }
         if walls == 15 {
-            let visible = if self.rule_version >= 11 { self.clear_effect(origin, pos) } else { self.clear_sight(origin, pos) };
+            let visible = if self.rule_version >= 17 { self.clear_effect(origin, pos) } else { self.clear_sight(origin, pos) };
             if !visible { return 0; }
         }
         if walls.count_ones() >= 3 { 5 }
@@ -837,13 +850,13 @@ impl Fight {
 
     /// Annotate the roll at resolution, while the target, cover and reaction AC are known.
     pub(crate) fn describe_attack_cover(&self, roll: &mut Option<String>, target: usize, ac: i32, shield: bool) {
-        if self.rule_version >= 10 {
+        if self.rule_version >= 17 {
             if let Some(text) = roll {
                 let cover = ac - self.armor_class(target);
                 let effective = ac + if shield { 5 } else { 0 };
                 if cover > 0 {
                     text.push_str(&format!(" vs AC {effective} including cover +{cover}"));
-                } else if self.rule_version >= 27 {
+                } else if self.rule_version >= 37 {
                     text.push_str(&format!(" vs AC {effective}"));
                 }
             }
@@ -863,7 +876,7 @@ impl Fight {
     }
 
     pub(crate) fn clear_effect(&self, a: Pos, b: Pos) -> bool {
-        if self.rule_version >= 31 {
+        if self.rule_version >= 37 {
             if a == b {
                 return true;
             }
@@ -876,7 +889,7 @@ impl Fight {
             return self.grid.los(a, b) || self.grid.wall_cover_mask(a, b) != 15;
         }
         if self.grid.los(a, b) { return true; }
-        self.rule_version >= 9 && !self.grid.is_wall(a.0, a.1) && !self.grid.is_wall(b.0, b.1)
+        self.rule_version >= 17 && !self.grid.is_wall(a.0, a.1) && !self.grid.is_wall(b.0, b.1)
             && self.grid.wall_cover_mask(a, b) != 15
     }
 
@@ -887,7 +900,7 @@ impl Fight {
         if self.grid.is_wall(a.0, a.1) || self.grid.is_wall(b.0, b.1) {
             return false;
         }
-        if self.rule_version >= 31 {
+        if self.rule_version >= 37 {
             return self.grid.corner_wall_grade(a, b) < 4;
         }
         self.grid.wall_cover_mask(a, b) != 15
@@ -897,16 +910,16 @@ impl Fight {
 
     /// Either creature can look through the same gap. An area has a fixed point of origin.
     pub(crate) fn clear_sight(&self, a: Pos, b: Pos) -> bool {
-        if self.rule_version >= 31 {
+        if self.rule_version >= 37 {
             return a == b || self.partial_wall_sight(a, b);
         }
-        self.clear_effect(a, b) || (self.rule_version >= 10 && self.clear_effect(b, a))
-            || (self.rule_version >= 11 && !self.grid.is_wall(a.0, a.1) && !self.grid.is_wall(b.0, b.1)
+        self.clear_effect(a, b) || (self.rule_version >= 17 && self.clear_effect(b, a))
+            || (self.rule_version >= 17 && !self.grid.is_wall(a.0, a.1) && !self.grid.is_wall(b.0, b.1)
                 && self.grid.corner_wall_grade(a, b) < 4)
     }
 
     pub(crate) fn incorporeal(&self, u: usize) -> bool {
-        self.rule_version >= 9 && self.units[u].t.incorporeal
+        self.rule_version >= 17 && self.units[u].t.incorporeal
     }
 
     #[inline]
@@ -931,14 +944,14 @@ impl Fight {
         }
         // `clears_terrain_corner` calls `bidirectionally_passable(..., origin, None, allow_squeeze=False)`,
         // which checks `origin` as well as both orthogonal neighbors at full footprint size.
-        (self.rule_version < 21 || self.footprint_terrain_clear(u, from))
+        (self.rule_version < 37 || self.footprint_terrain_clear(u, from))
             && self.footprint_terrain_clear(u, (to.0, from.1))
             && self.footprint_terrain_clear(u, (from.0, to.1))
     }
 
     pub(crate) fn shadow_can_hide(&self, u: usize) -> bool {
         let unit = &self.units[u];
-        self.rule_version >= 9 && unit.t.shadow_stealth.is_some() && self.grid.light_level(unit.pos) < 2
+        self.rule_version >= 17 && unit.t.shadow_stealth.is_some() && self.grid.light_level(unit.pos) < 2
     }
 
     /// `Map.passable(entity, x, y, battle, allow_squeeze)` at an explicit footprint side length `sz`.
@@ -966,7 +979,7 @@ impl Fight {
     #[inline(never)]
     pub(crate) fn requires_squeeze(&self, u: usize, p: Pos) -> bool {
         let base = self.units[u].t.token_size;
-        if self.rule_version < 21 || base <= 1 {
+        if self.rule_version < 37 || base <= 1 {
             return false;
         }
         !self.passable_with_size(u, p, 0, base) && self.passable_with_size(u, p, 0, base - 1)
@@ -1017,7 +1030,7 @@ impl Fight {
     #[inline(never)]
     pub(crate) fn passable_ignoring_masked(&self, u: usize, p: Pos, masked: u32) -> bool {
         let base = self.units[u].t.token_size;
-        let sz = if self.rule_version >= 21 && base > 1 { base - 1 } else { base };
+        let sz = if self.rule_version >= 37 && base > 1 { base - 1 } else { base };
         self.passable_with_size(u, p, masked, sz)
     }
 
@@ -1071,7 +1084,7 @@ impl Fight {
     #[inline(never)]
     pub(crate) fn placeable_ignoring_masked(&self, u: usize, p: Pos, masked: u32) -> bool {
         let base = self.units[u].t.token_size;
-        if self.rule_version < 21 || base <= 1 {
+        if self.rule_version < 37 || base <= 1 {
             return self.placeable_with_size(u, p, masked, base);
         }
         let squeeze = !self.passable_with_size(u, p, masked, base)
@@ -1186,7 +1199,7 @@ impl Fight {
         }
         if !self.units[u].t.fly {
             let gt = self.gt();
-            let r22 = self.rule_version >= 22;
+            let r22 = self.rule_version >= 37;
             for obj in &self.objs {
                 if !obj.ended {
                     match &obj.kind {

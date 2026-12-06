@@ -121,7 +121,6 @@ pub(crate) enum Item {
     Bless(usize),
     ShieldOfFaith(usize),
     Heal { t: usize, amount: i32, bonus: i32, roll: Option<String> },
-    OrbLeap { from: usize, to: usize },
     Aid { t: usize, bonus: i32 },
     Command { t: usize, grovel: bool, word: crate::reactions::CommandWord, save_info: Option<String> },
     Pfeg(usize),
@@ -470,7 +469,7 @@ impl Fight {
     pub fn resists(&self, t: usize, dt: Dmg) -> bool {
         self.units[t].t.resist & dt.bit() != 0
             || (crate::barbarian::rage_resists(dt) && self.is_raging(t))
-            || (self.rule_version >= 29 && dt == Dmg::Poison && self.has_protection_from_poison(t))
+            || (self.rule_version >= 37 && dt == Dmg::Poison && self.has_protection_from_poison(t))
             || self.active_effects(t, EffKey::ProtectionFromEnergy).iter().any(|&o| {
                 matches!(self.objs[o as usize].kind, ObjKind::ProtectionFromEnergy { dt: d, .. } if d == dt)
             })
@@ -479,7 +478,7 @@ impl Fight {
     /// SRD 5.2.1 cantrip scaling dice count (1 at L1-4, 2 at L5-10, 3 at L11-16, 4 at L17+), gated at rule >= 27.
     #[inline]
     pub(crate) fn cantrip_dice(&self, u: usize) -> i32 {
-        if self.rule_version < 27 {
+        if self.rule_version < 37 {
             return 1;
         }
         let lv = self.units[u].t.level;
@@ -542,7 +541,7 @@ impl Fight {
     pub(crate) fn save_fail_probability_ex(&self, t: usize, ab: Ability, dc: i32, extra_adv: bool, extra_dis: bool) -> f64 {
         let unit = &self.units[t];
         if matches!(ab, Ability::Str | Ability::Dex) {
-            if unit.has(St::Paralyzed) || (self.rule_version >= 35 && unit.has(St::Stunned)) {
+            if unit.has(St::Paralyzed) || (self.rule_version >= 37 && unit.has(St::Stunned)) {
                 return 1.0;
             }
             if !unit.conscious() {
@@ -607,7 +606,7 @@ impl Fight {
         let obj = &self.objs[held as usize];
         if let Some(s) = spell {
             if (matches!(obj.kind, ObjKind::Spell)
-                || (self.rule_version >= 34 && matches!(obj.kind, ObjKind::Heroism { .. })))
+                || (self.rule_version >= 37 && matches!(obj.kind, ObjKind::Heroism { .. })))
                 && obj.spell == s
             {
                 return 0.0;
@@ -633,7 +632,7 @@ impl Fight {
             }
             // Rule 25: Natural20 `FaerieFireEffect` has no `ai_concentration_value`,
             // so `spell_ai.concentration_value` charges the flat 4.0.
-            ObjKind::FaerieFire if self.rule_version >= 25 => 4.0,
+            ObjKind::FaerieFire if self.rule_version >= 37 => 4.0,
             ObjKind::FaerieFire => {
                 let mut val = 0.0;
                 for i in 0..self.units.len() {
@@ -692,7 +691,7 @@ impl Fight {
 
     fn force_strike_position(&self, target: usize, pos: Pos) -> Option<Pos> {
         if self.dist_to_square(target, pos) <= 1
-            && (self.rule_version < 7 || self.unit_cells(target).any(|sq| self.clear_effect(pos, sq)))
+            && (self.rule_version < 17 || self.unit_cells(target).any(|sq| self.clear_effect(pos, sq)))
         {
             Some(pos)
         } else {
@@ -704,7 +703,7 @@ impl Fight {
     pub(crate) fn force_attack_origin(&self, caster: usize, target: usize, force: Option<u32>) -> Pos {
         if let Some(id) = force {
             if let ObjKind::Force { pos, .. } = self.objs[id as usize].kind {
-                if self.rule_version < 12 { return pos; }
+                if self.rule_version < 17 { return pos; }
                 return self.force_strike_position(target, pos).unwrap_or(self.units[target].pos);
             }
         }
@@ -731,19 +730,19 @@ impl Fight {
     /// The untyped DC is also used for class features.
     pub fn spell_dc(&self, caster: usize) -> i32 {
         self.units[caster].t.caster.as_ref().map_or(10, |c| c.dc)
-            + i32::from(self.rule_version < 9 && self.innate_active(caster))
+            + i32::from(self.rule_version < 17 && self.innate_active(caster))
     }
 
     fn is_sorcerer_spell(&self, caster: usize, spell: SpellId) -> bool {
         let u = &self.units[caster];
-        if self.rule_version < 18 && &*u.t.id == "curogana" && spell == SpellId::BurningHands {
+        if self.rule_version < 37 && &*u.t.id == "curogana" && spell == SpellId::BurningHands {
             return true;
         }
         u.t.caster.as_ref().is_some_and(|c| c.sorcerer_spells.contains(&spell))
     }
 
     pub(crate) fn kind_for_spell(&self, caster: usize, spell: SpellId, mut wk: WeaponKind) -> WeaponKind {
-        if self.rule_version >= 9 {
+        if self.rule_version >= 17 {
             wk.spell = self.is_sorcerer_spell(caster, spell);
         }
         wk
@@ -751,7 +750,7 @@ impl Fight {
 
     pub fn spell_dc_for(&self, caster: usize, spell: SpellId) -> i32 {
         let qualifies = self.is_sorcerer_spell(caster, spell);
-        self.spell_dc(caster) + i32::from(self.rule_version >= 9 && qualifies && self.innate_active(caster))
+        self.spell_dc(caster) + i32::from(self.rule_version >= 17 && qualifies && self.innate_active(caster))
     }
 
     /// `evaluate_spell_attack`: advantage, the d20, Bless, the target's
@@ -804,7 +803,7 @@ impl Fight {
         let items = self.resolve_trigger(t, HookEv::AfterAttackRollTarget);
         let nat20 = face == 20 && mode != RollMode::Disadvantage || (mode == RollMode::Disadvantage && face == 20);
         let nat1 = face == 1;
-        if self.rule_version >= 18 && !nat20 && !nat1 && total < ac {
+        if self.rule_version >= 37 && !nat20 && !nat1 && total < ac {
             if let Some((bi_roll, new_total)) = self.try_bardic_inspiration(caster, total, ac, "spell attack") {
                 total = new_total;
                 if let Some(ref mut text) = atk_fmt {
@@ -815,13 +814,13 @@ impl Fight {
         let mut force_miss = false;
         let mut shield_cast = None;
         let mut effective_ac = ac;
-        if self.rule_version >= 16 {
+        if self.rule_version >= 17 {
             match self.check_shield_reaction(caster, t, total, ac, nat20, nat1, false, false) {
                 crate::reactions::ShieldOutcome::Pending => return (false, false, Vec::new(), t, None),
                 crate::reactions::ShieldOutcome::Cast { blocks, at_level } => {
                     force_miss = blocks;
                     shield_cast = Some((at_level, total, ac));
-                    if self.rule_version >= 33 {
+                    if self.rule_version >= 37 {
                         effective_ac = ac + 5;
                         self.emit_web(crate::web_events::WebEv::ShieldCast {
                             u: t,
@@ -837,12 +836,12 @@ impl Fight {
                 crate::reactions::ShieldOutcome::None => {}
             }
         }
-        if self.rule_version >= 18 && !nat20 && !nat1 && total >= effective_ac && !force_miss {
+        if self.rule_version >= 37 && !nat20 && !nat1 && total >= effective_ac && !force_miss {
             match self.try_cutting_words_attack_ex(caster, t, total, effective_ac, nat20) {
                 crate::reactions::CuttingWordsOutcome::Pending => return (false, false, Vec::new(), t, None),
                 crate::reactions::CuttingWordsOutcome::Applied((_bard, cw_roll, new_total, turned_miss)) => {
                     total = new_total;
-                    if turned_miss || (self.rule_version >= 33 && new_total < effective_ac) {
+                    if turned_miss || (self.rule_version >= 37 && new_total < effective_ac) {
                         force_miss = true;
                     }
                     if let Some(ref mut text) = atk_fmt {
@@ -855,7 +854,7 @@ impl Fight {
         self.describe_attack_cover(&mut atk_fmt, t, ac, shield_cast.is_some());
         if let Some((slot_level, total, ac)) = shield_cast {
             self.apply_shield(t);
-            if self.rule_version < 33 {
+            if self.rule_version < 37 {
                 self.emit_web(crate::web_events::WebEv::ShieldCast {
                     u: t,
                     pos: self.units[t].pos,
@@ -883,7 +882,7 @@ impl Fight {
         // Critical Hit for melee and ranged spell attacks alike (SRD 5.2.1
         // pp. 186, 191).
         let crit = nat20
-            || (self.rule_version >= 26
+            || (self.rule_version >= 37
                 && hit
                 && (self.units[t].has(St::Paralyzed) || self.units[t].unconscious())
                 && self.dist(caster, t) * 5 <= 5);
@@ -901,7 +900,7 @@ impl Fight {
 
     pub(crate) fn spent_slot_this_turn(&self, u: usize) -> bool {
         let last = self.units[u].last_slot_turn;
-        if self.rule_version < 4 { last.is_some() } else { last == Some((self.round, self.turn_idx)) }
+        if self.rule_version < 17 { last.is_some() } else { last == Some((self.round, self.turn_idx)) }
     }
 
     /// Whether `spell` is currently listed in `u`'s active multiattack groups (e.g. Dryad Charm Monster).
@@ -932,8 +931,8 @@ impl Fight {
             || spell == SpellId::HellishRebuke
             || spell == SpellId::EnsnaringStrike
             || spell.is_post_hit_smite()
-            || (self.rule_version < 34 && matches!(spell, SpellId::DivineFavor | SpellId::Heroism | SpellId::MagicWeapon | SpellId::FindSteed))
-            || (self.rule_version < 36 && matches!(spell, SpellId::EldritchBlast | SpellId::Hex | SpellId::FalseLife))
+            || (self.rule_version < 37 && matches!(spell, SpellId::DivineFavor | SpellId::Heroism | SpellId::MagicWeapon | SpellId::FindSteed))
+            || (self.rule_version < 37 && matches!(spell, SpellId::EldritchBlast | SpellId::Hex | SpellId::FalseLife))
             || (self.rule_version < 37 && matches!(spell, SpellId::HuntersMark | SpellId::SpikeGrowth | SpellId::Silence))
         {
             return false;
@@ -941,7 +940,7 @@ impl Fight {
         if self.rule_version >= 37 && spell.has_verbal() && self.r37_in_silence(u) {
             return false;
         }
-        let needs_slot = level > 0 && !is_at_will && (self.rule_version < 4 || !unit.free_casts.contains(&spell));
+        let needs_slot = level > 0 && !is_at_will && (self.rule_version < 17 || !unit.free_casts.contains(&spell));
         if needs_slot && self.spent_slot_this_turn(u) {
             return false;
         }
@@ -983,7 +982,7 @@ impl Fight {
         let origin = self.units[u].pos;
         let mut out = Vec::new();
         let in_range = |t: usize| -> bool {
-            let has_path = if self.rule_version >= 31 {
+            let has_path = if self.rule_version >= 37 {
                 self.can_see(u, t) || (self.can_see_or_hear(u, t) && self.units_clear_sight(u, t))
             } else {
                 self.can_see_or_hear(u, t) && self.clear_effect(origin, self.units[t].pos)
@@ -1016,7 +1015,7 @@ impl Fight {
         let extra = (at_level - spell.level()).max(0);
         let _ = u;
         match spell {
-            ScorchingRay if (14..32).contains(&self.rule_version) => (120, TargetTypes::Enemies, 1, 1),
+            ScorchingRay if self.rule_version == 17 => (120, TargetTypes::Enemies, 1, 1),
             SacredFlame => (60, TargetTypes::Enemies, 1, 1),
             GuidingBolt => (120, TargetTypes::Enemies, 1, 1),
             SpiritualWeapon => (65, TargetTypes::Enemies, 1, 1),
@@ -1029,7 +1028,7 @@ impl Fight {
             ProtectionFromEvilAndGood => (5, TargetTypes::AlliesSelf, 1, 1),
             Sanctuary => (30, TargetTypes::AlliesSelf, 1, 1),
             SpareTheDying => {
-                let rng = if self.rule_version >= 27 && self.units[u].t.level >= 5 {
+                let rng = if self.rule_version >= 37 && self.units[u].t.level >= 5 {
                     let lv = self.units[u].t.level;
                     if lv >= 17 { 120 } else if lv >= 11 { 60 } else { 30 }
                 } else {
@@ -1059,7 +1058,7 @@ impl Fight {
     pub fn human_spell_candidates(&mut self, u: usize, out: &mut Vec<Act>) {
         let start = out.len();
         self.spell_candidates_inner(u, false, out);
-        if self.rule_version >= 33 && self.has_shillelagh(u) {
+        if self.rule_version >= 37 && self.has_shillelagh(u) {
             let mut i = start;
             while i < out.len() {
                 if matches!(&out[i], Act::Spell(c) if c.spell == crate::content::SpellId::Shillelagh) {
@@ -1072,7 +1071,7 @@ impl Fight {
     }
 
     fn spell_candidates_inner(&mut self, u: usize, auto_target: bool, out: &mut Vec<Act>) {
-        if self.units[u].t.caster.is_none() || (self.rule_version >= 29 && self.is_wild_shaped(u)) {
+        if self.units[u].t.caster.is_none() || (self.rule_version >= 37 && self.is_wild_shaped(u)) {
             return;
         }
         let spells = self.effective_spells(u);
@@ -1088,7 +1087,7 @@ impl Fight {
                 } else if crate::druid::is_rule29_spell(spell) {
                     let before = out.len();
                     self.build_rule29_casts(u, spell, at_level, free, out);
-                    if self.rule_version >= 30 && out.len() > before {
+                    if self.rule_version >= 37 && out.len() > before {
                         let base_casts: Vec<Cast> = out[before..]
                             .iter()
                             .filter_map(|a| if let Act::Spell(c) = a { Some((**c).clone()) } else { None })
@@ -1113,7 +1112,7 @@ impl Fight {
             .and_then(|c| c.spell_levels.iter().find(|&&(s, _)| s == spell).map(|&(_, l)| l))
             .unwrap_or(base);
         let is_at_will = caster.is_some_and(|c| c.at_will.contains(&spell))
-            && !(self.rule_version >= 36
+            && !(self.rule_version >= 37
                 && spell == SpellId::Invisibility
                 && unit.t.one_with_shadows
                 && !self.r36_one_with_shadows_usable(u));
@@ -1121,7 +1120,7 @@ impl Fight {
         if is_at_will || unit.free_casts.contains(&spell) {
             payments.push((fixed_lvl, true));
         }
-        if self.rule_version < 9 {
+        if self.rule_version < 17 {
             if payments.is_empty() {
                 if let Some(level) = self.next_slot(u, base) { payments.push((level, false)); }
             }
@@ -1154,14 +1153,14 @@ impl Fight {
                     }
                 }
             }
-        } else if self.rule_version >= 36 && free && spell == SpellId::MageArmor && self.units[u].t.armor_of_shadows {
+        } else if self.rule_version >= 37 && free && spell == SpellId::MageArmor && self.units[u].t.armor_of_shadows {
             if !self.units[u].t.wearing_armor {
                 builds.push((vec![u], false, None, None));
             }
-        } else if self.rule_version >= 36 && free && spell == SpellId::Invisibility && self.units[u].t.one_with_shadows {
+        } else if self.rule_version >= 37 && free && spell == SpellId::Invisibility && self.units[u].t.one_with_shadows {
             builds.push((vec![u], false, None, None));
         } else if num > 0 {
-            let pool = if self.rule_version >= 18 && matches!(spell, SpellId::StarryWisp | SpellId::PoisonSpray) {
+            let pool = if self.rule_version >= 37 && matches!(spell, SpellId::StarryWisp | SpellId::PoisonSpray) {
                 self.acquire_known_location_targets(u, range, types)
             } else {
                 let mut pool = self.acquire_targets(u, range, types);
@@ -1200,7 +1199,7 @@ impl Fight {
             if harmful && targets.iter().any(|&t| self.is_charmed_by(u, t)) {
                 continue;
             }
-            if !harmful && !(self.rule_version >= 27 && spell == SpellId::BeaconOfHope) && targets.iter().any(|&t| self.opposing(u, t)) {
+            if !harmful && !(self.rule_version >= 37 && spell == SpellId::BeaconOfHope) && targets.iter().any(|&t| self.opposing(u, t)) {
                 continue;
             }
             // `MageArmorSpell.validate`: not on a creature wearing armor
@@ -1217,7 +1216,7 @@ impl Fight {
             if multi {
                 targets.sort_by(|&a, &b| self.units[a].id.cmp(&self.units[b].id));
             }
-            if self.rule_version >= 33 && spell == SpellId::Command {
+            if self.rule_version >= 37 && spell == SpellId::Command {
                 for word in crate::reactions::CommandWord::ALL {
                     let cast = Cast {
                         spell, at_level, free,
@@ -1228,7 +1227,7 @@ impl Fight {
                     self.metamagic_variants(u, &cast, out);
                     out.push(Act::Spell(Box::new(cast)));
                 }
-            } else if self.rule_version >= 36 && spell == SpellId::Hex {
+            } else if self.rule_version >= 37 && spell == SpellId::Hex {
                 for ab in crate::rule36::ALL_HEX_ABILITIES {
                     let cast = Cast {
                         spell, at_level, free,
@@ -1269,7 +1268,7 @@ impl Fight {
                         continue;
                     }
                     if self.opposing(u, t) {
-                        if !self.units[t].conscious() || (self.rule_version >= 30 && self.is_charmed_by(u, t)) {
+                        if !self.units[t].conscious() || (self.rule_version >= 37 && self.is_charmed_by(u, t)) {
                             continue;
                         }
                         let dt = self.best_spark_type(t);
@@ -1290,11 +1289,11 @@ impl Fight {
                     let key = (self.round, self.turn_idx);
                     if key != cast_turn && Some(key) != last_attack_turn {
                         let targets = self.force_targets_in_reach(force);
-                        if self.rule_version >= 7 && targets.is_empty() {
+                        if self.rule_version >= 17 && targets.is_empty() {
                             for to in self.force_moves(force) { out.push(Act::SpiritualWeaponMove { to }); }
                         }
                         for t in targets {
-                            if self.rule_version >= 30 && self.is_charmed_by(u, t) {
+                            if self.rule_version >= 37 && self.is_charmed_by(u, t) {
                                 continue;
                             }
                             out.push(Act::SpiritualWeaponAttack { target: t });
@@ -1353,7 +1352,7 @@ impl Fight {
                 .then(ka.1.partial_cmp(&kb.1).unwrap())
                 .then(self.units[a.0].id.cmp(&self.units[b.0].id))
         });
-        if self.rule_version >= 6 {
+        if self.rule_version >= 17 {
             let mut amounts = vec![0; wounded.len()];
             for _ in 0..pool {
                 let next = wounded.iter().enumerate().filter(|(i, (_, room))| amounts[*i] < *room)
@@ -1398,8 +1397,8 @@ impl Fight {
         let src = obj.source;
         (0..self.units.len())
             .filter(|&c| !self.units[c].dead() && self.opposing(src, c) && self.dist_to_square(c, pos) <= 5
-                && (self.rule_version < 6 || !self.units[c].hidden() || self.can_see(src, c))
-                && (self.rule_version < 7 || self.force_strike_position(c, pos).is_some()))
+                && (self.rule_version < 17 || !self.units[c].hidden() || self.can_see(src, c))
+                && (self.rule_version < 17 || self.force_strike_position(c, pos).is_some()))
             .collect()
     }
 
@@ -1573,7 +1572,7 @@ impl Fight {
             CureWounds | HealingWord => {
                 let (count, sides) = if c.spell == CureWounds { (2 * c.at_level, 8) } else { (2 * c.at_level, 4) };
                 let mut expected = count as f64 * (sides + 1) as f64 / 2.0 + self.spell_mod(u) as f64;
-                if !c.free && (self.rule_version < 4 || self.units[u].t.disciple_of_life) {
+                if !c.free && (self.rule_version < 17 || self.units[u].t.disciple_of_life) {
                     expected += (2 + c.at_level) as f64;
                 }
                 self.heal_value(u, t0, expected, c.spell.bonus_action())
@@ -1614,7 +1613,7 @@ impl Fight {
                     }
                     let p_fail = self.save_fail_probability(t, Ability::Wis, dc);
                     let mut value = self.expected_dpr(t, Some(u));
-                    let is_grovel = if self.rule_version >= 33 {
+                    let is_grovel = if self.rule_version >= 37 {
                         c.cmd.unwrap_or(crate::reactions::CommandWord::Grovel) == crate::reactions::CommandWord::Grovel
                     } else {
                         true
@@ -1749,16 +1748,8 @@ impl Fight {
                 let wk = self.kind_for_spell(u, c.spell, WeaponKind::spell_ranged(60));
                 let (adv, dis) = self.advantage_flags(u, t, wk);
                 let mode = Fight::mode_of(adv, dis);
-                // `AttackSpell.compute_hit_probability` calls `DieRolls.prob(ac)`,
-                // which subtracts Bless's expected `1d4` (2.5) and applies `ceil`:
-                // `ceil(ac - 2.5) == ac - 2`. Rule 26: the estimate is
-                // analytic, d20 + modifier at the net advantage (no Bless d4).
-                let eff_ac = if (18..26).contains(&self.rule_version) && self.has_effect(u, EffKey::Bless) {
-                    ac - 2
-                } else {
-                    ac
-                };
-                let p_hit = crate::dice::prob_at_least(20, modifier, eff_ac, mode);
+                // Analytic d20 + modifier hit probability at the net advantage.
+                let p_hit = crate::dice::prob_at_least(20, modifier, ac, mode);
                 let n = 2 + (c.at_level - 1).max(0);
                 p_hit * (n as f64 * 4.5)
             }
@@ -2065,7 +2056,7 @@ impl Fight {
             Act::InnateSorcery | Act::DragonsBreathExhale => self.sorcerer_feature_value(u, act),
             Act::TurnUndead => {
                 let dc = self.spell_dc(u);
-                let has_sear = self.rule_version >= 27 && self.units[u].t.sear_undead;
+                let has_sear = self.rule_version >= 37 && self.units[u].t.sear_undead;
                 let sear_avg = if has_sear {
                     crate::content::ability_mod(self.units[u].t.abil[Ability::Wis.idx()]).max(1) as f64 * 4.5
                 } else {
@@ -2182,7 +2173,7 @@ impl Fight {
     /// calls it when a turn starts (before and after its processing) and ends
     /// and after every committed action (opportunity attacks included).
     pub fn expire_timed_conditions(&mut self) {
-        if self.rule_version >= 34 {
+        if self.rule_version >= 37 {
             self.expire_steeds();
         }
         for t in 0..self.units.len() {
@@ -2196,7 +2187,7 @@ impl Fight {
                 self.expire_lured(t);
             }
             self.lose_dodge_if_ineligible(t);
-            if self.rule_version >= 34 && self.units[t].divine_sense_until.is_some()
+            if self.rule_version >= 37 && self.units[t].divine_sense_until.is_some()
                 && !self.divine_sense_active(t)
             {
                 self.units[t].divine_sense_until = None;
@@ -2242,7 +2233,7 @@ impl Fight {
         if self.units[t].turned_by.is_empty() && added {
             self.units[t].statuses.retain(|s| *s != St::Incapacitated);
         }
-        if any_removed && !(self.rule_version >= 6 && self.units[t].dead()) {
+        if any_removed && !(self.rule_version >= 17 && self.units[t].dead()) {
             self.emit_web(crate::web_events::WebEv::TurnEnded { u: t, reason });
         }
     }
@@ -2261,11 +2252,11 @@ impl Fight {
                 self.units[t].turned_by.iter().any(|e| e.2)
             };
             // SRD 5.2.1 p. 179 (N20-130): gaining Incapacitated ends Concentration.
-            if self.rule_version >= 27 {
+            if self.rule_version >= 37 {
                 if let Some(conc) = self.units[t].concentration {
                     let prior_spell = self.objs[conc as usize].spell;
                     self.dismiss_effect(t, conc);
-                    if self.rule_version >= 29 {
+                    if self.rule_version >= 37 {
                         self.emit_web(crate::web_events::WebEv::ConcentrationLost {
                             caster: t,
                             spell: prior_spell,
@@ -2489,8 +2480,8 @@ impl Fight {
         let here = self.units[t].pos;
         let mut best: Option<Vec<Pos>> = None;
         let mut best_d = dist(here);
-        if self.rule_version >= 6 {
-            let avoid_walls = self.rule_version >= 11 && self.incorporeal(t);
+        if self.rule_version >= 17 {
+            let avoid_walls = self.rule_version >= 17 && self.incorporeal(t);
             let starts_in_wall = avoid_walls && self.grid.is_wall(here.0, here.1);
             let mut best_rank = (!starts_in_wall, best_d);
             for path in crate::batch::movement_paths(self, t, 0, false, None) {
@@ -2555,7 +2546,7 @@ impl Fight {
         let is_at_will = unit.t.caster.as_ref().is_some_and(|k| k.at_will.contains(&c.spell));
         let level = if c.spell.level() > 0 { c.at_level } else { 0 };
         if c.free {
-            if self.rule_version < 4 {
+            if self.rule_version < 17 {
                 unit.last_slot_turn = Some((self.round, self.turn_idx));
             }
             if !is_at_will {
@@ -2625,14 +2616,14 @@ impl Fight {
 
     pub fn do_spell(&mut self, u: usize, c: &Cast) {
         use SpellId::*;
-        if matches!(c.spell, MagicWeapon | FindSteed) || c.spell.is_post_hit_smite() || (self.rule_version < 34 && matches!(c.spell, DivineFavor | Heroism)) {
+        if matches!(c.spell, MagicWeapon | FindSteed) || c.spell.is_post_hit_smite() || (self.rule_version < 37 && matches!(c.spell, DivineFavor | Heroism)) {
             return;
         }
         if crate::druid::is_rule29_spell(c.spell) {
             self.do_rule29_spell(u, c);
             return;
         }
-        if self.rule_version >= 36 && matches!(c.spell, EldritchBlast | Hex | FalseLife) {
+        if self.rule_version >= 37 && matches!(c.spell, EldritchBlast | Hex | FalseLife) {
             match c.spell {
                 EldritchBlast => self.r36_cast_eldritch_blast(u, c),
                 Hex => self.r36_cast_hex(u, c),
@@ -2659,7 +2650,7 @@ impl Fight {
             }
         }
         let prior = self.units[u].concentration;
-        if self.rule_version >= 8 && c.spell.concentration() {
+        if self.rule_version >= 17 && c.spell.concentration() {
             if let Some(obj) = prior {
                 let spell = self.objs[obj as usize].spell;
                 let label = self.objs[obj as usize].conc_label();
@@ -2786,7 +2777,7 @@ impl Fight {
                 };
                 // Disciple of Life (not on a free cast, nor on undead)
                 let bonus = if !self.units[u].t.disciple_of_life || c.free || self.units[t].t.undead { 0 } else { 2 + c.at_level };
-                let roll = self.web_events.as_ref().filter(|_| self.rule_version >= 6).map(|_|
+                let roll = self.web_events.as_ref().filter(|_| self.rule_version >= 17).map(|_|
                     crate::web_events::fmt_dice_roll(sides, &rolls, self.spell_mod(u), false, amount));
                 items.push(Item::Heal { t, amount, bonus, roll });
             }
@@ -2820,7 +2811,7 @@ impl Fight {
                         items.push(Item::SpellMiss { t, save: Some(SaveOutcome::Made), save_info, atk_roll_fmt: None });
                         continue;
                     }
-                    let word = if self.rule_version >= 33 {
+                    let word = if self.rule_version >= 37 {
                         c.cmd.unwrap_or(crate::reactions::CommandWord::Grovel)
                     } else {
                         crate::reactions::CommandWord::Grovel
@@ -3013,18 +3004,18 @@ impl Fight {
                     items.push(Item::SpellMiss { t, save: None, save_info: None, atk_roll_fmt: atk_fmt });
                 }
             }
-            ScorchingRay if (14..32).contains(&self.rule_version) => {}
-            ChromaticOrb if self.rule_version >= 13 => {}
+            ScorchingRay if self.rule_version == 17 => {}
+            ChromaticOrb if self.rule_version >= 17 => {}
             _ => rerolled = self.resolve_sorcerer(u, c, &mut items, &mut rolls),
         }
         // `metamagic.finish`: disarm Heightened, spend Sorcery Points, Empowered rerolls
         self.heightened = None;
         if let Some(mm) = c.mm {
-            if mm == Mm::Empowered && (self.rule_version < 6 || c.spell != ChromaticOrb) {
+            if mm == Mm::Empowered && (self.rule_version < 17 || c.spell != ChromaticOrb) {
                 let dmgs: Vec<DmgRef> = items.iter().filter_map(|i| if let Item::RDamage(d) = i { Some(d.clone()) } else { None }).collect();
                 rerolled = self.empower(u, &dmgs, &mut rolls, ability_mod(self.units[u].t.abil[Ability::Cha.idx()]).max(1) as usize);
             }
-            if (self.rule_version < 7 || mm != Mm::Empowered || rerolled > 0) && self.units[u].sorcery_points >= mm.cost() {
+            if (self.rule_version < 17 || mm != Mm::Empowered || rerolled > 0) && self.units[u].sorcery_points >= mm.cost() {
                 self.units[u].sorcery_points -= mm.cost();
             }
         }
@@ -3033,7 +3024,7 @@ impl Fight {
         self.consume_spell(u, c);
         self.resolve_trigger(u, HookEv::SpellCast);
         // commit
-        if self.rule_version < 8 && replaced {
+        if self.rule_version < 17 && replaced {
             let p = prior.unwrap();
             if self.units[u].concentration == Some(p) {
                 self.dismiss_effect(u, p);
@@ -3044,7 +3035,7 @@ impl Fight {
         } else {
             None
         };
-        if (14..32).contains(&self.rule_version) && c.spell == ScorchingRay {
+        if self.rule_version == 17 && c.spell == ScorchingRay {
             let rerolls_left = if c.mm == Some(Mm::Empowered) {
                 ability_mod(self.units[u].t.abil[Ability::Cha.idx()]).max(1) as usize
             } else { 0 };
@@ -3053,7 +3044,7 @@ impl Fight {
             self.resolve_ray(u, c, rays);
             return;
         }
-        if self.rule_version >= 13 && c.spell == ChromaticOrb {
+        if self.rule_version >= 17 && c.spell == ChromaticOrb {
             let rerolls = self.resolve_sorcerer(u, c, &mut items, &mut rolls);
             if c.mm == Some(Mm::Empowered) && rerolls > 0 && self.units[u].sorcery_points >= Mm::Empowered.cost() {
                 self.units[u].sorcery_points -= Mm::Empowered.cost();
@@ -3195,7 +3186,7 @@ impl Fight {
                     // Rule 32 (Joseph 8296f66a wizard_spells.py:389-472): if an earlier ray killed d.t,
                     // retarget to the nearest living visible enemy within 120 ft (tiebreak: unit id)
                     // and make a fresh attack + damage roll.
-                    if self.rule_version >= 32
+                    if self.rule_version >= 37
                         && c.spell == ScorchingRay
                         && self.units[d.t].dead()
                         && !self.units[u].dead()
@@ -3226,7 +3217,7 @@ impl Fight {
                         false,
                         d.dt,
                         d.crit,
-                        !(self.rule_version >= 6 && r.halved && d.save.is_none() && (self.rule_version >= 28 || d.atk_roll_fmt.is_some())),
+                        !(self.rule_version >= 17 && r.halved && d.save.is_none() && (self.rule_version >= 37 || d.atk_roll_fmt.is_some())),
                         d.save,
                         d.save_info,
                         spell_atk_name,
@@ -3239,7 +3230,7 @@ impl Fight {
                 Item::SpellMiss { t, save, save_info, atk_roll_fmt } => {
                     // Rule 32 (Joseph 8296f66a wizard_spells.py:389-472): a rolled miss ALSO retargets
                     // when its original target is already dead at application time!
-                    if self.rule_version >= 32
+                    if self.rule_version >= 37
                         && c.spell == ScorchingRay
                         && self.units[t].dead()
                         && !self.units[u].dead()
@@ -3322,7 +3313,6 @@ impl Fight {
                     }
                     self.register_effect(t, EffKey::AcBonus, obj, Some(600));
                 }
-                Item::OrbLeap { from, to } => self.emit_web(crate::web_events::WebEv::OrbLeap { from, to }),
                 Item::Heal { t, amount, bonus, roll } => {
                     let total_amt = amount + bonus;
                     let emit = !self.units[t].dead() && !self.units[t].cursed && total_amt > 0;
@@ -3419,7 +3409,7 @@ impl Fight {
                     self.register_hook(t, HookEv::StartOfTurn, HookKind::CommandStart, obj, None);
                     self.register_hook(t, HookEv::EndOfTurn, HookKind::CommandEnd, obj, None);
                     self.units[t].until_next_turn.push(obj);
-                    let msg = if self.rule_version >= 33 {
+                    let msg = if self.rule_version >= 37 {
                         use crate::reactions::CommandWord;
                         match word {
                             CommandWord::Grovel if grovel => "must obey Command (Grovel: falls Prone on its turn)".to_string(),
@@ -3441,7 +3431,7 @@ impl Fight {
                     self.add_casted(u, t, obj, Some(600));
                     self.concentration_on(u, obj);
                     self.register_effect(t, EffKey::AttackedAdvantageModifier, obj, Some(600));
-                    if self.rule_version >= 26 {
+                    if self.rule_version >= 37 {
                         self.register_effect(t, EffKey::ConditionImmunity, obj, Some(600));
                     }
                 }
@@ -3507,7 +3497,7 @@ impl Fight {
                         self.register_effect(t, EffKey::Invisible, obj, Some(3600));
                         self.register_hook(t, HookEv::AttackResolved, HookKind::InvisibilityBreak, obj, Some(3600));
                         self.register_hook(t, HookEv::SpellCast, HookKind::InvisibilityBreak, obj, Some(3600));
-                        if self.rule_version >= 30 {
+                        if self.rule_version >= 37 {
                             self.register_hook(t, HookEv::DealtDamage, HookKind::InvisibilityBreak, obj, Some(3600));
                         }
                         if !self.units[t].has(St::Invisible) {
@@ -3637,7 +3627,7 @@ impl Fight {
                     // Rule 25 (`vicious_mockery_spell.py:apply`): the effect and hooks are
                     // registered on the target even when the damage killed it, and only
                     // there (no `add_casted_effect` on the caster).
-                    let r25 = self.rule_version >= 25;
+                    let r25 = self.rule_version >= 37;
                     if r25 || !self.units[t].dead() {
                         for old in self.active_effects(t, EffKey::ViciousMockery) {
                             self.dismiss_effect(t, old);
@@ -3661,7 +3651,7 @@ impl Fight {
                     // Rule 25 (`StarryWispSpell.apply`): the outline is registered even
                     // when the radiant damage killed the target; the caster's end-of-turn
                     // hook still removes it.
-                    if self.rule_version >= 25 || !self.units[t].dead() {
+                    if self.rule_version >= 37 || !self.units[t].dead() {
                         for old in self.active_effects(t, EffKey::StarryWisp) {
                             self.dismiss_effect(t, old);
                         }
@@ -3755,7 +3745,7 @@ impl Fight {
         if self.any_large {
             return self.landing_square_multisquare(t, origin, max_squares);
         }
-        let distances = max_squares.filter(|_| self.rule_version >= 7).map(|_| self.grid.bfs(origin));
+        let distances = max_squares.filter(|_| self.rule_version >= 17).map(|_| self.grid.bfs(origin));
         let mut best: Option<((i32, i32, i32, i32), Pos)> = None;
         let (sx, sy) = self.units[t].pos;
         for dx in -1..=1 {
@@ -3764,7 +3754,7 @@ impl Fight {
                 if (dx == 0 && dy == 0) || x < 0 || y < 0 || x >= self.grid.w || y >= self.grid.h {
                     continue;
                 }
-                if self.rule_version >= 7 && (!self.clear_effect((x, y), (sx, sy)) || self.grid.is_wall(x, y)) { continue; }
+                if self.rule_version >= 17 && (!self.clear_effect((x, y), (sx, sy)) || self.grid.is_wall(x, y)) { continue; }
                 let gap = self.square_distance(origin, (x, y));
                 if let Some(dist) = &distances {
                     if !(0..=max_squares.unwrap()).contains(&dist[self.grid.index(x, y)]) { continue; }
@@ -3787,7 +3777,7 @@ impl Fight {
     #[cold]
     #[inline(never)]
     fn landing_square_multisquare(&self, t: usize, origin: Pos, max_squares: Option<i32>) -> Option<Pos> {
-        let distances = max_squares.filter(|_| self.rule_version >= 7).map(|_| self.grid.bfs(origin));
+        let distances = max_squares.filter(|_| self.rule_version >= 17).map(|_| self.grid.bfs(origin));
         let mut best: Option<((i32, i32, i32, i32), Pos)> = None;
         for (sx, sy) in self.unit_cells(t) {
             for dx in -1..=1 {
@@ -3796,7 +3786,7 @@ impl Fight {
                     if self.unit_occupies(t, (x, y)) || x < 0 || y < 0 || x >= self.grid.w || y >= self.grid.h {
                         continue;
                     }
-                    if self.rule_version >= 7 && (!self.clear_effect((x, y), (sx, sy)) || self.grid.is_wall(x, y)) { continue; }
+                    if self.rule_version >= 17 && (!self.clear_effect((x, y), (sx, sy)) || self.grid.is_wall(x, y)) { continue; }
                     let gap = self.square_distance(origin, (x, y));
                     if let Some(dist) = &distances {
                         if !(0..=max_squares.unwrap()).contains(&dist[self.grid.index(x, y)]) { continue; }
@@ -3845,7 +3835,7 @@ impl Fight {
         hs: &mut HitState,
     ) -> Option<i32> {
         let mut raw = raw_amount;
-        if check_cw && self.rule_version >= 18 && raw > 0 && (self.opposing(src, t) || (self.rule_version >= 33 && self.web_human_reactions)) {
+        if check_cw && self.rule_version >= 37 && raw > 0 && (self.opposing(src, t) || self.web_human_reactions) {
             match self.try_cutting_words_damage_roll_ex(src, raw, &[(t, halved)]) {
                 crate::reactions::CuttingWordsOutcome::Pending => return None,
                 crate::reactions::CuttingWordsOutcome::Applied((_bard, _cw_roll, new_raw)) => {
@@ -3855,7 +3845,7 @@ impl Fight {
             }
         }
         let mut amount = if halved { raw.div_euclid(2) } else { raw };
-        if self.rule_version >= 28
+        if self.rule_version >= 37
             && save.is_none()
             && hit
             && !halved
@@ -3867,7 +3857,7 @@ impl Fight {
                 crate::reactions::UncannyOutcome::Yes => {
                     let before = amount;
                     amount /= 2;
-                    if self.web_replay_version >= 35 {
+                    if self.web_replay_version >= 40 {
                         self.emit_web(crate::web_events::WebEv::UncannyDodge {
                             tgt: t, src, before, after: amount,
                         });
@@ -3882,7 +3872,7 @@ impl Fight {
         let immune = self.damage_immune(t, dt);
         let vulnerable = self.damage_vulnerable(t, dt);
         let ev_idx = self.web_events.as_ref().map(|b| b.len());
-        if self.rule_version >= 6 && spell_style == "scorching_ray" && self.units[t].dead() {
+        if self.rule_version >= 17 && spell_style == "scorching_ray" && self.units[t].dead() {
             self.emit_web(crate::web_events::WebEv::RayAtCorpse { src, target: t });
         } else {
             self.emit_web(crate::web_events::WebEv::AttackOutcome {
@@ -3913,7 +3903,7 @@ impl Fight {
             && hit
             && !halved
             && spell_style != "magic_missile"
-            && ((self.rule_version >= 36 && self.r36_hex_active_on(src, t))
+            && ((self.rule_version >= 37 && self.r36_hex_active_on(src, t))
                 || (self.rule_version >= 37 && self.r37_hm_active_on(src, t)))
         {
             if amount != 0 && src != t {
@@ -3941,7 +3931,7 @@ impl Fight {
             Act::TurnUndead => {
                 let dc = self.spell_dc(u);
                 let targets: Vec<usize> = self.turn_undead_targets(u).into_iter().filter(|&t| self.opposing(u, t)).collect();
-                let has_sear = self.rule_version >= 27 && self.units[u].t.sear_undead;
+                let has_sear = self.rule_version >= 37 && self.units[u].t.sear_undead;
                 let mut sear_dmg: Option<i32> = None;
                 let mut rolls = Vec::new();
                 for &t in &targets {
@@ -4002,7 +3992,7 @@ impl Fight {
                 let mut save_info = None;
                 if !*heal {
                     let dc = self.spell_dc(u);
-                    let (total, rfmt) = if self.rule_version >= 16 {
+                    let (total, rfmt) = if self.rule_version >= 17 {
                         self.save_with_dc(t, Ability::Con, dc, false, 0, true, false, false)
                     } else {
                         self.save_throw_fmt(t, Ability::Con)
@@ -4102,7 +4092,7 @@ impl Fight {
                 let ObjKind::Force { pos, level, modifier, .. } = self.objs[force as usize].kind else { return };
                 let position = match self.force_strike_position(t, pos) {
                     Some(landing) => landing,
-                    None if self.rule_version < 12 => self.units[t].pos,
+                    None if self.rule_version < 17 => self.units[t].pos,
                     None => return,
                 };
                 let (hit, nat20, dismiss, t, atk_fmt) = self.evaluate_spell_attack_from(u, t, SpellId::SpiritualWeapon, WeaponKind::melee(), position);
@@ -4228,7 +4218,7 @@ mod r29_turn_undead_tests {
             Placement { id: "wight-1".into(), x: 3, y: 2 },
         ];
         let mut f = Fight::on_map_pool(pool, grid, &ids, &placements, 20, Trace::free(42)).unwrap();
-        f.rule_version = 29; f.web_events = Some(Vec::new());
+        f.rule_version = crate::engine::CURRENT_RULE_VERSION; f.web_events = Some(Vec::new());
         let elion = f.units.iter().position(|u| u.id == "elion").unwrap();
         let wight = f.units.iter().position(|u| u.id == "wight-1").unwrap();
         f.do_rule29_spell(

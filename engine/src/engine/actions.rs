@@ -313,10 +313,10 @@ impl Fight {
             .units
             .iter()
             .enumerate()
-            .filter(|(i, _)| self.rule_version < 34 || !self.steed_dismissed(*i))
+            .filter(|(i, _)| self.rule_version < 37 || !self.steed_dismissed(*i))
             .map(|(i, u)| {
                 let mut st: Vec<String> = u.statuses.iter().map(|s| s.name().to_string()).collect();
-                if self.rule_version >= 33 && self.has_effect(i, EffKey::Commanded) {
+                if self.rule_version >= 37 && self.has_effect(i, EffKey::Commanded) {
                     st.push("commanded".to_string());
                 }
                 st.sort();
@@ -354,12 +354,12 @@ impl Fight {
                         }
                         fx.extend(self.effect_counts(i));
                         fx.sort();
-                        if self.rule_version >= 28 && u.aversion_to_fire_turns > 0 {
+                        if self.rule_version >= 37 && u.aversion_to_fire_turns > 0 {
                             fx.push("ability_check_advantage_modifier:1".to_string());
                             fx.push("attack_advantage_modifier:1".to_string());
                             fx.sort();
                         }
-                        if self.rule_version >= 29 {
+                        if self.rule_version >= 37 {
                             let mut changed = false;
                             if let Some(ds) = u.druid_state.as_deref() {
                                 if ds.shillelagh { fx.push("shillelagh:1".to_string()); changed = true; }
@@ -400,7 +400,7 @@ impl Fight {
                                 fx.sort();
                             }
                         }
-                        if self.rule_version >= 35 {
+                        if self.rule_version >= 37 {
                             let mut changed = false;
                             if !u.stun_pass_half_speed_by.is_empty() {
                                 let n = u.stun_pass_half_speed_by.len();
@@ -428,7 +428,7 @@ impl Fight {
                     ds: [u.death_saves, u.death_fails],
                     strength: u.t.abil[0],
                     sl: caster.filter(|_| u.t.pc).map(|_| {
-                        if self.rule_version >= 27 {
+                        if self.rule_version >= 37 {
                             vec![u.slots[1], u.slots[2], u.slots[3]]
                         } else {
                             vec![u.slots[1], u.slots[2]]
@@ -436,7 +436,7 @@ impl Fight {
                     }),
                     conc: u.concentration.map(|c| self.objs[c as usize].conc_name().to_string()),
                     cd: caster.filter(|_| u.t.channel_divinity).map(|_| u.cd),
-                    ws: if self.rule_version >= 29 && u.t.druid_level >= 2 {
+                    ws: if self.rule_version >= 37 && u.t.druid_level >= 2 {
                         let left = u.druid_state.as_deref().map_or(u.t.wild_shape_uses, |s| s.wild_shape_uses_left);
                         let form = u.druid_state.as_deref().and_then(|s| s.wild_shape.as_ref()).map_or(String::new(), |o| o.form.clone());
                         Some((left, form))
@@ -446,7 +446,7 @@ impl Fight {
                         if let Some(c) = caster {
                             for (s, name) in c.free_casts.iter().zip(c.free_cast_pools.iter()) {
                                 if u.pools_init
-                                    || (self.rule_version >= 34 && matches!(*name, "paladins_smite" | "faithful_steed"))
+                                    || (self.rule_version >= 37 && matches!(*name, "paladins_smite" | "faithful_steed"))
                                     || (self.rule_version >= 37 && *name == "favored_enemy")
                                 {
                                     let count = if self.rule_version >= 37 && *name == "favored_enemy" {
@@ -465,16 +465,16 @@ impl Fight {
                                 }
                             }
                         }
-                        if self.rule_version >= 28 && u.t.adrenaline_rush_uses > 0 {
+                        if self.rule_version >= 37 && u.t.adrenaline_rush_uses > 0 {
                             m.insert("adrenaline_rush".to_string(), u.adrenaline_rush_left);
                         }
-                        if self.rule_version >= 34 && u.t.lay_on_hands_max > 0 {
+                        if self.rule_version >= 37 && u.t.lay_on_hands_max > 0 {
                             m.insert("lay_on_hands".to_string(), i32::from(u.lay_on_hands_remaining));
                         }
-                        if self.rule_version >= 35 && u.t.focus_max > 0 {
+                        if self.rule_version >= 37 && u.t.focus_max > 0 {
                             m.insert("monks_focus".to_string(), i32::from(self.r35_focus_remaining(i)));
                         }
-                        if self.rule_version >= 36 && u.t.warlock_level >= 2 {
+                        if self.rule_version >= 37 && u.t.warlock_level >= 2 {
                             m.insert("magical_cunning".to_string(), 1);
                         }
                         if self.divine_sense_active(i) {
@@ -545,11 +545,11 @@ impl Fight {
             }
             Act::Spell(c) => {
                 let mut s = format!("spell:{}:L{}", c.spell.key(), c.at_level);
-                if self.rule_version >= 9 && c.free { s.push_str(":free"); }
+                if self.rule_version >= 17 && c.free { s.push_str(":free"); }
                 if let Some(word) = c.cmd {
                     s.push_str(&format!(":cmd={}", word.key()));
                 }
-                if self.rule_version >= 36 && c.spell == SpellId::Hex {
+                if self.rule_version >= 37 && c.spell == SpellId::Hex {
                     let ab = c.hex_ability.unwrap_or(Ability::Str);
                     s.push_str(&format!(":ab={}", crate::rule36::hex_ability_key(ab)));
                 }
@@ -745,7 +745,7 @@ impl Fight {
 
     /// Rule 27: Candidate builder for `Act::ShakeAwake` (Action, 5 ft adjacent ally).
     pub fn shake_awake_candidates(&self, u: usize, out: &mut Vec<Act>) {
-        if self.rule_version < 27 {
+        if self.rule_version < 37 {
             return;
         }
         let unit = &self.units[u];
@@ -768,7 +768,7 @@ impl Fight {
         if self.units[u].dead() || self.immune_to_fright(u) {
             return;
         }
-        if self.rule_version >= 30 && (!self.units[u].conscious() || self.units[u].has(St::Blinded)) {
+        if self.rule_version >= 37 && (!self.units[u].conscious() || self.units[u].has(St::Blinded)) {
             return;
         }
         let t = &self.units[u].t;
@@ -941,7 +941,7 @@ impl Fight {
         // Rule 26: Protection from Evil and Good's `condition_immunity`
         // (`immune_to_condition('charmed', source=charmer)`): no Charmed
         // from a protected creature type (SRD 5.2.1 p. 157).
-        if self.rule_version >= 26 && self.pfeg_wards(tgt, charmer) {
+        if self.rule_version >= 37 && self.pfeg_wards(tgt, charmer) {
             self.emit_web(crate::web_events::WebEv::PfegWarded { tgt, src: charmer, condition: "Charmed" });
             return false;
         }
@@ -1251,7 +1251,7 @@ impl Fight {
         let unit = &self.units[u];
         let mut adv = false;
         let mut dis = false;
-        if unit.poisoned() || (self.rule_version >= 28 && unit.aversion_to_fire_turns > 0) {
+        if unit.poisoned() || (self.rule_version >= 37 && unit.aversion_to_fire_turns > 0) {
             dis = true;
         }
         if unit.frightened_by.iter().any(|&(f, until, _)| gt < until && !self.units[f].dead() && self.can_see(u, f))
@@ -1262,7 +1262,7 @@ impl Fight {
         if skill == "athletics" && (unit.t.remarkable_athlete || self.is_raging(u)) {
             adv = true;
         }
-        if self.rule_version >= 33 && self.consume_help_check(u, skill) {
+        if self.rule_version >= 37 && self.consume_help_check(u, skill) {
             adv = true;
         }
         let mode = Fight::mode_of(adv, dis);
@@ -1279,12 +1279,12 @@ impl Fight {
 
     /// `FirstAidAction`: Medicine DC 10 to stabilize an adjacent unconscious dying creature.
     pub(super) fn do_first_aid(&mut self, src: usize, tgt: usize) {
-        if self.rule_version >= 28 && self.units[src].healers_kit_uses > 0 {
+        if self.rule_version >= 37 && self.units[src].healers_kit_uses > 0 {
             self.units[src].healers_kit_uses -= 1;
             let success = !self.units[tgt].dead()
                 && self.units[tgt].unconscious()
                 && !self.units[tgt].has(St::Stable)
-                && (self.rule_version < 32 || self.units[tgt].hp <= 0);
+                && (self.rule_version < 37 || self.units[tgt].hp <= 0);
             if success {
                 let unit = &mut self.units[tgt];
                 unit.add_status(St::Stable);
@@ -1330,7 +1330,7 @@ impl Fight {
             && !self.units[tgt].dead()
             && self.units[tgt].unconscious()
             && !self.units[tgt].has(St::Stable)
-            && (self.rule_version < 32 || self.units[tgt].hp <= 0);
+            && (self.rule_version < 37 || self.units[tgt].hp <= 0);
         if success {
             let unit = &mut self.units[tgt];
             unit.add_status(St::Stable);
@@ -1697,7 +1697,7 @@ impl Fight {
                 }
                 // Rule 26: a 300-foot Emanation; Total Cover from the harpy
                 // keeps a creature out of it (SRD 5.2.1 p. 177).
-                if self.rule_version >= 26 && !self.emanation_reaches(src, o) {
+                if self.rule_version >= 37 && !self.emanation_reaches(src, o) {
                     return false;
                 }
                 let t = &self.units[o].t;

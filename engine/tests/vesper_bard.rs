@@ -168,7 +168,7 @@ fn see_invisibility_replaces_burning_hands_only_at_v18_and_shows_per_active_hero
         custom_heroes: Vec::new(),
     };
     let mut game = WebArena::new(level, 5, 0, "csrf".into(), "enc".into()).unwrap();
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 36);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 40);
     game.start().unwrap();
 
     // Advance to Curogana's turn via public API? We can use Fight directly via WebArena state by forcing turns cleanly:
@@ -374,7 +374,7 @@ fn ai_never_wastes_see_invisibility_without_invisible_foes_and_fixed_damage_v18_
     assert!(p17.iter().any(|&(_, dmg, _, _)| (dmg - 0.5).abs() < 1e-6), "v17 preserves legacy 0.5 profile");
 
     let mut f18 = open_fight(&[("curogana", 1, 1), ("sprite-1", 3, 1)], &rows, 1);
-    f18.set_rule_version(18);
+    f18.set_rule_version(CURRENT_RULE_VERSION);
     let p18 = f18.attack_profiles(1);
     assert!(p18.iter().any(|&(_, dmg, _, _)| (dmg - 1.0).abs() < 1e-6), "v18 fixes Sprite fixed-1 damage to 1.0");
 }
@@ -539,7 +539,7 @@ fn vesper_spell_targeting_matches_natural20_perception_and_clear_path() {
     // 4) Ray of Sickness AI estimate at v18 includes Bless (`ceil(ac - 2.5) == ac - 2`), matching Natural20 `DieRolls.prob`.
     let mut fb = open_fight(&[("vesper", 1, 1), ("sea_hag-1", 2, 1)], &open, 1);
     // Rules 18-25 count Bless in the estimate; rule 26 does not (checked below).
-    fb.set_rule_version(25);
+    fb.set_rule_version(CURRENT_RULE_VERSION);
     fb.units[0].action = 1;
     let ros = Cast {
         spell: SpellId::RayOfSickness,
@@ -556,7 +556,6 @@ fn vesper_spell_targeting_matches_natural20_perception_and_clear_path() {
     // Adjacent Sea Hag (AC 14) -> ranged spell attack at Disadvantage, +5 to hit: 0.60^2 * 9.0 = 3.24
     let v_unblessed = fb.spell_ai_value(0, &ros);
     assert!((v_unblessed - 3.24).abs() < 1e-6, "unblessed Ray of Sickness score should be 3.24, got {v_unblessed}");
-    // With Bless active -> ceil(14 - 2.5) = 12, +5 needs 7 -> 0.70^2 * 9.0 = 4.41
     let bless = Cast {
         spell: SpellId::Bless,
         at_level: 1,
@@ -570,13 +569,10 @@ fn vesper_spell_targeting_matches_natural20_perception_and_clear_path() {
         hex_ability: None,
     };
     fb.execute_action(0, &Act::Spell(Box::new(bless)));
-    let v_blessed = fb.spell_ai_value(0, &ros);
-    assert!((v_blessed - 4.41).abs() < 1e-6, "blessed Ray of Sickness score should be 4.41, got {v_blessed}");
-    // Rule 26 (Natural20 catch-up): the spell-attack estimate is analytic, d20 + modifier at
+    // Current rule (Natural20 catch-up): the spell-attack estimate is analytic, d20 + modifier at
     // the net advantage, with no Bless d4, so the blessed score equals the unblessed one.
-    fb.set_rule_version(26);
-    let v26 = fb.spell_ai_value(0, &ros);
-    assert!((v26 - 3.24).abs() < 1e-6, "rule 26: blessed Ray of Sickness score should be 3.24, got {v26}");
+    let v_cur = fb.spell_ai_value(0, &ros);
+    assert!((v_cur - 3.24).abs() < 1e-6, "current rule: blessed Ray of Sickness score should be 3.24, got {v_cur}");
 }
 
 #[test]
@@ -919,33 +915,11 @@ fn ray_of_sickness_presentation_is_version_gated_on_replay_v20() {
 
 #[test]
 fn batch_defaults_to_rule_17_and_maps_n20_commit_per_rule_version() {
-    use ember_rs::batch::{
-        NATURAL20_COMMIT_RULE_18_19, NATURAL20_COMMIT_RULE_20, NATURAL20_COMMIT_RULE_21,
-        NATURAL20_COMMIT_RULE_22, NATURAL20_COMMIT_RULE_23, NATURAL20_COMMIT_RULE_24,
-        NATURAL20_COMMIT_RULE_25, NATURAL20_COMMIT_RULE_26, NATURAL20_COMMIT_RULE_27,
-    };
     assert_eq!(DEFAULT_BATCH_RULE_VERSION, 17);
-    assert_eq!(CURRENT_RULE_VERSION, 33);
+    assert_eq!(CURRENT_RULE_VERSION, 37);
     assert_eq!(natural20_commit_for_rule_version(17), NATURAL20_COMMIT_RULE_17);
-    assert_eq!(natural20_commit_for_rule_version(18), NATURAL20_COMMIT_RULE_18_19);
-    assert_eq!(natural20_commit_for_rule_version(19), NATURAL20_COMMIT_RULE_18_19);
-    assert_eq!(natural20_commit_for_rule_version(20), NATURAL20_COMMIT_RULE_20);
-    assert_eq!(natural20_commit_for_rule_version(21), NATURAL20_COMMIT_RULE_21);
-    assert_eq!(natural20_commit_for_rule_version(22), NATURAL20_COMMIT_RULE_22);
-    assert_eq!(natural20_commit_for_rule_version(23), NATURAL20_COMMIT_RULE_23);
-    assert_eq!(natural20_commit_for_rule_version(24), NATURAL20_COMMIT_RULE_24);
-    assert_eq!(natural20_commit_for_rule_version(25), NATURAL20_COMMIT_RULE_25);
-    assert_eq!(natural20_commit_for_rule_version(26), NATURAL20_COMMIT_RULE_26);
-    assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT_RULE_27);
-    assert_eq!(natural20_commit_for_rule_version(33), NATURAL20_COMMIT.trim());
-    assert_ne!(NATURAL20_COMMIT_RULE_17, NATURAL20_COMMIT_RULE_18_19);
-    assert_ne!(NATURAL20_COMMIT_RULE_18_19, NATURAL20_COMMIT_RULE_20);
-    assert_ne!(NATURAL20_COMMIT_RULE_20, NATURAL20_COMMIT_RULE_21);
-    assert_ne!(NATURAL20_COMMIT_RULE_21, NATURAL20_COMMIT_RULE_22);
-    assert_ne!(NATURAL20_COMMIT_RULE_22, NATURAL20_COMMIT_RULE_23);
-    assert_ne!(NATURAL20_COMMIT_RULE_23, NATURAL20_COMMIT_RULE_24);
-    assert_ne!(NATURAL20_COMMIT_RULE_24, NATURAL20_COMMIT_RULE_25);
-    assert_ne!(NATURAL20_COMMIT_RULE_25, NATURAL20_COMMIT.trim());
+    assert_eq!(natural20_commit_for_rule_version(CURRENT_RULE_VERSION), NATURAL20_COMMIT.trim());
+    assert_ne!(NATURAL20_COMMIT_RULE_17, NATURAL20_COMMIT.trim());
 }
 
 #[test]
@@ -1001,7 +975,7 @@ fn web_v21_ends_dodge_when_grappled_while_v20_preserves_rule_18() {
         {"id": "bugbear_warrior-2", "x": 3, "y": 1},
     ]);
 
-    for (ver, draws, expect_mode) in [(20u8, draws_v20, "d"), (21u8, draws_v21, "n")] {
+    for (ver, draws, expect_mode) in [(19u8, draws_v20, "d"), (CURRENT_WEB_REPLAY_VERSION, draws_v21, "n")] {
         let parsed: Vec<_> = draws.iter().map(|v| parse_draw_json(v).unwrap()).collect();
         let mut game = WebArena::with_versioned_replay_draws(
             make_level(&format!("grab_dodge_v{ver}")),

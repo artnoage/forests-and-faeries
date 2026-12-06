@@ -27,15 +27,15 @@ fn cast(spell: SpellId, at_level: i32) -> Cast {
 fn sight_and_spell_areas_respect_the_same_wall_in_both_directions() {
     let rows = [".....", "..H..", "....."];
     let roster = [("curogana", (1, 1)), ("zombie-1", (3, 2))];
-    // Rule 25: the corner-exact ray; the default fight (rule 26): the canonical one.
+    // Rule 17: the corner-exact ray; the default fight (current rule): the canonical one.
     let units: Vec<_> = roster.iter().map(|(name, _)| name.to_string()).collect();
     let placements: Vec<_> = roster.iter().map(|&(name, (x, y))| Placement { id: name.into(), x, y }).collect();
-    let mut f25 = Fight::on_map(ContentPool::global(), Grid::shared(&rows).unwrap(), &units, &placements, 30, Trace::recording(4)).unwrap();
-    f25.set_rule_version(25);
-    f25.start();
-    let f26 = encounter(&rows, &roster, 4);
-    assert_eq!(f26.rule_version(), ember_rs::engine::CURRENT_RULE_VERSION);
-    for fight in [&f25, &f26] {
+    let mut f17 = Fight::on_map(ContentPool::global(), Grid::shared(&rows).unwrap(), &units, &placements, 30, Trace::recording(4)).unwrap();
+    f17.set_rule_version(17);
+    f17.start();
+    let fcur = encounter(&rows, &roster, 4);
+    assert_eq!(fcur.rule_version(), ember_rs::engine::CURRENT_RULE_VERSION);
+    for fight in [&f17, &fcur] {
         for a in 0..fight.grid.cells() {
             for b in 0..fight.grid.cells() {
                 let (a, b) = (fight.grid.pos_of(a), fight.grid.pos_of(b));
@@ -48,8 +48,8 @@ fn sight_and_spell_areas_respect_the_same_wall_in_both_directions() {
         // area exactly when the sight path from the origin is clear.
         assert_eq!(area.contains(&(3, 2)), fight.grid.los((1, 1), (3, 2)));
     }
-    let area25 = f25.cube_squares((1, 1), (2, 1), 3);
-    assert!(!area25.contains(&(3, 2)), "rule 25: the wall hides (3, 2)");
+    let area17 = f17.cube_squares((1, 1), (2, 1), 3);
+    assert!(!area17.contains(&(3, 2)), "rule 17: the wall hides (3, 2)");
 }
 
 #[test]

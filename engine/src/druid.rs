@@ -116,7 +116,7 @@ pub fn immune_to_sleep_2024(t: &Template) -> bool {
 }
 
 pub fn immune_to_sleep_2024_for_rule(t: &Template, rule_version: i32) -> bool {
-    if rule_version >= 32 {
+    if rule_version >= 37 {
         t.fey_ancestry || t.elf || t.immune_exhaustion
     } else {
         immune_to_sleep_2024(t)
@@ -336,7 +336,7 @@ impl Fight {
     /// usable out of AND in Wild Shape; emits distinct sphere centers in 60 ft with LOS
     /// covering every reachable creature subset (tactical best center first).
     pub fn human_lands_aid_candidates(&mut self, src: usize) -> Vec<Act> {
-        if self.rule_version < 29 {
+        if self.rule_version < 37 {
             return Vec::new();
         }
         let unit = &self.units[src];
@@ -448,7 +448,7 @@ impl Fight {
             if heal_amt > 0 && !self.units[heal_t].dead() {
                 let before = self.units[heal_t].hp;
                 self.heal(heal_t, heal_amt);
-                if self.web_replay_version >= 32 {
+                if self.web_replay_version >= 40 {
                     self.emit_web(WebEv::SpellHeal {
                         caster: src, target: heal_t, src_pos: self.units[src].pos,
                         tgt_pos: self.units[heal_t].pos, style_key: "lands_aid",
@@ -500,7 +500,7 @@ impl Fight {
             let crit = nat20 || (self.units[target].unconscious() && self.dist(src, target) <= 1);
             let dice = Dice::new(tier, 8, 0);
             let (mut dmg, roll) = self.r29_roll_dice(src, "spells.produce_flame", dice, crit);
-            if self.rule_version >= 28 && dmg > 0 {
+            if self.rule_version >= 37 && dmg > 0 {
                 match self.try_uncanny_dodge_ex(src, target, dmg) {
                     crate::reactions::UncannyOutcome::Pending => return,
                     crate::reactions::UncannyOutcome::Yes => { dmg /= 2; }
@@ -564,7 +564,7 @@ impl Fight {
         });
         if hp_dc > 0 && self.units[u].has(St::Paralyzed) {
             let prev_ht = self.heightened;
-            if self.rule_version >= 30 && hp_ht {
+            if self.rule_version >= 37 && hp_ht {
                 self.heightened = Some((hp_src.unwrap_or(u), Some(u), false));
             }
             let save = self.r29_roll_save(u, Ability::Wis, hp_dc, true, false);
@@ -581,7 +581,7 @@ impl Fight {
                     ds.hold_person_heightened = false;
                 }
             }
-            if self.web_replay_version >= 35 {
+            if self.web_replay_version >= 40 {
                 self.emit_web(WebEv::RepeatConditionSave {
                     tgt: u,
                     spell: "Hold Person",
@@ -599,7 +599,7 @@ impl Fight {
         });
         if sl_stage == 1 && sl_dc > 0 {
             let prev_ht = self.heightened;
-            if self.rule_version >= 30 && sl_ht {
+            if self.rule_version >= 37 && sl_ht {
                 self.heightened = Some((sl_src.unwrap_or(u), Some(u), false));
             }
             let save = self.r29_roll_save(u, Ability::Wis, sl_dc, true, false);
@@ -626,7 +626,7 @@ impl Fight {
                     ds.sleep_stage = 2;
                 }
             }
-            if self.web_replay_version >= 35 {
+            if self.web_replay_version >= 40 {
                 self.emit_web(WebEv::RepeatConditionSave {
                     tgt: u,
                     spell: "Sleep",
@@ -686,7 +686,7 @@ impl Fight {
 
     /// Emit Rule 29 Druid / spell follow-up candidate actions for unit `u`.
     pub fn add_druid_actions(&mut self, u: usize, out: &mut Vec<Act>) {
-        if self.rule_version < 29 {
+        if self.rule_version < 37 {
             return;
         }
         let unit = &self.units[u];
@@ -811,7 +811,7 @@ impl Fight {
     }
 
     fn r29_roll_text(&self, dice: Dice, faces: &[i32], halved: bool, total: i32) -> Option<String> {
-        (self.web_replay_version >= 32).then(|| fmt_dice_roll(dice.sides, faces, dice.modifier, halved, total))
+        (self.web_replay_version >= 40).then(|| fmt_dice_roll(dice.sides, faces, dice.modifier, halved, total))
     }
 
     fn r29_roll_dice(&mut self, who: usize, tag: &str, dice: Dice, crit: bool) -> (i32, Option<String>) {
@@ -831,8 +831,8 @@ impl Fight {
     fn r29_web_save(&mut self, target: usize, ability: Ability, dc: i32) -> (bool, SaveOutcome, Option<String>) {
         let (total, roll) = self.save_with_dc(target, ability, dc, false, 0, true, false, false);
         let passed = total >= dc;
-        let rolled = self.web_replay_version < 32 || !self.auto_fails_save(target, ability);
-        let info = (self.web_replay_version >= 32).then(|| fmt_save_info(ability, rolled.then_some(roll.as_str()), dc));
+        let rolled = self.web_replay_version < 40 || !self.auto_fails_save(target, ability);
+        let info = (self.web_replay_version >= 40).then(|| fmt_save_info(ability, rolled.then_some(roll.as_str()), dc));
         (passed, SaveOutcome::from_check(passed, rolled), info)
     }
 
@@ -842,7 +842,7 @@ impl Fight {
         atk_roll_fmt: Option<String>, dmg_roll_fmt: Option<String>, save: Option<(SaveOutcome, Option<String>)>, ranged: bool,
     ) {
         let (raw_damage, dt) = damage.map_or((0, None), |(amount, ty)| (amount, Some(ty)));
-        let report = self.web_replay_version >= 32;
+        let report = self.web_replay_version >= 40;
         let resisted = report && dt.is_some_and(|ty| self.damage_resisted(tgt, ty));
         let immune = report && dt.is_some_and(|ty| self.damage_immune(tgt, ty));
         let vulnerable = report && dt.is_some_and(|ty| self.damage_vulnerable(tgt, ty));
@@ -957,14 +957,14 @@ impl Fight {
                         pool.push(i);
                     }
                 }
-                if self.rule_version >= 31 {
+                if self.rule_version >= 37 {
                     pool.sort_by(|&a, &b| {
                         self.units[a].t.name.cmp(&self.units[b].t.name)
                             .then_with(|| self.units[a].id.cmp(&self.units[b].id))
                     });
                 }
                 let need = at_level.max(1) as usize;
-                let sizes: Vec<usize> = if self.rule_version >= 33 {
+                let sizes: Vec<usize> = if self.rule_version >= 37 {
                     (1..=need.min(pool.len())).collect()
                 } else if need == 1 {
                     if pool.is_empty() { Vec::new() } else { vec![1] }
@@ -1036,7 +1036,7 @@ impl Fight {
                         pool.push(i);
                     }
                 }
-                let max_targets = if self.rule_version >= 32 {
+                let max_targets = if self.rule_version >= 37 {
                     (1 + (at_level - 2).max(0)) as usize
                 } else {
                     1
@@ -1256,7 +1256,7 @@ impl Fight {
         let dc = self.units[u].t.caster.as_ref().map_or(13, |sp| sp.dc);
         let _atk = self.units[u].t.caster.as_ref().map_or(5, |sp| sp.spell_attack);
         let lvl = self.units[u].t.level;
-        let armed_heightened = self.rule_version >= 30 && c.mm == Some(crate::spells::Mm::Heightened);
+        let armed_heightened = self.rule_version >= 37 && c.mm == Some(crate::spells::Mm::Heightened);
         if armed_heightened {
             self.heightened = Some((u, c.heightened_target, false));
         }
@@ -1292,7 +1292,7 @@ impl Fight {
                     if hit {
                         let crit = nat20 || (self.units[t].unconscious() && self.dist(u, t) <= 1);
                         let (mut pierce, roll) = self.r29_roll_dice(u, "spells.ice_knife", Dice::new(1, 10, 0), crit);
-                        if self.rule_version >= 28 && pierce > 0 {
+                        if self.rule_version >= 37 && pierce > 0 {
                             match self.try_uncanny_dodge_ex(u, t, pierce) {
                                 crate::reactions::UncannyOutcome::Pending => return,
                                 crate::reactions::UncannyOutcome::Yes => { pierce /= 2; }
@@ -1333,13 +1333,13 @@ impl Fight {
                         let crit = nat20 || self.units[t].unconscious();
                         let tier = cantrip_tier(lvl);
                         let (mut dmg, roll) = self.r29_roll_dice(u, "spells.shocking_grasp", Dice::new(tier, 8, 0), crit);
-                        if self.rule_version >= 28 && dmg > 0 {
+                        if self.rule_version >= 37 && dmg > 0 {
                             let ud = self.try_uncanny_dodge_ex(u, t, dmg);
                             if ud == crate::reactions::UncannyOutcome::Pending { return; }
                             if ud == crate::reactions::UncannyOutcome::Yes {
                                 let before = dmg;
                                 dmg /= 2;
-                                if self.web_replay_version >= 35 {
+                                if self.web_replay_version >= 40 {
                                     self.emit_web(WebEv::UncannyDodge { tgt: t, src: u, before, after: dmg });
                                 }
                             }
@@ -1359,7 +1359,7 @@ impl Fight {
                     }
                     let (passed, save, save_info) = self.r29_web_save(t, Ability::Wis, dc);
                     let immune = self.units[t].t.immune_paralyzed;
-                    if self.web_replay_version >= 32 {
+                    if self.web_replay_version >= 40 {
                         self.emit_web(WebEv::SpellConditionSave { src: u, tgt: t, spell: "Hold Person", save,
                             save_info, immune, afflicted: !passed && !immune, effect: "Paralyzed" });
                     }
@@ -1419,22 +1419,18 @@ impl Fight {
                 let targets = self.sleep_2024_area_targets(u, center);
                 for t in targets {
                     if immune_to_sleep_2024_for_rule(&self.units[t].t, self.rule_version) {
-                        if self.web_replay_version >= 35 {
+                        if self.web_replay_version >= 40 {
                             let reason = if self.units[t].t.immune_exhaustion {
                                 "immune to Exhaustion"
                             } else {
                                 "doesn't sleep"
                             };
                             self.emit_web(WebEv::SleepImmune { src: u, tgt: t, reason });
-                        } else if self.web_replay_version >= 32 {
-                            self.emit_web(WebEv::SpellConditionSave { src: u, tgt: t, spell: "Sleep",
-                                save: SaveOutcome::Made, save_info: None, immune: true,
-                                afflicted: false, effect: "Incapacitated" });
                         }
                         continue;
                     }
                     let (passed, save, save_info) = self.r29_web_save(t, Ability::Wis, dc);
-                    if self.web_replay_version >= 32 {
+                    if self.web_replay_version >= 40 {
                         self.emit_web(WebEv::SpellConditionSave { src: u, tgt: t, spell: "Sleep", save,
                             save_info, immune: false, afflicted: !passed, effect: "Incapacitated" });
                     }

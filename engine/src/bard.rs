@@ -68,7 +68,7 @@ impl Fight {
     /// another conscious ally who can see or hear the Bard and doesn't already
     /// hold a Bardic Inspiration die).
     pub fn bardic_inspiration_candidates(&self, u: usize) -> Vec<Act> {
-        if self.rule_version < 18 {
+        if self.rule_version < 37 {
             return Vec::new();
         }
         let actor = &self.units[u];
@@ -100,7 +100,7 @@ impl Fight {
 
     /// Legal `Act::FontOfInspiration` candidates (Rule 27 Bard L5: spend a spell slot, no action, +1 BI).
     pub fn font_of_inspiration_candidates(&self, u: usize, out: &mut Vec<Act>) {
-        if self.rule_version < 27 {
+        if self.rule_version < 37 {
             return;
         }
         let unit = &self.units[u];
@@ -151,7 +151,7 @@ impl Fight {
         // Rule 25: the die belongs to the recipient (Natural20 `target.add_casted_effect`,
         // `bardic_inspiration_action.py`), so the bard's death (`make_dead` dismissing the
         // bard's casted effects) no longer takes it away. SRD 5.2.1 p. 32 sets no such end.
-        if self.rule_version < 25 {
+        if self.rule_version < 37 {
             self.add_casted(src, tgt, obj, Some(BARDIC_INSPIRATION_SECONDS));
         }
         let src_pos = self.units[src].pos;
@@ -175,7 +175,7 @@ impl Fight {
         threshold: i32,
         roll_kind: &'static str,
     ) -> Option<(i32, i32)> {
-        if self.rule_version < 18 || total >= threshold {
+        if self.rule_version < 37 || total >= threshold {
             return None;
         }
         let (obj, die) = self.bardic_inspiration_die_on(u)?;
@@ -205,13 +205,13 @@ impl Fight {
     /// Reaction against `roller` (visible within 60 ft, reaction & BI left).
     /// When `ally_target` is `Some(t)`, also requires `t` to be an ally of the Bard.
     fn find_cutting_words_bard(&self, roller: usize, ally_target: Option<usize>) -> Option<(usize, Dice)> {
-        if self.rule_version < 18 {
+        if self.rule_version < 37 {
             return None;
         }
         for bard in 0..self.units.len() {
             let b = &self.units[bard];
             if !b.t.cutting_words
-                || (self.rule_version >= 33 && self.effective_reaction_pref(bard) == crate::reactions::ReactionPref::Never)
+                || (self.rule_version >= 37 && self.effective_reaction_pref(bard) == crate::reactions::ReactionPref::Never)
                 || b.dead()
                 || b.incapacitated()
                 || b.reaction <= 0
@@ -262,10 +262,10 @@ impl Fight {
         crit: bool,
     ) -> crate::reactions::CuttingWordsOutcome<(usize, i32, i32, bool)> {
         use crate::reactions::{CuttingWordsOutcome, DecisionClass, PendingDecision, PendingWindowKind, ReactionOption, ReactionPref};
-        if self.rule_version < 18 || crit || total < ac {
+        if self.rule_version < 37 || crit || total < ac {
             return CuttingWordsOutcome::None;
         }
-        if self.rule_version >= 33 && self.web_human_reactions {
+        if self.rule_version >= 37 && self.web_human_reactions {
             for bard in 0..self.units.len() {
                 if bard == attacker {
                     continue;
@@ -398,10 +398,10 @@ impl Fight {
         check_kind: &'static str,
     ) -> crate::reactions::CuttingWordsOutcome<(usize, i32, i32, bool)> {
         use crate::reactions::{CuttingWordsOutcome, DecisionClass, PendingDecision, PendingWindowKind, ReactionOption, ReactionPref};
-        if self.rule_version < 18 || total < threshold {
+        if self.rule_version < 37 || total < threshold {
             return CuttingWordsOutcome::None;
         }
-        if self.rule_version >= 33 && self.web_human_reactions {
+        if self.rule_version >= 37 && self.web_human_reactions {
             for bard in 0..self.units.len() {
                 if bard == roller {
                     continue;
@@ -523,7 +523,7 @@ impl Fight {
         targets: &[(usize, bool)],
     ) -> crate::reactions::CuttingWordsOutcome<(usize, i32, i32)> {
         use crate::reactions::{CuttingWordsOutcome, DecisionClass, PendingDecision, PendingWindowKind, ReactionOption, ReactionPref};
-        if self.rule_version < 18 || raw_damage <= 0 || targets.is_empty() {
+        if self.rule_version < 37 || raw_damage <= 0 || targets.is_empty() {
             return CuttingWordsOutcome::None;
         }
         for bard in 0..self.units.len() {
@@ -532,7 +532,7 @@ impl Fight {
             }
             let b = &self.units[bard];
             if !b.t.cutting_words
-                || (self.rule_version >= 33 && self.effective_reaction_pref(bard) == ReactionPref::Never)
+                || (self.rule_version >= 37 && self.effective_reaction_pref(bard) == ReactionPref::Never)
                 || b.dead()
                 || b.incapacitated()
                 || b.reaction <= 0
@@ -545,7 +545,7 @@ impl Fight {
                 continue;
             }
             let die = b.t.bardic_inspiration_die;
-            let interactive_ask = self.rule_version >= 33
+            let interactive_ask = self.rule_version >= 37
                 && self.web_human_reactions
                 && self.is_interactive_reactor(bard)
                 && self.effective_reaction_pref(bard) == ReactionPref::Ask;
@@ -574,7 +574,7 @@ impl Fight {
                 };
                 ft
             };
-            if self.rule_version >= 33 && self.web_human_reactions {
+            if self.rule_version >= 37 && self.web_human_reactions {
                 if let Some(rep) = self.take_replayed_reply(bard, "cutting_words_damage") {
                     if rep == "decline" {
                         continue;

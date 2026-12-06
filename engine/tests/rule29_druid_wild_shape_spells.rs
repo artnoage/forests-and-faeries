@@ -5,9 +5,7 @@
 
 use std::sync::Arc;
 
-use ember_rs::batch::{
-    natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_28, NATURAL20_COMMIT_RULE_29,
-};
+use ember_rs::batch::{natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_17};
 use ember_rs::content::{ContentPool, Dmg, PoolRef, SpellId};
 use ember_rs::engine::{Act, Fight, St, CURRENT_RULE_VERSION};
 use ember_rs::map::Grid;
@@ -51,12 +49,10 @@ fn find_unit(f: &Fight, id: &str) -> usize {
 
 #[test]
 fn rule29_version_pins_and_templates_load() {
-    assert_eq!(CURRENT_RULE_VERSION, 33);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 36);
-    assert_eq!(natural20_commit_for_rule_version(28), NATURAL20_COMMIT_RULE_28);
-    assert_eq!(natural20_commit_for_rule_version(29), NATURAL20_COMMIT_RULE_29);
-    assert_eq!(natural20_commit_for_rule_version(33), NATURAL20_COMMIT.trim());
-    assert_ne!(NATURAL20_COMMIT_RULE_28, NATURAL20_COMMIT.trim());
+    assert_eq!(CURRENT_RULE_VERSION, 37);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 40);
+    assert_eq!(natural20_commit_for_rule_version(17), NATURAL20_COMMIT_RULE_17);
+    assert_eq!(natural20_commit_for_rule_version(CURRENT_RULE_VERSION), NATURAL20_COMMIT.trim());
 
     let pool = ContentPool::global();
     for (id, hp, ac, ws_forms) in [
@@ -71,7 +67,7 @@ fn rule29_version_pins_and_templates_load() {
         assert_eq!(t.max_hp, hp, "{id} max_hp");
         assert_eq!(t.ac, ac, "{id} ac");
         assert_eq!(t.wild_shape_forms.len(), ws_forms, "{id} wild_shape_forms");
-        assert_eq!(Fight::min_rule_version_for_template(t), 29, "{id} min_rule_version");
+        assert_eq!(Fight::min_rule_version_for_template(t), CURRENT_RULE_VERSION, "{id} min_rule_version");
     }
 
     for (id, hp, ac, spd) in [
@@ -87,7 +83,7 @@ fn rule29_version_pins_and_templates_load() {
         assert_eq!(t.max_hp, hp, "{id} max_hp");
         assert_eq!(t.ac, ac, "{id} ac");
         assert_eq!(t.speed, spd, "{id} speed");
-        assert_eq!(Fight::min_rule_version_for_template(t), 29, "{id} min_rule_version");
+        assert_eq!(Fight::min_rule_version_for_template(t), CURRENT_RULE_VERSION, "{id} min_rule_version");
     }
 
     let wolf = pool.template(pool.tid("wolf").unwrap());
@@ -109,7 +105,7 @@ fn rule29_version_pins_and_templates_load() {
 
 #[test]
 fn rule29_wild_shape_2024_temp_hp_barkskin_longstrider_multiattack_and_incapacitated_revert() {
-    let mut f = make_fight(&[("druid_l5", 0, (2, 2)), ("goblin_warrior", 1, (3, 2))], 42, 29);
+    let mut f = make_fight(&[("druid_l5", 0, (2, 2)), ("goblin_warrior", 1, (3, 2))], 42, CURRENT_RULE_VERSION);
     let d = find_unit(&f, "druid_l5");
 
     // Apply Barkskin (AC floor 17) & Longstrider (+10 speed) before Wild Shape
@@ -154,7 +150,7 @@ fn rule29_lands_aid_and_wild_resurgence_and_shillelagh() {
     let mut f = make_fight(
         &[("druid_l5", 0, (2, 2)), ("guy", 0, (3, 2)), ("goblin_warrior", 1, (4, 2))],
         101,
-        29,
+        CURRENT_RULE_VERSION,
     );
     let d = find_unit(&f, "druid_l5");
     let ally = find_unit(&f, "guy");
@@ -195,7 +191,7 @@ fn rule29_curated_spells_core_mechanics() {
     let mut f = make_fight(
         &[("druid_l5", 0, (2, 2)), ("goblin_warrior", 1, (3, 2)), ("skeleton", 1, (5, 2))],
         77,
-        29,
+        CURRENT_RULE_VERSION,
     );
     let d = find_unit(&f, "druid_l5");
     let gob = find_unit(&f, "goblin_warrior");
@@ -265,38 +261,22 @@ fn rule29_curated_spells_core_mechanics() {
 }
 
 #[test]
-fn rule29_bidirectional_fixtures_replay_without_divergence() {
+fn rule29_archived_fixtures_intact_and_fail_closed() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/r29");
-    if !dir.exists() {
-        return;
-    }
     let mut files: Vec<_> = std::fs::read_dir(&dir)
         .expect("fixtures/r29 dir")
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("jsonl"))
         .collect();
     files.sort();
-    assert!(
-        files.len() >= 6,
-        "expected >= 6 bidirectional r29 fixtures, got {}",
-        files.len()
-    );
+    assert!(files.len() >= 6, "expected >= 6 archived r29 fixtures, got {}", files.len());
     for path in files {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         let tape = ember_rs::tape::Tape::load(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(tape.header.version, 29, "{name}: expected rule_version 29");
-        assert!(
-            tape.header.n20_commit == NATURAL20_COMMIT_RULE_29
-                || tape.header.n20_commit == "e6af870c5c641c7da0cfe718a8fb4f8b5bc317d7",
-            "{name}: unexpected Rule 29 commit {}",
-            tape.header.n20_commit
-        );
         match ember_rs::replay::replay_tape(&tape) {
-            ember_rs::replay::Outcome::Match { .. } => {}
-            ember_rs::replay::Outcome::Diverged(d) => {
-                panic!("{name} diverged at event #{}: {}", d.index, d.detail)
-            }
-            _ => panic!("{name} did not match"),
+            ember_rs::replay::Outcome::Setup(msg) => assert!(msg.contains("08fd73e"), "{name}: expected archived reader hint, got {msg}"),
+            _ => panic!("{name}: expected retired-version Setup error"),
         }
     }
 }
@@ -374,7 +354,7 @@ fn rule29_lands_aid_player_choices_and_wild_shape() {
             ("goblin_warrior", 1, (4, 3)),
         ],
         202,
-        29,
+        CURRENT_RULE_VERSION,
     );
     let d = find_unit(&f, "druid_l5");
     let low_ally = find_unit(&f, "guy");
@@ -441,7 +421,7 @@ fn rule29_lands_aid_lethal_overlap_aligns_draws_and_skips_dead_heal() {
     let mut f = make_fight(
         &[("druid_l5", 0, (2, 2)), ("goblin_warrior", 1, (3, 2))],
         303,
-        29,
+        CURRENT_RULE_VERSION,
     );
     f.trace = Trace::web_free(303);
     let d = find_unit(&f, "druid_l5");
@@ -477,7 +457,7 @@ fn rule29_lands_aid_lethal_overlap_aligns_draws_and_skips_dead_heal() {
     let mut f2 = make_fight(
         &[("druid_l5", 0, (2, 2)), ("goblin_warrior", 1, (3, 2))],
         999,
-        29,
+        CURRENT_RULE_VERSION,
     );
     f2.trace = Trace::web_replay_draws(draws.clone());
     let d2 = find_unit(&f2, "druid_l5");
@@ -493,7 +473,7 @@ fn rule29_lands_aid_lethal_overlap_aligns_draws_and_skips_dead_heal() {
 #[test]
 fn joseph_17b5ad0f_wild_shape_multiattack_bear_and_ape() {
     for (form_id, atk_name) in [("black_bear", "Rend"), ("ape", "Fist")] {
-        let mut f = make_fight(&[("druid_l4", 0, (2, 2)), ("zombie", 1, (3, 2))], 41, 29);
+        let mut f = make_fight(&[("druid_l4", 0, (2, 2)), ("zombie", 1, (3, 2))], 41, CURRENT_RULE_VERSION);
         let d = find_unit(&f, "druid_l4");
         let z = find_unit(&f, "zombie");
         f.units[z].hp = 200;
@@ -554,7 +534,7 @@ fn joseph_17b5ad0f_uncanny_dodge_on_spell_attacks() {
     for seed in 1..=120u64 {
         if tested_firebolt_hit && tested_potent_miss { break; }
         let run = |has_reaction: bool| {
-            let mut f = make_fight(&[("rogue_l5", 0, (2, 2)), ("orrin_valecourt", 1, (5, 2))], seed, 28);
+            let mut f = make_fight(&[("rogue_l5", 0, (2, 2)), ("orrin_valecourt", 1, (5, 2))], seed, CURRENT_RULE_VERSION);
             let r = find_unit(&f, "rogue_l5");
             let o = find_unit(&f, "orrin_valecourt");
             f.units[r].hp = 100;
@@ -584,7 +564,7 @@ fn joseph_17b5ad0f_uncanny_dodge_on_spell_attacks() {
     let mut tested_sr = false;
     for seed in 1..=120u64 {
         let run = |has_reaction: bool| {
-            let mut f = make_fight(&[("curogana", 0, (5, 2)), ("rogue_l5", 0, (2, 2))], seed, 28);
+            let mut f = make_fight(&[("curogana", 0, (5, 2)), ("rogue_l5", 0, (2, 2))], seed, CURRENT_RULE_VERSION);
             let c = find_unit(&f, "curogana");
             let r = find_unit(&f, "rogue_l5");
             f.units[c].team = 1;
@@ -629,7 +609,7 @@ fn joseph_17b5ad0f_uncanny_dodge_on_spell_attacks() {
     for seed in 1..=120u64 {
         if tested_sw_init && tested_sw_repeat { break; }
         let run_sw = |has_reaction: bool| {
-            let mut f = make_fight(&[("elion", 0, (4, 2)), ("rogue_l5", 0, (2, 2))], seed, 28);
+            let mut f = make_fight(&[("elion", 0, (4, 2)), ("rogue_l5", 0, (2, 2))], seed, CURRENT_RULE_VERSION);
             let e = find_unit(&f, "elion");
             let r = find_unit(&f, "rogue_l5");
             f.units[e].team = 1;
@@ -686,7 +666,7 @@ fn joseph_17b5ad0f_uncanny_dodge_on_spell_attacks() {
     for seed in 1..=200u64 {
         if tested_ik_hit && tested_ik_miss_cold { break; }
         let run = |has_reaction: bool| {
-            let mut f = make_fight(&[("druid_l1", 0, (4, 2)), ("rogue_l5", 0, (2, 2))], seed, 29);
+            let mut f = make_fight(&[("druid_l1", 0, (4, 2)), ("rogue_l5", 0, (2, 2))], seed, CURRENT_RULE_VERSION);
             let d = find_unit(&f, "druid_l1");
             let r = find_unit(&f, "rogue_l5");
             f.units[d].team = 1;
@@ -722,7 +702,7 @@ fn joseph_17b5ad0f_uncanny_dodge_on_spell_attacks() {
     assert!(tested_ik_miss_cold, "never found Ice Knife piercing-miss + cold-save-fail seed");
 
     // E. Magic Missile does NOT trigger Uncanny Dodge
-    let mut f = make_fight(&[("ilyra", 0, (5, 2)), ("rogue_l5", 0, (2, 2))], 7, 28);
+    let mut f = make_fight(&[("ilyra", 0, (5, 2)), ("rogue_l5", 0, (2, 2))], 7, CURRENT_RULE_VERSION);
     let il = find_unit(&f, "ilyra");
     let r = find_unit(&f, "rogue_l5");
     f.units[il].team = 1;
@@ -752,7 +732,7 @@ fn joseph_17b5ad0f_vex_and_slow_count_temp_hp_damage() {
     // A. Javelin (Slow) hitting target with Temp HP: regular HP unchanged, Temp HP reduced, Slow applied
     let mut tested_slow = false;
     for seed in 1..=80u64 {
-        let mut f = make_fight(&[("mara", 0, (2, 2)), ("zombie", 1, (5, 2))], seed, 28);
+        let mut f = make_fight(&[("mara", 0, (2, 2)), ("zombie", 1, (5, 2))], seed, CURRENT_RULE_VERSION);
         let m = find_unit(&f, "mara");
         let z = find_unit(&f, "zombie");
         let hp0 = f.units[z].hp;
@@ -775,7 +755,7 @@ fn joseph_17b5ad0f_vex_and_slow_count_temp_hp_damage() {
     // B. Rogue Shortsword (Vex) hitting target with Temp HP: regular HP unchanged, Temp HP reduced, Vex applied
     let mut tested_vex = false;
     for seed in 1..=80u64 {
-        let mut f = make_fight(&[("rogue_l1", 0, (2, 2)), ("zombie", 1, (3, 2))], seed, 28);
+        let mut f = make_fight(&[("rogue_l1", 0, (2, 2)), ("zombie", 1, (3, 2))], seed, CURRENT_RULE_VERSION);
         let r = find_unit(&f, "rogue_l1");
         let z = find_unit(&f, "zombie");
         let hp0 = f.units[z].hp;
@@ -795,7 +775,7 @@ fn joseph_17b5ad0f_vex_and_slow_count_temp_hp_damage() {
 
     // C. Immunity (0 damage dealt) must NOT trigger Vex (flesh_golem is immune to lightning/poison; use Template clone for piercing)
     for seed in 1..=20u64 {
-        let mut f = make_fight(&[("rogue_l1", 0, (2, 2)), ("zombie", 1, (3, 2))], seed, 28);
+        let mut f = make_fight(&[("rogue_l1", 0, (2, 2)), ("zombie", 1, (3, 2))], seed, CURRENT_RULE_VERSION);
         let r = find_unit(&f, "rogue_l1");
         let z = find_unit(&f, "zombie");
         let mut zt = (*f.units[z].t).clone();

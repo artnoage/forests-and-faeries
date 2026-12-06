@@ -85,7 +85,7 @@ impl WebArena {
         if unit.t.sorcerer && f.innate_active(u) {
             marks.push("innate_sorcery");
         }
-        if self.replay_version >= 31 {
+        if self.replay_version >= 40 {
             if let Some(ds) = f.druid_state(u) {
                 if ds.wild_shape.is_some() { marks.push("wild_shape"); }
                 if ds.barkskin { marks.push("barkskin"); }
@@ -103,7 +103,7 @@ impl WebArena {
     pub(super) fn zones_view(&self) -> Vec<Value> {
         let Some(f) = &self.fight else { return Vec::new() };
         let gt = f.gt();
-        let r22 = f.rule_version >= 22;
+        let r22 = f.rule_version >= 37;
         let mut out = Vec::new();
         for (idx, obj) in f.objs.iter().enumerate() {
             if obj.ended {
@@ -121,7 +121,7 @@ impl WebArena {
                 }
             }
         }
-        if self.replay_version >= 32 && !f.fog_clouds.is_empty() {
+        if self.replay_version >= 40 && !f.fog_clouds.is_empty() {
             let cells: Vec<[i32; 2]> = self.level.rows.iter().enumerate().flat_map(|(y, row)| {
                 (0..row.len()).filter_map(move |x| {
                     f.in_fog_cloud((x as i32, y as i32)).then_some([x as i32, y as i32])
@@ -163,14 +163,14 @@ impl WebArena {
         let unit = &f.units[u];
         let mut pools: Vec<Value> = Vec::new();
         if let Some(c) = unit.t.caster.as_ref() {
-            if self.replay_version >= 3 {
+            if self.replay_version >= 19 {
                 for &spell in &c.free_casts {
                     let text = spell.key().replace('_', " ");
-                    let src_label = if f.rule_version >= 34 && spell == SpellId::DivineSmite {
+                    let src_label = if f.rule_version >= 37 && spell == SpellId::DivineSmite {
                         "Paladin’s Smite"
-                    } else if f.rule_version >= 34 && spell == SpellId::FindSteed {
+                    } else if f.rule_version >= 37 && spell == SpellId::FindSteed {
                         "Faithful Steed"
-                    } else if self.replay_version >= 20 && spell == SpellId::RayOfSickness {
+                    } else if self.replay_version >= 40 && spell == SpellId::RayOfSickness {
                         "Abyssal Legacy"
                     } else {
                         "Magic Initiate"
@@ -179,11 +179,11 @@ impl WebArena {
                 }
             }
             for lvl in 1..c.slots.len() {
-                if c.slots[lvl] > 0 || (self.replay_version >= 34 && unit.slots[lvl] > 0) {
+                if c.slots[lvl] > 0 || (self.replay_version >= 40 && unit.slots[lvl] > 0) {
                     pools.push(json!({
                         "label": format!("Level {lvl} slots"),
                         "value": unit.slots[lvl],
-                        "max": if self.replay_version >= 34 { c.slots[lvl].max(unit.slots[lvl]) } else { c.slots[lvl] },
+                        "max": if self.replay_version >= 40 { c.slots[lvl].max(unit.slots[lvl]) } else { c.slots[lvl] },
                     }));
                 }
             }
@@ -195,17 +195,17 @@ impl WebArena {
                 }));
             }
         }
-        if f.rule_version >= 34 && unit.t.lay_on_hands_max > 0 {
+        if f.rule_version >= 37 && unit.t.lay_on_hands_max > 0 {
             pools.push(json!({
                 "label": "Lay on Hands", "value": unit.lay_on_hands_remaining,
                 "max": unit.t.lay_on_hands_max,
             }));
         }
         if unit.t.fighter {
-            let sw_max = if self.replay_version >= 36 { json!(unit.t.second_wind_uses) } else { Value::Null };
+            let sw_max = if self.replay_version >= 40 { json!(unit.t.second_wind_uses) } else { Value::Null };
             pools.push(json!({"label": "Second Wind", "value": unit.second_wind_count, "max": sw_max}));
-            if self.replay_version < 29 || unit.t.action_surge_uses > 0 {
-                let as_max = if self.replay_version >= 36 { json!(unit.t.action_surge_uses) } else { Value::Null };
+            if self.replay_version < 40 || unit.t.action_surge_uses > 0 {
+                let as_max = if self.replay_version >= 40 { json!(unit.t.action_surge_uses) } else { Value::Null };
                 pools.push(json!({"label": "Action Surge", "value": unit.action_surge_count, "max": as_max}));
             }
         }
@@ -231,7 +231,7 @@ impl WebArena {
             }
         }
         if unit.t.bard {
-            let bi_label = if self.replay_version >= 29 {
+            let bi_label = if self.replay_version >= 40 {
                 format!("Bardic Inspiration ({})", unit.t.bardic_inspiration_die.text())
             } else {
                 "Bardic Inspiration (1d6)".to_string()
@@ -242,7 +242,7 @@ impl WebArena {
                 "max": unit.t.bardic_inspiration_uses,
             }));
         }
-        if self.replay_version >= 31 {
+        if self.replay_version >= 40 {
             if unit.t.druid_level > 0 && unit.t.wild_shape_uses > 0 {
                 let left = f.druid_state(u).map_or(unit.t.wild_shape_uses, |d| d.wild_shape_uses_left);
                 pools.push(json!({
@@ -294,7 +294,7 @@ impl WebArena {
                 }));
             }
         }
-        let incap_zero = self.replay_version >= 34 && unit.incapacitated();
+        let incap_zero = self.replay_version >= 40 && unit.incapacitated();
         let mut resources = json!({
             "action": if incap_zero { 0 } else { unit.action },
             "bonus_action": if incap_zero { 0 } else { unit.bonus },
@@ -302,20 +302,20 @@ impl WebArena {
             "movement": unit.movement,
             "pools": pools,
         });
-        if self.replay_version >= 13 && unit.champion_movement > 0 {
+        if self.replay_version >= 19 && unit.champion_movement > 0 {
             resources["champion_movement"] = json!(unit.champion_movement);
         }
-        if self.replay_version >= 25 && unit.extra_attacks_remaining > 0 {
+        if self.replay_version >= 40 && unit.extra_attacks_remaining > 0 {
             resources["extra_attacks_remaining"] = json!(unit.extra_attacks_remaining);
         }
-        if self.replay_version >= 25 && unit.tactical_shift_movement >= 5 {
+        if self.replay_version >= 40 && unit.tactical_shift_movement >= 5 {
             resources["tactical_shift_movement"] = json!(unit.tactical_shift_movement);
         }
         resources
     }
 
     pub(super) fn with_interrupt_state(&self, mut state: Value) -> Value {
-        if self.replay_version >= 2 {
+        if self.replay_version >= 19 {
             state["champion_interrupt"] = json!(self.interrupted_move.is_some());
         }
         state
@@ -331,7 +331,7 @@ impl WebArena {
             }
             let unit = &f.units[u];
             let mut conds: Vec<&str> = unit.statuses.iter().map(|s| s.name()).collect();
-            if self.replay_version >= 9 && unit.poisoned() && !conds.contains(&"poisoned") { conds.push("poisoned"); }
+            if self.replay_version >= 19 && unit.poisoned() && !conds.contains(&"poisoned") { conds.push("poisoned"); }
             conds.sort_unstable();
             let mut uobj = json!({
                 "id": unit.id,
@@ -349,12 +349,12 @@ impl WebArena {
             if self.replay_version >= 19 {
                 uobj["invisible_to_heroes"] = json!(self.invisible_unseen_by_heroes(u));
             }
-            if self.replay_version >= 31 {
+            if self.replay_version >= 40 {
                 if let Some(form) = f.wild_shape_form(u) {
                     uobj["wild_shape_form"] = json!(form);
                 }
             }
-            if self.replay_version >= 34 {
+            if self.replay_version >= 40 {
                 uobj["melee_ft"] = json!(unit.t.melee_ft);
                 uobj["cells"] = json!(f.unit_cells(u).into_iter().map(|(cx, cy)| [cx, cy]).collect::<Vec<_>>());
             }
@@ -363,7 +363,7 @@ impl WebArena {
         let visible_actor = actor.filter(|&u| self.replay_version < 19 || !self.concealed_from_heroes(u));
         let base_res = match visible_actor {
             Some(u) => {
-                let incap_zero = self.replay_version >= 34 && f.units[u].incapacitated();
+                let incap_zero = self.replay_version >= 40 && f.units[u].incapacitated();
                 json!({
                     "action": if incap_zero { 0 } else { f.units[u].action },
                     "bonus_action": if incap_zero { 0 } else { f.units[u].bonus },
@@ -386,7 +386,7 @@ impl WebArena {
             "log_id": self.log_counter,
             "forces": self.forces_view(),
         });
-        if self.replay_version >= 29 {
+        if self.replay_version >= 40 {
             if let Some(m) = snap.as_object_mut() {
                 m.insert("zones".into(), json!(self.zones_view()));
             }
@@ -415,7 +415,7 @@ impl WebArena {
             m.insert("controlled_by".into(), json!(controlled_by));
             m.insert("initiative_roll".into(), json!(self.initiative_rolls.get(&ru.id)));
             m.insert("initiative".into(), json!(null));
-            if self.replay_version >= 2 {
+            if self.replay_version >= 19 {
                 m.insert("base_id".into(), json!(cm.model_key));
             }
             let lvl = ru.t.level;
@@ -435,7 +435,7 @@ impl WebArena {
             if let Some((_, cls, sub)) = present_text::hero_class_meta(&ru.t.base_id) {
                 let lvl = ru.t.level;
                 let sub = if lvl < 3 { None } else { match &*ru.t.base_id { "mara" => Some("champion"), "ilyra" => Some("evoker"), _ => sub } };
-                if self.replay_version >= 2 {
+                if self.replay_version >= 19 {
                     m.insert("base_id".into(), json!(&*ru.t.base_id));
                 }
                 let mut classes = Map::new();
@@ -449,7 +449,7 @@ impl WebArena {
         if let Some((x, y)) = position {
             m.insert("x".into(), json!(x));
             m.insert("y".into(), json!(y));
-            if self.replay_version >= 22 {
+            if self.replay_version >= 40 {
                 let sz = i32::from(ru.t.token_size);
                 let mut cells = Vec::with_capacity((sz * sz) as usize);
                 for ox in 0..sz {
@@ -460,7 +460,7 @@ impl WebArena {
                 m.insert("cells".into(), json!(cells));
             }
         }
-        if self.replay_version >= 22 {
+        if self.replay_version >= 40 {
             m.insert("token_size".into(), json!(ru.t.token_size));
             if ru.t.climb_speed > 0 {
                 m.insert("climb_speed".into(), json!(ru.t.climb_speed));
@@ -502,8 +502,8 @@ impl WebArena {
         let ac = f.armor_class(u);
         let controlled_by = if self.human_controlled_fight(u) { "human" } else { "ai" };
         let mut conds: Vec<&str> = unit.statuses.iter().map(|s| s.name()).collect();
-        if self.replay_version >= 9 && unit.poisoned() && !conds.contains(&"poisoned") { conds.push("poisoned"); }
-        if self.replay_version >= 18 && f.is_restrained(u) && !conds.contains(&"restrained") { conds.push("restrained"); }
+        if self.replay_version >= 19 && unit.poisoned() && !conds.contains(&"poisoned") { conds.push("poisoned"); }
+        if self.replay_version >= 19 && f.is_restrained(u) && !conds.contains(&"restrained") { conds.push("restrained"); }
         conds.sort_unstable();
 
         let mut m = Map::new();
@@ -533,7 +533,7 @@ impl WebArena {
         m.insert("initiative".into(), if self.in_setup { json!(null) } else { json!(unit.initiative) });
         if let Some(ref cm) = ru.custom {
             let lvl = ru.t.level;
-            if self.replay_version >= 2 {
+            if self.replay_version >= 19 {
                 m.insert("base_id".into(), json!(cm.model_key));
             }
             let mut classes = Map::new();
@@ -546,7 +546,7 @@ impl WebArena {
         } else if let Some((_, cls, sub)) = present_text::hero_class_meta(&ru.t.base_id) {
             let lvl = ru.t.level;
             let sub = if lvl < 3 { None } else { match &*ru.t.base_id { "mara" => Some("champion"), "ilyra" => Some("evoker"), _ => sub } };
-            if self.replay_version >= 2 {
+            if self.replay_version >= 19 {
                 m.insert("base_id".into(), json!(&*ru.t.base_id));
             }
             let mut classes = Map::new();
@@ -559,8 +559,8 @@ impl WebArena {
         if include_pos {
             m.insert("x".into(), json!(unit.pos.0));
             m.insert("y".into(), json!(unit.pos.1));
-            if self.replay_version >= 22 {
-                let sz = i32::from(if self.replay_version >= 23 {
+            if self.replay_version >= 40 {
+                let sz = i32::from(if self.replay_version >= 40 {
                     f.effective_token_size(u)
                 } else {
                     ru.t.token_size
@@ -574,7 +574,7 @@ impl WebArena {
                 m.insert("cells".into(), json!(cells));
             }
         }
-        if self.replay_version >= 22 {
+        if self.replay_version >= 40 {
             m.insert("token_size".into(), json!(ru.t.token_size));
             if ru.t.climb_speed > 0 {
                 m.insert("climb_speed".into(), json!(ru.t.climb_speed));
@@ -586,7 +586,7 @@ impl WebArena {
         m.insert("model".into(), present_text::model_recipe(model_id));
         m.insert("marks".into(), json!(self.unit_marks(u)));
         m.insert("str_loss".into(), json!(unit.str_drain.unwrap_or(0)));
-        if self.replay_version >= 31 {
+        if self.replay_version >= 40 {
             if let Some(form) = f.wild_shape_form(u) {
                 m.insert("wild_shape_form".into(), json!(form));
             }
@@ -594,10 +594,10 @@ impl WebArena {
                 m.insert("temp_hp".into(), json!(unit.temp_hp));
             }
         }
-        if self.replay_version >= 34 {
+        if self.replay_version >= 40 {
             m.insert("melee_ft".into(), json!(unit.t.melee_ft));
         }
-        let sheet_opt = if self.replay_version >= 35 && f.wild_shape_form(u).is_some() {
+        let sheet_opt = if self.replay_version >= 40 && f.wild_shape_form(u).is_some() {
             let form = f.wild_shape_form(u).unwrap();
             Some(present_text::wild_shape_sheet_for_replay(form, &unit.t, hp, ac, unit.temp_hp, self.replay_version))
         } else if let Some(ref cm) = ru.custom {
@@ -606,8 +606,8 @@ impl WebArena {
             present_text::unit_sheet_for_replay(&ru.content, ru.t.pc, hp, ac, self.replay_version)
         };
         if let Some(mut sheet) = sheet_opt {
-            if self.replay_version >= 8 && unit.str_drain.unwrap_or(0) > 0 {
-                if self.replay_version >= 9 {
+            if self.replay_version >= 19 && unit.str_drain.unwrap_or(0) > 0 {
+                if self.replay_version >= 19 {
                     if let Some(features) = sheet["features"].as_array_mut() {
                         for (atk, def) in unit.t.attacks.iter().enumerate().filter(|(_, d)| !d.thrown) {
                             let name = present_text::title_words(def.name);
@@ -770,15 +770,15 @@ impl WebArena {
                 payload["divine_sense"] = json!({ "creatures": targets, "sites": sites });
             }
         }
-        if self.replay_version >= 29 {
+        if self.replay_version >= 40 {
             if let Some(obj) = payload.as_object_mut() {
                 obj.insert("zones".into(), json!(self.zones_view()));
             }
         }
-        if self.replay_version >= 32 {
+        if self.replay_version >= 40 {
             payload["replay_version"] = json!(self.replay_version);
         }
-        if self.replay_version >= 36 {
+        if self.replay_version >= 40 {
             if let Some(f) = &self.fight {
                 let prefs: serde_json::Map<String, Value> = f.units.iter()
                     .filter(|u| u.team == 0 || f.web_manual_monsters)

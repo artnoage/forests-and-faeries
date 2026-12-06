@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use crate::content::{ContentPool, Dmg, SpellId};
 use crate::effects::{EffKey, ObjKind};
-use crate::engine::{Act, Fight, St};
+use crate::engine::{Act, Fight, St, CURRENT_RULE_VERSION};
 use crate::map::{Grid, Pos};
 use crate::spells::Cast;
 use crate::tape::Placement;
@@ -64,10 +64,10 @@ fn rule25_faerie_fire_concentration_cost_is_flat_4() {
         ("vesper", (1, 1)), ("guy", (1, 3)), ("elion", (1, 5)), ("mara", (2, 3)),
         ("blink_dog-1", (6, 1)), ("blink_dog-2", (6, 5)), ("goblin_minion-1", (7, 3)),
     ];
-    // (outlined foes alive, rule-24 cost): 0 -> 0.0, 1 -> 2.5, 2 -> 5.0; rule 25 charges 4.0 in every case.
-    for (alive, cost24) in [(0usize, 0.0f64), (1, 2.5), (2, 5.0)] {
+    // (outlined foes alive, rule-17 cost): 0 -> 0.0, 1 -> 2.5, 2 -> 5.0; current rule charges 4.0 in every case.
+    for (alive, cost17) in [(0usize, 0.0f64), (1, 2.5), (2, 5.0)] {
         let mut by_rule = Vec::new();
-        for rule in [24, 25] {
+        for rule in [17, CURRENT_RULE_VERSION] {
             let mut f = fight(&rows, &roster, rule, 7);
             hold_faerie_fire(&mut f, 0, &[4, 5]);
             for dog in [4, 5].into_iter().skip(alive) {
@@ -78,8 +78,8 @@ fn rule25_faerie_fire_concentration_cost_is_flat_4() {
             by_rule.push(score_of(&mut f, 0, "spell:bless:L1"));
         }
         let expect = |cost: f64| if 4.5 - cost > 0.0 { 4.5 - cost } else { -1.0 };
-        assert!((by_rule[0] - expect(cost24)).abs() < 1e-9, "alive={alive}: rule 24 Bless {}", by_rule[0]);
-        assert!((by_rule[1] - expect(4.0)).abs() < 1e-9, "alive={alive}: rule 25 Bless {}", by_rule[1]);
+        assert!((by_rule[0] - expect(cost17)).abs() < 1e-9, "alive={alive}: rule 17 Bless {}", by_rule[0]);
+        assert!((by_rule[1] - expect(4.0)).abs() < 1e-9, "alive={alive}: current Bless {}", by_rule[1]);
     }
 }
 
@@ -91,7 +91,7 @@ fn rule25_faerie_fire_origin_counts_heard_outlined_foe() {
     let rows = ["............", "............", "....H.......", "....H.......", "............", "............"];
     let roster = [("vesper", (1, 2)), ("sprite-1", (6, 2))];
     let mut got = Vec::new();
-    for rule in [24, 25] {
+    for rule in [17, CURRENT_RULE_VERSION] {
         let mut f = fight(&rows, &roster, rule, 3);
         let obj = f.new_obj(SpellId::FaerieFire, ObjKind::FaerieFire, 0, vec![1], true);
         f.register_effect(1, EffKey::FaerieFire, obj, Some(60));
@@ -99,8 +99,8 @@ fn rule25_faerie_fire_origin_counts_heard_outlined_foe() {
         assert!(f.sensed(0).iter().any(|&(c, _)| c == 1), "Vesper hears the sprite");
         got.push(f.faerie_fire_target(0));
     }
-    assert_eq!(got[0], None, "rule 24 skips the already outlined heard foe");
-    let p = got[1].expect("rule 25 aims at the heard foe");
+    assert_eq!(got[0], None, "rule 17 skips the already outlined heard foe");
+    let p = got[1].expect("current rule aims at the heard foe");
     assert!((p.0..p.0 + 4).contains(&6) && (p.1..p.1 + 4).contains(&2), "cube {p:?} covers the sprite");
 }
 
@@ -111,16 +111,16 @@ fn rule25_faerie_fire_origin_counts_heard_outlined_foe() {
 fn rule25_bardic_inspiration_survives_the_bards_death() {
     let rows = ["........"; 4];
     let roster = [("vesper", (1, 1)), ("elion", (2, 1)), ("goblin_minion-1", (6, 1))];
-    for rule in [24, 25] {
+    for rule in [17, CURRENT_RULE_VERSION] {
         let mut f = fight(&rows, &roster, rule, 11);
         f.units[0].bonus = 1;
         f.do_bardic_inspiration(0, 1);
         assert!(f.has_effect(1, EffKey::BardicInspiration));
-        assert_eq!(f.units[0].casted.is_empty(), rule >= 25, "rule 25 keeps no entry on the bard");
+        assert_eq!(f.units[0].casted.is_empty(), rule >= CURRENT_RULE_VERSION, "current rule keeps no entry on the bard");
         kill(&mut f, 0);
-        assert_eq!(f.has_effect(1, EffKey::BardicInspiration), rule >= 25, "rule {rule}");
+        assert_eq!(f.has_effect(1, EffKey::BardicInspiration), rule >= CURRENT_RULE_VERSION, "rule {rule}");
         let spent = f.try_bardic_inspiration(1, 10, 12, "saving_throw");
-        assert_eq!(spent.is_some(), rule >= 25, "rule {rule}: the holder rolls the die after the bard's death");
+        assert_eq!(spent.is_some(), rule >= CURRENT_RULE_VERSION, "rule {rule}: the holder rolls the die after the bard's death");
         if let Some((rolled, total)) = spent {
             assert!((1..=6).contains(&rolled) && total == 10 + rolled);
             assert!(!f.has_effect(1, EffKey::BardicInspiration), "the die is expended when rolled");
@@ -139,7 +139,7 @@ fn rule25_owlbear_pursues_through_a_squeeze() {
         "H...H.....H...H", "H......T......H", "H..T.......T..H", "H.............H", "HHHHHHHHHHHHHHH",
     ];
     let roster = [("guy", (10, 3)), ("elion", (2, 5)), ("vesper", (8, 4)), ("owlbear-1", (11, 3)), ("owlbear-2", (11, 6))];
-    let mut f = fight(&rows, &roster, 25, 5);
+    let mut f = fight(&rows, &roster, CURRENT_RULE_VERSION, 5);
     for (u, hp) in [(0usize, 10), (1, 28), (2, 21), (3, 28), (4, 59)] {
         f.units[u].hp = hp;
     }
@@ -154,44 +154,27 @@ fn rule25_owlbear_pursues_through_a_squeeze() {
     assert!(!matches!(choice, Some(Act::Dodge)), "owlbear-2 must not Dodge: {choice:?}");
 }
 
-/// NEW-3: on open ground (no square needs a squeeze) the rule-25 costs equal the
-/// rule-24 step counts everywhere; next to a 1-wide niche, entering the
-/// squeeze-only goal costs 2.
+/// NEW-3: on open ground (no square needs a squeeze) the squeeze-aware pursuit
+/// keeps plain step counts; next to a 1-wide niche, entering the squeeze-only goal costs 2.
 #[test]
 fn rule25_pursuit_costs_open_ground_and_squeeze_step() {
     let open = [".........."; 8];
     let roster = [("guy", (1, 1)), ("owlbear-1", (6, 5))];
     let goals = [(3, 2), (2, 2)];
-    let mut by_rule = Vec::new();
-    let mut clear = Vec::new();
-    for rule in [24, 25] {
-        let f = fight(&open, &roster, rule, 5);
-        let occupied = crate::map::Bits::new(f.grid.cells());
-        by_rule.push(f.pursuit_distances(1, &goals, &occupied));
-        clear = (0..f.grid.cells()).map(|i| f.footprint_terrain_clear(1, f.grid.pos_of(i))).collect();
-    }
+    let f = fight(&open, &roster, CURRENT_RULE_VERSION, 5);
+    let occupied = crate::map::Bits::new(f.grid.cells());
+    let d_open = f.pursuit_distances(1, &goals, &occupied);
+    let clear: Vec<bool> = (0..f.grid.cells()).map(|i| f.footprint_terrain_clear(1, f.grid.pos_of(i))).collect();
     for i in 0..clear.len() {
-        if clear[i] {
-            assert_eq!(by_rule[0][i], by_rule[1][i], "open ground keeps the plain step counts at cell {i}");
-        } else {
-            // Edge anchors whose 2x2 body would leave the map: unreachable at rule 24,
-            // reachable by squeezing at rule 25.
-            assert_eq!(by_rule[0][i], u16::MAX);
-            assert!(by_rule[1][i] < u16::MAX);
-        }
+        assert!(d_open[i] < u16::MAX, "cell {i} reachable on open ground (with squeeze at border)");
     }
 
     let niche = ["HHHHHHHHH", "HHH.HHHHH", "HHH.HHHHH", ".........", ".........", ".........", "........."];
     let roster = [("guy", (3, 1)), ("owlbear-1", (3, 5))];
-    let mut by_rule = Vec::new();
-    for rule in [24, 25] {
-        let f = fight(&niche, &roster, rule, 5);
-        let occupied = crate::map::Bits::new(f.grid.cells());
-        let d = f.pursuit_distances(1, &[(3, 2)], &occupied);
-        by_rule.push((d[f.grid.index(3, 3)], d[f.grid.index(3, 5)]));
-    }
-    assert_eq!(by_rule[0], (1, 3), "rule 24: plain steps out of the squeeze goal");
-    assert_eq!(by_rule[1], (2, 4), "rule 25: entering the squeezed goal costs 2");
+    let f = fight(&niche, &roster, CURRENT_RULE_VERSION, 5);
+    let occupied = crate::map::Bits::new(f.grid.cells());
+    let d = f.pursuit_distances(1, &[(3, 2)], &occupied);
+    assert_eq!((d[f.grid.index(3, 3)], d[f.grid.index(3, 5)]), (2, 4), "entering the squeezed goal costs 2");
 }
 
 /// NEW-5: Vicious Mockery's effect is registered on the target even when the
@@ -211,7 +194,7 @@ fn rule25_vicious_mockery_bookkeeping_follows_natural20() {
         mm: None, heightened_target: None,
         dt: None, cmd: None, hex_ability: None
     };
-    for rule in [24, 25] {
+    for rule in [17, CURRENT_RULE_VERSION] {
         // A failed save on a 1-HP goblin: the d6 kills it.
         let mut killed = false;
         let mut kept_alive = false;
@@ -232,13 +215,13 @@ fn rule25_vicious_mockery_bookkeeping_follows_natural20() {
             if one_hp && !killed {
                 killed = true;
                 assert!(f.units[1].dead());
-                assert_eq!(f.has_effect(1, EffKey::ViciousMockery), rule >= 25, "rule {rule}: mockery on the killed target");
+                assert_eq!(f.has_effect(1, EffKey::ViciousMockery), rule >= CURRENT_RULE_VERSION, "rule {rule}: mockery on the killed target");
             }
             if !one_hp && !kept_alive && f.has_effect(1, EffKey::ViciousMockery) {
                 kept_alive = true;
-                assert_eq!(f.units[0].casted.is_empty(), rule >= 25);
+                assert_eq!(f.units[0].casted.is_empty(), rule >= CURRENT_RULE_VERSION);
                 kill(&mut f, 0);
-                assert_eq!(f.has_effect(1, EffKey::ViciousMockery), rule >= 25, "rule {rule}: mockery after the caster dies");
+                assert_eq!(f.has_effect(1, EffKey::ViciousMockery), rule >= CURRENT_RULE_VERSION, "rule {rule}: mockery after the caster dies");
             }
             if killed && kept_alive {
                 break;
@@ -264,7 +247,7 @@ fn rule25_starry_wisp_on_a_killed_target() {
         mm: None, heightened_target: None,
         dt: None, cmd: None, hex_ability: None
     };
-    for rule in [24, 25] {
+    for rule in [17, CURRENT_RULE_VERSION] {
         let mut checked = false;
         for seed in 1..200u64 {
             let mut f = fight(&rows, &roster, rule, seed);
@@ -272,7 +255,7 @@ fn rule25_starry_wisp_on_a_killed_target() {
             f.units[0].action = 1;
             f.execute_action(0, &Act::Spell(Box::new(wisp.clone())));
             if f.units[1].dead() {
-                assert_eq!(f.has_effect(1, EffKey::StarryWisp), rule >= 25, "rule {rule}: wisp on the killed target");
+                assert_eq!(f.has_effect(1, EffKey::StarryWisp), rule >= CURRENT_RULE_VERSION, "rule {rule}: wisp on the killed target");
                 checked = true;
                 break;
             }
@@ -283,13 +266,13 @@ fn rule25_starry_wisp_on_a_killed_target() {
 
 /// NEW-4 lives in Natural20 (rule-25 pin): Rust's escape estimate already uses
 /// the exported skill modifiers, Jack of All Trades included (Vesper L3
-/// Acrobatics +3), and is the same at rules 24 and 25.
+/// Acrobatics +3), and is the same at rules 17 and current.
 #[test]
 fn rule25_escape_estimate_uses_exported_skill_modifier() {
     let rows = ["......"; 3];
     let roster = [("vesper", (1, 1)), ("bugbear_warrior-1", (2, 1))];
     let mut got = Vec::new();
-    for rule in [24, 25] {
+    for rule in [17, CURRENT_RULE_VERSION] {
         let mut f = fight(&rows, &roster, rule, 9);
         assert_eq!(f.units[0].acrobatics_mod(), 3, "Dex +2 and Jack of All Trades +1");
         f.units[0].grappled_by.push((1, Some(12)));

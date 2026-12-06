@@ -22,8 +22,8 @@ impl WebArena {
         if budget <= 0 || f.units[actor].riding.is_some() {
             return Vec::new();
         }
-        if self.replay_version >= 3 {
-            let masked = if self.replay_version >= 8 && f.units[actor].team == 0 {
+        if self.replay_version >= 19 {
+            let masked = if self.replay_version >= 19 && f.units[actor].team == 0 {
                 (0..f.units.len()).filter(|&i| self.concealed_from_heroes(i)).fold(0, |m, i| m | 1 << i)
             } else { 0 };
             return crate::batch::movement_paths(f, actor, masked, false, None).into_iter().map(Act::Move).collect();
@@ -166,13 +166,13 @@ impl WebArena {
                         if def.save_immune && f.units[t].save_immune_to.contains(&(actor, def.name)) {
                             continue;
                         }
-                        if f.rule_version() >= 30 && f.is_charmed_by(actor, t) {
+                        if f.rule_version() >= 37 && f.is_charmed_by(actor, t) {
                             continue;
                         }
                         visible_target_squares.extend(f.unit_cells(t));
                         non_spell.push(Act::Attack { atk: ai, target: t, reaction: false });
-                        if self.replay_version >= 35
-                            && f.rule_version() >= 32
+                        if self.replay_version >= 40
+                            && f.rule_version() >= 37
                             && f.units[actor].t.cunning_strike
                             && f.preview_sneak_attack_eligible(actor, t, ai)
                         {
@@ -190,7 +190,7 @@ impl WebArena {
                     if self.replay_version >= 19 {
                         if def.save_attack.is_none() && !def.no_damage {
                             let here = f.units[actor].pos;
-                            let span = i32::from(if self.replay_version >= 23 {
+                            let span = i32::from(if self.replay_version >= 40 {
                                 f.effective_token_size(actor)
                             } else {
                                 f.units[actor].t.token_size
@@ -229,15 +229,15 @@ impl WebArena {
                 }
 
                 f.mount_action_candidates(actor, &mut non_spell, true);
-                if f.rule_version >= 34 {
+                if f.rule_version >= 37 {
                     f.steed_bonus_candidates(actor, &mut non_spell, true);
                 }
                 let unit = &f.units[actor];
                 if unit.action > 0 {
                     non_spell.push(Act::Dodge);
                     non_spell.push(Act::Dash);
-                    if f.rule_version() >= 6 { non_spell.push(Act::Disengage); }
-                    if f.rule_version() >= 16 {
+                    if f.rule_version() >= 17 { non_spell.push(Act::Disengage); }
+                    if f.rule_version() >= 17 {
                         if f.units[actor].t.pc {
                             for t in 0..f.units.len() {
                                 if t != actor
@@ -245,8 +245,8 @@ impl WebArena {
                                     && !f.units[t].dead()
                                     && f.units[t].unconscious()
                                     && !f.units[t].has(St::Stable)
-                                    && (f.rule_version() < 32 || f.units[t].hp <= 0)
-                                    && (f.dist(actor, t) == 1 || (f.rule_version() >= 28 && f.dist(actor, t) == 0))
+                                    && (f.rule_version() < 37 || f.units[t].hp <= 0)
+                                    && (f.dist(actor, t) == 1 || (f.rule_version() >= 37 && f.dist(actor, t) == 0))
                                     && f.can_see(actor, t)
                                 {
                                     non_spell.push(Act::FirstAid { target: t });
@@ -267,7 +267,7 @@ impl WebArena {
                 if unit.t.second_wind_uses > 0
                     && unit.bonus > 0
                     && unit.second_wind_count > 0
-                    && (unit.hp < f.max_hp_of(actor) || (f.rule_version() >= 23 && unit.t.tactical_shift))
+                    && (unit.hp < f.max_hp_of(actor) || (f.rule_version() >= 37 && unit.t.tactical_shift))
                 {
                     non_spell.push(Act::SecondWind);
                 }
@@ -297,7 +297,7 @@ impl WebArena {
                     non_spell.push(Act::HideBonus);
                 }
                 let speed = f.speed_of(actor);
-                let stand_mv = if f.rule_version() >= 23 {
+                let stand_mv = if f.rule_version() >= 37 {
                     f.units[actor].stand_movement()
                 } else {
                     f.units[actor].available_movement()
@@ -309,23 +309,23 @@ impl WebArena {
                     f.feature_candidates(actor, &mut non_spell);
                     f.barbarian_candidates(actor, &mut non_spell);
                     non_spell.extend(f.bardic_inspiration_candidates(actor));
-                    if f.rule_version() >= 27 {
+                    if f.rule_version() >= 37 {
                         f.font_of_inspiration_candidates(actor, &mut non_spell);
                         f.shake_awake_candidates(actor, &mut non_spell);
                     }
-                    if f.rule_version() >= 28 {
+                    if f.rule_version() >= 37 {
                         f.push_rule28_candidates(actor, &mut non_spell);
                     }
-                    if f.rule_version() >= 29 {
+                    if f.rule_version() >= 37 {
                         f.add_druid_actions(actor, &mut non_spell);
                         non_spell.retain(|a| !matches!(a, Act::LandsAid { .. }));
                         non_spell.extend(f.human_lands_aid_candidates(actor));
                     }
-                    if f.rule_version() >= 33 {
+                    if f.rule_version() >= 37 {
                         f.push_rule33_human_candidates(actor, &mut non_spell);
                     }
                 }
-                if self.replay_version >= 32 && self.monster_control == "manual" {
+                if self.replay_version >= 40 && self.monster_control == "manual" {
                     f.npc_special_candidates(actor, &mut non_spell, true);
                 }
                 non_spell.retain(|a| !matches!(a, Act::DragonsBreathExhale));
@@ -365,7 +365,7 @@ impl WebArena {
                 raw_cands.push(HumanCandidate { act: m, exhale_aim: None });
             }
             // 5. Rule 33 / Web v36: enforce Command (Flee / Approach / etc.) on manual turns too!
-            if self.replay_version >= 36 {
+            if self.replay_version >= 40 {
                 let f = self.fight.as_ref().unwrap();
                 if f.units[actor].command_word.is_some() {
                     let mut acts: Vec<Act> = raw_cands.iter().map(|c| c.act.clone()).collect();
@@ -784,13 +784,13 @@ impl WebArena {
 
             // Earlier recordings filtered aim points by actual enemy occupancy.
             // Current players can aim at any legal square without learning who is hidden there.
-            if let Some(pt) = point.filter(|_| self.replay_version < 7) {
+            if let Some(pt) = point.filter(|_| self.replay_version < 19) {
                 if matches!(cand.act, Act::Spell(_) | Act::DragonsBreathExhale) && spell_opt != Some(SpellId::DragonsBreath) {
                     if let Some((_, cells)) = self.action_area_info(actor, &cand.act, Some(pt)) {
                         let f = self.fight.as_ref().unwrap();
                         let has_foe = cells.iter().any(|&[x, y]| {
                             f.token_at((x, y))
-                                .map_or(false, |e| e != actor && f.opposing(actor, e) && (self.replay_version < 3 || !f.units[e].dead()))
+                                .map_or(false, |e| e != actor && f.opposing(actor, e) && (self.replay_version < 19 || !f.units[e].dead()))
                         });
                         if !has_foe {
                             continue;
@@ -874,7 +874,7 @@ impl WebArena {
             "steed_fey_step" => "Fey Step".into(),
             "sacred_weapon_attack" => "Sacred Weapon".to_string(),
             "dismiss_sacred_weapon" => "Dismiss Sacred Weapon".to_string(),
-            "preserve_life" if self.replay_version >= 7 => {
+            "preserve_life" if self.replay_version >= 19 => {
                 if let Act::PreserveLife(alloc) = &cand.act {
                     let splits = alloc.iter().map(|&(target, hp)| format!("{} +{hp} HP", self.unit_display_name(target)))
                         .collect::<Vec<_>>().join(", ");
@@ -916,7 +916,7 @@ impl WebArena {
             Act::AdrenalineRush => label = "Adrenaline Rush (Bonus: Dash + Temp HP)".into(),
             Act::TwoWeaponAttack { atk, nick, .. } => {
                 let w = present_text::title_words(weapon);
-                let is_thrown = self.replay_version >= 36
+                let is_thrown = self.replay_version >= 40
                     && self.fight.as_ref().is_some_and(|f| f.units[actor].t.attacks.get(*atk).is_some_and(|a| a.thrown));
                 label = match (is_thrown, *nick) {
                     (true, true) => format!("{w} (thrown, Nick)"),
@@ -941,7 +941,7 @@ impl WebArena {
                 };
             }
             Act::Hide => label = "Hide (Action)".into(),
-            Act::Spell(c) if self.replay_version >= 36 && c.spell == SpellId::Command => {
+            Act::Spell(c) if self.replay_version >= 40 && c.spell == SpellId::Command => {
                 if let Some(word) = c.cmd {
                     label = format!("Command ({})", present_text::title_words(word.key()));
                 }
@@ -1029,30 +1029,30 @@ impl WebArena {
             _ => {}
         }
 
-        if self.replay_version >= 7 {
+        if self.replay_version >= 19 {
             if self.replay_version < 19 {
                 if let Act::BlindAttack { square: (x, y), heard, .. } = &cand.act {
                     let sense = if *heard { "heard" } else { "last known" };
                     label.push_str(&format!(" at unseen square {x},{y} ({sense})"));
                 }
             }
-            if let Some(c) = spell_opt.filter(|c| matches!(c.spell, SpellId::ChromaticOrb | SpellId::SorcerousBurst) || self.replay_version >= 8 && c.spell == SpellId::DragonsBreath || self.replay_version >= 29 && c.spell == SpellId::ProtectionFromEnergy) {
+            if let Some(c) = spell_opt.filter(|c| matches!(c.spell, SpellId::ChromaticOrb | SpellId::SorcerousBurst) || self.replay_version >= 19 && c.spell == SpellId::DragonsBreath || self.replay_version >= 40 && c.spell == SpellId::ProtectionFromEnergy) {
                 if let Some(dt) = c.dt { label.push_str(&format!(" ({})", dt.name())); }
             }
         }
-        if self.replay_version >= 6 && spell_key == Some("mage_armor") {
+        if self.replay_version >= 19 && spell_key == Some("mage_armor") {
             let f = self.fight.as_ref().unwrap();
             if targets.first().is_some_and(|&t| f.has_spell_effect(t, EffKey::AcOverride, SpellId::MageArmor)) {
                 label.push_str(" (already active)");
             }
         }
-        if self.replay_version >= 29 && spell_key == Some("lesser_restoration") {
+        if self.replay_version >= 40 && spell_key == Some("lesser_restoration") {
             let f = self.fight.as_ref().unwrap();
             if targets.first().is_some_and(|&t| !f.units[t].has(St::Paralyzed) && !f.units[t].poisoned()) {
                 label.push_str(" (no curable condition)");
             }
         }
-        if self.replay_version >= 29 && matches!(cand.act, Act::TurnUndead) {
+        if self.replay_version >= 40 && matches!(cand.act, Act::TurnUndead) {
             let f = self.fight.as_ref().unwrap();
             let visible_undead = f.turn_undead_targets(actor).into_iter().filter(|&t| {
                 f.opposing(actor, t)
@@ -1065,12 +1065,12 @@ impl WebArena {
         }
 
         let f = self.fight.as_ref().unwrap();
-        let ray = spell_opt.filter(|c| (15..35).contains(&self.replay_version) && c.spell == SpellId::ScorchingRay).map(|c| {
+        let ray = spell_opt.filter(|c| self.replay_version == 19 && c.spell == SpellId::ScorchingRay).map(|c| {
             let number = f.pending_rays(actor).map_or(1, |rays| rays.next);
             (number, crate::spells::ScorchingRays::count(c.at_level))
         });
         let mut aid_no_hp = Vec::new();
-        if let Some(c) = spell_opt.filter(|c| self.replay_version >= 15 && c.spell == SpellId::Aid) {
+        if let Some(c) = spell_opt.filter(|c| self.replay_version >= 19 && c.spell == SpellId::Aid) {
             let bonus = 5 * (1 + (c.at_level - 2).max(0));
             for &t in targets {
                 if f.units[t].hp == 0 && f.aid_effect(t).is_some_and(|old| old >= bonus) {
@@ -1110,10 +1110,10 @@ impl WebArena {
             "spell" if ray.is_some_and(|(number, _)| number > 1) => "part of the same cast".to_string(),
             "move" => {
                 if let Act::Move(p) = &cand.act {
-                    let steps = if self.replay_version >= 3 {
+                    let steps = if self.replay_version >= 19 {
                         let f = self.fight.as_ref().unwrap();
                         p.iter().skip(1).map(|&q| {
-                            if self.replay_version >= 9 && f.token_at(q).is_some_and(|i| self.concealed_from_heroes(i)) {
+                            if self.replay_version >= 19 && f.token_at(q).is_some_and(|i| self.concealed_from_heroes(i)) {
                                 1 + f.units[actor].prone() as i32
                             } else { f.step_cost(actor, q) }
                         }).sum()
@@ -1154,8 +1154,8 @@ impl WebArena {
                     _ => false,
                 };
                 let bonus = npc_bonus || matches!(kind, "second_wind" | "lay_on_hands" | "spiritual_weapon_attack" | "spiritual_weapon_move" | "innate_sorcery")
-                    || (self.replay_version < 3 && kind == "dragons_breath_exhale")
-                    || (self.replay_version >= 3 && spell_opt.is_some_and(|c| c.spell.bonus_action()));
+                    || (self.replay_version < 19 && kind == "dragons_breath_exhale")
+                    || (self.replay_version >= 19 && spell_opt.is_some_and(|c| c.spell.bonus_action()));
                 let mut text = if bonus {
                     "bonus action".to_string()
                 } else if kind == "action_surge" {
@@ -1168,8 +1168,8 @@ impl WebArena {
                     "action".to_string()
                 };
                 if let Some(c) = spell_opt {
-                    if self.replay_version >= 3 && c.free {
-                        if self.replay_version >= 20 && c.spell == SpellId::RayOfSickness {
+                    if self.replay_version >= 19 && c.free {
+                        if self.replay_version >= 40 && c.spell == SpellId::RayOfSickness {
                             text.push_str(" + Abyssal Legacy free cast");
                         } else {
                             text.push_str(" + Magic Initiate free cast");
@@ -1228,7 +1228,7 @@ impl WebArena {
         }
 
         let aim = match &cand.act {
-            Act::BlindAttack { square, .. } if self.replay_version >= 7 => Some(*square),
+            Act::BlindAttack { square, .. } if self.replay_version >= 19 => Some(*square),
             Act::Move(_) | Act::MoveSteed { .. } | Act::DismountSteed { .. }
                 | Act::SteedFeyStep { .. } => dest,
             _ => point,
@@ -1259,7 +1259,7 @@ impl WebArena {
             view.insert("ray_number".into(), json!(number));
             view.insert("ray_count".into(), json!(count));
         }
-        if self.replay_version >= 35 {
+        if self.replay_version >= 40 {
             if let Some(c) = spell_opt.filter(|c| c.spell == SpellId::ScorchingRay) {
                 let mut map = Map::new();
                 for &t in &c.targets {
@@ -1276,7 +1276,7 @@ impl WebArena {
         }
         if let Some(c) = spell_opt {
             view.insert("spell".into(), json!(c.spell.key()));
-            if self.replay_version >= 10 && c.free { view.insert("free_cast".into(), json!(true)); }
+            if self.replay_version >= 19 && c.free { view.insert("free_cast".into(), json!(true)); }
             view.insert("spell_level".into(), json!(c.spell.level()));
             view.insert("at_level".into(), json!(c.at_level));
             if let Some(mm) = c.mm {
@@ -1325,12 +1325,12 @@ impl WebArena {
         }
 
         let area_aim = point.or_else(|| {
-            if self.replay_version >= 32 && spell_key == Some("ice_knife") {
+            if self.replay_version >= 40 && spell_key == Some("ice_knife") {
                 targets.first().map(|&t| self.fight.as_ref().unwrap().units[t].pos)
             } else { None }
         });
         if let Some((px, py)) = area_aim {
-            let akey = if self.replay_version >= 32 && spell_key == Some("fog_cloud") {
+            let akey = if self.replay_version >= 40 && spell_key == Some("fog_cloud") {
                 format!("fog_cloud:{}@{px},{py}", spell_opt.unwrap().at_level)
             } else {
                 format!("{}@{px},{py}", spell_key.unwrap_or(kind))
@@ -1343,10 +1343,10 @@ impl WebArena {
             if !cells.is_empty() {
                 view.insert("area".into(), json!(akey));
                 let f = self.fight.as_ref().unwrap();
-                let caught = if self.replay_version >= 3 {
+                let caught = if self.replay_version >= 19 {
                     let exclude = if matches!(&cand.act, Act::LandsAid { .. })
                         || matches!(&cand.act, Act::Spell(c) if matches!(c.spell, SpellId::AcidSplash | SpellId::Shatter | SpellId::FaerieFire))
-                        || (self.replay_version >= 36 && matches!(&cand.act, Act::Spell(c) if c.spell == SpellId::IceKnife))
+                        || (self.replay_version >= 40 && matches!(&cand.act, Act::Spell(c) if c.spell == SpellId::IceKnife))
                     {
                         None
                     } else {
@@ -1363,13 +1363,13 @@ impl WebArena {
                     }
                     occupants
                 };
-                let affected: Vec<usize> = if self.replay_version >= 32 && matches!(spell_key, Some("fog_cloud")) {
+                let affected: Vec<usize> = if self.replay_version >= 40 && matches!(spell_key, Some("fog_cloud")) {
                     Vec::new()
                 } else { caught };
                 let hits: Vec<String> = affected.iter()
-                    .filter(|&&u| f.opposing(actor, u) && (self.replay_version < 6 || !f.units[u].hidden() || f.can_see(actor, u)))
+                    .filter(|&&u| f.opposing(actor, u) && (self.replay_version < 19 || !f.units[u].hidden() || f.can_see(actor, u)))
                     .map(|&u| f.units[u].id.clone()).collect();
-                let allies: Vec<String> = if self.replay_version >= 36 {
+                let allies: Vec<String> = if self.replay_version >= 40 {
                     match &cand.act {
                         Act::LandsAid { damage_targets, .. } => damage_targets.iter()
                             .filter(|&&u| !f.opposing(actor, u))
@@ -1379,16 +1379,16 @@ impl WebArena {
                 } else {
                     affected.iter().filter(|&&u| !f.opposing(actor, u)).map(|&u| f.units[u].id.clone()).collect()
                 };
-                if self.replay_version >= 7 || !hits.is_empty() {
+                if self.replay_version >= 19 || !hits.is_empty() {
                     view.insert("hits".into(), json!(hits));
                 }
-                if self.replay_version >= 7 || !allies.is_empty() {
+                if self.replay_version >= 19 || !allies.is_empty() {
                     view.insert("allies".into(), json!(allies));
                 }
             }
         }
 
-        if self.replay_version >= 10 {
+        if self.replay_version >= 19 {
             let f = self.fight.as_ref().unwrap();
             let here = f.units[actor].pos;
             let origin = match &cand.act {
@@ -1402,7 +1402,7 @@ impl WebArena {
                     SpellId::BurningHands | SpellId::GuidingBolt | SpellId::RayOfFrost | SpellId::Firebolt
                     | SpellId::SorcerousBurst | SpellId::ScorchingRay | SpellId::ChromaticOrb
                     | SpellId::StarryWisp | SpellId::PoisonSpray => Some(here),
-                    SpellId::RayOfSickness if self.replay_version >= 20 => Some(here),
+                    SpellId::RayOfSickness if self.replay_version >= 40 => Some(here),
                     _ => None,
                 },
                 _ => None,
@@ -1419,7 +1419,7 @@ impl WebArena {
                         let from_actor = !area && (matches!(&cand.act, Act::Attack { .. } | Act::Cleave { .. } | Act::DragonsBreathExhale) || matches!(&cand.act, Act::Spell(c) if !matches!(c.spell, SpellId::AcidSplash | SpellId::SpiritualWeapon)));
                         let bonus = if area {
                             f.known_point_cover(origin, t, hidden)
-                        } else if self.replay_version >= 33 && from_actor {
+                        } else if self.replay_version >= 40 && from_actor {
                             f.known_cover_from_unit(actor, t, hidden)
                         } else {
                             f.known_cover(origin, t, hidden)
@@ -1430,7 +1430,7 @@ impl WebArena {
                 if !bonuses.is_empty() { view.insert("cover".into(), Value::Object(bonuses)); }
             }
         }
-        if self.replay_version >= 36 {
+        if self.replay_version >= 40 {
             let f = self.fight.as_ref().unwrap();
             let unit = &f.units[actor];
             match &cand.act {

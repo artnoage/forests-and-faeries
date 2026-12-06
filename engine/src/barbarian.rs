@@ -107,7 +107,7 @@ impl Fight {
         unit.raging = false;
         unit.rage_rounds = 0;
         unit.rage_extended = false;
-        if self.rule_version >= 13 {
+        if self.rule_version >= 17 {
             self.emit_web(crate::web_events::WebEv::RageEnded { target: u });
         }
     }
@@ -250,7 +250,7 @@ impl Fight {
         if let Some((atk, cands)) = &unit.cleave {
             if self.own_turn(u) && self.attack_available(u, *atk) {
                 for &t in cands {
-                    if !self.units[t].dead() && (self.rule_version < 30 || !self.is_charmed_by(u, t)) {
+                    if !self.units[t].dead() && (self.rule_version < 37 || !self.is_charmed_by(u, t)) {
                         out.push(Act::Cleave { atk: *atk, target: t });
                     }
                 }
@@ -292,7 +292,7 @@ impl Fight {
                 continue;
             }
             let (to_hit, dmg, _) = self.attack_numbers(u, ai);
-            let damage = if self.rule_version >= 18 {
+            let damage = if self.rule_version >= 37 {
                 dmg.average()
             } else {
                 0.0 + dmg.count as f64 * (dmg.sides + 1) as f64 / 2.0 + dmg.modifier as f64
@@ -308,7 +308,7 @@ impl Fight {
             0.0
         };
         let movement = unit.available_movement();
-        let reachable: Option<Vec<crate::map::Pos>> = if self.rule_version >= 32 {
+        let reachable: Option<Vec<crate::map::Pos>> = if self.rule_version >= 37 {
             let mut pts = vec![self.units[u].pos];
             let budget_sq = movement / 5;
             if budget_sq > 0 {

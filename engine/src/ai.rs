@@ -202,7 +202,7 @@ impl Fight {
                     }
                 }
                 k.at_level = c.at_level.to_string();
-                k.paid = self.rule_version >= 9 && !c.free;
+                k.paid = self.rule_version >= 17 && !c.free;
                 if let Some(cmd) = c.cmd {
                     k.mode = cmd.key();
                 }
@@ -375,7 +375,7 @@ impl Fight {
                     mem.investigate.push((loc, 0));
                 }
             }
-            if self.rule_version >= 31 {
+            if self.rule_version >= 37 {
                 // Natural20 PR #13 (`_investigate_heard_enemies`): seed investigation
                 // markers from heard opposing enemies (and track `mem.heard` so moved,
                 // seen, or dead heard enemies drop their stale markers).
@@ -456,7 +456,7 @@ impl Fight {
             if !self.attack_available(u, ai) {
                 continue;
             }
-            let berserk_nearest = if self.rule_version >= 28 && !opportunity && unit.berserk_active {
+            let berserk_nearest = if self.rule_version >= 37 && !opportunity && unit.berserk_active {
                 (0..self.units.len())
                     .filter(|&t| t != u && !self.units[t].dead() && self.can_see(u, t))
                     .map(|t| self.dist(u, t))
@@ -487,7 +487,7 @@ impl Fight {
                     continue;
                 }
                 out.push(Act::Attack { atk: ai, target: t, reaction: opportunity });
-                if self.rule_version >= 34 && !opportunity {
+                if self.rule_version >= 37 && !opportunity {
                     self.r34_sacred_attack_candidates(u, ai, t, out);
                 }
             }
@@ -500,7 +500,7 @@ impl Fight {
             || self.square_distance(origin, target) * 5 > range_ft {
             return false;
         }
-        if self.rule_version >= 15 {
+        if self.rule_version >= 17 {
             !self.grid.is_wall(origin.0, origin.1) && self.grid.corner_wall_grade(origin, target) < 4
         } else {
             self.grid.line_of_effect(origin, target)
@@ -515,10 +515,10 @@ impl Fight {
         let mut multi_pc = if token_size > 1 {
             let mut pc = PathCompute::new(&self.grid, self.units[u].prone(), self.units[u].t.fly, self.occupied_mask(u));
             pc.incorporeal = self.incorporeal(u);
-            pc.solid_wall_corners = self.rule_version >= 8;
+            pc.solid_wall_corners = self.rule_version >= 17;
             pc.token_size = token_size;
             pc.eff_size = self.effective_token_size(u);
-            pc.allow_squeeze = self.rule_version >= 21;
+            pc.allow_squeeze = self.rule_version >= 37;
             Some(pc)
         } else {
             None
@@ -562,7 +562,7 @@ impl Fight {
         {
             return false;
         }
-        if self.rule_version >= 15 {
+        if self.rule_version >= 17 {
             self.unit_cells(u).any(|c| !self.grid.is_wall(c.0, c.1) && self.grid.corner_wall_grade(c, target) < 4)
         } else {
             self.unit_cells(u).any(|c| self.grid.line_of_effect(c, target))
@@ -603,7 +603,7 @@ impl Fight {
         if unit.available_movement() <= 0 || unit.riding.is_some() {
             return;
         }
-        if self.any_large && self.rule_version >= 21 && unit.t.token_size > 1 {
+        if self.any_large && self.rule_version >= 37 && unit.t.token_size > 1 {
             self.move_candidates_r21_large(u, out);
             return;
         }
@@ -615,7 +615,7 @@ impl Fight {
                     continue;
                 }
                 let (nx, ny) = (cx + dx, cy + dy);
-                if self.rule_version < 5 && unit.t.pc && dx != 0 && dy != 0 {
+                if self.rule_version < 17 && unit.t.pc && dx != 0 && dy != 0 {
                     // no corner cutting: both orthogonal neighbours must be free
                     let a = (cx + dx, cy);
                     let b = (cx, cy + dy);
@@ -624,7 +624,7 @@ impl Fight {
                     }
                 }
                 if !self.passable(u, (nx, ny)) || !self.placeable(u, (nx, ny)) {
-                    if self.rule_version >= 26 {
+                    if self.rule_version >= 37 {
                         self.pass_through_candidate(u, (dx, dy), None, out);
                     }
                     continue;
@@ -721,7 +721,7 @@ impl Fight {
                 if !self.passable_with_size(u, (nx, ny), 0, base)
                     || !self.placeable_with_size(u, (nx, ny), 0, base)
                 {
-                    if self.rule_version >= 26 {
+                    if self.rule_version >= 37 {
                         self.pass_through_candidate(u, (dx, dy), Some(base), out);
                     }
                     continue;
@@ -779,7 +779,7 @@ impl Fight {
         if self.can_divine_sense(u) {
             acts.push(Act::DivineSense);
         }
-        if self.rule_version >= 34 && self.units[u].steed.is_some() {
+        if self.rule_version >= 37 && self.units[u].steed.is_some() {
             self.steed_bonus_candidates(u, &mut acts, false);
         }
         if let Some(sensed) = sensed {
@@ -789,12 +789,12 @@ impl Fight {
         if unit.action > 0 {
             acts.push(Act::Dodge);
             acts.push(Act::Dash);
-            if self.rule_version >= 6 { acts.push(Act::Disengage); }
+            if self.rule_version >= 17 { acts.push(Act::Disengage); }
         }
         if unit.t.second_wind_uses > 0
             && unit.bonus > 0
             && unit.second_wind_count > 0
-            && (unit.hp < self.max_hp_of(u) || (self.rule_version >= 23 && unit.t.tactical_shift))
+            && (unit.hp < self.max_hp_of(u) || (self.rule_version >= 37 && unit.t.tactical_shift))
         {
             acts.push(Act::SecondWind);
         }
@@ -811,9 +811,9 @@ impl Fight {
         }
         self.move_candidates(u, &mut acts);
         let uses_npc_pursuit = !self.units[u].t.pc
-            || (self.rule_version >= 32 && self.units[u].team == 1);
-        if self.rule_version >= 6 && uses_npc_pursuit {
-            if self.rule_version >= 26 {
+            || (self.rule_version >= 37 && self.units[u].team == 1);
+        if self.rule_version >= 17 && uses_npc_pursuit {
+            if self.rule_version >= 37 {
                 // `_compute_available_moves`: a crossing path the move
                 // autobuilder already offers (a pass-through run) once.
                 for path in crate::batch::movement_paths(self, u, 0, true, None) {
@@ -827,7 +827,7 @@ impl Fight {
         }
         // `StandAction.can`: prone, speed > 0, movement/champion_movement for half the speed (rule 23 excludes Tactical Shift)
         let speed = self.speed_of(u);
-        let stand_mv = if self.rule_version >= 23 {
+        let stand_mv = if self.rule_version >= 37 {
             self.units[u].stand_movement()
         } else {
             self.units[u].available_movement()
@@ -836,13 +836,13 @@ impl Fight {
             acts.push(Act::Stand);
         }
         if self.units[u].t.pc {
-            if self.rule_version >= 28 {
+            if self.rule_version >= 37 {
                 self.push_rule28_candidates(u, &mut acts);
             }
-            if self.rule_version >= 29 {
+            if self.rule_version >= 37 {
                 self.add_druid_actions(u, &mut acts);
             }
-            if self.rule_version >= 33 {
+            if self.rule_version >= 37 {
                 // Rule 33 standard actions are human-turn candidates (present.rs:4213), keeping GeneralArena AI parity.
             }
             self.feature_candidates(u, &mut acts);
@@ -852,7 +852,7 @@ impl Fight {
             self.shake_awake_candidates(u, &mut acts);
         }
         // v16 general combat remedies (FirstAid [PC only], EscapeGrapple, BreakFree)
-        if self.rule_version >= 16 {
+        if self.rule_version >= 17 {
             if self.units[u].action > 0 {
                 if self.units[u].t.pc {
                     for t in 0..self.units.len() {
@@ -860,8 +860,8 @@ impl Fight {
                             && !self.units[t].dead()
                             && self.units[t].unconscious()
                             && !self.units[t].has(crate::engine::St::Stable)
-                            && (self.rule_version < 32 || self.units[t].hp <= 0)
-                            && (self.dist(u, t) == 1 || (self.rule_version >= 28 && self.dist(u, t) == 0))
+                            && (self.rule_version < 37 || self.units[t].hp <= 0)
+                            && (self.dist(u, t) == 1 || (self.rule_version >= 37 && self.dist(u, t) == 0))
                             && self.can_see(u, t)
                         {
                             acts.push(Act::FirstAid { target: t });
@@ -1112,7 +1112,7 @@ impl Fight {
                 let (x, y) = self.grid.pos_of(i);
                 for nx in x - 1..=x + 1 {
                     for ny in y - 1..=y + 1 {
-                        if !self.grid.in_bounds(nx, ny) || (!self.incorporeal(u) && self.grid.is_wall(nx, ny)) || (self.rule_version >= 5 && !self.step_clears_corner(u, (x, y), (nx, ny))) {
+                        if !self.grid.in_bounds(nx, ny) || (!self.incorporeal(u) && self.grid.is_wall(nx, ny)) || (self.rule_version >= 17 && !self.step_clears_corner(u, (x, y), (nx, ny))) {
                             continue;
                         }
                         let j = self.grid.index(nx, ny);
@@ -1143,7 +1143,7 @@ impl Fight {
                 let (x, y) = self.grid.pos_of(i);
                 for nx in x - 1..=x + 1 {
                     for ny in y - 1..=y + 1 {
-                        if !self.grid.in_bounds(nx, ny) || (!self.incorporeal(u) && self.grid.is_wall(nx, ny)) || (self.rule_version >= 5 && !self.step_clears_corner(u, (x, y), (nx, ny))) {
+                        if !self.grid.in_bounds(nx, ny) || (!self.incorporeal(u) && self.grid.is_wall(nx, ny)) || (self.rule_version >= 17 && !self.step_clears_corner(u, (x, y), (nx, ny))) {
                             continue;
                         }
                         let j = self.grid.index(nx, ny);
@@ -1157,7 +1157,7 @@ impl Fight {
             return;
         }
         let base_sz = self.units[u].t.token_size;
-        let r25 = self.rule_version >= 25;
+        let r25 = self.rule_version >= 37;
         if r25 && !self.incorporeal(u) {
             self.pursuit_costs_squeezing(u, base_sz, distances, queue, occupied);
             return;
@@ -1172,7 +1172,7 @@ impl Fight {
             for nx in x - 1..=x + 1 {
                 for ny in y - 1..=y + 1 {
                     if !self.footprint_terrain_clear(u, (nx, ny))
-                        || (self.rule_version >= 5 && !self.step_clears_corner(u, (x, y), (nx, ny)))
+                        || (self.rule_version >= 17 && !self.step_clears_corner(u, (x, y), (nx, ny)))
                     {
                         continue;
                     }
@@ -1226,7 +1226,7 @@ impl Fight {
                 for ny in y - 1..=y + 1 {
                     if !grid.in_bounds(nx, ny)
                         || grid.is_wall(nx, ny)
-                        || (self.rule_version >= 5 && !self.step_clears_corner(u, (x, y), (nx, ny)))
+                        || (self.rule_version >= 17 && !self.step_clears_corner(u, (x, y), (nx, ny)))
                     {
                         continue;
                     }
@@ -1278,9 +1278,9 @@ impl Fight {
         let mut kind_enemy = !targets.is_empty();
         let mut kind_investigate = false;
         let uses_npc_pursuit = !self.units[u].t.pc
-            || (self.rule_version >= 32 && self.units[u].team == 1);
-        let sense_pursuit = self.rule_version >= 5 && uses_npc_pursuit;
-        if sense_pursuit && self.rule_version < 31 && (self.rule_version >= 6 || targets.is_empty()) {
+            || (self.rule_version >= 37 && self.units[u].team == 1);
+        let sense_pursuit = self.rule_version >= 17 && uses_npc_pursuit;
+        if sense_pursuit && self.rule_version < 37 && (self.rule_version >= 17 || targets.is_empty()) {
             // Keep all perceived opponents across a sight boundary. Otherwise a
             // newly visible enemy can reverse the shortest path every square.
             for (enemy, pos) in self.sensed_split(u).0 {
@@ -1315,7 +1315,7 @@ impl Fight {
             cache.steps.clear();
             cache.steps.resize(self.grid.cells(), None);
         }
-        let pursuit = self.rule_version >= 4 && uses_npc_pursuit
+        let pursuit = self.rule_version >= 17 && uses_npc_pursuit
             && cands.iter().any(|a| matches!(a, Act::Dash | Act::Move(_)));
         let exploring = sense_pursuit && targets.is_empty();
         if pursuit {
@@ -1323,7 +1323,7 @@ impl Fight {
             if !self.any_large {
                 for (i, other) in self.units.iter().enumerate() {
                     if i != u && self.token_at(other.pos) == Some(i)
-                        && (self.rule_version < 6 || !self.passable(u, other.pos))
+                        && (self.rule_version < 17 || !self.passable(u, other.pos))
                     {
                         occupied.set(self.grid.index(other.pos.0, other.pos.1));
                     }
@@ -1331,7 +1331,7 @@ impl Fight {
             } else {
                 for (i, other) in self.units.iter().enumerate() {
                     if i != u && self.token_at(other.pos) == Some(i)
-                        && (self.rule_version < 6 || !self.unit_can_pass_other(u, i))
+                        && (self.rule_version < 17 || !self.unit_can_pass_other(u, i))
                     {
                         for c in self.unit_cells(i) {
                             if self.grid.in_bounds(c.0, c.1) {
@@ -1345,11 +1345,11 @@ impl Fight {
                 let unvisited: Vec<_> = (0..self.grid.cells()).map(|i| self.grid.pos_of(i))
                     .filter(|&p| {
                         let i = self.grid.index(p.0, p.1);
-                        p != upos && !self.grid.is_wall(p.0, p.1) && !occupied.get(i) && (self.rule_version < 6 || self.placeable(u, p)) && !self.units[u].mem.visited.get(i)
+                        p != upos && !self.grid.is_wall(p.0, p.1) && !occupied.get(i) && (self.rule_version < 17 || self.placeable(u, p)) && !self.units[u].mem.visited.get(i)
                     }).collect();
                 cache.pursuit = self.pursuit_distances(u, &unvisited, &occupied);
                 cache.occupied = occupied;
-            } else if self.rule_version >= 7 {
+            } else if self.rule_version >= 17 {
                 let reach = self.units[u].t.melee_ft.unwrap_or_else(|| self.units[u].t.attacks.iter()
                     .map(|a| a.range).max().unwrap_or(5)).max(5);
                 let mut landings = crate::map::Bits::new(self.grid.cells());
@@ -1373,9 +1373,9 @@ impl Fight {
                 if cache.pursuit.is_empty() || cache.occupied != occupied || cache.landings != landings || cache.reach != reach {
                     let goals: Vec<_> = (0..self.grid.cells()).filter(|&i| !landings.get(i)).map(|i| self.grid.pos_of(i))
                         .filter(|&p| self.placeable(u, p) && targets.iter().any(|&t| self.within_reach(p, t, reach)
-                            && if self.rule_version >= 16 { self.clear_sight(p, t) } else { self.clear_effect(p, t) })).collect();
+                            && if self.rule_version >= 17 { self.clear_sight(p, t) } else { self.clear_effect(p, t) })).collect();
                     cache.pursuit = self.pursuit_distances(u, &goals, &occupied);
-                    if self.rule_version >= 31
+                    if self.rule_version >= 37
                         && !targets.is_empty()
                         && cache.pursuit[self.grid.index(upos.0, upos.1)] == u16::MAX
                     {
@@ -1395,7 +1395,7 @@ impl Fight {
             }
         }
         let grid = self.grid.clone();
-        let can_land_on_goal = self.rule_version >= 7 || exploring;
+        let can_land_on_goal = self.rule_version >= 17 || exploring;
         let closes_distance = |p: Pos| {
             let current = cache.pursuit[grid.index(upos.0, upos.1)];
             let next = cache.pursuit[grid.index(p.0, p.1)];
@@ -1405,21 +1405,21 @@ impl Fight {
         let can_pursue_with_dash = pursuit && !exploring && !ordinary_progress && cands.iter().any(|a| matches!(a, Act::Dash))
             && self.speed_of(u) > 0 && ((-1..=1).any(|dx| (-1..=1).any(|dy| {
                 let dest = (upos.0 + dx, upos.1 + dy);
-                if !self.placeable(u, dest) || !closes_distance(dest) || (self.rule_version >= 33 && self.units[u].trail.contains(&dest)) {
+                if !self.placeable(u, dest) || !closes_distance(dest) || (self.rule_version >= 37 && self.units[u].trail.contains(&dest)) {
                     return false;
                 }
                 let budget = (self.units[u].available_movement() + self.speed_of(u)) / 5;
                 self.compute_actual_moves(u, &[upos, dest], budget).0.len() == 2
-            })) || (self.rule_version >= 6 && crate::batch::movement_paths_with_budget(
+            })) || (self.rule_version >= 17 && crate::batch::movement_paths_with_budget(
                 self, u, 0, true, None, (self.units[u].available_movement() + self.speed_of(u)) / 5
             ).iter().any(|path| path.last().is_some_and(|p| closes_distance(*p)))));
         let mut pc = PathCompute::new(&grid, prone, flying, mask);
         pc.incorporeal = self.incorporeal(u);
-        pc.solid_wall_corners = self.rule_version >= 8;
+        pc.solid_wall_corners = self.rule_version >= 17;
         if self.any_large {
             pc.token_size = token_size;
             pc.eff_size = self.effective_token_size(u);
-            pc.allow_squeeze = self.rule_version >= 21;
+            pc.allow_squeeze = self.rule_version >= 37;
         }
         if !targets.is_empty() && has_moves {
             let paths = pc.compute_paths_to_multiple(upos, &targets);
@@ -1450,7 +1450,7 @@ impl Fight {
         for act in cands {
             let s = match act {
                 Act::Attack { atk, .. } | Act::BlindAttack { atk, .. }
-                    if self.rule_version >= 4 && self.throws_last_melee_weapon(u, *atk) => SKIP_NATIVE,
+                    if self.rule_version >= 17 && self.throws_last_melee_weapon(u, *atk) => SKIP_NATIVE,
                 Act::Attack { atk, target, .. } => self.ai_attack_value(u, *atk, *target),
                 Act::SteedHeal { target } if self.allies(u, *target) || u == *target => {
                     (self.max_hp_of(*target) - self.units[*target].hp).clamp(0, 11) as f64 * 0.6
@@ -1495,7 +1495,7 @@ impl Fight {
                 Act::StunningStrikeChoice => 2.5,
                 Act::BlindAttack { atk, heard, .. } => self.ai_blind_value(u, *atk, *heard),
                 Act::Move(path) if pursuit && !path.last().is_some_and(|p| closes_distance(*p)) => SKIP_NATIVE,
-                Act::Move(path) if self.rule_version >= 33 && pursuit && path.last().is_some_and(|p| self.units[u].trail.contains(p)) => SKIP_NATIVE,
+                Act::Move(path) if self.rule_version >= 37 && pursuit && path.last().is_some_and(|p| self.units[u].trail.contains(p)) => SKIP_NATIVE,
                 Act::Move(path) => {
                     if path.len() < 2 {
                         -2.0
@@ -1552,7 +1552,7 @@ impl Fight {
                 Act::Dash | Act::Dodge => 0.1,
                 Act::DashBonus | Act::SteadyAim | Act::AdrenalineRush | Act::CunningStrikeWithdraw(_) => 0.0,
                 Act::TwoWeaponAttack { atk, .. }
-                    if self.rule_version >= 4 && self.throws_last_melee_weapon(u, *atk) => SKIP_NATIVE,
+                    if self.rule_version >= 17 && self.throws_last_melee_weapon(u, *atk) => SKIP_NATIVE,
                 Act::TwoWeaponAttack { atk, target, .. } => self.ai_attack_value_ex(u, *atk, *target, true),
                 Act::CunningStrikeAttack { atk, target, .. } => self.ai_attack_value(u, *atk, *target),
                 Act::WildShape { .. } => if self.is_wild_shaped(u) { -1.0 } else { 2.5 },
@@ -1569,7 +1569,7 @@ impl Fight {
                 Act::Disengage | Act::DisengageBonus => 0.0,
                 Act::HideBonus => {
                     let value = self.ai_hide_value(u);
-                    if self.rule_version >= 7 && value == 0.0 { SKIP_NATIVE } else { value }
+                    if self.rule_version >= 17 && value == 0.0 { SKIP_NATIVE } else { value }
                 },
                 Act::RedirectAttack { ally, would_hit } => if *would_hit { self.units[*ally].hp as f64 } else { 0.0 },
                 Act::ActionSurge => 0.0,
@@ -1585,7 +1585,7 @@ impl Fight {
                     } else if !self.units[*target].dead()
                         && self.units[*target].unconscious()
                         && !self.units[*target].has(crate::engine::St::Stable)
-                        && (self.rule_version < 32 || self.units[*target].hp <= 0)
+                        && (self.rule_version < 37 || self.units[*target].hp <= 0)
                     {
                         if self.rule_version >= 17 { 0.0 } else { 5.0 }
                     } else {
@@ -1761,7 +1761,7 @@ impl Fight {
                 } else if self.units[target].dead()
                     || !self.units[target].unconscious()
                     || self.units[target].has(crate::engine::St::Stable)
-                    || (self.rule_version >= 32 && self.units[target].hp > 0)
+                    || (self.rule_version >= 37 && self.units[target].hp > 0)
                 {
                     scores[i] = -0.5;
                 } else {
@@ -1771,7 +1771,7 @@ impl Fight {
                             return false;
                         }
                         match other {
-                            Act::LayOnHands { target: t, heal, .. } if self.rule_version >= 34 && !cursed && *t == target && *heal > 0 => true,
+                            Act::LayOnHands { target: t, heal, .. } if self.rule_version >= 37 && !cursed && *t == target && *heal > 0 => true,
                             Act::Spell(c) => {
                                 if c.spell == crate::content::SpellId::SpareTheDying && c.targets.contains(&target) {
                                     return true;
@@ -1800,7 +1800,7 @@ impl Fight {
                 }
             }
         }
-        if self.rule_version >= 6 && cands.iter().any(|a| matches!(a, Act::Disengage | Act::DisengageBonus)) {
+        if self.rule_version >= 17 && cands.iter().any(|a| matches!(a, Act::Disengage | Act::DisengageBonus)) {
             let mut intended = None;
             for (i, action) in cands.iter().enumerate() {
                 if !matches!(action, Act::Disengage | Act::DisengageBonus)
@@ -1829,7 +1829,7 @@ impl Fight {
         for (i, mut s) in generic {
             if matches!(cands[i], Act::ActionSurge) {
                 let ready = self.units[u].action <= 0
-                    && (self.rule_version < 23 || self.units[u].extra_attacks_remaining <= 0);
+                    && (self.rule_version < 37 || self.units[u].extra_attacks_remaining <= 0);
                 s = if self.enemy_within(u, 1) && ready { 1.0 } else { -1.0 };
             }
             let dropped = self.pending_rays(u).is_none()
@@ -1887,7 +1887,7 @@ impl Fight {
         let expected_heal = 5.5 + unit.t.fighter_level as f64;
         let mhp = self.max_hp_of(u);
         let missing = (mhp - unit.hp).max(0);
-        if self.rule_version >= 23 && missing <= 0 && !unit.unconscious() {
+        if self.rule_version >= 37 && missing <= 0 && !unit.unconscious() {
             return -0.5;
         }
         let base = if unit.cursed {
@@ -1930,7 +1930,7 @@ impl Fight {
             let mut row = 0;
             let extra_row = |a: &Act| match a {
                 Act::BlindAttack { square, .. } => (Some(*square), None),
-                Act::Spell(c) if self.rule_version >= 36 && c.spell == crate::content::SpellId::Hex => (None, c.hex_ability),
+                Act::Spell(c) if self.rule_version >= 37 && c.spell == crate::content::SpellId::Hex => (None, c.hex_ability),
                 _ => (None, None),
             };
             for i in 0..keyed.len() {
@@ -1993,7 +1993,7 @@ impl Fight {
             return Some(act);
         }
         let cands = self.available_moves(u);
-        if self.rule_version >= 33 {
+        if self.rule_version >= 37 {
             if let Some((word, caster)) = self.units[u].command_word {
                 let chosen = self.command_directive_action(u, word, caster, &cands);
                 if self.trace.on() {
@@ -2060,7 +2060,7 @@ impl Fight {
     /// `GenericController.opportunity_attack_listener` -> `select_action`.
     pub fn opportunity_attack_listener(&mut self, reactor: usize, target: usize) -> Option<Act> {
         let mut actions = Vec::new();
-        let preserve_turn = (6..30).contains(&self.rule_version)
+        let preserve_turn = self.rule_version == 17
             && self.active_turners(target).iter().any(|&cleric| self.allies(reactor, cleric));
         if self.units[reactor].conscious() && !preserve_turn {
             self.attack_candidates(reactor, true, &mut actions);
@@ -2073,13 +2073,13 @@ impl Fight {
                 let ok = !self.units[target].dead()
                     && self.can_see(reactor, target)
                     && self.dist(reactor, target) * 5 <= def.range_max
-                    && (self.rule_version < 30 || !self.is_charmed_by(reactor, target));
+                    && (self.rule_version < 37 || !self.is_charmed_by(reactor, target));
                 if ok {
                     valid.push(Act::Attack { atk, target, reaction: true });
                 }
             }
         }
-        if self.rule_version >= 33 && self.units[reactor].t.pc && self.units[reactor].conscious() && !preserve_turn {
+        if self.rule_version >= 37 && self.units[reactor].t.pc && self.units[reactor].conscious() && !preserve_turn {
             if self.can_grapple_target(reactor, target, true) {
                 valid.push(Act::Grapple { target, reaction: true });
             }

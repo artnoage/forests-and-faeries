@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use crate::content::{Ability, ContentPool, Dmg, SpellId};
 use crate::effects::{EffKey, ObjKind};
-use crate::engine::{Act, Fight, HitState, St};
+use crate::engine::{Act, Fight, HitState, St, CURRENT_RULE_VERSION};
 use crate::map::{squares_in_path, squares_in_path_canonical, Grid, Pos};
 use crate::tape::Placement;
 use crate::trace::Trace;
@@ -40,11 +40,11 @@ fn moves(f: &mut Fight, u: usize) -> Vec<String> {
 fn rule26_moves_through_an_ally() {
     let rows = ["........"; 5];
     let roster = [("guy", (1, 2)), ("elion", (2, 2)), ("goblin_minion-1", (1, 3)), ("skeleton-1", (6, 4))];
-    for rule in [25, 26] {
+    for rule in [17, CURRENT_RULE_VERSION] {
         let mut f = fight(&rows, &roster, rule, 5);
         f.units[0].movement = 30;
         let m = moves(&mut f, 0);
-        assert_eq!(m.iter().any(|d| d == "move:1,2;2,2;3,2"), rule >= 26, "rule {rule}: {m:?}");
+        assert_eq!(m.iter().any(|d| d == "move:1,2;2,2;3,2"), rule >= CURRENT_RULE_VERSION, "rule {rule}: {m:?}");
         // the goblin is hostile and conscious: never passed through
         assert!(!m.iter().any(|d| d.starts_with("move:1,2;1,3;")), "rule {rule}: {m:?}");
         let n = m.len();
@@ -60,7 +60,7 @@ fn rule26_moves_through_an_ally() {
 fn rule26_moves_through_a_run_of_creatures() {
     let rows = ["........"; 5];
     let roster = [("guy", (0, 2)), ("elion", (1, 2)), ("mara", (2, 2)), ("goblin_minion-1", (0, 3)), ("skeleton-1", (7, 4))];
-    let mut f = fight(&rows, &roster, 26, 5);
+    let mut f = fight(&rows, &roster, CURRENT_RULE_VERSION, 5);
     f.units[0].movement = 30;
     let m = moves(&mut f, 0);
     assert!(m.iter().any(|d| d == "move:0,2;1,2;2,2;3,2"), "{m:?}");
@@ -71,7 +71,7 @@ fn rule26_moves_through_a_run_of_creatures() {
     assert!(m.iter().any(|d| d == "move:0,2;0,3;0,4"), "{m:?}");
 }
 
-/// Mechanism 3: rule-26 sight rays rasterise from the lower endpoint, so
+/// Mechanism 3: current-rule sight rays rasterise from the lower endpoint, so
 /// A->B and B->A cross the same squares (Natural20 issue #6 item 55).
 #[test]
 fn rule26_squares_in_path_is_symmetric() {
@@ -95,21 +95,21 @@ fn rule26_squares_in_path_is_symmetric() {
     }
 }
 
-/// Mechanism 3: line of sight is symmetric at rule 26 and differs from the
-/// rule-25 corner-exact walk for some pair near a wall corner.
+/// Mechanism 3: line of sight is symmetric at current rule and differs from the
+/// rule-17 corner-exact walk for some pair near a wall corner.
 #[test]
 fn rule26_sight_is_canonical_bresenham() {
     let rows = ["..........", "..........", "....HH....", "....HH....", "..........", ".........."];
     let mut differs = 0;
-    let f25 = fight(&rows, &[("guy", (0, 0))], 25, 1);
-    let f26 = fight(&rows, &[("guy", (0, 0))], 26, 1);
+    let f17 = fight(&rows, &[("guy", (0, 0))], 17, 1);
+    let fcur = fight(&rows, &[("guy", (0, 0))], CURRENT_RULE_VERSION, 1);
     for ay in 0..6 {
         for ax in 0..10 {
             for by in 0..6 {
                 for bx in 0..10 {
                     let (a, b) = ((ax, ay), (bx, by));
-                    assert_eq!(f26.grid.los(a, b), f26.grid.los(b, a), "{a:?} {b:?}");
-                    differs += usize::from(f25.grid.los(a, b) != f26.grid.los(a, b));
+                    assert_eq!(fcur.grid.los(a, b), fcur.grid.los(b, a), "{a:?} {b:?}");
+                    differs += usize::from(f17.grid.los(a, b) != fcur.grid.los(a, b));
                 }
             }
         }
@@ -123,14 +123,14 @@ fn rule26_sight_is_canonical_bresenham() {
 fn rule26_temp_hp_absorbed_damage_still_tests_concentration() {
     let rows = ["........"; 4];
     let roster = [("vesper", (1, 1)), ("goblin_minion-1", (5, 1))];
-    for rule in [25, 26] {
+    for rule in [17, CURRENT_RULE_VERSION] {
         let mut f = fight(&rows, &roster, rule, 9);
         let obj = f.new_obj(SpellId::Bless, ObjKind::Spell, 0, vec![0], true);
         f.units[0].concentration = Some(obj);
         f.units[0].temp_hp = 200;
         // 120 damage, all absorbed: DC 60 cannot be met
         f.take_damage(0, 120, Dmg::Slashing, false, None, Some(1));
-        assert_eq!(f.units[0].concentration.is_none(), rule >= 26, "rule {rule}");
+        assert_eq!(f.units[0].concentration.is_none(), rule >= CURRENT_RULE_VERSION, "rule {rule}");
     }
 }
 
@@ -140,7 +140,7 @@ fn rule26_temp_hp_absorbed_damage_still_tests_concentration() {
 fn rule26_weapon_hit_concentration_save_waits_for_the_commit() {
     let rows = ["........"; 4];
     let roster = [("vesper", (1, 1)), ("goblin_minion-1", (5, 1))];
-    let mut f = fight(&rows, &roster, 26, 9);
+    let mut f = fight(&rows, &roster, CURRENT_RULE_VERSION, 9);
     let obj = f.new_obj(SpellId::Bless, ObjKind::Spell, 0, vec![0], true);
     f.units[0].concentration = Some(obj);
     f.units[0].hp = 200;
@@ -160,13 +160,13 @@ fn rule26_weapon_hit_concentration_save_waits_for_the_commit() {
 fn rule26_death_keeps_non_concentration_effects() {
     let rows = ["........"; 4];
     let roster = [("ilyra", (1, 1)), ("goblin_minion-1", (5, 1))];
-    for rule in [25, 26] {
+    for rule in [17, CURRENT_RULE_VERSION] {
         let mut f = fight(&rows, &roster, rule, 3);
         let armor = f.new_obj(SpellId::MageArmor, ObjKind::Spell, 0, vec![0], true);
         f.add_casted(0, 0, armor, Some(28800));
         f.register_effect(0, EffKey::AcOverride, armor, Some(28800));
         kill(&mut f, 0);
-        assert_eq!(f.has_effect(0, EffKey::AcOverride), rule >= 26, "rule {rule}");
+        assert_eq!(f.has_effect(0, EffKey::AcOverride), rule >= CURRENT_RULE_VERSION, "rule {rule}");
     }
 }
 
@@ -175,14 +175,14 @@ fn rule26_death_keeps_non_concentration_effects() {
 fn rule26_unconscious_fails_strength_and_dexterity_saves() {
     let rows = ["........"; 4];
     let roster = [("guy", (1, 1)), ("goblin_minion-1", (5, 1))];
-    for rule in [25, 26] {
+    for rule in [17, CURRENT_RULE_VERSION] {
         let mut f = fight(&rows, &roster, rule, 4);
         f.units[0].hp = 0;
         f.units[0].statuses.push(St::Unconscious);
-        assert_eq!(f.auto_fails_save(0, Ability::Dex), rule >= 26);
-        assert_eq!(f.auto_fails_save(0, Ability::Str), rule >= 26);
+        assert_eq!(f.auto_fails_save(0, Ability::Dex), rule >= CURRENT_RULE_VERSION);
+        assert_eq!(f.auto_fails_save(0, Ability::Str), rule >= CURRENT_RULE_VERSION);
         assert!(!f.auto_fails_save(0, Ability::Wis));
-        if rule >= 26 {
+        if rule >= CURRENT_RULE_VERSION {
             assert_eq!(f.save_with_dc(0, Ability::Dex, 12, false, 0, false, false, false).0, 1);
         }
     }
@@ -194,7 +194,7 @@ fn rule26_unconscious_fails_strength_and_dexterity_saves() {
 fn rule26_adjacent_spell_attack_on_the_unconscious_crits() {
     let rows = ["........"; 4];
     let roster = [("ilyra", (1, 1)), ("guy", (2, 1))];
-    for rule in [25, 26] {
+    for rule in [17, CURRENT_RULE_VERSION] {
         let mut crits = 0;
         let mut hits = 0;
         for seed in 0..40 {
@@ -206,13 +206,13 @@ fn rule26_adjacent_spell_attack_on_the_unconscious_crits() {
                 f.evaluate_spell_attack(0, 1, SpellId::Firebolt, crate::engine::WeaponKind::spell_ranged(120));
             hits += usize::from(hit);
             crits += usize::from(crit);
-            if rule >= 26 {
+            if rule >= CURRENT_RULE_VERSION {
                 assert_eq!(crit, hit, "seed {seed}: every hit crits");
             }
         }
         assert!(hits > 0);
-        if rule < 26 {
-            assert!(crits < hits, "rule 25 crits only on a natural 20");
+        if rule < CURRENT_RULE_VERSION {
+            assert!(crits < hits, "rule 17 crits only on a natural 20");
         }
     }
 }
@@ -221,17 +221,17 @@ fn rule26_adjacent_spell_attack_on_the_unconscious_crits() {
 /// squares under Total Cover from its point of origin (SRD 5.2.1 p. 177),
 /// whatever the caller's `require_los`: Entangle's square, a sphere scored
 /// without line of sight (Death Burst), and the distance Emanations
-/// (Luring Song, Stench). Rule 25 keeps the unfiltered areas.
+/// (Luring Song, Stench). Rule 17 keeps the unfiltered areas.
 #[test]
 fn rule26_areas_stop_at_total_cover() {
     let rows = ["......", "..H...", "..H...", "..H...", "......"];
     let roster = [("guy", (1, 2)), ("elion", (3, 2)), ("goblin_minion-1", (1, 4))];
-    for rule in [25, 26] {
+    for rule in [17, CURRENT_RULE_VERSION] {
         let f = fight(&rows, &roster, rule, 3);
         let ent = f.entangle_squares((0, 1));
         let radius = f.squares_in_radius((0, 2), 15, false);
-        if rule < 26 {
-            assert_eq!(ent.len(), 16, "rule 25: the whole 20-ft square");
+        if rule < CURRENT_RULE_VERSION {
+            assert_eq!(ent.len(), 16, "rule 17: the whole 20-ft square");
             assert!(radius.contains(&(3, 2)));
         } else {
             assert!(ent.contains(&(0, 1)) && ent.contains(&(1, 2)), "{ent:?}");
@@ -245,13 +245,10 @@ fn rule26_areas_stop_at_total_cover() {
 }
 
 /// A fight built without `set_rule_version` (`Fight::on_map` stamps
-/// `CURRENT_RULE_VERSION`, `Env::from_units`, `ember bench`) plays rule 26
-/// with the canonical sight ray: the shared non-canonical grid it was given
-/// is swapped when the fight starts or an env wraps it. A fight set to rule
-/// 25 keeps the rule-25 ray.
+/// `CURRENT_RULE_VERSION`, `Env::from_units`, `ember bench`) plays current rules
+/// with the canonical sight ray; rule 17 keeps the non-canonical shared grid.
 #[test]
 fn rule26_default_fight_uses_the_canonical_sight() {
-    use crate::engine::CURRENT_RULE_VERSION;
     use crate::env::{Controller, Env};
     let rows = ["..........", "..........", "....HH....", "....HH....", "..........", ".........."];
     let units = vec!["guy".to_string(), "skeleton-1".to_string()];
@@ -263,13 +260,13 @@ fn rule26_default_fight_uses_the_canonical_sight() {
     let mut f = Fight::on_map(ContentPool::global(), shared.clone(), &units, &places, 30, Trace::free(1)).unwrap();
     assert_eq!(f.rule_version(), CURRENT_RULE_VERSION);
     f.start();
-    assert!(f.grid.canonical_sight, "a started default fight sees with the rule-26 ray");
+    assert!(f.grid.canonical_sight, "a started default fight sees with the canonical ray");
 
     let env = Env::from_units(ContentPool::global(), shared.clone(), &units, &places, 30, 1, [Controller::Native; 2], false).unwrap();
-    assert!(env.fight.grid.canonical_sight, "Env::from_units plays rule 26 with the canonical ray");
+    assert!(env.fight.grid.canonical_sight, "Env::from_units plays current rules with the canonical ray");
 
-    let mut f25 = Fight::on_map(ContentPool::global(), shared.clone(), &units, &places, 30, Trace::free(1)).unwrap();
-    f25.set_rule_version(25);
-    f25.start();
-    assert!(!f25.grid.canonical_sight && std::sync::Arc::ptr_eq(&f25.grid, &shared), "rule 25 keeps the shared grid");
+    let mut f17 = Fight::on_map(ContentPool::global(), shared.clone(), &units, &places, 30, Trace::free(1)).unwrap();
+    f17.set_rule_version(17);
+    f17.start();
+    assert!(!f17.grid.canonical_sight && std::sync::Arc::ptr_eq(&f17.grid, &shared), "rule 17 keeps the shared grid");
 }

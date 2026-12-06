@@ -115,7 +115,7 @@ fn last_wick_ranges_and_reactions_are_versioned() {
     let mut f = fight(&rows, &[("elion_l2", 11, 2), ("wight-1", 5, 7), ("wight-2", 6, 7)]);
     assert_eq!((f.feet(0, 1), f.feet(0, 2)), (30, 25));
     assert!(f.units.iter().all(|u| u.has_reaction()));
-    f.set_rule_version(5);
+    f.set_rule_version(1);
     assert_eq!((f.feet(0, 1), f.feet(0, 2)), (35, 35));
     assert!(f.units.iter().all(|u| !u.has_reaction()));
 }
@@ -136,12 +136,12 @@ fn disengage_protects_a_hero_and_native_reactors_spare_turned_creatures() {
     assert_eq!((f.units[hero].action, f.units[hero].bonus), (0, 1));
     assert!(f.opportunity_attacks(hero, &path).is_empty());
     f.units[2].turned_by.push((1, 600, true));
-    // Rule 6..=29 legacy: native reactors spared turned creatures of an allied cleric.
-    f.set_rule_version(29);
+    // Rule 17 legacy: native reactors spared turned creatures of an allied cleric.
+    f.set_rule_version(17);
     assert!(f.opportunity_attack_listener(hero, 2).is_none());
     assert!(f.units[hero].has_reaction());
-    // Rule >= 30 (SRD 5.2.1 pp. 25, 69): fleeing turned undead use their own movement and provoke OA.
-    f.set_rule_version(30);
+    // Current rule (SRD 5.2.1 pp. 25, 69): fleeing turned undead use their own movement and provoke OA.
+    f.set_rule_version(ember_rs::engine::CURRENT_RULE_VERSION);
     assert!(f.opportunity_attack_listener(hero, 2).is_some());
 }
 

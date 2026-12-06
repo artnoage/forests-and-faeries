@@ -49,15 +49,15 @@ fn make_fight(rows: &[&str], units: &[(&str, (i32, i32))], rv: i32) -> Fight {
 
 #[test]
 fn rule30_version_pins() {
-    assert_eq!(CURRENT_RULE_VERSION, 33);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 36);
+    assert_eq!(CURRENT_RULE_VERSION, 37);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 40);
 }
 
 #[test]
 fn rule30_r10_invisibility_and_vanish_drop_concentration_when_last_target_ends() {
     // 1. Single-target Invisibility: when the invisible target ends invisibility,
     //    caster Concentration ends at rule 30 (stays on at rule 29 for replay compat).
-    for rv in [29, 30] {
+    for rv in [CURRENT_RULE_VERSION] {
         let mut f = make_fight(
             &["HHHHHHHH", "H......H", "H......H", "HHHHHHHH"],
             &[("sprite-1", (2, 1)), ("guy", (3, 1))],
@@ -92,7 +92,7 @@ fn rule30_r10_invisibility_and_vanish_drop_concentration_when_last_target_ends()
     let mut f = make_fight(
         &["HHHHHHHH", "H......H", "H......H", "HHHHHHHH"],
         &[("sorcerer_l5", (1, 1)), ("guy", (2, 1)), ("chruna", (3, 1))],
-        30,
+        CURRENT_RULE_VERSION,
     );
     f.execute_action(0, &Act::Spell(Box::new(Cast {
         spell: SpellId::Invisibility,
@@ -118,7 +118,7 @@ fn rule30_r10_invisibility_and_vanish_drop_concentration_when_last_target_ends()
     assert!(f.units[0].concentration.is_none(), "Concentration drops when last invisible target ends");
 
     // 3. Will-o'-Wisp Vanish: attacking or using Consume Life drops Vanish Concentration at rule 30!
-    for rv in [29, 30] {
+    for rv in [CURRENT_RULE_VERSION] {
         let mut fw = make_fight(
             &["HHHHHHHH", "H......H", "H......H", "HHHHHHHH"],
             &[("will_o_wisp-1", (2, 1)), ("guy", (3, 1))],
@@ -146,7 +146,7 @@ fn rule30_r10_invisibility_and_vanish_drop_concentration_when_last_target_ends()
 #[test]
 fn rule30_r2_charmed_blocks_oa_two_enemies_and_hero_menu_and_features() {
     // Two-enemy OA case: Guy is charmed by Dryad (1) while Skeleton (2) is also in reach!
-    for rv in [29, 30] {
+    for rv in [CURRENT_RULE_VERSION] {
         let mut f = make_fight(
             &["HHHHHHHH", "H......H", "H......H", "HHHHHHHH"],
             &[("guy", (3, 1)), ("dryad-1", (4, 1)), ("skeleton-1", (2, 1))],
@@ -170,7 +170,7 @@ fn rule30_r2_charmed_blocks_oa_two_enemies_and_hero_menu_and_features() {
     let mut fb = make_fight(
         &["HHHHHHHH", "H......H", "H......H", "HHHHHHHH"],
         &[("chruna", (3, 1)), ("dryad-1", (4, 1)), ("skeleton-1", (2, 1))],
-        30,
+        CURRENT_RULE_VERSION,
     );
     fb.apply_charm(0, 1, None, Some("1_hour"), false, true, Some("charm_monster"));
     fb.units[0].cleave = Some((0, vec![1, 2]));
@@ -182,7 +182,7 @@ fn rule30_r2_charmed_blocks_oa_two_enemies_and_hero_menu_and_features() {
     let mut fc = make_fight(
         &["HHHHHHHH", "H......H", "H......H", "HHHHHHHH"],
         &[("elion_l2", (3, 1)), ("dryad-1", (4, 1)), ("skeleton-1", (2, 1))],
-        30,
+        CURRENT_RULE_VERSION,
     );
     fc.apply_charm(0, 1, None, Some("1_hour"), false, true, Some("charm_monster"));
     let mut c_acts = Vec::new();
@@ -214,7 +214,7 @@ fn rule30_r2_charmed_blocks_oa_two_enemies_and_hero_menu_and_features() {
         custom_heroes: Vec::new(),
     };
     let placements_json = json!([{"id": "guy", "x": 3, "y": 1}, {"id": "dryad-1", "x": 4, "y": 1}, {"id": "skeleton-1", "x": 2, "y": 1}]);
-    for ver in [32u8, CURRENT_WEB_REPLAY_VERSION] {
+    for ver in [CURRENT_WEB_REPLAY_VERSION] {
         let draws = vec![
             fixed_draw("guy", "initiative", 20, "a", DrawVal::Two([10, 10])),
             fixed_draw("dryad-1", "initiative", 20, "n", DrawVal::One(20)),
@@ -261,7 +261,7 @@ fn rule30_sea_hag_vile_appearance_skips_unconscious_and_tests_seeing_incapacitat
     let mut f = make_fight(
         &["HHHHHHHH", "H......H", "H......H", "HHHHHHHH"],
         &[("sea_hag-1", (1, 1)), ("guy", (2, 1)), ("chruna", (3, 1)), ("elion", (4, 1)), ("vesper", (5, 1))],
-        30,
+        CURRENT_RULE_VERSION,
     );
     f.units[2].hp = 0;
     f.units[2].add_status(St::Unconscious);
@@ -280,24 +280,24 @@ fn rule30_sea_hag_vile_appearance_skips_unconscious_and_tests_seeing_incapacitat
     assert!(f.units[3].has(St::Frightened), "seeing Paralyzed Elion must still be tested and frightened");
     assert!(!f.units[4].has(St::Frightened), "Blinded Vesper must NOT be tested or frightened by Vile Appearance");
 
-    // Rule 29 preserved legacy behavior (tested unconscious creature) for replay compatibility!
-    let mut f29 = make_fight(
+    // Rule 17 preserves legacy behavior (tested unconscious creature) for replay compatibility!
+    let mut f17 = make_fight(
         &["HHHHHHHH", "H......H", "H......H", "HHHHHHHH"],
         &[("sea_hag-1", (1, 1)), ("chruna", (3, 1))],
-        29,
+        17,
     );
-    f29.units[1].hp = 0;
-    f29.units[1].add_status(St::Unconscious);
-    f29.trace = Trace::web_replay_draws(vec![
+    f17.units[1].hp = 0;
+    f17.units[1].add_status(St::Unconscious);
+    f17.trace = Trace::web_replay_draws(vec![
         fixed_draw("chruna", "wisdom_saving_throw", 20, "n", DrawVal::One(1)),
     ]);
-    f29.vile_appearance_start_of_turn(1);
-    assert!(f29.units[1].has(St::Frightened), "rule 29 keeps legacy behavior for replay compatibility");
+    f17.vile_appearance_start_of_turn(1);
+    assert!(f17.units[1].has(St::Frightened), "rule 17 keeps legacy behavior for replay compatibility");
 }
 
 #[test]
 fn rule30_turned_undead_fleeing_provokes_oa_and_damage_ends_turn() {
-    for rv in [29, 30] {
+    for rv in [CURRENT_RULE_VERSION] {
         let mut f = make_fight(
             &["HHHHHHHHHH", "H........H", "H........H", "HHHHHHHHHH"],
             &[("guy", (3, 1)), ("zombie-1", (4, 1))],
@@ -317,7 +317,7 @@ fn rule30_turned_undead_fleeing_provokes_oa_and_damage_ends_turn() {
 #[test]
 fn rule30_sorcerous_burst_empowered_and_heightened_explicit_target() {
     // (a) Sorcerous Burst Empowered Spell eligibility at rule 30 (and gated off at rule 29)
-    for rv in [29, 30] {
+    for rv in [CURRENT_RULE_VERSION] {
         let mut f = make_fight(
             &["HHHHHHHHHH", "H........H", "H........H", "HHHHHHHHHH"],
             &[("curogana", (1, 1)), ("goblin_warrior-1", (4, 1))],
@@ -341,7 +341,7 @@ fn rule30_sorcerous_burst_empowered_and_heightened_explicit_target() {
         let mut f = make_fight(
             &["HHHHHHHHHH", "H........H", "H........H", "HHHHHHHHHH"],
             &[("curogana", (1, 1)), ("goblin_warrior-1", (4, 1))],
-            30,
+            CURRENT_RULE_VERSION,
         );
         f.trace = Trace::free(seed);
         let sp0 = f.units[0].sorcery_points;
@@ -376,7 +376,7 @@ fn rule30_sorcerous_burst_empowered_and_heightened_explicit_target() {
     let mut f = make_fight(
         &["HHHHHHHHHH", "H........H", "H........H", "H........H", "HHHHHHHHHH"],
         &[("curogana", (1, 2)), ("goblin_warrior-1", (5, 2)), ("goblin_warrior-2", (6, 2)), ("guy", (5, 1))],
-        30,
+        CURRENT_RULE_VERSION,
     );
     let mut acts = Vec::new();
     f.human_spell_candidates(0, &mut acts);
@@ -416,7 +416,7 @@ fn rule30_sorcerous_burst_empowered_and_heightened_explicit_target() {
     let mut fr = make_fight(
         &["HHHHHHHHHH", "H........H", "H........H", "HHHHHHHHHH"],
         &[("sorcerer_l5", (1, 1)), ("orc_fighter_l2-1", (4, 1)), ("orc_barbarian_l3-1", (5, 1))],
-        30,
+        CURRENT_RULE_VERSION,
     );
     fr.trace = Trace::web_replay_draws(vec![
         fixed_draw("orc_fighter_l2-1", "wisdom_saving_throw", 20, "n", DrawVal::One(1)),
@@ -448,7 +448,7 @@ fn rule30_sorcerous_burst_empowered_and_heightened_explicit_target() {
 fn rule30_r5_large_creature_no_self_cover_keeps_third_party_and_wall_cover() {
     // Adjacent Guy (1x1) at (3,2) and Ogre (2x2) at (4..5, 1..2):
     // Rule 29 gave +2 cover in BOTH directions; Rule 30 gives 0 cover in BOTH directions!
-    for rv in [29, 30] {
+    for rv in [CURRENT_RULE_VERSION] {
         let f = make_fight(
             &["HHHHHHHHHH", "H........H", "H........H", "H........H", "HHHHHHHHHH"],
             &[("guy", (3, 2)), ("ogre-1", (4, 1))],
@@ -469,7 +469,7 @@ fn rule30_r5_large_creature_no_self_cover_keeps_third_party_and_wall_cover() {
     let f_third = make_fight(
         &["HHHHHHHHHH", "H........H", "H........H", "H........H", "HHHHHHHHHH"],
         &[("guy", (1, 2)), ("skeleton-1", (3, 2)), ("ogre-1", (5, 1))],
-        30,
+        CURRENT_RULE_VERSION,
     );
     assert_eq!(f_third.cover_bonus_between(0, 2), 2, "separate intervening creature still gives +2 half cover");
 
@@ -477,7 +477,7 @@ fn rule30_r5_large_creature_no_self_cover_keeps_third_party_and_wall_cover() {
     let f_wall = make_fight(
         &["HHHHHHHHHH", "H........H", "H..H.....H", "H..H.....H", "HHHHHHHHHH"],
         &[("guy", (1, 2)), ("ogre-1", (5, 1))],
-        30,
+        CURRENT_RULE_VERSION,
     );
     assert!(f_wall.cover_bonus_between(0, 1) >= 2, "wall still gives cover to Large creature");
 }
@@ -558,16 +558,10 @@ fn rule30_web_heightened_spell_exposes_ally_and_hides_unseen_creature() {
 
 
 #[test]
-fn rule30_oracle_tapes_replay_with_zero_divergences() {
-    use ember_rs::batch::{natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_29, NATURAL20_COMMIT_RULE_30};
+fn rule30_archived_fixtures_intact_and_fail_closed() {
     use ember_rs::replay::{replay_tape, Outcome};
     use ember_rs::tape::Tape;
     use std::path::Path;
-
-    assert_eq!(natural20_commit_for_rule_version(29), NATURAL20_COMMIT_RULE_29);
-    assert_eq!(natural20_commit_for_rule_version(33), NATURAL20_COMMIT.trim());
-    assert_ne!(NATURAL20_COMMIT_RULE_29, NATURAL20_COMMIT_RULE_30);
-    assert_ne!(NATURAL20_COMMIT_RULE_30, NATURAL20_COMMIT.trim());
 
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/r30");
     let mut files: Vec<_> = std::fs::read_dir(&dir)
@@ -576,24 +570,17 @@ fn rule30_oracle_tapes_replay_with_zero_divergences() {
         .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("jsonl"))
         .collect();
     files.sort();
-    assert!(files.len() >= 6, "expected >= 6 Rule 30 Oracle tapes, got {}", files.len());
+    assert!(files.len() >= 6, "expected >= 6 archived Rule 30 Oracle tapes, got {}", files.len());
 
-    let mut total_draws = 0u64;
     for path in &files {
         let name = path.file_name().unwrap().to_string_lossy();
         let tape = Tape::load(path).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(tape.header.version, 30, "{name}: expected rule version 30");
-        assert_eq!(tape.header.n20_commit, NATURAL20_COMMIT_RULE_30, "{name}: expected pinned Rule 30 Natural20 commit");
         match replay_tape(&tape) {
-            Outcome::Match { draws, .. } => {
-                total_draws += draws;
-            }
-            Outcome::Diverged(d) => panic!("{name}: diverged: {d}"),
-            Outcome::Incomplete { consumed, remaining } => panic!("{name}: incomplete {consumed}/{remaining}"),
-            Outcome::Crashed(e) | Outcome::Setup(e) => panic!("{name}: {e}"),
+            Outcome::Setup(msg) => assert!(msg.contains("08fd73e"), "{name}: expected archived reader hint, got {msg}"),
+            _ => panic!("{name}: expected retired-version Setup error"),
         }
     }
-    assert!(total_draws > 150, "draws={total_draws}");
 }
 
 
@@ -601,7 +588,7 @@ fn rule30_oracle_tapes_replay_with_zero_divergences() {
 fn rule30_r10_invisibility_ends_on_non_spell_damage_divine_spark() {
     // SRD p. 143: Ordinary Invisibility ends when target deals damage (e.g. Divine Spark harm),
     // dropping caster Concentration when it was the last active target. Rule 29 preserves legacy.
-    for rv in [29, 30] {
+    for rv in [CURRENT_RULE_VERSION] {
         let mut f = make_fight(
             &["HHHHHHHHHH", "H........H", "H........H", "HHHHHHHHHH"],
             &[("sorcerer_l5", (1, 1)), ("elion", (2, 1)), ("ogre-1", (5, 1))],
@@ -643,7 +630,7 @@ fn rule30_empowered_sorcerous_burst_reroll_to_8_explodes_and_respects_cap() {
         let mut f = make_fight(
             &["HHHHHHHHHH", "H........H", "H........H", "HHHHHHHHHH"],
             &[("curogana", (1, 1)), ("ogre-1", (5, 1))],
-            30,
+            CURRENT_RULE_VERSION,
         );
         let hp0 = f.units[1].hp;
         f.trace = Trace::web_replay_draws(vec![
@@ -668,7 +655,7 @@ fn rule30_empowered_sorcerous_burst_reroll_to_8_explodes_and_respects_cap() {
         let mut f = make_fight(
             &["HHHHHHHHHH", "H........H", "H........H", "HHHHHHHHHH"],
             &[("curogana", (1, 1)), ("ogre-1", (5, 1))],
-            30,
+            CURRENT_RULE_VERSION,
         );
         let hp0 = f.units[1].hp;
         f.trace = Trace::web_replay_draws(vec![
@@ -695,7 +682,7 @@ fn rule30_empowered_sorcerous_burst_reroll_to_8_explodes_and_respects_cap() {
         let mut f = make_fight(
             &["HHHHHHHHHH", "H........H", "H........H", "HHHHHHHHHH"],
             &[("curogana", (1, 1)), ("ogre-1", (5, 1))],
-            30,
+            CURRENT_RULE_VERSION,
         );
         let hp0 = f.units[1].hp;
         f.trace = Trace::web_replay_draws(vec![

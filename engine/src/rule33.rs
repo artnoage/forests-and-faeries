@@ -21,7 +21,7 @@ impl Fight {
     /// Effective reaction preference for unit `u`.
     /// For `rule_version < 33` or non-interactive fights, always `Always` (100% byte-identical).
     pub fn effective_reaction_pref(&self, u: usize) -> ReactionPref {
-        if self.rule_version < 33 || !self.web_human_reactions {
+        if self.rule_version < 37 || !self.web_human_reactions {
             return ReactionPref::Always;
         }
         self.units[u].reaction_pref
@@ -35,7 +35,7 @@ impl Fight {
 
     /// Whether `u` is currently interactive for reactions/choices.
     pub fn is_interactive_reactor(&self, u: usize) -> bool {
-        self.rule_version >= 33
+        self.rule_version >= 37
             && self.web_human_reactions
             && self.units.get(u).is_some_and(|x| x.team == 0 || self.web_manual_monsters)
     }
@@ -113,7 +113,7 @@ impl Fight {
     /// and Unconscious auto-fail STR/DEX saves (Incapacitated alone does NOT).
     pub fn auto_fails_unarmed_save_2024(&self, tgt: usize) -> bool {
         let u = &self.units[tgt];
-        u.has(St::Paralyzed) || u.has(St::Unconscious) || (self.rule_version >= 35 && u.has(St::Stunned))
+        u.has(St::Paralyzed) || u.has(St::Unconscious) || (self.rule_version >= 37 && u.has(St::Stunned))
     }
 
     /// SRD 5.2.1 p. 182: Grapple requires at least one free hand.
@@ -157,7 +157,7 @@ impl Fight {
         if reaction {
             return unit.reaction > 0;
         }
-        unit.action > 0 || (self.rule_version >= 23 && unit.t.pc && unit.extra_attacks_remaining > 0)
+        unit.action > 0 || (self.rule_version >= 37 && unit.t.pc && unit.extra_attacks_remaining > 0)
     }
 
     /// Spend Reaction (OA), Extra Attack slot, or Attack Action (opening Extra Attack slots).
@@ -166,11 +166,11 @@ impl Fight {
         let unit = &mut self.units[u];
         if reaction {
             unit.reaction = (unit.reaction - 1).max(0);
-        } else if self.rule_version >= 23 && t.pc && unit.extra_attacks_remaining > 0 {
+        } else if self.rule_version >= 37 && t.pc && unit.extra_attacks_remaining > 0 {
             unit.extra_attacks_remaining -= 1;
         } else {
             unit.action = (unit.action - 1).max(0);
-            if self.rule_version >= 23 && t.pc && t.extra_attacks > 1 {
+            if self.rule_version >= 37 && t.pc && t.extra_attacks > 1 {
                 unit.extra_attacks_remaining = i32::from(t.extra_attacks) - 1;
             }
         }
@@ -178,7 +178,7 @@ impl Fight {
     }
 
     pub fn can_grapple_target(&self, src: usize, tgt: usize, reaction: bool) -> bool {
-        if self.rule_version < 33 || src == tgt {
+        if self.rule_version < 37 || src == tgt {
             return false;
         }
         if !self.can_spend_unarmed_slot(src, reaction) || !self.has_free_hand(src) {
@@ -198,7 +198,7 @@ impl Fight {
     }
 
     pub fn can_shove_target(&self, src: usize, tgt: usize, reaction: bool) -> bool {
-        if self.rule_version < 33 || src == tgt {
+        if self.rule_version < 37 || src == tgt {
             return false;
         }
         if !self.can_spend_unarmed_slot(src, reaction) {
@@ -432,7 +432,7 @@ impl Fight {
 
     /// True if an ally (NOT `attacker` itself!) has an active Help distract mark on `target`.
     pub fn has_help_distract(&self, attacker: usize, target: usize) -> bool {
-        if self.rule_version < 33 {
+        if self.rule_version < 37 {
             return false;
         }
         self.units[target].help_distract.iter().any(|&helper| {
@@ -445,7 +445,7 @@ impl Fight {
     /// Consume ONE qualifying ally Help distract mark on `target`.
     /// Helper's own attack NEVER consumes its own distract mark (SRD pp. 182-183).
     pub fn consume_help_distract(&mut self, attacker: usize, target: usize) -> bool {
-        if self.rule_version < 33 {
+        if self.rule_version < 37 {
             return false;
         }
         let pos = self.units[target].help_distract.iter().position(|&helper| {
@@ -463,7 +463,7 @@ impl Fight {
 
     /// Consume a matching ally Help check mark on `actor` for `skill`.
     pub fn consume_help_check(&mut self, actor: usize, skill: &str) -> bool {
-        if self.rule_version < 33 {
+        if self.rule_version < 37 {
             return false;
         }
         let pos = self.units[actor].help_check.iter().position(|&(_, req)| {
@@ -480,7 +480,7 @@ impl Fight {
     /// Expire Help (both Attack distract and Ability Check) granted BY `helper` at
     /// the start of the HELPER's next turn (SRD pp. 182-183).
     pub fn expire_help_by(&mut self, helper: usize) {
-        if self.rule_version < 33 {
+        if self.rule_version < 37 {
             return;
         }
         for u in &mut self.units {
@@ -555,7 +555,7 @@ impl Fight {
     // ------------------------------------------------------------------
 
     pub fn clear_ready_action(&mut self, u: usize) {
-        if self.rule_version < 33 || u >= self.units.len() {
+        if self.rule_version < 37 || u >= self.units.len() {
             return;
         }
         if let Some(st) = self.units[u].ready_state.take() {
@@ -572,7 +572,7 @@ impl Fight {
     /// Declare a Ready Action (costs 1 Action, requires `reaction > 0`, no active Ready).
     /// Readying a spell spends its slot immediately and starts Concentration on `HeldSpell`.
     pub fn do_ready(&mut self, src: usize, trigger: ReadyTriggerKind, prepared: ReadyPrepared) {
-        if self.rule_version < 33 || self.units[src].action <= 0 || self.units[src].reaction <= 0 {
+        if self.rule_version < 37 || self.units[src].action <= 0 || self.units[src].reaction <= 0 {
             return;
         }
         self.clear_ready_action(src);
@@ -733,7 +733,7 @@ impl Fight {
             }
         }
         if self.units[target].invisible() {
-            let negated = self.rule_version >= 18
+            let negated = self.rule_version >= 37
                 && (self.has_effect(target, crate::effects::EffKey::FaerieFire)
                     || self.has_effect(target, crate::effects::EffKey::StarryWisp)
                     || self.has_effect(observer, crate::effects::EffKey::SeeInvisibility));
@@ -766,7 +766,7 @@ impl Fight {
     /// trigger (`movement` or `becomes_visible`) at this exact step — including when
     /// stepping onto `cur` can break the mover's Hidden concealment.
     pub fn step_has_ready_trigger(&self, mover: usize, prev: Pos, cur: Pos) -> bool {
-        if self.rule_version < 33 || !self.units[mover].conscious() {
+        if self.rule_version < 37 || !self.units[mover].conscious() {
             return false;
         }
         let mover_hidden = self.units[mover].hidden();
@@ -841,7 +841,7 @@ impl Fight {
         subject_hint: Option<usize>,
         seen_at_prev: Option<&[bool]>,
     ) {
-        if self.rule_version < 33 || self.pending_decision.is_some() {
+        if self.rule_version < 37 || self.pending_decision.is_some() {
             return;
         }
         let n = self.units.len();
@@ -1130,7 +1130,7 @@ impl Fight {
             }
         }
         // SRD 5.2.1 pp. 185, 190: Unarmed Strike OA also allows Grapple and Shove (Prone / Push)
-        if self.rule_version >= 33 {
+        if self.rule_version >= 37 {
             let dc = self.unarmed_save_dc(reactor);
             if self.can_grapple_target(reactor, mover, true) {
                 opts.push(ReactionOption {
@@ -1229,7 +1229,7 @@ impl Fight {
             PendingWindowKind::OpportunityAttack { mover, path, step_index, remaining_reactors, cursor } => {
                 let reactor = dec.actor;
                 let was_prone = self.units[mover].prone();
-                let was_turned = self.rule_version >= 31 && self.is_turned(mover);
+                let was_turned = self.rule_version >= 37 && self.is_turned(mover);
                 if !is_decline {
                     if let Some(rest) = choice_id.strip_prefix("oa_atk:") {
                         if let Ok(atk) = rest.parse::<usize>() {
@@ -1321,7 +1321,7 @@ impl Fight {
     /// Default native AI candidates for Rule 33 (matching `GenericController.VALID_AI_MOVE_TYPES`:
     /// includes `grapple`, `shove` knock-prone, `help`, `hide`; omits `push` and `ready` per A7).
     pub fn push_rule33_ai_candidates(&self, u: usize, out: &mut Vec<Act>) {
-        if self.rule_version < 33 || !self.units[u].conscious() || self.units[u].incapacitated() {
+        if self.rule_version < 37 || !self.units[u].conscious() || self.units[u].incapacitated() {
             return;
         }
         // Grapple & Shove (Knock Prone) on adjacent enemies
@@ -1358,7 +1358,7 @@ impl Fight {
     /// Human / Web v36 + External RL candidates for ALL 5 standard actions
     /// (Grapple, Shove Prone & Push 5 ft, Help Attack & Ability Check/Wake, Hide Action, Ready).
     pub fn push_rule33_human_candidates(&self, u: usize, out: &mut Vec<Act>) {
-        if self.rule_version < 33 || !self.units[u].conscious() || self.units[u].incapacitated() {
+        if self.rule_version < 37 || !self.units[u].conscious() || self.units[u].incapacitated() {
             return;
         }
         for t in 0..self.units.len() {
@@ -1709,7 +1709,7 @@ impl Fight {
     /// Filter human / manual-monster candidates when under Command (Flee / Approach / etc.)
     /// so ordinary weapon attacks and spells are NOT offered while obeying Command (SRD p. 116).
     pub fn filter_command_human_candidates(&self, u: usize, acts: &mut Vec<Act>) {
-        if self.rule_version < 33 {
+        if self.rule_version < 37 {
             return;
         }
         let Some((word, caster)) = self.units[u].command_word else { return };
@@ -1749,7 +1749,7 @@ impl Fight {
     /// SRD 5.2.1 p. 116: a manually controlled creature under Command (Flee or Approach)
     /// cannot skip its turn in place while legal Dash or movement progress remains.
     pub fn command_blocks_end_turn(&self, u: usize) -> Option<&'static str> {
-        if self.rule_version < 33 || u >= self.units.len() || !self.units[u].conscious() {
+        if self.rule_version < 37 || u >= self.units.len() || !self.units[u].conscious() {
             return None;
         }
         let Some((word, caster)) = self.units[u].command_word else { return None };

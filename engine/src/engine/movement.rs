@@ -26,7 +26,7 @@ impl Fight {
     #[cold]
     #[inline(never)]
     pub(super) fn step_cost_squeeze_multisquare(&self, u: usize, to: Pos) -> i32 {
-        if self.rule_version >= 21 && self.units[u].t.token_size > 1 {
+        if self.rule_version >= 37 && self.units[u].t.token_size > 1 {
             i32::from(self.requires_squeeze(u, to))
         } else {
             0
@@ -52,11 +52,11 @@ impl Fight {
             if frightened && self.step_toward_fear(u, path[i - 1], m) {
                 break;
             }
-            if !self.passable(u, m) || (self.rule_version >= 5 && !self.step_clears_corner(u, path[i - 1], m)) {
+            if !self.passable(u, m) || (self.rule_version >= 17 && !self.step_clears_corner(u, path[i - 1], m)) {
                 break;
             }
             let cost = self.step_cost(u, m);
-            if self.rule_version >= 7 && budget < cost { break; }
+            if self.rule_version >= 17 && budget < cost { break; }
             budget -= cost;
             if budget < 0 { break; }
             moves.push(m);
@@ -66,7 +66,7 @@ impl Fight {
                 break;
             }
             moves.pop();
-            if self.rule_version >= 7 { budget += self.step_cost(u, last); }
+            if self.rule_version >= 17 { budget += self.step_cost(u, last); }
         }
         (moves, budget)
     }
@@ -79,7 +79,7 @@ impl Fight {
     }
 
     pub(crate) fn tactical_shift_move_fits(&self, src: usize, path: &[Pos]) -> bool {
-        if self.rule_version < 23 || self.units[src].incapacitated() || self.units[src].is_grappled() {
+        if self.rule_version < 37 || self.units[src].incapacitated() || self.units[src].is_grappled() {
             return false;
         }
         let budget = self.units[src].tactical_shift_movement / 5;
@@ -197,7 +197,7 @@ impl Fight {
     }
 
     pub(crate) fn commit_move_prefix(&mut self, src: usize, moves: Vec<Pos>, in_transit: bool) {
-        if self.units[src].unconscious() || (self.rule_version >= 16 && self.units[src].dead()) {
+        if self.units[src].unconscious() || (self.rule_version >= 17 && self.units[src].dead()) {
             self.units[src].movement = 0;
             return;
         }
@@ -217,7 +217,7 @@ impl Fight {
         let Some(&dest) = seg.last() else { return };
         let champion_move = self.champion_move_fits(src, &seg);
         let ts_move = !champion_move && self.tactical_shift_move_fits(src, &seg);
-        if self.rule_version >= 21 && self.units[src].is_grappling() {
+        if self.rule_version >= 37 && self.units[src].is_grappling() {
             self.commit_move_r21_grappling(src, seg, cost, dest, champion_move, ts_move);
             return;
         }
@@ -231,7 +231,7 @@ impl Fight {
                     break;
                 }
             }
-        } else if self.rule_version >= 11 && self.units.iter().any(Unit::hidden) {
+        } else if self.rule_version >= 17 && self.units.iter().any(Unit::hidden) {
             for &step in seg.iter().skip(1) { self.move_to(src, step); }
         } else {
             self.move_to(src, dest);
@@ -289,15 +289,15 @@ impl Fight {
             self.units[src].tactical_shift_movement = 0;
             moves = self.check_opportunity_attacks(src, moves);
         }
-        if self.rule_version >= 33 && self.pending_decision.is_some() {
+        if self.rule_version >= 37 && self.pending_decision.is_some() {
             return;
         }
         let start_pos = self.units[src].pos;
         self.commit_move_segment(src, moves);
-        if self.rule_version >= 28 && self.units[src].pos != start_pos {
+        if self.rule_version >= 37 && self.units[src].pos != start_pos {
             self.units[src].movement_used_ft += 5;
         }
-        if self.rule_version >= 33 && self.units[src].pos != start_pos {
+        if self.rule_version >= 37 && self.units[src].pos != start_pos {
             self.dispatch_ready_triggers("movement", src, Some(path));
             if self.pending_decision.is_none() {
                 self.dispatch_ready_triggers("becomes_visible", src, Some(path));
@@ -312,11 +312,11 @@ impl Fight {
         if !self.any_large {
             let fi = self.grid.index(from.0, from.1);
             let di = self.grid.index(dest.0, dest.1);
-            if self.rule_version >= 7 && self.occ[fi] == Some(u as u8) {
+            if self.rule_version >= 17 && self.occ[fi] == Some(u as u8) {
                 // An interrupted legal crossing can temporarily share a creature's square.
-                self.occ[fi] = self.units.iter().enumerate().find(|(i, unit)| *i != u && unit.pos == from && (self.rule_version < 8 || !unit.dead())).map(|(i, _)| i as u8);
-            } else if self.rule_version < 7 { self.occ[fi] = None; }
-            if self.rule_version < 8 || !self.units[u].dead() { self.occ[di] = Some(u as u8); }
+                self.occ[fi] = self.units.iter().enumerate().find(|(i, unit)| *i != u && unit.pos == from && (self.rule_version < 17 || !unit.dead())).map(|(i, _)| i as u8);
+            } else if self.rule_version < 17 { self.occ[fi] = None; }
+            if self.rule_version < 17 || !self.units[u].dead() { self.occ[di] = Some(u as u8); }
             self.units[u].pos = dest;
             if dest != from { self.reveal_exposed_hiders(); }
             return;
@@ -337,15 +337,15 @@ impl Fight {
         if base_sz == 1 {
             let fi = self.grid.index(from.0, from.1);
             let di = self.grid.index(dest.0, dest.1);
-            if self.rule_version >= 7 && self.occ[fi] == Some(u as u8) {
-                self.occ[fi] = self.units.iter().enumerate().find(|(i, unit)| *i != u && self.unit_occupies(*i, from) && (self.rule_version < 8 || !unit.dead())).map(|(i, _)| i as u8);
-            } else if self.rule_version < 7 { self.occ[fi] = None; }
-            if self.rule_version < 8 || !self.units[u].dead() { self.occ[di] = Some(u as u8); }
+            if self.rule_version >= 17 && self.occ[fi] == Some(u as u8) {
+                self.occ[fi] = self.units.iter().enumerate().find(|(i, unit)| *i != u && self.unit_occupies(*i, from) && (self.rule_version < 17 || !unit.dead())).map(|(i, _)| i as u8);
+            } else if self.rule_version < 17 { self.occ[fi] = None; }
+            if self.rule_version < 17 || !self.units[u].dead() { self.occ[di] = Some(u as u8); }
             self.units[u].pos = dest;
             if dest != from { self.reveal_exposed_hiders(); }
             return;
         }
-        let dst_sz = if self.rule_version >= 21 {
+        let dst_sz = if self.rule_version >= 37 {
             if self.requires_squeeze(u, dest) {
                 self.units[u].add_status(St::Squeezed);
                 base_sz - 1
@@ -359,17 +359,17 @@ impl Fight {
         for c in UnitCells::new(from, base_sz) {
             if !self.grid.in_bounds(c.0, c.1) { continue; }
             let ci = self.grid.index(c.0, c.1);
-            if self.rule_version >= 7 && self.occ[ci] == Some(u as u8) {
+            if self.rule_version >= 17 && self.occ[ci] == Some(u as u8) {
                 self.occ[ci] = self.units.iter().enumerate()
                     .find(|(i, unit)| *i != u && unit.riding.is_none() && self.unit_occupies(*i, c)
-                        && (self.rule_version < 8 || !unit.dead()))
+                        && (self.rule_version < 17 || !unit.dead()))
                     .map(|(i, _)| i as u8);
-            } else if self.rule_version < 7 {
+            } else if self.rule_version < 17 {
                 self.occ[ci] = None;
             }
         }
         self.units[u].pos = dest;
-        if self.rule_version < 8 || !self.units[u].dead() {
+        if self.rule_version < 17 || !self.units[u].dead() {
             for c in UnitCells::new(dest, dst_sz) {
                 if self.grid.in_bounds(c.0, c.1) {
                     let ci = self.grid.index(c.0, c.1);
@@ -382,10 +382,10 @@ impl Fight {
 
     /// Forced movement traverses each square but does not provoke opportunity attacks.
     pub(crate) fn push_to(&mut self, u: usize, dest: Pos) {
-        if self.rule_version >= 34 && dest != self.units[u].pos {
+        if self.rule_version >= 37 && dest != self.units[u].pos {
             self.r34_check_steed_fall(u);
         }
-        if self.rule_version >= 11 && self.units.iter().any(Unit::hidden) {
+        if self.rule_version >= 17 && self.units.iter().any(Unit::hidden) {
             let mut pos = self.units[u].pos;
             while pos != dest {
                 pos.0 += (dest.0 - pos.0).signum();
@@ -407,13 +407,13 @@ impl Fight {
         let mut left = Vec::new();
         for (index, &p) in path.iter().enumerate() {
             for e in 0..self.units.len() {
-                if self.units[e].dead() || !self.opposing(e, mover) || (self.rule_version >= 29 && self.cant_opportunity_attack(e)) {
+                if self.units[e].dead() || !self.opposing(e, mover) || (self.rule_version >= 37 && self.cant_opportunity_attack(e)) {
                     continue;
                 }
-                if self.rule_version >= 16 && self.units[mover].grappling.contains(&e) {
+                if self.rule_version >= 17 && self.units[mover].grappling.contains(&e) {
                     continue;
                 }
-                if self.rule_version >= 33 && self.is_charmed_by(e, mover) {
+                if self.rule_version >= 37 && self.is_charmed_by(e, mover) {
                     continue;
                 }
                 if !self.units[e].has_reaction() {
@@ -423,7 +423,7 @@ impl Fight {
                 if self.within_reach_at(mover, p, e, reach) {
                     entered[e] = true;
                 } else if entered[e] {
-                    let prov_vis = if self.rule_version >= 33 && index > 0 {
+                    let prov_vis = if self.rule_version >= 37 && index > 0 {
                         let prev = path[index - 1];
                         self.grid.los(self.units[e].pos, prev)
                             && !self.units[mover].hidden()
@@ -451,14 +451,14 @@ impl Fight {
         self.note_noise(reactor);
         // the opportunity attack's own `Battle.commit`
         self.flush_pending_concentration();
-        if self.rule_version >= 29 { self.check_wild_shape_incapacitated_reverts(); }
+        if self.rule_version >= 37 { self.check_wild_shape_incapacitated_reverts(); }
         self.expire_timed_conditions();
     }
 
     /// `MoveAction.check_opportunity_attacks`.
     pub(super) fn check_opportunity_attacks(&mut self, mover: usize, moves: Vec<Pos>) -> Vec<Pos> {
         let oas = self.opportunity_attacks(mover, &moves);
-        if self.rule_version >= 33 && self.web_human_reactions && !oas.is_empty() {
+        if self.rule_version >= 37 && self.web_human_reactions && !oas.is_empty() {
             let needs_prompt = oas.iter().any(|&(r, _)| {
                 self.is_interactive_reactor(r)
                     && self.effective_reaction_pref(r) == crate::reactions::ReactionPref::Ask
@@ -470,12 +470,12 @@ impl Fight {
         }
         let mut cursor = 0;
         for (reactor, index) in oas {
-            if self.rule_version >= 7 && index - 1 > cursor {
+            if self.rule_version >= 17 && index - 1 > cursor {
                 self.commit_move_prefix(mover, moves[cursor..index].to_vec(), true);
                 cursor = index - 1;
             }
             let was_prone = self.units[mover].prone();
-            let was_turned = self.rule_version >= 31 && self.is_turned(mover);
+            let was_turned = self.rule_version >= 37 && self.is_turned(mover);
             let original: Vec<Pos> = moves[cursor..index].to_vec();
             if let Some(act) = self.opportunity_attack_listener(reactor, mover) {
                 if let Act::Attack { atk, target, .. } = act {

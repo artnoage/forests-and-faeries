@@ -123,7 +123,7 @@ impl Fight {
     }
 
     pub(crate) fn r34_magic_weapon_bonus(&self, holder: usize, weapon: WeaponHandle) -> i32 {
-        if self.rule_version < 34 {
+        if self.rule_version < 37 {
             return 0;
         }
         self.units[holder].weapon_state.as_ref().and_then(|state| {
@@ -187,7 +187,7 @@ impl Fight {
     }
 
     fn r34_sacred_weapon(&self, source: usize) -> Option<WeaponHandle> {
-        if self.rule_version < 34 {
+        if self.rule_version < 37 {
             return None;
         }
         let unit = &self.units[source];
@@ -209,7 +209,7 @@ impl Fight {
     }
 
     pub(crate) fn r34_default_weapon_handle(&self, source: usize, atk: usize) -> Option<WeaponHandle> {
-        if self.rule_version < 34 {
+        if self.rule_version < 37 {
             return None;
         }
         let unit = &self.units[source];
@@ -230,13 +230,13 @@ impl Fight {
     fn r34_can_imbue_weapon(&self, source: usize, atk: usize) -> bool {
         let unit = &self.units[source];
         let def = &unit.t.attacks[atk];
-        self.rule_version >= 34 && unit.t.sacred_weapon && unit.cd > 0 && unit.action > 0
+        self.rule_version >= 37 && unit.t.sacred_weapon && unit.cd > 0 && unit.action > 0
             && unit.extra_attacks_remaining == 0 && !def.bonus_action && !def.thrown
             && def.melee_type && def.item.is_some()
     }
 
     pub(crate) fn r34_sacred_attack_candidates(&self, source: usize, atk: usize, target: usize, out: &mut Vec<Act>) {
-        if self.rule_version < 34 || !self.units[source].t.sacred_weapon {
+        if self.rule_version < 37 || !self.units[source].t.sacred_weapon {
             return;
         }
         let def = &self.units[source].t.attacks[atk];
@@ -262,7 +262,7 @@ impl Fight {
     pub(crate) fn r34_activate_or_validate_sacred_weapon(
         &mut self, source: usize, atk: usize, target: usize, choice: SacredAttack,
     ) -> bool {
-        if self.rule_version < 34 || !self.can_attack(source, atk)
+        if self.rule_version < 37 || !self.can_attack(source, atk)
             || self.units.get(target).is_none_or(|u| u.dead())
             || !self.can_see(source, target) || !self.units[source].conscious()
             || self.units[source].incapacitated()
@@ -293,7 +293,7 @@ impl Fight {
     }
 
     pub(crate) fn r34_end_sacred_weapon(&mut self, source: usize) {
-        if self.rule_version >= 34 {
+        if self.rule_version >= 37 {
             if let Some(state) = self.units[source].weapon_state.as_mut() {
                 state.sacred = None;
             }
@@ -337,7 +337,7 @@ impl Fight {
 
     pub(crate) fn can_divine_sense(&self, source: usize) -> bool {
         let unit = &self.units[source];
-        self.rule_version >= 34 && unit.t.divine_sense && unit.cd > 0 && unit.bonus > 0
+        self.rule_version >= 37 && unit.t.divine_sense && unit.cd > 0 && unit.bonus > 0
             && unit.conscious() && !unit.incapacitated()
     }
 
@@ -353,7 +353,7 @@ impl Fight {
 
     pub(crate) fn divine_sense_active(&self, source: usize) -> bool {
         let unit = &self.units[source];
-        self.rule_version >= 34 && !unit.incapacitated()
+        self.rule_version >= 37 && !unit.incapacitated()
             && unit.divine_sense_until.is_some_and(|until| self.gt() < until)
     }
 
@@ -526,7 +526,7 @@ impl Fight {
 
     pub(crate) fn immune_to_fright(&self, unit: usize) -> bool {
         self.units[unit].t.immune_frightened
-            || (self.rule_version >= 34 && self.has_effect(unit, EffKey::Heroism))
+            || (self.rule_version >= 37 && self.has_effect(unit, EffKey::Heroism))
     }
 
     pub(crate) fn r34_apply_heroism(&mut self, caster: usize, targets: Vec<usize>) {
@@ -554,7 +554,7 @@ impl Fight {
     }
 
     fn paladin_can_lay_on_hands(&self, source: usize) -> bool {
-        self.rule_version >= 34
+        self.rule_version >= 37
             && self.units.get(source).is_some_and(|unit| {
                 unit.conscious() && !unit.incapacitated() && unit.bonus > 0
                     && unit.lay_on_hands_remaining > 0
@@ -671,7 +671,7 @@ mod tests {
 
     #[test]
     fn smite_choice_can_resume_after_the_attack_with_no_reaction_or_slot_available() {
-        let mut f = fight(&["....."; 4], (2, 1), 34);
+        let mut f = fight(&["....."; 4], (2, 1), crate::engine::CURRENT_RULE_VERSION);
         cast_paladin(&mut f);
         let atk = f.units[0].t.attacks.iter().position(|a| a.melee_type && a.item.is_some()).unwrap();
         f.web_human_reactions = true;
@@ -711,7 +711,7 @@ mod tests {
 
     #[test]
     fn heroism_grants_temp_hp_on_the_targets_turn_without_replacing_more() {
-        let mut f = fight(&["....."; 4], (2, 1), 34);
+        let mut f = fight(&["....."; 4], (2, 1), crate::engine::CURRENT_RULE_VERSION);
         cast_paladin(&mut f);
         f.apply_timed_fear(0, 1, 60, false);
         assert!(f.units[0].has(St::Frightened));
@@ -734,7 +734,7 @@ mod tests {
 
     #[test]
     fn divine_sense_reports_the_hidden_undead_without_making_it_visible() {
-        let mut f = fight(&[".....", "..H..", ".H...", "....."], (2, 2), 34);
+        let mut f = fight(&[".....", "..H..", ".H...", "....."], (2, 2), crate::engine::CURRENT_RULE_VERSION);
         cast_paladin(&mut f);
         assert!(!f.can_see(0, 1));
         assert_eq!(f.divine_sense_type(0, 1), None);
@@ -752,7 +752,7 @@ mod tests {
 
     #[test]
     fn sacred_weapon_can_be_replaced_and_magic_weapon_keeps_the_chosen_copy() {
-        let mut f = fight(&["............."; 4], (2, 1), 34);
+        let mut f = fight(&["............."; 4], (2, 1), crate::engine::CURRENT_RULE_VERSION);
         cast_paladin(&mut f);
         let atk = f.units[0].t.attacks.iter().position(|a| a.melee_type && a.item.is_some()).unwrap();
         let gear = f.units[0].t.attacks[atk].item.unwrap();
@@ -788,20 +788,20 @@ mod tests {
 
     #[test]
     fn lay_on_hands_can_touch_an_unseen_creature_but_cannot_reach_through_a_wall() {
-        let mut f = fight(&["....."; 4], (2, 1), 34);
+        let mut f = fight(&["....."; 4], (2, 1), crate::engine::CURRENT_RULE_VERSION);
         f.units[1].add_status(St::Invisible);
         f.units[1].hp -= 2;
         assert!(!f.can_see(0, 1));
         assert!(f.available_moves(0).contains(&Act::LayOnHands { target: 1, heal: 2, cure_poison: false }));
 
-        let mut blocked = fight(&[".....", "..H..", ".....", "....."], (3, 1), 34);
+        let mut blocked = fight(&[".....", "..H..", ".....", "....."], (3, 1), crate::engine::CURRENT_RULE_VERSION);
         blocked.units[1].hp -= 2;
         assert!(!blocked.available_moves(0).contains(&Act::LayOnHands { target: 1, heal: 2, cure_poison: false }));
     }
 
     #[test]
     fn lay_on_hands_heals_and_cures_as_a_bonus_action() {
-        let mut f = fight(&["....."; 4], (2, 1), 34);
+        let mut f = fight(&["....."; 4], (2, 1), crate::engine::CURRENT_RULE_VERSION);
         let max_hp = f.max_hp_of(0);
         f.units[0].hp = max_hp - 6;
         f.units[0].add_status(St::Poisoned);
@@ -824,9 +824,9 @@ mod tests {
     #[test]
     fn lay_on_hands_can_heal_an_undead_enemy_and_respects_cover_and_rules() {
         for (rows, rule, allowed) in [
-            (["....."; 4], 34, true),
-            ([".....", "..H..", ".H...", "....."], 34, false),
-            (["....."; 4], 33, false),
+            (["....."; 4], crate::engine::CURRENT_RULE_VERSION, true),
+            ([".....", "..H..", ".H...", "....."], crate::engine::CURRENT_RULE_VERSION, false),
+            (["....."; 4], 17, false),
         ] {
             let mut f = fight(&rows, (2, 2), rule);
             let max_hp = f.max_hp_of(1);

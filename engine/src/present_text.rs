@@ -185,12 +185,12 @@ pub fn unit_sheet(content: &str, pc: bool, hp: i32, ac: i32) -> Option<Value> {
 
 pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, replay_version: u8) -> Option<Value> {
     let legacy_replay = replay_version == 1;
-    if pc && (replay_version >= 34 || content.contains("_l")) {
+    if pc && (replay_version >= 40 || content.contains("_l")) {
         let pool = crate::content::ContentPool::global();
         let doc = &pool.docs[pool.tid(content)? as usize];
         let mut features: Vec<_> = doc.attacks.iter().filter(|a| !a.thrown).map(|a| {
             let mut text = format!("{:+} to hit, {} {}.", a.to_hit.unwrap_or_default(), a.damage, a.damage_type.as_deref().unwrap_or(""));
-            if replay_version >= 29 && !a.masteries.is_empty() {
+            if replay_version >= 40 && !a.masteries.is_empty() {
                 for m in &a.masteries {
                     let desc = match m.as_str() {
                         "sap" => " Mastery: Sap (target has Disadvantage on its next attack roll before your next turn).",
@@ -214,12 +214,12 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
             })
         };
         features.extend(doc.features.iter().map(|f| {
-            let detail: String = if replay_version >= 29 && f.id == "magic_initiate_cleric" {
+            let detail: String = if replay_version >= 40 && f.id == "magic_initiate_cleric" {
                 match free_cast_for_pool("magic_initiate_cleric") {
                     Some(sp) => format!("You know two Cleric cantrips and have {sp} prepared with one free cast per Long Rest."),
                     None => "You know two Cleric cantrips and have one level 1 Cleric spell prepared with one free cast per Long Rest.".to_string(),
                 }
-            } else if replay_version >= 29 && f.id == "magic_initiate_wizard" {
+            } else if replay_version >= 40 && f.id == "magic_initiate_wizard" {
                 match free_cast_for_pool("magic_initiate_wizard") {
                     Some(sp) => format!("You know two Wizard cantrips and have {sp} prepared with one free cast per Long Rest."),
                     None => "You know two Wizard cantrips and have one level 1 Wizard spell prepared with one free cast per Long Rest.".to_string(),
@@ -229,7 +229,7 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
                     "remarkable_athlete" => "Advantage on initiative and Athletics. A critical hit permits half-speed movement without opportunity attacks.",
                     "potent_cantrip" => "Missed cantrip attacks and successful saves still deal half damage with no additional effects.",
                     "evocation_savant" => "Adds two evocations to the spellbook.",
-                    _ if replay_version < 14 => "",
+                    _ if replay_version < 19 => "",
                     "savage_attacker" => "Once per turn on a weapon hit, roll the weapon’s damage dice twice and use either roll.",
                     "alert" => "Add your Proficiency Bonus to Initiative.",
                     "defense" => "Gain +1 AC while wearing armor.",
@@ -241,7 +241,7 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
                     "action_surge" => "Once per Short or Long Rest, take one extra action on your turn, except the Magic action.",
                     "martial_archetype" => "Your Fighter subclass is Champion.",
                     "improved_critical" => "Your weapon attacks and Unarmed Strikes score a Critical Hit on a natural 19 or 20.",
-                    _ if replay_version < 20 => "",
+                    _ if replay_version < 40 => "",
                     "bardic_inspiration" => "Bonus Action (3 uses, Long Rest): grant an ally within 60 ft a d6 die for 1 hour. Auto-triggers when the ally misses an attack or fails a saving throw by 1–6.",
                     "cutting_words" => "College of Lore Reaction (spends 1 Bardic Inspiration die): subtract 1d6 from an enemy within 60 ft. Auto-triggers when a non-critical enemy hit beats AC by 0–5 (so 1–6 can turn it into a miss) or deals 8+ / lethal damage to an ally.",
                     "expertise" => "Double your Proficiency Bonus for Perception and Stealth.",
@@ -252,13 +252,13 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
                     "otherworldly_presence" => "You know the Thaumaturgy cantrip.",
                     "darkvision" => "See in Dim Light within 60 ft as Bright Light, and in Darkness as Dim Light.",
                     "magic_initiate_cleric" => "You know Guidance and Spare the Dying, and have Bless prepared with one free cast per Long Rest.",
-                    _ if replay_version < 25 => "",
+                    _ if replay_version < 40 => "",
                     "ability_score_improvement" => "Increase one ability score by 2, or two ability scores by 1 each (maximum 20).",
                     "extra_attack" => "Attack twice instead of once whenever you take the Attack action on your turn.",
                     "tactical_shift" => "Whenever you activate Second Wind with a Bonus Action, move up to half your Speed without provoking Opportunity Attacks.",
-                    _ if replay_version < 26 => "",
+                    _ if replay_version < 40 => "",
                     "fast_movement" => "+10 ft Speed while not wearing Heavy armor.",
-                    _ if replay_version < 29 => "",
+                    _ if replay_version < 40 => "",
                     "rage" => "Bonus Action: enter Rage for resistance to bludgeoning, piercing, and slashing damage, bonus damage on Strength attacks, and Advantage on Strength checks and saves. Cannot cast or concentrate on spells while raging.",
                     "reckless_attack" => "Before your first attack roll on a turn, gain Advantage on Strength attack rolls until your next turn, but attack rolls against you also have Advantage.",
                     "danger_sense" => "Advantage on Dexterity saving throws unless Incapacitated.",
@@ -296,7 +296,7 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
                     "scholar" => "Gain Expertise in one academic skill you are proficient in.",
                     "memorize_spell" => "Swap one prepared Wizard spell after finishing a Short Rest.",
                     "spellcasting" => "Prepare and cast spells using your class spell slots and spellcasting ability.",
-                    _ if replay_version < 35 => "",
+                    _ if replay_version < 40 => "",
                     "sneak_attack" => "Once per turn on a Finesse or Ranged hit with Advantage (or an ally within 5 ft, no Disadvantage), deal extra Sneak Attack d6 damage.",
                     "thieves_cant" => "Secret mix of dialect, jargon, and code understood by rogues.",
                     "cunning_action" => "Bonus Action: Dash, Disengage, or Hide.",
@@ -328,9 +328,9 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
         let spells: Vec<_> = doc.spellcasting.iter().flat_map(|s| s.spells.iter().chain(s.reaction_spells.iter()))
             .map(|name| json!({
                 "name": spell_display_name(name),
-                "text": if replay_version >= 29 { spell_summary_for_replay(name, replay_version) } else { "" },
+                "text": if replay_version >= 40 { spell_summary_for_replay(name, replay_version) } else { "" },
             })).collect();
-        let stats = if replay_version >= 29 {
+        let stats = if replay_version >= 40 {
             let ab = |k: &str| doc.abilities.get(k).copied().unwrap_or(10);
             let mut s = format!(
                 "HP {hp} · AC {ac} · STR {} DEX {} CON {} INT {} WIS {} CHA {} · Speed {} ft",
@@ -352,7 +352,7 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
         } else {
             "Advantage on initiative and Athletics. Immediately after a critical hit, move up to half your speed without provoking opportunity attacks."
         };
-        let savage_attacker = if replay_version >= 29 {
+        let savage_attacker = if replay_version >= 40 {
             "Once per turn on a weapon hit, roll the weapon's damage dice twice and use either roll."
         } else {
             "Once per turn, roll a weapon hit's damage dice twice and keep the higher total."
@@ -421,19 +421,19 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
                     ("Healing Word", "Level 1, bonus action. Heal 2d4 + WIS at range. One free cast."),
                     ("Shield of Faith", "Level 1, bonus action. +2 AC. Concentration."),
                     ("Command", "Level 1. WIS save or the target falls Prone (Grovel)."),
-                    ("Protection from Evil and Good", if replay_version >= 29 {
+                    ("Protection from Evil and Good", if replay_version >= 40 {
                         "Level 1, concentration (uses Holy Water). Aberrations, Celestials, Elementals, Fey, Fiends, and Undead have Disadvantage on attacks against the target, which can't be Charmed, Frightened, or Possessed by them."
                     } else {
                         "Level 1. Undead attack the target with Disadvantage. Uses the Holy Water flask."
                     }),
                     ("Sanctuary", "Level 1, bonus action. Attackers must save before targeting the warded creature."),
                     ("Aid", "Level 2. Up to three allies raise their maximum and current HP by 5."),
-                    ("Lesser Restoration", if replay_version >= 29 {
+                    ("Lesser Restoration", if replay_version >= 40 {
                         "Level 2, bonus action. Touch: end Blinded, Deafened, Paralyzed, or Poisoned."
                     } else {
                         "Level 2, bonus action. End a condition."
                     }),
-                    ("Spiritual Weapon", if replay_version >= 7 {
+                    ("Spiritual Weapon", if replay_version >= 19 {
                         "Level 2, bonus action, concentration. A force weapon strikes for 1d8 + WIS force damage. Strike again each turn as a bonus action."
                     } else {
                         "Level 2, bonus action. A force weapon strikes (1d8 + WIS force); strike again each turn as a bonus action."
@@ -450,7 +450,7 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
                     ("Heightened Spell", "Metamagic (2 points): one target has Disadvantage on its save."),
                     ("Draconic Resilience", "+3 HP, and AC 10 + DEX + CHA while unarmoured."),
                 ],
-                if replay_version >= 20 {
+                if replay_version >= 40 {
                     &[
                         ("Sorcerous Burst", "Cantrip. Ranged attack, 1d8 damage; an 8 explodes into another d8."),
                         ("Fire Bolt", "Cantrip. Ranged attack, 1d10 fire."),
@@ -561,10 +561,8 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
         ],
         "goblin_boss" => &[
             ("Multiattack", "Two attacks with its scimitar or shortbow: +4, 1d6+2, plus 1d4 with Advantage."),
-            ("Redirect Attack", if replay_version >= 13 {
+            ("Redirect Attack", if replay_version >= 19 {
                 "When a creature it can see makes an attack roll against it, the boss can use its reaction to swap places with a Small or Medium ally within 5 ft. The ally becomes the target."
-            } else if replay_version >= 3 {
-                "Reaction: when an attack would hit it, it swaps places with a Small or Medium ally within 5 ft, which becomes the target."
             } else { "Reaction: when an attack would hit it, it swaps places with a goblin ally within 5 ft, which becomes the target." }),
             ("Nimble Escape", "Bonus action: Disengage or Hide."),
         ],
@@ -580,7 +578,7 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
             ("Bite (x2)", "+4, 1d6+2 piercing plus 1d6 necrotic."),
             ("Claw", "+4, 1d4+2 slashing. A non-undead, non-elf target makes a CON save or is Paralyzed until the end of its next turn."),
         ],
-        "ghast" => if replay_version >= 29 {
+        "ghast" => if replay_version >= 40 {
             &[
                 ("Bite", "+5 to hit, 1d8+3 piercing plus 2d8 necrotic."),
                 ("Claw", "+5 to hit, 2d6+3 slashing. A non-undead target makes a DC 10 CON save or is Paralyzed until the end of its next turn."),
@@ -598,7 +596,7 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
             ("Life Drain", "+4, 2d6 necrotic; the target's HP maximum drops by the damage taken."),
             ("Resistances", "Resists most physical and elemental damage. Immune to necrotic."),
         ],
-        "shadow" => if replay_version >= 34 {
+        "shadow" => if replay_version >= 40 {
             &[
                 ("Draining Swipe", "+4, 1d6+2 necrotic; the target loses 1d4 Strength."),
                 ("Defenses", "Vulnerable to radiant (double damage). Resists acid, cold, fire, lightning, and thunder. Immune to necrotic and poison damage, and to Exhaustion, Frightened, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, and Unconscious."),
@@ -606,7 +604,7 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
         } else {
             &[
                 ("Draining Swipe", "+4, 1d6+2 necrotic; the target loses 1d4 Strength."),
-                ("Vulnerable: radiant", if replay_version >= 9 {
+                ("Vulnerable: radiant", if replay_version >= 19 {
                     "Takes double radiant damage. Resists acid, cold, fire, lightning and thunder. Immune to necrotic and poison damage."
                 } else { "Takes double radiant damage. Resists acid, cold, fire, lightning and thunder." }),
             ]
@@ -616,7 +614,7 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
             ("Life Drain", "CON save or 1d8+2 necrotic and the HP maximum drops by that much."),
             ("Resists necrotic", "Takes half necrotic damage."),
         ],
-        "ogre" => if replay_version >= 29 {
+        "ogre" => if replay_version >= 40 {
             &[
                 ("Greatclub", "+6 to hit, reach 5 ft, 2d8+4 bludgeoning."),
                 ("Javelin", "+6 to hit, reach 5 ft or thrown 30/120 ft, 2d6+4 piercing. Carries three javelins."),
@@ -629,7 +627,7 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
                 ("Large (2x2)", "Occupies a 10-ft space. Speed 40 ft. Darkvision 60 ft."),
             ]
         },
-        "owlbear" => if replay_version >= 29 {
+        "owlbear" => if replay_version >= 40 {
             &[
                 ("Multiattack", "Makes two Rend attacks per Action."),
                 ("Rend", "+7 to hit, reach 5 ft, 2d8+5 slashing."),
@@ -642,83 +640,83 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
                 ("Large (2x2)", "Occupies a 10-ft space. Speed 40 ft, Climb 40 ft. Darkvision 60 ft."),
             ]
         },
-        "blink_dog" if replay_version >= 29 => &[
+        "blink_dog" if replay_version >= 40 => &[
             ("Bite", "+5 to hit, 1d4+3 piercing."),
             ("Teleport (Recharge 4–6)", "Bonus action: teleport up to 40 ft to an unoccupied space it can see."),
             ("Senses & Speed", "Speed 40 ft. Darkvision 60 ft."),
         ],
-        "bugbear_warrior" if replay_version >= 29 => &[
+        "bugbear_warrior" if replay_version >= 40 => &[
             ("Grab", "+4 to hit, reach 10 ft, 2d6+2 bludgeoning. A Medium or smaller target is Grappled (escape DC 12)."),
             ("Light Hammer", "+4 to hit, reach 10 ft or thrown 20/60 ft, 3d4+2 bludgeoning. Advantage against a target it is grappling."),
             ("Abduct", "Doesn't spend extra movement to move a creature it is grappling. Darkvision 60 ft."),
         ],
-        "dryad" if replay_version >= 29 => &[
+        "dryad" if replay_version >= 40 => &[
             ("Multiattack", "Makes one Vine Lash or Thorn Burst attack, and can cast Charm Monster."),
             ("Vine Lash", "+6 to hit, reach 10 ft, 1d8+4 slashing."),
             ("Thorn Burst", "+6 to hit, range 60 ft, 1d6+4 piercing."),
             ("Tree Stride", "Bonus action: step into a tree within 5 ft and teleport to another tree within 60 ft."),
             ("Magic Resistance", "Advantage on saving throws against spells and other magical effects. Darkvision 60 ft."),
         ],
-        "giant_wasp" if replay_version >= 29 => &[
+        "giant_wasp" if replay_version >= 40 => &[
             ("Sting", "+4 to hit, 1d6+2 piercing plus 2d4 poison."),
             ("Flyby", "Doesn't provoke Opportunity Attacks when flying out of an enemy's reach. Fly 50 ft."),
         ],
-        "green_hag" if replay_version >= 29 => &[
+        "green_hag" if replay_version >= 40 => &[
             ("Multiattack", "Makes two Claw attacks."),
             ("Claw", "+6 to hit, 1d8+4 slashing plus 1d6 poison."),
             ("Amphibious & Senses", "Can breathe air and water. Speed 30 ft. Darkvision 60 ft."),
         ],
-        "harpy" if replay_version >= 29 => &[
+        "harpy" if replay_version >= 40 => &[
             ("Claw", "+3 to hit, 2d4+1 slashing."),
             ("Luring Song", "Action (concentration, 300-ft Emanation): Humanoids and Giants make a DC 11 WIS save or are Charmed and Incapacitated, moving toward the harpy. Repeat save at end of turn or when damaged by another source; 24-hour immunity on success."),
             ("Flight", "Fly 40 ft."),
         ],
-        "satyr" if replay_version >= 29 => &[
+        "satyr" if replay_version >= 40 => &[
             ("Hooves", "+5 to hit, 1d4+3 bludgeoning. A Medium or smaller target is pushed up to 10 ft straight away."),
             ("Mockery", "Range 90 ft: DC 12 WIS save or 1d6+2 psychic damage."),
             ("Magic Resistance", "Advantage on saving throws against spells and other magical effects. Speed 40 ft."),
         ],
-        "sea_hag" if replay_version >= 29 => &[
+        "sea_hag" if replay_version >= 40 => &[
             ("Claw", "+5 to hit, 2d6+3 slashing."),
             ("Death Glare (Recharge 5–6)", "Range 30 ft, Frightened target: DC 11 WIS save or drop to 0 HP if at 20 HP or fewer (otherwise 3d8 psychic damage)."),
             ("Vile Appearance", "Beasts and Humanoids starting their turn within 30 ft and able to see the hag make a DC 11 WIS save or are Frightened until the start of their next turn (24-hour immunity on success)."),
             ("Amphibious & Senses", "Can breathe air and water. Darkvision 60 ft."),
         ],
-        "sprite" if replay_version >= 29 => &[
+        "sprite" if replay_version >= 40 => &[
             ("Needle Sword", "+6 to hit, 1d4+4 piercing."),
             ("Enchanting Bow", "+6 to hit, range 40/160 ft, 1 piercing and the target is Charmed until the start of the sprite's next turn."),
             ("Flight", "Tiny fey. Fly 40 ft."),
         ],
-        "steam_mephit" if replay_version >= 29 => &[
+        "steam_mephit" if replay_version >= 40 => &[
             ("Claw", "+2 to hit, 1d4 slashing plus 1d4 fire."),
             ("Steam Breath (Recharge 6)", "15-ft cone: DC 10 CON save, 2d4 fire damage (half on success) and -10 ft Speed until the end of the mephit's next turn on failure."),
             ("Blurred Form", "Attack rolls against the mephit have Disadvantage unless it is Incapacitated."),
             ("Death Burst", "When it dies, creatures within 5 ft make a DC 10 DEX save, taking 2d4 fire damage (half on success)."),
             ("Defenses", "Immune to fire and poison damage, Exhaustion, and Poisoned. Fly 30 ft. Darkvision 60 ft."),
         ],
-        "violet_fungus" if replay_version >= 29 => &[
+        "violet_fungus" if replay_version >= 40 => &[
             ("Multiattack", "Makes two Rotting Touch attacks."),
             ("Rotting Touch", "+2 to hit, reach 10 ft, 1d8 necrotic."),
             ("Defenses & Senses", "Speed 5 ft. Blindsight 30 ft. Immune to Blinded, Charmed, Deafened, and Frightened."),
         ],
-        "will_o_wisp" if replay_version >= 29 => &[
+        "will_o_wisp" if replay_version >= 40 => &[
             ("Shock", "+4 to hit, 2d8+2 lightning."),
             ("Consume Life", "Bonus action (living creature at 0 HP within 5 ft): DC 10 CON save or target dies and the wisp regains 3d6 HP."),
             ("Vanish", "Bonus action (concentration): becomes Invisible until immediately after it makes an attack roll or uses Consume Life."),
             ("Incorporeal Movement", "Moves through creatures and objects as difficult terrain; 1d10 force damage if ending its turn inside an object. Fly 50 ft (hover). Darkvision 120 ft."),
             ("Defenses", "Immune to lightning and poison; resists acid, cold, fire, necrotic, bludgeoning, piercing, and slashing. Immune to Exhaustion, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, and Unconscious."),
         ],
-        "homunculus" if replay_version >= 35 => &[
+        "homunculus" if replay_version >= 40 => &[
             ("Bite", "+4 to hit, 1 piercing damage. DC 12 CON save: Failure -> Poisoned until end of homunculus's next turn; Failure by 5 or more -> Poisoned for 1 minute and Unconscious while Poisoned (ends early on damage)."),
             ("Telepathic Bond", "While on the same plane as its master, communicates telepathically. Fly 40 ft. Darkvision 60 ft."),
             ("Defenses", "Immune to poison damage; immune to Charmed and Poisoned."),
         ],
-        "animated_flying_sword" if replay_version >= 35 => &[
+        "animated_flying_sword" if replay_version >= 40 => &[
             ("Slash", "+4 to hit, 1d8+2 slashing damage."),
             ("Hovering Blade", "Fly 50 ft (hover). Blindsight 60 ft."),
             ("Defenses", "Immune to poison and psychic damage; immune to Charmed, Deafened, Exhaustion, Frightened, Paralyzed, Petrified, and Poisoned."),
         ],
-        "flesh_golem" if replay_version >= 35 => &[
+        "flesh_golem" if replay_version >= 40 => &[
             ("Multiattack", "Makes two Slam attacks."),
             ("Slam", "+7 to hit, 2d8+4 bludgeoning damage plus 1d8 lightning damage."),
             ("Lightning Absorption", "Whenever subjected to Lightning damage, regains HP equal to the Lightning damage dealt."),
@@ -727,7 +725,7 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
             ("Magic Resistance & Immutable Form", "Advantage on saving throws against spells and magical effects; cannot shape-shift."),
             ("Defenses", "Immune to lightning and poison damage; immune to Charmed, Exhaustion, Frightened, Paralyzed, Petrified, and Poisoned."),
         ],
-        _ if replay_version >= 35 => {
+        _ if replay_version >= 40 => {
             // Generic ContentPool fallback so no SRD creature ever renders an empty sheet.
             let pool = crate::content::ContentPool::global();
             let doc = &pool.docs[pool.tid(content)? as usize];
@@ -754,7 +752,7 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
         _ => return None,
     };
     let mut features = pairs(features);
-    if replay_version >= 10 {
+    if replay_version >= 19 {
         let traits: &[(&str, &str)] = match content {
             "specter" => &[
                 ("Incorporeal Movement", "Moves through creatures and solid objects as difficult terrain. Ending its turn inside an object deals 1d10 force damage to it."),
@@ -769,7 +767,7 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
         };
         features.extend(pairs(traits));
     }
-    let monster_spells: Vec<Value> = if replay_version >= 29 {
+    let monster_spells: Vec<Value> = if replay_version >= 40 {
         match content {
             "dryad" => pairs(&[
                 ("Charm Monster (at will, DC 14)", spell_short_summary("charm_monster")),
@@ -847,10 +845,10 @@ pub fn spell_short_summary(key: &str) -> &'static str {
 // These summaries describe the SRD spells. Availability remains a property
 // of the encounter and the caster, including the open-sky check for Call Lightning.
 fn spell_summary_for_replay(key: &str, replay_version: u8) -> &'static str {
-    if replay_version >= 36 && key == "command" {
+    if replay_version >= 40 && key == "command" {
         return "Level 1. 60 ft, WIS save or obey a 1-word command (Approach, Drop, Flee, Grovel, or Halt) on its next turn.";
     }
-    if replay_version >= 32 {
+    if replay_version >= 40 {
         return match key {
             // SRD 5.2.1 pp. 112, 114, 133, 141, 145, 150, 156–157, 162–163.
             "barkskin" => "Level 2, bonus action. Touch a willing creature to bring its AC up to 17 for an hour if it is lower.",
@@ -1026,7 +1024,7 @@ pub(crate) fn custom_hero_sheet_for_replay(
             "memorize_spell" => "Swap one prepared Wizard spell after a Short Rest (sheet-only in Practice).".into(),
             "sorcerous_restoration" => "Regain Sorcery Points equal to half your Sorcerer level on a Short Rest (sheet-only in Practice).".into(),
             "rage" => {
-                let dmg_label = if replay_version >= 26 {
+                let dmg_label = if replay_version >= 40 {
                     "Strength attack damage"
                 } else {
                     "STR melee damage"

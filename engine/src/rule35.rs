@@ -55,7 +55,7 @@ impl Fight {
     /// Emit an unscored `select_reaction` tape decision matching Natural20's
     /// `GenericController.select_reaction` (and `rogue.rs` `try_uncanny_dodge_ex`).
     pub(crate) fn r35_emit_select_reaction(&mut self, actor: usize, chosen: &str) {
-        if self.rule_version >= 35 && self.trace.on() {
+        if self.rule_version >= 37 && self.trace.on() {
             self.trace.emit(crate::tape::Ev::Dec {
                 ctx: String::from("select_reaction"),
                 who: self.units[actor].id.clone(),
@@ -103,7 +103,7 @@ impl Fight {
     /// and is wearing no armor / wielding no shield (enforced on sheet/loadout).
     #[inline]
     pub fn r35_martial_arts_active(&self, u: usize) -> bool {
-        self.rule_version >= 35 && self.units[u].t.martial_arts && self.units[u].t.monk_level > 0
+        self.rule_version >= 37 && self.units[u].t.martial_arts && self.units[u].t.monk_level > 0
     }
 
     /// True if attack index `atk` on `u` is an Unarmed Strike or Monk weapon
@@ -150,7 +150,7 @@ impl Fight {
     pub fn r35_jump_distance_ft(&self, u: usize, standing: bool) -> i32 {
         let strength = self.units[u].t.abil[Ability::Str as usize].max(0);
         let base = if standing { strength / 2 } else { strength };
-        let mult = if self.rule_version >= 35
+        let mult = if self.rule_version >= 37
             && self.units[u]
                 .monk_state
                 .as_ref()
@@ -165,7 +165,7 @@ impl Fight {
 
     /// Enumerate legal Rule 35 Monk Bonus Actions for `u`.
     pub(crate) fn r35_monk_candidates(&self, u: usize, out: &mut Vec<Act>) {
-        if self.rule_version < 35 {
+        if self.rule_version < 37 {
             return;
         }
         let unit = &self.units[u];
@@ -309,7 +309,7 @@ impl Fight {
     /// Regain all expended Focus and roll `1d{ma_die} + monk_level` HP.
     /// Declined when full HP and full Focus (preserving 1/Long Rest use).
     pub(crate) fn r35_offer_uncanny_metabolism(&mut self, u: usize) {
-        if self.rule_version < 35 || !self.units[u].t.uncanny_metabolism {
+        if self.rule_version < 37 || !self.units[u].t.uncanny_metabolism {
             return;
         }
         if self.units[u].dead() || self.units[u].incapacitated() {
@@ -356,7 +356,7 @@ impl Fight {
         defender: usize,
         primary_type: Dmg,
     ) -> bool {
-        if self.rule_version < 35 || attacker == defender {
+        if self.rule_version < 37 || attacker == defender {
             return false;
         }
         if !self.units[defender].t.deflect_attacks || !self.units[defender].has_reaction() {
@@ -383,7 +383,7 @@ impl Fight {
         ranged: bool,
         already_offered: bool,
     ) -> Option<DeflectResult> {
-        if self.rule_version < 35 || attacker == defender {
+        if self.rule_version < 37 || attacker == defender {
             return None;
         }
         if !self.units[defender].t.deflect_attacks || !self.units[defender].has_reaction() {
@@ -446,7 +446,7 @@ impl Fight {
         ranged: bool,
         damage_type: Dmg,
     ) -> bool {
-        if self.rule_version < 35 || self.units[monk].dead() || self.units[monk].incapacitated() {
+        if self.rule_version < 37 || self.units[monk].dead() || self.units[monk].incapacitated() {
             return false;
         }
         if self.r35_focus_remaining(monk) < 1 {
@@ -500,7 +500,7 @@ impl Fight {
         is_monk_attack: bool,
         is_flurry: bool,
     ) {
-        if self.rule_version < 35 || monk == target {
+        if self.rule_version < 37 || monk == target {
             return;
         }
         if self.units[monk].dead() || self.units[monk].incapacitated() || self.units[target].dead() {
@@ -630,7 +630,7 @@ impl Fight {
         }
         let dice_count = (drop_ft / 10).min(20);
         let mut raw: i32 = self.roll_dice(u, "dice_roll.fall", dice_count, 6).iter().sum();
-        if self.rule_version >= 35
+        if self.rule_version >= 37
             && self.units[u].t.slow_fall
             && self.units[u].has_reaction()
             && !self.units[u].incapacitated()
@@ -653,7 +653,7 @@ impl Fight {
     /// Called at start of `u`'s turn under Rule 35:
     /// resets per-turn Monk flags on `u` and expires Stunning Strike effects owned by `u`.
     pub(crate) fn r35_on_unit_turn_start(&mut self, u: usize) {
-        if self.rule_version < 35 {
+        if self.rule_version < 37 {
             return;
         }
         if let Some(ms) = self.units[u].monk_state.as_mut() {
@@ -674,13 +674,13 @@ impl Fight {
     /// True if `target` has the one-shot 2024 Stunning Strike pass-save next-attack Advantage.
     #[inline]
     pub fn r35_has_stun_next_adv(&self, target: usize) -> bool {
-        self.rule_version >= 35 && !self.units[target].stun_pass_next_adv_by.is_empty()
+        self.rule_version >= 37 && !self.units[target].stun_pass_next_adv_by.is_empty()
     }
 
     /// Consume the one-shot 2024 Stunning Strike pass-save next-attack Advantage on `target`.
     #[inline]
     pub(crate) fn r35_consume_stun_next_adv(&mut self, target: usize) {
-        if self.rule_version >= 35 && !self.units[target].stun_pass_next_adv_by.is_empty() {
+        if self.rule_version >= 37 && !self.units[target].stun_pass_next_adv_by.is_empty() {
             self.units[target].stun_pass_next_adv_by.clear();
         }
     }
@@ -719,7 +719,7 @@ mod tests {
         let mut f = Fight::on_map(ContentPool::global(), grid, &units, &places, 30, Trace::free(7)).unwrap();
         f.order = vec![0, 1];
         f.started = true;
-        f.set_rule_version(35);
+        f.set_rule_version(crate::engine::CURRENT_RULE_VERSION);
 
         let mut tmpl = (*f.units[0].t).clone();
         tmpl.monk_level = monk_lvl;
@@ -929,7 +929,7 @@ mod tests {
             Placement { id: "skeleton-2".into(), x: 2, y: 3 },
         ];
         let mut f = Fight::on_map(pool, grid, &ids, &placements, 10, Trace::free(42)).unwrap();
-        f.set_rule_version(35);
+        f.set_rule_version(crate::engine::CURRENT_RULE_VERSION);
         f.order = vec![0, 1, 2];
         f.started = true;
         f.units[0].action = 1;

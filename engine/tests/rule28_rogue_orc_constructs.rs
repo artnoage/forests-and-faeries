@@ -2,9 +2,7 @@
 //! Playable Orc species, Monster-side PC sheets, and 3 SRD Constructs
 //! (Homunculus, Animated Flying Sword, Flesh Golem) — SRD 5.2.1.
 
-use ember_rs::batch::{
-    natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_27, NATURAL20_COMMIT_RULE_28,
-};
+use ember_rs::batch::{natural20_commit_for_rule_version, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_17};
 use ember_rs::content::{ContentPool, Dmg};
 use ember_rs::engine::{Act, Fight, St, CURRENT_RULE_VERSION};
 use ember_rs::map::Grid;
@@ -42,10 +40,10 @@ fn find_unit(f: &Fight, id: &str) -> usize {
 
 #[test]
 fn rule28_pins_and_all_12_templates_load() {
-    assert_eq!(CURRENT_RULE_VERSION, 33);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 36);
-    assert_eq!(natural20_commit_for_rule_version(27), NATURAL20_COMMIT_RULE_27);
-    assert_eq!(natural20_commit_for_rule_version(33), NATURAL20_COMMIT.trim());
+    assert_eq!(CURRENT_RULE_VERSION, 37);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 40);
+    assert_eq!(natural20_commit_for_rule_version(17), NATURAL20_COMMIT_RULE_17);
+    assert_eq!(natural20_commit_for_rule_version(CURRENT_RULE_VERSION), NATURAL20_COMMIT.trim());
 
     let pool = ContentPool::global();
     // 5 Rogue levels
@@ -60,7 +58,7 @@ fn rule28_pins_and_all_12_templates_load() {
         assert!(t.pc, "{id} must be pc");
         assert_eq!(t.level, lvl);
         assert_eq!(t.sneak_attack_dice, dice, "{id} sneak_attack_dice");
-        assert_eq!(Fight::min_rule_version_for_template(t), 28);
+        assert_eq!(Fight::min_rule_version_for_template(t), CURRENT_RULE_VERSION);
     }
     let r5 = pool.template(pool.tid("rogue_l5").unwrap());
     assert!(r5.cunning_action);
@@ -78,7 +76,7 @@ fn rule28_pins_and_all_12_templates_load() {
     for id in ["orc_fighter_l2", "orc_barbarian_l3", "orc_chief_l5", "orrin_valecourt"] {
         let t = pool.template(pool.tid(id).expect(id));
         assert!(t.pc, "{id} must have pc=true (death saves at 0 HP)");
-        assert_eq!(Fight::min_rule_version_for_template(t), 28);
+        assert_eq!(Fight::min_rule_version_for_template(t), CURRENT_RULE_VERSION);
     }
     let orc_chief = pool.template(pool.tid("orc_chief_l5").unwrap());
     assert!(orc_chief.relentless_endurance);
@@ -112,7 +110,7 @@ fn rule28_rogue_steady_aim_and_sneak_attack_ally_within_5ft() {
     let mut f = make_fight(&[
         ("r5", "rogue_l5", 0, (2, 2)),
         ("gob", "goblin_warrior", 1, (6, 2)),
-    ], 101, 28);
+    ], 101, CURRENT_RULE_VERSION);
     let r = find_unit(&f, "rogue_l5");
     let _g = find_unit(&f, "goblin_warrior");
     // Reset rogue's turn cleanly
@@ -147,7 +145,7 @@ fn rule28_rogue_steady_aim_and_sneak_attack_ally_within_5ft() {
         ("r5", "rogue_l5", 0, (2, 2)),
         ("ally", "elion", 0, (5, 2)),
         ("gob", "goblin_warrior", 1, (6, 2)),
-    ], 102, 28);
+    ], 102, CURRENT_RULE_VERSION);
     let r2 = find_unit(&f2, "rogue_l5");
     let ally = find_unit(&f2, "elion");
     let g2 = find_unit(&f2, "goblin_warrior");
@@ -166,7 +164,7 @@ fn rule28_uncanny_dodge_requires_visible_attacker_and_halves_damage() {
     let mut f = make_fight(&[
         ("r5", "rogue_l5", 0, (3, 3)),
         ("orc", "orc_fighter_l2", 1, (4, 3)),
-    ], 103, 28);
+    ], 103, CURRENT_RULE_VERSION);
     let r = find_unit(&f, "rogue_l5");
     let o = find_unit(&f, "orc_fighter_l2");
     f.units[r].reaction = 1;
@@ -188,7 +186,7 @@ fn rule28_fast_hands_and_healers_kit_10_uses() {
         ("r5", "rogue_l5", 0, (3, 3)),
         ("ally", "elion", 0, (4, 3)),
         ("gob", "goblin_warrior", 1, (9, 9)),
-    ], 104, 28);
+    ], 104, CURRENT_RULE_VERSION);
     let r = find_unit(&f, "rogue_l5");
     let ally = find_unit(&f, "elion");
     assert_eq!(f.units[r].healers_kit_uses, 10);
@@ -209,7 +207,7 @@ fn rule28_cunning_strike_trip_withdraw_poison() {
         ("r5", "rogue_l5", 0, (4, 4)),
         ("ally", "elion", 0, (5, 3)),
         ("orc", "orc_chief_l5", 1, (5, 4)),
-    ], 105, 28);
+    ], 105, CURRENT_RULE_VERSION);
     let r = find_unit(&f, "rogue_l5");
     let o = find_unit(&f, "orc_chief_l5");
     // Check Withdraw directly opens movement window = speed/2
@@ -229,7 +227,7 @@ fn rule28_orc_adrenaline_rush_relentless_endurance_and_pc_death_saves() {
     let mut f = make_fight(&[
         ("el", "elion", 0, (3, 3)),
         ("orc", "orc_chief_l5", 1, (4, 3)),
-    ], 106, 28);
+    ], 106, CURRENT_RULE_VERSION);
     let o = find_unit(&f, "orc_chief_l5");
     assert!(f.units[o].t.pc, "monster-side Orc Chief must be PC sheet");
     let init_ar = f.units[o].adrenaline_rush_left;
@@ -265,7 +263,7 @@ fn rule28_flesh_golem_lightning_absorption_aversion_to_fire_and_berserk() {
     let mut f = make_fight(&[
         ("el", "elion", 0, (3, 3)),
         ("fg", "flesh_golem", 1, (4, 3)),
-    ], 107, 28);
+    ], 107, CURRENT_RULE_VERSION);
     let fg = find_unit(&f, "flesh_golem");
     let max_hp = f.units[fg].t.max_hp;
 
@@ -294,7 +292,7 @@ fn rule28_vex_slow_and_nick_masteries() {
     let mut f = make_fight(&[
         ("r5", "rogue_l5", 0, (3, 3)),
         ("afs", "animated_flying_sword", 1, (4, 3)),
-    ], 108, 28);
+    ], 108, CURRENT_RULE_VERSION);
     let r = find_unit(&f, "rogue_l5");
     let s = find_unit(&f, "animated_flying_sword");
 
@@ -322,7 +320,7 @@ fn rule28_vex_slow_and_nick_masteries() {
 
 
 #[test]
-fn rule28_bidirectional_fixtures_replay_without_divergence() {
+fn rule28_archived_fixtures_intact_and_fail_closed() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/r28");
     let mut files: Vec<_> = std::fs::read_dir(&dir)
         .expect("fixtures/r28 dir")
@@ -330,16 +328,14 @@ fn rule28_bidirectional_fixtures_replay_without_divergence() {
         .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("jsonl"))
         .collect();
     files.sort();
-    assert!(files.len() >= 5, "expected >= 5 bidirectional r28 fixtures, got {}", files.len());
+    assert!(files.len() >= 5, "expected >= 5 archived r28 fixtures, got {}", files.len());
     for path in files {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         let tape = ember_rs::tape::Tape::load(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(tape.header.version, 28, "{name}: expected rule_version 28");
-        assert_eq!(tape.header.n20_commit, NATURAL20_COMMIT_RULE_28, "{name}: expected pinned Rule 28 commit");
         match ember_rs::replay::replay_tape(&tape) {
-            ember_rs::replay::Outcome::Match { .. } => {}
-            ember_rs::replay::Outcome::Diverged(d) => panic!("{name} diverged at event #{}: {}", d.index, d.detail),
-            _ => panic!("{name} did not match"),
+            ember_rs::replay::Outcome::Setup(msg) => assert!(msg.contains("08fd73e"), "{name}: expected archived reader hint, got {msg}"),
+            _ => panic!("{name}: expected retired-version Setup error"),
         }
     }
 }

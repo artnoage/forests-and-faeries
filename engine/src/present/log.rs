@@ -52,7 +52,7 @@ impl WebArena {
         let text = match &outcome {
             DeathSave::Roll { passed, description, stabilized, regained_hp } => {
                 let label = if *passed { "death save" } else { "death fail" };
-                let suffix = if self.replay_version >= 29 {
+                let suffix = if self.replay_version >= 40 {
                     if *regained_hp {
                         " — regains 1 HP!"
                     } else if *stabilized {
@@ -65,12 +65,12 @@ impl WebArena {
                 };
                 format!("{name}: {label} {description}.{suffix}")
             }
-            DeathSave::Damage { .. } if self.replay_version < 4 => format!("{name}: death fail ."),
+            DeathSave::Damage { .. } if self.replay_version < 19 => format!("{name}: death fail ."),
             DeathSave::Damage { failures: 2 } => format!("{name} takes a critical hit: 2 death-save failures."),
             DeathSave::Damage { .. } => format!("{name} takes damage while unconscious: 1 death-save failure."),
         };
         self.push_log(&text, "info", round);
-        if self.replay_version >= 32 {
+        if self.replay_version >= 40 {
             if let DeathSave::Roll { passed, description, stabilized, regained_hp } = outcome {
                 let unit = &self.fight.as_ref().unwrap().units[u];
                 let label = if regained_hp { "BACK TO 1 HP" } else if stabilized { "STABLE" }
@@ -179,11 +179,11 @@ impl WebArena {
                     self.initiative_rolls.insert(uid, roll_total);
                 }
                 WebEv::StenchSave { source, victim, victim_pos, total, dc, passed } => {
-                    let ghast = if self.replay_version >= 6 { source } else { self.nearest_stench_source(victim) };
+                    let ghast = if self.replay_version >= 19 { source } else { self.nearest_stench_source(victim) };
                     let hide_ghast = self.replay_version >= 19
                         && self.concealed_from_heroes(ghast)
                         && !self.concealed_from_heroes(victim);
-                    if self.replay_version >= 6 {
+                    if self.replay_version >= 19 {
                         let who = self.unit_display_name(victim);
                         let name = if hide_ghast { "something unseen" } else { self.unit_display_name(ghast) };
                         let result = if passed { "succeeds" } else { "fails" };
@@ -244,7 +244,7 @@ impl WebArena {
                     }
                     let r = self.current_round();
                     let name = self.unit_display_name(u).to_string();
-                    let msg = match reason.filter(|_| self.replay_version >= 29) {
+                    let msg = match reason.filter(|_| self.replay_version >= 40) {
                         Some(why) => format!("{name} falls dead ({why})."),
                         None => format!("{name} falls dead."),
                     };
@@ -283,7 +283,7 @@ impl WebArena {
                         self.pending_effects.push(eff);
                     }
                 }
-                WebEv::VileAppearanceSave { source, victim, dc, passed, roll_fmt } if self.replay_version >= 29 => {
+                WebEv::VileAppearanceSave { source, victim, dc, passed, roll_fmt } if self.replay_version >= 40 => {
                     if self.concealed_from_heroes(victim) {
                         continue;
                     }
@@ -306,7 +306,7 @@ impl WebArena {
                         r,
                     );
                 }
-                WebEv::LuringSongRepeatSave { tgt, harpy, dc, passed, roll_fmt } if self.replay_version >= 29 => {
+                WebEv::LuringSongRepeatSave { tgt, harpy, dc, passed, roll_fmt } if self.replay_version >= 40 => {
                     if self.concealed_from_heroes(tgt) {
                         continue;
                     }
@@ -329,7 +329,7 @@ impl WebArena {
                         r,
                     );
                 }
-                WebEv::CharmEnded { target, source } if self.replay_version >= 29 => {
+                WebEv::CharmEnded { target, source } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(target) {
                         let r = self.current_round();
                         let tname = self.unit_display_name(target).to_string();
@@ -337,21 +337,21 @@ impl WebArena {
                         self.push_log(&format!("{tname} is no longer Charmed by {sname}."), "info", r);
                     }
                 }
-                WebEv::SanctuaryEnded { target } if self.replay_version >= 29 => {
+                WebEv::SanctuaryEnded { target } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(target) {
                         let r = self.current_round();
                         let tname = self.unit_display_name(target).to_string();
                         self.push_log(&format!("{tname}'s Sanctuary ends."), "status", r);
                     }
                 }
-                WebEv::DeathBurstUse { src } if self.replay_version >= 29 => {
+                WebEv::DeathBurstUse { src } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(src) {
                         let r = self.current_round();
                         let name = self.unit_display_name(src).to_string();
                         self.push_log(&format!("{name} erupts in a Death Burst!"), "hit", r);
                     }
                 }
-                WebEv::DeathBurstTarget { src, tgt, save, save_info, dt, dmg_roll_fmt, applied_damage, resisted, immune, vulnerable, .. } if self.replay_version >= 29 => {
+                WebEv::DeathBurstTarget { src, tgt, save, save_info, dt, dmg_roll_fmt, applied_damage, resisted, immune, vulnerable, .. } if self.replay_version >= 40 => {
                     if self.concealed_from_heroes(tgt) {
                         continue;
                     }
@@ -366,7 +366,7 @@ impl WebArena {
                     let sinfo = save_info.as_deref().map(|s| format!(" ({s})")).unwrap_or_default();
                     let dmg_note = dt.map(|ty| {
                         let roll = dmg_roll_fmt.as_deref().map(|s| format!(" ({s})")).unwrap_or_default();
-                        let mod_note = if immune { " (immune)" } else if resisted { " (resists)" } else if self.replay_version >= 34 && vulnerable { " (vulnerable)" } else { "" };
+                        let mod_note = if immune { " (immune)" } else if resisted { " (resists)" } else if self.replay_version >= 40 && vulnerable { " (vulnerable)" } else { "" };
                         format!(" and takes {applied_damage} {} damage{roll}{mod_note}", ty.name())
                     }).unwrap_or_default();
                     self.push_log(
@@ -375,7 +375,7 @@ impl WebArena {
                         r,
                     );
                 }
-                WebEv::PfegWarded { tgt, src, condition } if self.replay_version >= 34 => {
+                WebEv::PfegWarded { tgt, src, condition } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(tgt) {
                         let r = self.current_round();
                         let tname = self.unit_display_name(tgt).to_string();
@@ -383,7 +383,7 @@ impl WebArena {
                         self.push_log(&format!("{tname}'s Protection from Evil and Good wards off {condition} from {sname}."), "info", r);
                     }
                 }
-                WebEv::RechargeRoll { src, ability, roll, min_roll, recharged } if self.replay_version >= 34 => {
+                WebEv::RechargeRoll { src, ability, roll, min_roll, recharged } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(src) {
                         let r = self.current_round();
                         let name = self.unit_display_name(src).to_string();
@@ -422,19 +422,19 @@ impl WebArena {
                 "sacred_flame" => "sacred_flame",
                 "guiding_bolt" => "guiding_bolt",
                 "divine_spark" => "divine_spark",
-                "fireball" if self.replay_version >= 32 => "fireball_burst",
+                "fireball" if self.replay_version >= 40 => "fireball_burst",
                 "burning_hands" | "fireball" => "burning_hands",
                 "thunderwave" => "thunderwave",
-                "lightning_bolt" if self.replay_version >= 32 => "lightning",
+                "lightning_bolt" if self.replay_version >= 40 => "lightning",
                 "shatter" | "lightning_bolt" => "shatter",
-                "ice_knife" if self.replay_version >= 32 => "ice_knife",
-                "shocking_grasp" | "call_lightning" if self.replay_version >= 32 => "lightning",
+                "ice_knife" if self.replay_version >= 40 => "ice_knife",
+                "shocking_grasp" | "call_lightning" if self.replay_version >= 40 => "lightning",
                 "hypnotic_pattern" => "faerie_fire",
                 "acid_splash" => "acid_splash",
                 "dragons_breath_exhale" => "dragons_breath",
                 "chromatic_orb" => "chromatic_orb",
                 "ray_of_frost" => "ray_of_frost",
-                "ray_of_sickness" if self.replay_version >= 20 => "ray_of_sickness",
+                "ray_of_sickness" if self.replay_version >= 40 => "ray_of_sickness",
                 "faerie_fire" => "faerie_fire",
                 "see_invisibility" => "see_invisibility",
                 "vicious_mockery" => "vicious_mockery",
@@ -445,14 +445,14 @@ impl WebArena {
                 _ => "generic",
             };
         }
-        if self.replay_version >= 38 {
+        if self.replay_version >= 40 {
             match attack_name {
                 "unarmed_attack" => return "punch",
                 "flurry_of_blows" | "flurry_kick" => return "kick",
                 _ => {}
             }
         }
-        if self.replay_version >= 32 {
+        if self.replay_version >= 40 {
             match attack_name {
                 "produce_flame" => return "firebolt",
                 "call_lightning" => return "lightning",
@@ -523,7 +523,7 @@ impl WebArena {
                     Some((aim, sq.into_iter().map(|(x, y)| [x, y]).collect()))
                 }
             }
-            Act::NpcAreaAbility { idx, target } if self.replay_version >= 32 => {
+            Act::NpcAreaAbility { idx, target } if self.replay_version >= 40 => {
                 let def = &f.units[src].t.area_abilities[*idx];
                 let aim = target.unwrap_or(origin);
                 let cells = if matches!(def.shape, "radius" | "self" | "emanation") {
@@ -533,13 +533,13 @@ impl WebArena {
                 };
                 Some((aim, cells.into_iter().map(|(x, y)| [x, y]).collect()))
             }
-            Act::CallLightningBolt { center } if self.replay_version >= 32 => {
+            Act::CallLightningBolt { center } if self.replay_version >= 40 => {
                 let cells = self.square_radius_cells(*center, 1).into_iter().map(|(x, y)| [x, y]).collect();
                 Some((*center, cells))
             }
             Act::Spell(c) => {
                 let p = c.point.or_else(|| {
-                    if self.replay_version >= 32 && c.spell == SpellId::IceKnife {
+                    if self.replay_version >= 40 && c.spell == SpellId::IceKnife {
                         c.targets.first().map(|&t| f.units[t].pos)
                     } else { None }
                 })?;
@@ -549,15 +549,15 @@ impl WebArena {
                     SpellId::AcidSplash => f.squares_in_radius(p, 5, true),
                     SpellId::Shatter => f.squares_in_radius(p, 10, true),
                     SpellId::FaerieFire => f.faerie_fire_squares(p),
-                    SpellId::Fireball if self.replay_version >= 32 => f.squares_in_radius(p, 20, true),
-                    SpellId::LightningBolt if self.replay_version >= 32 => f.squares_in_line(origin, p, 100, 5),
-                    SpellId::HypnoticPattern if self.replay_version >= 32 => f.cube_area_squares(p, 30),
-                    SpellId::Entangle if self.replay_version >= 32 => f.entangle_squares(p),
-                    SpellId::FogCloud if self.replay_version >= 32 => self.square_radius_cells(p, 4 * c.at_level.max(1)),
+                    SpellId::Fireball if self.replay_version >= 40 => f.squares_in_radius(p, 20, true),
+                    SpellId::LightningBolt if self.replay_version >= 40 => f.squares_in_line(origin, p, 100, 5),
+                    SpellId::HypnoticPattern if self.replay_version >= 40 => f.cube_area_squares(p, 30),
+                    SpellId::Entangle if self.replay_version >= 40 => f.entangle_squares(p),
+                    SpellId::FogCloud if self.replay_version >= 40 => self.square_radius_cells(p, 4 * c.at_level.max(1)),
                     SpellId::SpikeGrowth | SpellId::Silence if self.replay_version >= 40 => {
                         f.squares_in_radius(p, 20, false)
                     }
-                    SpellId::CallLightning | SpellId::Sleep | SpellId::IceKnife if self.replay_version >= 32 => {
+                    SpellId::CallLightning | SpellId::Sleep | SpellId::IceKnife if self.replay_version >= 40 => {
                         self.square_radius_cells(p, 1)
                     }
                     _ => return None,
@@ -608,12 +608,12 @@ impl WebArena {
         }
 
         // Magic Missile's darts strike simultaneously. Show every dart before a resulting fall.
-        let evs = if self.replay_version >= 6 && matches!(act, Act::Spell(c) if c.spell == SpellId::MagicMissile) {
+        let evs = if self.replay_version >= 19 && matches!(act, Act::Spell(c) if c.spell == SpellId::MagicMissile) {
             let (mut darts, consequences): (Vec<_>, Vec<_>) = evs.into_iter().partition(|e|
                 !matches!(e, WebEv::Died { .. } | WebEv::Unconscious { .. } | WebEv::DeathSave { .. }));
             darts.extend(consequences);
             darts
-        } else if self.replay_version >= 29 && matches!(act, Act::TurnUndead) {
+        } else if self.replay_version >= 40 && matches!(act, Act::TurnUndead) {
             // Show each target's TurnUndeadSave before its Turned line.
             let mut reordered = Vec::with_capacity(evs.len());
             let mut deferred_turned: Vec<WebEv> = Vec::new();
@@ -649,7 +649,7 @@ impl WebArena {
                     let who = self.unit_display_name(target);
                     self.push_log(&format!("{who} is spotted and loses Hidden."), "status", round);
                 }
-                WebEv::HideResult { actor, total, seen } if self.replay_version >= 6 => {
+                WebEv::HideResult { actor, total, seen } if self.replay_version >= 19 => {
                     if self.replay_version >= 19 && self.concealed_from_heroes(actor) {
                         if !was_hidden {
                             // The creature was visible before this action and the heroes just
@@ -659,7 +659,7 @@ impl WebArena {
                         }
                     } else if !(self.replay_version >= 19 && was_hidden) {
                         let who = self.unit_display_name(actor).to_string();
-                        let result = if self.replay_version >= 36 {
+                        let result = if self.replay_version >= 40 {
                             if seen {
                                 "fails — an enemy can see the attempt".to_string()
                             } else if total < 15 {
@@ -677,16 +677,16 @@ impl WebArena {
                         self.push_log(&format!("{who} attempts to hide (Stealth {total} vs DC 15), and {result}."), "status", round);
                     }
                 }
-                WebEv::SapApplied { source, target } if self.replay_version >= 6 => {
+                WebEv::SapApplied { source, target } if self.replay_version >= 19 => {
                     let name = self.unit_display_name(target);
                     let who = self.unit_display_name(source);
                     self.push_log(&format!("{who}'s Sap gives {name} Disadvantage on its next attack roll before {who}'s next turn."), "status", round);
                 }
-                WebEv::EmpoweredReroll { caster, sides, old, new } if self.replay_version >= 6 => {
+                WebEv::EmpoweredReroll { caster, sides, old, new } if self.replay_version >= 19 => {
                     let who = self.unit_display_name(caster);
                     self.push_log(&format!("{who} uses Empowered Spell to reroll a d{sides} from {old} to {new}."), "spell", round);
                 }
-                WebEv::Redirected { boss, ally } if self.replay_version >= 3 => {
+                WebEv::Redirected { boss, ally } if self.replay_version >= 19 => {
                     let text = format!("{} uses Redirect Attack. {} becomes the target.",
                                        self.unit_display_name(boss), self.unit_display_name(ally));
                     self.push_log(&text, "info", round);
@@ -731,7 +731,7 @@ impl WebArena {
                     let name = self.unit_display_name(target);
                     self.push_log(&format!("{caster}'s next Scorching Ray strikes {name}, who is already dead."), "info", round);
                 }
-                WebEv::SpellRayRetarget { src, from, to } if self.replay_version >= 35 => {
+                WebEv::SpellRayRetarget { src, from, to } if self.replay_version >= 40 => {
                     let who = self.unit_display_name(src);
                     let old_name = self.unit_display_name(from);
                     let new_name = self.unit_display_name(to);
@@ -747,12 +747,12 @@ impl WebArena {
                 }
                 WebEv::WildShapeRevert { u, pos, involuntary } => {
                     self.push_wild_shape_effect(u, pos, None);
-                    if self.replay_version >= 35 && involuntary && !self.concealed_from_heroes(u) {
+                    if self.replay_version >= 40 && involuntary && !self.concealed_from_heroes(u) {
                         let who = self.unit_display_name(u);
                         self.push_log(&format!("{who} reverts from Wild Shape."), "status", round);
                     }
                 }
-                WebEv::RelentlessEndurance { u, pos } if self.replay_version >= 35 => {
+                WebEv::RelentlessEndurance { u, pos } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(u) {
                         let who = self.unit_display_name(u).to_string();
                         self.push_log(&format!("{who} drops to 1 HP instead (Relentless Endurance)."), "status", round);
@@ -771,7 +771,7 @@ impl WebArena {
                         self.push_effect(m);
                     }
                 }
-                WebEv::UncannyDodge { tgt, src, before, after } if self.replay_version >= 35 => {
+                WebEv::UncannyDodge { tgt, src, before, after } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(tgt) {
                         let who = self.unit_display_name(tgt);
                         let att = if self.concealed_from_heroes(src) { "something unseen".to_string() } else { self.unit_display_name(src).to_string() };
@@ -782,7 +782,7 @@ impl WebArena {
                         );
                     }
                 }
-                WebEv::HomunculusBiteSave { src, tgt, dc, total, passed, fail_by_5, unconscious_applied } if self.replay_version >= 35 => {
+                WebEv::HomunculusBiteSave { src, tgt, dc, total, passed, fail_by_5, unconscious_applied } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(tgt) {
                         let who = self.unit_display_name(tgt);
                         let att = if self.concealed_from_heroes(src) { "something unseen".to_string() } else { self.unit_display_name(src).to_string() };
@@ -795,7 +795,7 @@ impl WebArena {
                         }
                     }
                 }
-                WebEv::CunningStrikeResult { src, tgt, strike, dc, save_total, passed, immune, withdraw_ft } if self.replay_version >= 35 => {
+                WebEv::CunningStrikeResult { src, tgt, strike, dc, save_total, passed, immune, withdraw_ft } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(tgt) {
                         let who = self.unit_display_name(src);
                         let foe = self.unit_display_name(tgt);
@@ -814,14 +814,14 @@ impl WebArena {
                         }
                     }
                 }
-                WebEv::SleepImmune { src, tgt, reason } if self.replay_version >= 35 => {
+                WebEv::SleepImmune { src, tgt, reason } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(tgt) {
                         let who = self.unit_display_name(tgt);
                         let caster = if self.concealed_from_heroes(src) { "something unseen".to_string() } else { self.unit_display_name(src).to_string() };
                         self.push_log(&format!("{who} automatically succeeds on its save against {caster}'s Sleep ({reason})."), "miss", round);
                     }
                 }
-                WebEv::RepeatConditionSave { tgt, spell, ability, dc, total, passed, ended, next_effect } if self.replay_version >= 35 => {
+                WebEv::RepeatConditionSave { tgt, spell, ability, dc, total, passed, ended, next_effect } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(tgt) {
                         let who = self.unit_display_name(tgt);
                         let ab = match ability {
@@ -936,7 +936,7 @@ impl WebArena {
                     atk_roll_fmt,
                     dmg_roll_fmt,
                 } => {
-                    if self.replay_version < 29 && hit && save == Some(SaveOutcome::Failed) && dt.is_none() {
+                    if self.replay_version < 40 && hit && save == Some(SaveOutcome::Failed) && dt.is_none() {
                         continue;
                     }
                     let src_name = self.unit_display_name(src).to_string();
@@ -944,49 +944,49 @@ impl WebArena {
                     let hide_tgt = self.replay_version >= 19
                         && tgt.is_some_and(|t| self.concealed_from_heroes(t))
                         && !self.concealed_from_heroes(src);
-                    let pretty_atk = if self.replay_version >= 7 && spell_style.is_some() {
+                    let pretty_atk = if self.replay_version >= 19 && spell_style.is_some() {
                         self.spell_display_name(spell_style.unwrap())
-                    } else if self.replay_version >= 36 {
+                    } else if self.replay_version >= 40 {
                         present_text::title_words(attack_name)
                     } else { attack_name.replace('_', " ") };
                     let check = atk_roll_fmt.as_deref().map(|r| format!(" (attack {r})")).unwrap_or_default();
-                    let mod_note = if self.replay_version >= 29 {
-                        if immune { " (immune)" } else if resisted { " (resists)" } else if self.replay_version >= 34 && vulnerable { " (vulnerable)" } else { "" }
+                    let mod_note = if self.replay_version >= 40 {
+                        if immune { " (immune)" } else if resisted { " (resists)" } else if vulnerable { " (vulnerable)" } else { "" }
                     } else { "" };
-                    let current_text = self.replay_version >= 4;
+                    let current_text = self.replay_version >= 19;
                     if let Some(result) = save.filter(|_| current_text) {
                         let verb = match result {
                             SaveOutcome::Made => "makes its save",
                             SaveOutcome::Failed => "fails its save",
                             SaveOutcome::AutomaticFailure => "automatically fails its save",
                         };
-                        let sinfo = if self.replay_version >= 29 {
+                        let sinfo = if self.replay_version >= 40 {
                             save_info.as_deref().map(|s| format!(" ({s})")).unwrap_or_default()
                         } else {
                             String::new()
                         };
-                        let name = if self.replay_version >= 32 && attack_name == "lands_aid" {
+                        let name = if self.replay_version >= 40 && attack_name == "lands_aid" {
                             "Land's Aid".to_string()
-                        } else if self.replay_version >= 29 && spell_style.is_some() {
+                        } else if self.replay_version >= 40 && spell_style.is_some() {
                             self.spell_display_name(spell_style.unwrap())
                         } else {
                             present_text::title_words(attack_name.trim_start_matches("spell."))
                         };
                         let damage = dt.map(|ty| {
                             let roll = dmg_roll_fmt.as_deref().map(|r| format!(" ({r})")).unwrap_or_default();
-                            if self.replay_version >= 36 && resisted && !immune && raw_damage > applied_damage && matches!(result, SaveOutcome::Made) {
+                            if self.replay_version >= 40 && resisted && !immune && raw_damage > applied_damage && matches!(result, SaveOutcome::Made) {
                                 format!(" and takes {applied_damage} {} damage{roll} (half on save, then resisted)", ty.name())
                             } else {
                                 format!(" and takes {applied_damage} {} damage{roll}{mod_note}", ty.name())
                             }
                         }).unwrap_or_default();
-                        let potent = self.replay_version >= 15 && matches!(result, SaveOutcome::Made)
+                        let potent = self.replay_version >= 19 && matches!(result, SaveOutcome::Made)
                             && matches!(spell_style, Some("acid_splash" | "sacred_flame"))
                             && self.fight.as_ref().unwrap().units[src].t.potent_cantrip && dt.is_some();
                         let feature = if potent { " (Potent Cantrip)" } else { "" };
                         let subject = if hide_tgt { "Something unseen" } else { tgt_name.as_str() };
                         self.push_log(&format!("{subject} {verb}{sinfo} against {src_name}'s {name}{damage}{feature}."), if hit { "hit" } else { "miss" }, round);
-                    } else if !hit && dt.is_some() && self.replay_version >= 7 {
+                    } else if !hit && dt.is_some() && self.replay_version >= 19 {
                         let damage_type = dt.unwrap().name();
                         let roll = dmg_roll_fmt.as_deref().unwrap_or("");
                         let target_label = if hide_tgt { "something unseen" } else { tgt_name.as_str() };
@@ -995,9 +995,9 @@ impl WebArena {
                         let dt_str = dt.map_or("", |d| d.name());
                         let dmg_str = dmg_roll_fmt.as_deref().unwrap_or("");
                         let amount = if current_text { applied_damage } else { raw_damage };
-                        let verb = if crit && self.replay_version >= 15 { "critically hits" } else { "hits" };
+                        let verb = if crit && self.replay_version >= 19 { "critically hits" } else { "hits" };
                         let target_label = if hide_tgt { "something unseen" } else { tgt_name.as_str() };
-                        let rage_note = if self.replay_version >= 29 && rage_bonus > 0 {
+                        let rage_note = if self.replay_version >= 40 && rage_bonus > 0 {
                             format!(" (includes +{rage_bonus} Rage)")
                         } else {
                             String::new()
@@ -1007,12 +1007,12 @@ impl WebArena {
                             "hit",
                             round,
                         );
-                    } else if self.replay_version >= 3 && attack_name == "aid" {
+                    } else if self.replay_version >= 19 && attack_name == "aid" {
                         let reason = if tgt.is_some_and(|t| self.fight.as_ref().unwrap().aid_effect(t).is_some()) {
                             "already has Aid of equal or greater strength"
                         } else { "is unaffected by Aid" };
                         self.push_log(&format!("{tgt_name} {reason}."), "info", round);
-                    } else if self.replay_version >= 36 && spell_style == Some("magic_missile") {
+                    } else if self.replay_version >= 40 && spell_style == Some("magic_missile") {
                         self.push_log(&format!("{tgt_name}'s Shield blocks {src_name}'s Magic Missile dart."), "miss", round);
                     } else {
                         self.push_log(&format!("{src_name}: {pretty_atk} misses {tgt_name}{check}."), "miss", round);
@@ -1072,7 +1072,7 @@ impl WebArena {
                     }
                 }
                 WebEv::RiderDamage { tgt, applied_damage, dt, plain_roll, advantage_roll, resisted, immune, vulnerable } => {
-                    if self.replay_version >= 4 {
+                    if self.replay_version >= 19 {
                         let name = if self.replay_version >= 19 && self.concealed_from_heroes(tgt) {
                             "Something unseen"
                         } else {
@@ -1083,8 +1083,8 @@ impl WebArena {
                             (_, Some(roll)) => format!(" ({roll})"),
                             _ => String::new(),
                         };
-                        let mod_note = if self.replay_version >= 29 {
-                            if immune { " (immune)" } else if resisted { " (resists)" } else if self.replay_version >= 34 && vulnerable { " (vulnerable)" } else { "" }
+                        let mod_note = if self.replay_version >= 40 {
+                            if immune { " (immune)" } else if resisted { " (resists)" } else if self.replay_version >= 40 && vulnerable { " (vulnerable)" } else { "" }
                         } else { "" };
                         self.push_log(&format!("{name} takes {applied_damage} additional {} damage{rider}{mod_note}.", dt.name()), "hit", round);
                     }
@@ -1105,7 +1105,7 @@ impl WebArena {
                     }
                 }
                 WebEv::SanctuarySave { attacker, warded, total, dc } => {
-                    if self.replay_version >= 5 {
+                    if self.replay_version >= 19 {
                         let name = self.unit_display_name(attacker);
                         let target = self.unit_display_name(warded);
                         let result = if total >= dc { "makes" } else { "fails" };
@@ -1114,17 +1114,17 @@ impl WebArena {
                     }
                 }
                 WebEv::ShieldCast { u, pos, slot_level, attacker, attack_name, total, ac } => {
-                    if self.replay_version >= 7 {
+                    if self.replay_version >= 19 {
                         let name = self.unit_display_name(u);
                         let source = self.unit_display_name(attacker);
                         let attack = present_text::title_words(attack_name);
-                        if self.replay_version >= 36 && (attack_name == "magic_missile" || (total == 0 && ac == 0)) {
+                        if self.replay_version >= 40 && (attack_name == "magic_missile" || (total == 0 && ac == 0)) {
                             let new_ac = self.fight.as_ref().map(|f| f.units[u].t.ac + 5).unwrap_or(ac + 5);
                             self.push_log(&format!("{name} casts Shield against {source}'s Magic Missile, spending a level {slot_level} slot. AC rises to {new_ac} and Magic Missile deals no damage."), "status", round);
                         } else {
                             self.push_log(&format!("{name} casts Shield against {source}'s {attack} (attack {total} vs AC {ac}), spending a level {slot_level} slot. AC rises to {}.", ac + 5), "status", round);
                         }
-                    } else if self.replay_version >= 5 {
+                    } else if self.replay_version >= 19 {
                         let name = self.unit_display_name(u);
                         self.push_log(&format!("{name} casts Shield as a reaction, spending a level {slot_level} slot for +5 AC."), "status", round);
                     }
@@ -1159,13 +1159,13 @@ impl WebArena {
                     m.insert("target".into(), json!({"x": tgt_pos.0, "y": tgt_pos.1}));
                     self.push_effect(m);
                 }
-                WebEv::MassiveDamage { target, excess, maximum } if self.replay_version >= 7 => {
+                WebEv::MassiveDamage { target, excess, maximum } if self.replay_version >= 19 => {
                     let name = self.unit_display_name(target);
                     self.push_log(&format!("{name} suffers massive damage ({excess} damage beyond 0 HP, maximum {maximum} HP)."), "damage", round);
                 }
                 WebEv::ConcentrationLost { caster, spell, reason } => {
                     let who = self.unit_display_name(caster);
-                    let sname = if self.replay_version >= 36 {
+                    let sname = if self.replay_version >= 40 {
                         self.spell_display_name(spell.key())
                     } else {
                         spell.name().to_string()
@@ -1175,7 +1175,7 @@ impl WebArena {
                 WebEv::ConcentrationReplaced { caster, prior, label } => {
                     if !self.concealed_from_heroes(caster) {
                         let who = self.unit_display_name(caster);
-                        let old = match label.filter(|_| self.replay_version >= 29) {
+                        let old = match label.filter(|_| self.replay_version >= 40) {
                             Some(l) => l.to_string(),
                             None => self.spell_display_name(prior.key()),
                         };
@@ -1203,17 +1203,17 @@ impl WebArena {
                 WebEv::ConcentrationEnded { target, spell, label } => {
                     if !(self.replay_version >= 19 && self.concealed_from_heroes(target)) {
                         let who = self.unit_display_name(target);
-                        let name = match label.filter(|_| self.replay_version >= 29) {
+                        let name = match label.filter(|_| self.replay_version >= 40) {
                             Some(l) => l.to_string(),
                             None => self.spell_display_name(spell.key()),
                         };
                         self.push_log(&format!("{who} loses concentration on {name} at 0 HP."), "status", round);
                     }
                 }
-                WebEv::ConcentrationSave { target, spell, label, roll, dc, passed } if self.replay_version >= 7 => {
+                WebEv::ConcentrationSave { target, spell, label, roll, dc, passed } if self.replay_version >= 19 => {
                     if !(self.replay_version >= 19 && self.concealed_from_heroes(target)) {
                         let who = self.unit_display_name(target);
-                        let name = match label.filter(|_| self.replay_version >= 29) {
+                        let name = match label.filter(|_| self.replay_version >= 40) {
                             Some(l) => l.to_string(),
                             None => self.spell_display_name(spell.key()),
                         };
@@ -1221,14 +1221,14 @@ impl WebArena {
                         self.push_log(&format!("{who} {outcome} concentration on {name} (CON save {roll} vs DC {dc})."), "status", round);
                     }
                 }
-                WebEv::OrbLeap { from, to } if self.replay_version >= 7 => {
+                WebEv::OrbLeap { from, to } if self.replay_version >= 19 => {
                     self.push_log(&format!("Chromatic Orb leaps from {} to {}.", self.unit_display_name(from), self.unit_display_name(to)), "spell", round);
                 }
                 WebEv::Graze { src, tgt, src_pos, tgt_pos, dmg, dt, unseen } => {
                     let hide_target = self.replay_version >= 19
                         && (self.concealed_from_heroes(tgt)
                             || (unseen && !self.finished && self.monster_control != "manual"));
-                    if self.replay_version >= 7 {
+                    if self.replay_version >= 19 {
                         let target_label = if hide_target { "something unseen" } else { self.unit_display_name(tgt) };
                         self.push_log(&format!("{} deals {dmg} {} damage to {target_label} with Graze on the miss.",
                             self.unit_display_name(src), dt.name()), "hit", round);
@@ -1253,16 +1253,16 @@ impl WebArena {
                 WebEv::SecondWind { u, pos, roll_fmt, healed } => {
                     if self.replay_version >= 19 && self.concealed_from_heroes(u) { continue; }
                     let who = self.unit_display_name(u).to_string();
-                    if self.replay_version >= 9 && self.fight.as_ref().unwrap().units[u].cursed {
+                    if self.replay_version >= 19 && self.fight.as_ref().unwrap().units[u].cursed {
                         self.push_log(&format!("{who} uses Second Wind."), "info", round);
                         continue;
                     }
-                    if self.replay_version >= 29 {
+                    if self.replay_version >= 40 {
                         self.push_log(&format!("{who} uses Second Wind ({roll_fmt}), regaining {healed} HP."), "info", round);
                     } else {
                         self.push_log(&format!("{who} uses Second Wind: {roll_fmt} healing."), "info", round);
                     }
-                    if self.replay_version >= 25 {
+                    if self.replay_version >= 40 {
                         let tsm = self.fight.as_ref().unwrap().units[u].tactical_shift_movement;
                         if tsm >= 5 {
                             self.push_log(
@@ -1286,16 +1286,16 @@ impl WebArena {
                     self.push_effect(m);
                 }
                 WebEv::SpellHeal { caster, target, src_pos, tgt_pos, style_key, healed, roll } => {
-                    if self.replay_version >= 6 {
+                    if self.replay_version >= 19 {
                         let name = self.unit_display_name(target);
-                        let spell = if self.replay_version >= 32 && style_key == "lands_aid" {
+                        let spell = if self.replay_version >= 40 && style_key == "lands_aid" {
                             "Land's Aid".to_string()
                         } else { present_text::title_words(style_key) };
-                        let show_roll = style_key != "divine_spark" || self.replay_version >= 29;
+                        let show_roll = style_key != "divine_spark" || self.replay_version >= 40;
                         let roll = roll.filter(|_| show_roll).map(|r| format!(" ({r})")).unwrap_or_default();
-                        let capped_msg = if self.replay_version >= 36 && healed == 0 {
+                        let capped_msg = if self.replay_version >= 40 && healed == 0 {
                             format!("{name} is already at full HP ({spell}{roll}).")
-                        } else if self.replay_version >= 36 {
+                        } else if self.replay_version >= 40 {
                             let rolled_gt = roll.rsplit('=').next().and_then(|s| s.trim().trim_end_matches(')').parse::<i32>().ok()).is_some_and(|raw| raw > healed);
                             if rolled_gt {
                                 format!("{name} regains {healed} HP from {spell}{roll} (capped at max HP).")
@@ -1373,7 +1373,7 @@ impl WebArena {
                 }
                 WebEv::ReadyDeclared { actor, trigger_label, prepared_key } => {
                     let who = self.unit_display_name(actor).to_string();
-                    let prep = if self.replay_version >= 36 {
+                    let prep = if self.replay_version >= 40 {
                         self.format_ready_prepared(actor, &prepared_key)
                     } else {
                         prepared_key
@@ -1383,7 +1383,7 @@ impl WebArena {
                 WebEv::ReadyFired { actor, trigger_unit, prepared_key } => {
                     let who = self.unit_display_name(actor).to_string();
                     let trig = self.unit_display_name(trigger_unit).to_string();
-                    let prep = if self.replay_version >= 36 {
+                    let prep = if self.replay_version >= 40 {
                         self.format_ready_prepared(actor, &prepared_key)
                     } else {
                         prepared_key
@@ -1391,7 +1391,7 @@ impl WebArena {
                     self.push_log(&format!("{who} releases their Readied action ({prep}) triggered by {trig}."), "status", round);
                 }
                 WebEv::TempHpAbsorbed { target, absorbed } => {
-                    if self.replay_version >= 36 && absorbed > 0 {
+                    if self.replay_version >= 40 && absorbed > 0 {
                         let who = self.unit_display_name(target).to_string();
                         self.push_log(&format!("{who}'s Temporary HP absorbs {absorbed} damage."), "status", round);
                     }
@@ -1429,7 +1429,7 @@ impl WebArena {
                 }
                 WebEv::Turned { target, immune_frightened } => {
                     let tname = self.unit_display_name(target).to_string();
-                    if self.replay_version >= 29 && immune_frightened {
+                    if self.replay_version >= 40 && immune_frightened {
                         self.push_log(&format!("{tname} is turned (immune to Frightened; Incapacitated only) and flees."), "spell", round);
                     } else {
                         self.push_log(&format!("{tname} is turned and flees."), "spell", round);
@@ -1442,7 +1442,7 @@ impl WebArena {
                     }
                 }
                 WebEv::UndeadFortitude { u, pos, success, roll, dc } => {
-                    if self.replay_version >= 7 {
+                    if self.replay_version >= 19 {
                         let name = self.unit_display_name(u);
                         let outcome = if success { "succeeds and stays at 1 HP" } else { "fails" };
                         self.push_log(&format!("{name} {outcome} on Undead Fortitude (CON save {roll} vs DC {dc})."), "status", round);
@@ -1467,7 +1467,7 @@ impl WebArena {
                     self.push_log(&format!("{name}'s Undead Fortitude {msg}."), "info", round);
                 }
                 WebEv::StrengthDrain { attacker, target, src_pos, tgt_pos, drain, strength_before, died } => {
-                    if self.replay_version >= 13 {
+                    if self.replay_version >= 19 {
                         let source = self.unit_display_name(attacker);
                         let who = self.unit_display_name(target);
                         let remaining = (strength_before - drain).max(0);
@@ -1511,7 +1511,7 @@ impl WebArena {
                         self.push_effect(m);
                     }
                     let name = self.unit_display_name(u).to_string();
-                    let msg = match reason.filter(|_| self.replay_version >= 29) {
+                    let msg = match reason.filter(|_| self.replay_version >= 40) {
                         Some(why) => format!("{name} falls dead ({why})."),
                         None => format!("{name} falls dead."),
                     };
@@ -1535,7 +1535,7 @@ impl WebArena {
                         let name = self.unit_display_name(u).to_string();
                         let a = cells[0];
                         let b = *cells.last().unwrap();
-                        if self.replay_version >= 7 && !self.fight.as_ref().unwrap().units[u].conscious() {
+                        if self.replay_version >= 19 && !self.fight.as_ref().unwrap().units[u].conscious() {
                             self.push_log(&format!("{name}'s movement ended at [{}, {}].", b[0], b[1]), "info", round);
                         } else {
                             self.push_log(&format!("{name} moves from [{}, {}] to [{}, {}].", a[0], a[1], b[0], b[1]), "info", round);
@@ -1598,7 +1598,7 @@ impl WebArena {
                     let tname = self.unit_display_name(target).to_string();
                     let outcome = if turned_miss { "turning the hit into a miss" } else { "the attack still hits" };
                     let margin = (old_total - ac).max(0);
-                    let msg = if self.replay_version >= 36 {
+                    let msg = if self.replay_version >= 40 {
                         format!("{bname} uses Cutting Words against {aname}'s attack on {tname}: −1d6({roll}) lowers {old_total} to {new_total} vs AC {ac} ({outcome}).")
                     } else {
                         format!("{bname} auto-triggers Cutting Words reaction (non-crit hit beat AC by {margin} ≤ 5) against {aname}'s attack on {tname}: −1d6({roll}) lowers {old_total} to {new_total} vs AC {ac} ({outcome}).")
@@ -1631,7 +1631,7 @@ impl WebArena {
                     } else {
                         format!("{aname}'s damage on {tname}")
                     };
-                    let msg = if self.replay_version >= 36 {
+                    let msg = if self.replay_version >= 40 {
                         format!("{bname} uses Cutting Words against {scope}: −1d6({roll}) reduces {old_damage} to {new_damage} damage.")
                     } else {
                         format!("{bname} auto-triggers Cutting Words reaction (lethal damage) against {scope}: −1d6({roll}) reduces {old_damage} to {new_damage} damage.")
@@ -1660,7 +1660,7 @@ impl WebArena {
                     let rname = self.unit_display_name(roller).to_string();
                     let outcome = if turned_fail { "turning the success into a failure" } else { "the check still succeeds" };
                     let margin = (old_total - threshold).max(0);
-                    let msg = if self.replay_version >= 36 {
+                    let msg = if self.replay_version >= 40 {
                         format!("{bname} uses Cutting Words against {rname}'s {check_kind}: −1d6({roll}) lowers {old_total} to {new_total} vs DC {threshold} ({outcome}).")
                     } else {
                         format!("{bname} auto-triggers Cutting Words reaction (check beat DC by {margin} ≤ 5) against {rname}'s {check_kind}: −1d6({roll}) lowers {old_total} to {new_total} vs DC {threshold} ({outcome}).")
@@ -1748,13 +1748,13 @@ impl WebArena {
                     m.insert("target".into(), json!({"x": pos.0, "y": pos.1}));
                     self.push_effect(m);
                 }
-                WebEv::NpcAreaAbilityUse { src, label } if self.replay_version >= 29 => {
+                WebEv::NpcAreaAbilityUse { src, label } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(src) {
                         let name = self.unit_display_name(src).to_string();
                         self.push_log(&format!("{name} uses {label}."), "hit", round);
                     }
                 }
-                WebEv::NpcAreaAbilityTarget { src, tgt, src_pos, tgt_pos, label, save, save_info, dt, dmg_roll_fmt, applied_damage, resisted, immune, vulnerable, speed_penalty } if self.replay_version >= 29 => {
+                WebEv::NpcAreaAbilityTarget { src, tgt, src_pos, tgt_pos, label, save, save_info, dt, dmg_roll_fmt, applied_damage, resisted, immune, vulnerable, speed_penalty } if self.replay_version >= 40 => {
                     let hide_tgt = self.concealed_from_heroes(tgt) && !self.concealed_from_heroes(src);
                     let src_name = if self.concealed_from_heroes(src) { "something unseen".to_string() } else { self.unit_display_name(src).to_string() };
                     let tgt_name = if hide_tgt { "Something unseen".to_string() } else { self.unit_display_name(tgt).to_string() };
@@ -1766,7 +1766,7 @@ impl WebArena {
                     let sinfo = save_info.as_deref().map(|s| format!(" ({s})")).unwrap_or_default();
                     let dmg_note = dt.map(|ty| {
                         let roll = dmg_roll_fmt.as_deref().map(|s| format!(" ({s})")).unwrap_or_default();
-                        let mod_note = if immune { " (immune)" } else if resisted { " (resists)" } else if self.replay_version >= 34 && vulnerable { " (vulnerable)" } else { "" };
+                        let mod_note = if immune { " (immune)" } else if resisted { " (resists)" } else if self.replay_version >= 40 && vulnerable { " (vulnerable)" } else { "" };
                         format!(" and takes {applied_damage} {} damage{roll}{mod_note}", ty.name())
                     }).unwrap_or_default();
                     let speed_note = speed_penalty.map(|p| format!(" and loses {p} ft of speed")).unwrap_or_default();
@@ -1781,7 +1781,7 @@ impl WebArena {
                     };
                     let mut m = Map::new();
                     m.insert("type".into(), json!("attack"));
-                    m.insert("style".into(), json!(if self.replay_version >= 32 { "steam" } else { "burning_hands" }));
+                    m.insert("style".into(), json!(if self.replay_version >= 40 { "steam" } else { "burning_hands" }));
                     m.insert("source_id".into(), json!(src_id));
                     m.insert("target_id".into(), if hide_tgt { Value::Null } else { json!(tgt_id) });
                     m.insert("outcome".into(), json!(if applied_damage > 0 { "hit" } else { "miss" }));
@@ -1799,13 +1799,13 @@ impl WebArena {
                     }
                     self.push_effect(m);
                 }
-                WebEv::DeathBurstUse { src } if self.replay_version >= 29 => {
+                WebEv::DeathBurstUse { src } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(src) {
                         let name = self.unit_display_name(src).to_string();
                         self.push_log(&format!("{name} erupts in a Death Burst!"), "hit", round);
                     }
                 }
-                WebEv::DeathBurstTarget { src, tgt, src_pos, tgt_pos, save, save_info, dt, dmg_roll_fmt, applied_damage, resisted, immune, vulnerable } if self.replay_version >= 29 => {
+                WebEv::DeathBurstTarget { src, tgt, src_pos, tgt_pos, save, save_info, dt, dmg_roll_fmt, applied_damage, resisted, immune, vulnerable } if self.replay_version >= 40 => {
                     let hide_tgt = self.concealed_from_heroes(tgt) && !self.concealed_from_heroes(src);
                     let src_name = if self.concealed_from_heroes(src) { "something unseen".to_string() } else { self.unit_display_name(src).to_string() };
                     let tgt_name = if hide_tgt { "Something unseen".to_string() } else { self.unit_display_name(tgt).to_string() };
@@ -1817,7 +1817,7 @@ impl WebArena {
                     let sinfo = save_info.as_deref().map(|s| format!(" ({s})")).unwrap_or_default();
                     let dmg_note = dt.map(|ty| {
                         let roll = dmg_roll_fmt.as_deref().map(|s| format!(" ({s})")).unwrap_or_default();
-                        let mod_note = if immune { " (immune)" } else if resisted { " (resists)" } else if self.replay_version >= 34 && vulnerable { " (vulnerable)" } else { "" };
+                        let mod_note = if immune { " (immune)" } else if resisted { " (resists)" } else if self.replay_version >= 40 && vulnerable { " (vulnerable)" } else { "" };
                         format!(" and takes {applied_damage} {} damage{roll}{mod_note}", ty.name())
                     }).unwrap_or_default();
                     self.push_log(
@@ -1831,7 +1831,7 @@ impl WebArena {
                     };
                     let mut m = Map::new();
                     m.insert("type".into(), json!("attack"));
-                    m.insert("style".into(), json!(if self.replay_version >= 32 { "fireball_burst" } else { "fireball" }));
+                    m.insert("style".into(), json!(if self.replay_version >= 40 { "fireball_burst" } else { "fireball" }));
                     m.insert("source_id".into(), json!(src_id));
                     m.insert("target_id".into(), if hide_tgt { Value::Null } else { json!(tgt_id) });
                     m.insert("outcome".into(), json!(if applied_damage > 0 { "hit" } else { "miss" }));
@@ -1843,7 +1843,7 @@ impl WebArena {
                     m.insert("target".into(), json!({"x": tgt_pos.0, "y": tgt_pos.1}));
                     self.push_effect(m);
                 }
-                WebEv::NpcTeleport { src, label, from, to } if self.replay_version >= 29 => {
+                WebEv::NpcTeleport { src, label, from, to } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(src) {
                         let name = self.unit_display_name(src).to_string();
                         self.push_log(&format!("{name} uses {label} from [{}, {}] to [{}, {}].", from.0, from.1, to.0, to.1), "info", round);
@@ -1851,7 +1851,7 @@ impl WebArena {
                         moves.push(json!({"source_id": uid, "path": [[from.0, from.1], [to.0, to.1]]}));
                     }
                 }
-                WebEv::LuringSong { src, outcomes, .. } if self.replay_version >= 29 => {
+                WebEv::LuringSong { src, outcomes, .. } if self.replay_version >= 40 => {
                     let src_name = if self.concealed_from_heroes(src) { "Something unseen".to_string() } else { self.unit_display_name(src).to_string() };
                     self.push_log(&format!("{src_name} sings a Luring Song."), "spell", round);
                     for (t, save, save_info, immune) in outcomes {
@@ -1873,7 +1873,7 @@ impl WebArena {
                         }
                     }
                 }
-                WebEv::LuringSongRepeatSave { tgt, harpy, dc, passed, roll_fmt } if self.replay_version >= 29 => {
+                WebEv::LuringSongRepeatSave { tgt, harpy, dc, passed, roll_fmt } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(tgt) {
                         let who = self.unit_display_name(tgt).to_string();
                         let hname = if self.concealed_from_heroes(harpy) { "something unseen".to_string() } else { self.unit_display_name(harpy).to_string() };
@@ -1882,7 +1882,7 @@ impl WebArena {
                         self.push_log(&format!("{who} {verb} its WIS save ({roll_fmt} vs DC {dc}) against {hname}'s Luring Song {effect}."), if passed { "info" } else { "status" }, round);
                     }
                 }
-                WebEv::VileAppearanceSave { source, victim, dc, passed, roll_fmt } if self.replay_version >= 29 => {
+                WebEv::VileAppearanceSave { source, victim, dc, passed, roll_fmt } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(victim) {
                         let who = self.unit_display_name(victim).to_string();
                         let src_name = if self.concealed_from_heroes(source) { "something unseen".to_string() } else { self.unit_display_name(source).to_string() };
@@ -1891,13 +1891,13 @@ impl WebArena {
                         self.push_log(&format!("{who} {verb} its WIS save ({roll_fmt} vs DC {dc}) against {src_name}'s Vile Appearance {effect}."), if passed { "miss" } else { "status" }, round);
                     }
                 }
-                WebEv::ConsumeLifeHeal { src, roll_fmt, healed } if self.replay_version >= 29 => {
+                WebEv::ConsumeLifeHeal { src, roll_fmt, healed } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(src) {
                         let name = self.unit_display_name(src).to_string();
                         self.push_log(&format!("{name} regains {healed} HP from Consume Life ({roll_fmt})."), "heal", round);
                     }
                 }
-                WebEv::OnHitSave { src, tgt, attack_name, ability, dc, passed, roll_fmt, condition } if self.replay_version >= 29 => {
+                WebEv::OnHitSave { src, tgt, attack_name, ability, dc, passed, roll_fmt, condition } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(tgt) {
                         let src_name = if self.concealed_from_heroes(src) { "something unseen".to_string() } else { self.unit_display_name(src).to_string() };
                         let tgt_name = self.unit_display_name(tgt).to_string();
@@ -1911,7 +1911,7 @@ impl WebArena {
                         );
                     }
                 }
-                WebEv::StatusEffectApplied { src, tgt, message } if self.replay_version >= 29 => {
+                WebEv::StatusEffectApplied { src, tgt, message } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(tgt) {
                         let tgt_name = self.unit_display_name(tgt).to_string();
                         let src_name = if self.concealed_from_heroes(src) { "something unseen".to_string() } else { self.unit_display_name(src).to_string() };
@@ -1919,27 +1919,27 @@ impl WebArena {
                         self.push_log(&format!("{tgt_name} {resolved}."), "status", round);
                     }
                 }
-                WebEv::CharmEnded { target, source } if self.replay_version >= 29 => {
+                WebEv::CharmEnded { target, source } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(target) {
                         let tname = self.unit_display_name(target).to_string();
                         let sname = if self.concealed_from_heroes(source) { "something unseen".to_string() } else { self.unit_display_name(source).to_string() };
                         self.push_log(&format!("{tname} is no longer Charmed by {sname}."), "info", round);
                     }
                 }
-                WebEv::SanctuaryEnded { target } if self.replay_version >= 29 => {
+                WebEv::SanctuaryEnded { target } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(target) {
                         let tname = self.unit_display_name(target).to_string();
                         self.push_log(&format!("{tname}'s Sanctuary ends."), "status", round);
                     }
                 }
-                WebEv::Stabilized { src, tgt } if self.replay_version >= 29 => {
+                WebEv::Stabilized { src, tgt } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(tgt) {
                         let tname = self.unit_display_name(tgt).to_string();
                         let _ = src;
                         self.push_log(&format!("{tname} stabilizes."), "heal", round);
                     }
                 }
-                WebEv::SpellConditionSave { src, tgt, spell, save, save_info, immune, afflicted, effect } if self.replay_version >= 29 => {
+                WebEv::SpellConditionSave { src, tgt, spell, save, save_info, immune, afflicted, effect } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(tgt) {
                         let src_name = if self.concealed_from_heroes(src) { "something unseen".to_string() } else { self.unit_display_name(src).to_string() };
                         let tgt_name = self.unit_display_name(tgt).to_string();
@@ -1961,20 +1961,20 @@ impl WebArena {
                         }
                     }
                 }
-                WebEv::SpellRiderNote { tgt, message, .. } if self.replay_version >= 34 => {
+                WebEv::SpellRiderNote { tgt, message, .. } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(tgt) {
                         let tname = self.unit_display_name(tgt).to_string();
                         self.push_log(&format!("{tname} {message}."), "status", round);
                     }
                 }
-                WebEv::PfegWarded { tgt, src, condition } if self.replay_version >= 34 => {
+                WebEv::PfegWarded { tgt, src, condition } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(tgt) {
                         let tname = self.unit_display_name(tgt).to_string();
                         let sname = if self.concealed_from_heroes(src) { "something unseen".to_string() } else { self.unit_display_name(src).to_string() };
                         self.push_log(&format!("{tname}'s Protection from Evil and Good wards off {condition} from {sname}."), "info", round);
                     }
                 }
-                WebEv::AidApplied { tgt, bonus, hp_after, max_hp, revived } if self.replay_version >= 34 => {
+                WebEv::AidApplied { tgt, bonus, hp_after, max_hp, revived } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(tgt) {
                         let tname = self.unit_display_name(tgt).to_string();
                         let msg = if revived {
@@ -1985,7 +1985,7 @@ impl WebArena {
                         self.push_log(&msg, "heal", round);
                     }
                 }
-                WebEv::RechargeRoll { src, ability, roll, min_roll, recharged } if self.replay_version >= 34 => {
+                WebEv::RechargeRoll { src, ability, roll, min_roll, recharged } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(src) {
                         let name = self.unit_display_name(src).to_string();
                         let outcome = if recharged { "recharged!" } else { "still spent." };
@@ -1996,7 +1996,7 @@ impl WebArena {
             }
         }
         if !area_attached {
-            if self.replay_version >= 32 {
+            if self.replay_version >= 40 {
                 if let Some((aim, cells)) = area_data {
                     let (style, text) = match act {
                         Act::Spell(c) => match c.spell {
@@ -2127,7 +2127,7 @@ impl WebArena {
         // 4. `_condition_flourishes` (`UndeadWebArena._condition_flourishes`)
         self.emit_condition_flourishes(&before);
 
-        if self.replay_version >= 32 && !self.concealed_from_heroes(src) {
+        if self.replay_version >= 40 && !self.concealed_from_heroes(src) {
             self.emit_action_cue(src, act, first_effect);
         }
 
@@ -2235,7 +2235,7 @@ impl WebArena {
                             && e.get("target_id").and_then(Value::as_str) == Some(tgt_id.as_str())
                     });
                     if !shown {
-                        if self.replay_version >= 4 {
+                        if self.replay_version >= 19 {
                             let caster = self.unit_display_name(src);
                             let target = self.unit_display_name(t);
                             self.push_log(&format!("{target} fails its save against {caster}'s Command."), "spell", self.current_round());
@@ -2348,22 +2348,22 @@ impl WebArena {
                     self.push_log(&format!("{who} vanishes from sight."), "status", self.current_round());
                     items.push((src, "invisibility", "INVISIBLE"));
                 }
-                Act::PatientDefenseDisengage if self.replay_version >= 38 => {
+                Act::PatientDefenseDisengage if self.replay_version >= 40 => {
                     items.push((src, "disengage_bonus", "DISENGAGE"));
                 }
-                Act::PatientDefenseDodge if self.replay_version >= 38 => {
+                Act::PatientDefenseDodge if self.replay_version >= 40 => {
                     items.push((src, "dodge", "PATIENT DEFENSE"));
                 }
-                Act::StepOfTheWindDash if self.replay_version >= 38 => {
+                Act::StepOfTheWindDash if self.replay_version >= 40 => {
                     items.push((src, "dash_bonus", "DASH"));
                 }
-                Act::StepOfTheWindDisengageDash if self.replay_version >= 38 => {
+                Act::StepOfTheWindDisengageDash if self.replay_version >= 40 => {
                     items.push((src, "dash_bonus", "STEP OF THE WIND"));
                 }
-                Act::UncannyMetabolism if self.replay_version >= 38 => {
+                Act::UncannyMetabolism if self.replay_version >= 40 => {
                     items.push((src, "uncanny_metabolism", "FOCUS"));
                 }
-                Act::HexTransfer { .. } if self.replay_version >= 39 => {
+                Act::HexTransfer { .. } if self.replay_version >= 40 => {
                     items.push((src, "hex", "HEX"));
                 }
                 Act::MoveHuntersMark { .. } if self.replay_version >= 40 => {

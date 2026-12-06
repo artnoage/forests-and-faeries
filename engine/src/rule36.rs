@@ -47,7 +47,7 @@ impl Fight {
     /// True if `caster` currently has an active Hex marking `target`.
     #[inline]
     pub fn r36_hex_active_on(&self, caster: usize, target: usize) -> bool {
-        if self.rule_version < 36 {
+        if self.rule_version < 37 {
             return false;
         }
         let Some(ws) = self.units[caster].warlock_state.as_ref() else {
@@ -60,7 +60,7 @@ impl Fight {
 
     /// True if `target` suffers Disadvantage on `ab` ability checks due to any living caster's Hex.
     pub fn r36_hex_disadvantage_on_check(&self, target: usize, ab: Ability) -> bool {
-        if self.rule_version < 36 {
+        if self.rule_version < 37 {
             return false;
         }
         self.units.iter().any(|u| {
@@ -84,7 +84,7 @@ impl Fight {
 
     /// Digest helper: `(marked_target_uid, ability_key, can_transfer)` if `u` has active Hex.
     pub(crate) fn r36_hex_digest(&self, u: usize) -> Option<(String, String, bool)> {
-        if self.rule_version < 36 {
+        if self.rule_version < 37 {
             return None;
         }
         let has_conc = self.units[u].concentration.is_some_and(|id| {
@@ -102,7 +102,7 @@ impl Fight {
 
     /// True if `u` has active Hex whose marked target is at 0 HP and the current turn is a LATER turn.
     pub(crate) fn r36_hex_transfer_window_open(&self, u: usize) -> bool {
-        if self.rule_version < 36 {
+        if self.rule_version < 37 {
             return false;
         }
         let has_conc = self.units[u].concentration.is_some_and(|id| {
@@ -131,7 +131,7 @@ impl Fight {
 
     /// True if `u` can currently take the Bonus Action to transfer Hex.
     pub fn r36_can_hex_transfer(&self, u: usize) -> bool {
-        if self.rule_version < 36 || !self.units[u].conscious() || self.units[u].incapacitated() {
+        if self.rule_version < 37 || !self.units[u].conscious() || self.units[u].incapacitated() {
             return false;
         }
         if self.units[u].bonus <= 0 {
@@ -212,7 +212,7 @@ impl Fight {
     /// True if `u` has One with Shadows and is standing in Dim Light or Darkness.
     #[inline]
     pub fn r36_one_with_shadows_usable(&self, u: usize) -> bool {
-        self.rule_version >= 36
+        self.rule_version >= 37
             && self.units[u].t.one_with_shadows
             && self.effective_light_level(self.units[u].pos) < 2
     }
@@ -245,14 +245,14 @@ impl Fight {
         critical: bool,
         hit_state: Option<&mut HitState>,
     ) -> Option<i32> {
-        if self.rule_version < 36 || !self.r36_hex_active_on(attacker, target) {
+        if self.rule_version < 37 || !self.r36_hex_active_on(attacker, target) {
             return self.take_damage(target, dmg, dt, critical, hit_state, Some(attacker));
         }
         let n_dice = if critical { 2 } else { 1 };
         let rolls = self.roll_dice(attacker, "spells.hex", n_dice, 6);
         let hex_raw: i32 = rolls.iter().sum();
 
-        if self.rule_version >= 28 && self.try_lightning_absorption(target, dmg, dt) {
+        if self.rule_version >= 37 && self.try_lightning_absorption(target, dmg, dt) {
             return self.take_damage(target, hex_raw, Dmg::Necrotic, critical, hit_state, Some(attacker));
         }
 
@@ -264,7 +264,7 @@ impl Fight {
         }
         let combined = adj_primary.unwrap_or(0) + adj_hex.unwrap_or(0);
         let res = self.apply_adjusted_damage(target, combined, dt, critical, hit_state, Some(attacker));
-        if self.rule_version >= 33 && was_up && self.units[target].hp <= 0 && self.pending_decision.is_none() {
+        if self.rule_version >= 37 && was_up && self.units[target].hp <= 0 && self.pending_decision.is_none() {
             self.dispatch_ready_triggers_ex("goes_down", target, None, Some(attacker));
         }
         res
@@ -274,7 +274,7 @@ impl Fight {
     /// 1) Notes Hex target drop turn for later-turn Bonus Action transfer.
     /// 2) Triggers Fiend Patron — Dark One's Blessing (SRD 5.2.1 p. 75).
     pub(crate) fn r36_on_unit_dropped(&mut self, dropped: usize, attacker: Option<usize>) {
-        if self.rule_version < 36 {
+        if self.rule_version < 37 {
             return;
         }
         let cur_unit = if self.started && !self.order.is_empty() {
@@ -546,7 +546,7 @@ impl Fight {
     /// Trigger Hellish Rebuke (SRD 5.2.1 p. 137) as a Reaction when `defender` takes HP damage
     /// from visible `attacker` within 60 ft. Called from `apply_adjusted_damage` BEFORE HP reaches 0.
     pub(crate) fn r36_try_hellish_rebuke(&mut self, defender: usize, attacker: usize) {
-        if self.rule_version < 36 || self.r36_in_hellish_rebuke {
+        if self.rule_version < 37 || self.r36_in_hellish_rebuke {
             return;
         }
         if defender == attacker || !self.units[defender].conscious() || !self.units[defender].has_reaction() {
