@@ -36,6 +36,7 @@ pub mod rule35;
 pub mod rule36;
 pub mod rule37;
 pub mod steed;
+pub mod steps;
 pub mod present;
 pub mod present_text;
 pub mod replay;
