@@ -321,6 +321,44 @@ pub struct ActiveEffect {
     pub dispellable: bool,
 }
 
+/// Phase 3b: Typed handle identifying one caster's active Concentration effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CastOwner {
+    pub caster: usize,
+    pub obj: u32,
+    pub spell: SpellId,
+    pub spell_level: u8,
+}
+
+/// Phase 3b: Active persistent area-of-effect spell zone family.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ZoneKind {
+    Entangle,
+    FogCloud,
+    SpikeGrowth,
+    Silence,
+}
+
+/// Phase 3b: Typed handle identifying one active spell zone across the battlefield.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ZoneOwner {
+    pub caster: usize,
+    pub obj: Option<u32>,
+    pub kind: ZoneKind,
+    pub squares: Vec<Pos>,
+    pub expires_at: Option<i32>,
+}
+
+/// Phase 3b: Typed handle identifying an active Spiritual Weapon force.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ForceOwner {
+    pub caster: usize,
+    pub obj: u32,
+    pub pos: Pos,
+    pub level: i32,
+    pub expires_at: i32,
+}
+
 impl EffObj {
     /// True if this object represents a magical spell (eligible for `Dispel Magic`),
     /// as opposed to a non-magical class feature (Bardic Inspiration) or monster trait
@@ -1376,6 +1414,141 @@ impl Fight {
         dispelled
     }
 
+    /// Phase 3b: Return the caster's currently active `CastOwner` handle, if any.
+    pub fn concentration_owner(&self, caster: usize) -> Option<CastOwner> {
+        let oid = self.units.get(caster)?.concentration?;
+        let obj = self.objs.get(oid as usize)?;
+        if obj.ended {
+            return None;
+        }
+        Some(CastOwner {
+            caster,
+            obj: oid,
+            spell: obj.spell,
+            spell_level: obj.spell_level,
+        })
+    }
+
+    /// Phase 3b: Canonical concentration teardown returning the dropped `CastOwner`.
+    pub fn drop_concentration(&mut self, caster: usize) -> Option<CastOwner> {
+        let owner = self.concentration_owner(caster);
+        if let Some(oid) = self.units.get(caster).and_then(|u| u.concentration) {
+            self.dismiss_effect(caster, oid);
+        } else if self.rule_version >= 37 {
+            self.r29_clear_concentration(caster);
+        }
+        owner
+    }
+
+    /// Phase 3b: Unified query over all currently active spell zones (`Entangle`,
+    /// `FogCloud`, `SpikeGrowth`, `Silence`) regardless of backing representation.
+    pub fn active_zones(&self) -> Vec<ZoneOwner> {
+        let gt = self.gt();
+        let mut out = Vec::new();
+        for (idx, obj) in self.objs.iter().enumerate() {
+            if obj.ended {
+                continue;
+            }
+            match &obj.kind {
+                ObjKind::Entangle { squares, expires_at, .. } if *expires_at > gt => {
+                    out.push(ZoneOwner {
+                        caster: obj.source,
+                        obj: Some(idx as u32),
+                        kind: ZoneKind::Entangle,
+                        squares: squares.clone(),
+                        expires_at: Some(*expires_at),
+                    });
+                }
+                ObjKind::SpikeGrowth { squares, expires_at } if *expires_at > gt => {
+                    out.push(ZoneOwner {
+                        caster: obj.source,
+                        obj: Some(idx as u32),
+                        kind: ZoneKind::SpikeGrowth,
+                        squares: squares.clone(),
+                        expires_at: Some(*expires_at),
+                    });
+                }
+                ObjKind::SilenceZone { squares, expires_at } if *expires_at > gt => {
+                    out.push(ZoneOwner {
+                        caster: obj.source,
+                        obj: Some(idx as u32),
+                        kind: ZoneKind::Silence,
+                        squares: squares.clone(),
+                        expires_at: Some(*expires_at),
+                    });
+                }
+                _ => {}
+            }
+        }
+        for fc in &self.fog_clouds {
+            let mut squares = Vec::new();
+            let r = fc.radius_sq;
+            for dx in -r..=r {
+                for dy in -r..=r {
+                    let p = (fc.center.0 + dx, fc.center.1 + dy);
+                    if self.grid.in_bounds(p.0, p.1) && (dx.abs().max(dy.abs()) <= r) {
+                        squares.push(p);
+                    }
+                }
+            }
+            let oid = self.units.get(fc.caster).and_then(|u| u.concentration).filter(|&c| {
+                self.objs.get(c as usize).is_some_and(|o| !o.ended && o.spell == SpellId::FogCloud)
+            });
+            out.push(ZoneOwner {
+                caster: fc.caster,
+                obj: oid,
+                kind: ZoneKind::FogCloud,
+                squares,
+                expires_at: None,
+            });
+        }
+        out
+    }
+
+    /// Phase 3b: All active zones owned by `caster`.
+    pub fn active_zones_by(&self, caster: usize) -> Vec<ZoneOwner> {
+        self.active_zones().into_iter().filter(|z| z.caster == caster).collect()
+    }
+
+    /// Phase 3b: Dispel / tear down a specific `ZoneOwner` cleanly.
+    pub fn dispel_zone(&mut self, zone: &ZoneOwner) -> bool {
+        if let Some(oid) = zone.obj {
+            if self.objs.get(oid as usize).is_some_and(|o| !o.ended) {
+                self.dismiss_effect(zone.caster, oid);
+                return true;
+            }
+        }
+        if zone.kind == ZoneKind::FogCloud {
+            let before = self.fog_clouds.len();
+            self.fog_clouds.retain(|z| z.caster != zone.caster);
+            return self.fog_clouds.len() != before;
+        }
+        false
+    }
+
+    /// Phase 3b: Unified query over all live Spiritual Weapon forces.
+    pub fn active_forces(&self) -> Vec<ForceOwner> {
+        let gt = self.gt();
+        let mut out = Vec::new();
+        for (idx, obj) in self.objs.iter().enumerate() {
+            if obj.ended {
+                continue;
+            }
+            if let ObjKind::Force { level, pos, expires_at, .. } = obj.kind {
+                if expires_at > gt {
+                    out.push(ForceOwner {
+                        caster: obj.source,
+                        obj: idx as u32,
+                        pos,
+                        level,
+                        expires_at,
+                    });
+                }
+            }
+        }
+        out
+    }
+
     /// Verify that cached `StatusList::mask` and `Unit::effect_mask` match the
     /// backing vectors on every unit (invariant check for tests).
     pub fn assert_effect_masks_synced(&self) {
@@ -1505,6 +1678,198 @@ mod phase3a_tests {
         assert_eq!(removed2.len(), 1);
         assert!(!f.has_effect(0, EffKey::HitPointMaxOverride));
         assert!(f.dispellable_effects_on(0).is_empty());
+        f.assert_effect_masks_synced();
+    }
+}
+
+#[cfg(test)]
+mod phase3b_tests {
+    use super::*;
+    use crate::content::SpellId;
+    use crate::engine::{Fight, St, CURRENT_RULE_VERSION};
+    use crate::tape::Placement;
+    use crate::trace::Trace;
+
+    fn fight_two_casters() -> Fight {
+        let grid = std::sync::Arc::new(crate::map::Grid::from_rows(&["........"; 8]).unwrap());
+        let ids: Vec<String> = vec![
+            "ilyra".into(),
+            "rowan_l5".into(),
+            "goblin_warrior-1".into(),
+            "goblin_warrior-2".into(),
+        ];
+        let placements = vec![
+            Placement { id: "ilyra".into(), x: 1, y: 1 },
+            Placement { id: "rowan_l5".into(), x: 2, y: 1 },
+            Placement { id: "goblin_warrior-1".into(), x: 5, y: 5 },
+            Placement { id: "goblin_warrior-2".into(), x: 6, y: 5 },
+        ];
+        let mut f = Fight::on_map(crate::content::ContentPool::global(), grid, &ids, &placements, 50, Trace::free(77)).unwrap();
+        f.set_rule_version(CURRENT_RULE_VERSION);
+        f.round = 1;
+        f
+    }
+
+    #[test]
+    fn same_source_replacement_and_overlapping_casters_zones() {
+        let mut f = fight_two_casters();
+        let sqs = vec![(5, 5), (6, 5)];
+
+        // Caster 0 casts Entangle; Caster 1 casts Spike Growth on the same squares.
+        let ent = f.new_obj(
+            SpellId::Entangle,
+            ObjKind::Entangle { squares: sqs.clone(), dc: 14, restraints: Vec::new(), expires_at: f.gt() + 60 },
+            0,
+            Vec::new(),
+            true,
+        );
+        f.concentration_on(0, ent);
+
+        let sg = f.new_obj(
+            SpellId::SpikeGrowth,
+            ObjKind::SpikeGrowth { squares: sqs.clone(), expires_at: f.gt() + 600 },
+            1,
+            Vec::new(),
+            true,
+        );
+        f.concentration_on(1, sg);
+        assert_eq!(f.active_zones().len(), 2);
+        assert_eq!(f.concentration_owner(0).unwrap().spell, SpellId::Entangle);
+        assert_eq!(f.concentration_owner(1).unwrap().spell, SpellId::SpikeGrowth);
+
+        // Same-source replacement: Caster 0 switches concentration to Silence.
+        let sil = f.new_obj(
+            SpellId::Silence,
+            ObjKind::SilenceZone { squares: sqs.clone(), expires_at: f.gt() + 600 },
+            0,
+            Vec::new(),
+            true,
+        );
+        f.concentration_on(0, sil);
+        assert_eq!(f.concentration_owner(0).unwrap().spell, SpellId::Silence);
+        assert!(f.objs[ent as usize].ended, "old Entangle must end on same-source replacement");
+        // Overlapping caster 1's Spike Growth survives untouched.
+        assert_eq!(f.active_zones_by(0).len(), 1);
+        assert_eq!(f.active_zones_by(0)[0].kind, ZoneKind::Silence);
+        assert_eq!(f.active_zones_by(1).len(), 1);
+        assert_eq!(f.active_zones_by(1)[0].kind, ZoneKind::SpikeGrowth);
+
+        // Dropping Caster 0's concentration ends Silence while leaving Caster 1's Spike Growth.
+        let dropped = f.drop_concentration(0).unwrap();
+        assert_eq!(dropped.spell, SpellId::Silence);
+        assert!(f.concentration_owner(0).is_none());
+        assert!(f.active_zones_by(0).is_empty());
+        assert_eq!(f.active_zones_by(1).len(), 1);
+        f.assert_effect_masks_synced();
+    }
+
+    #[test]
+    fn zone_survival_after_last_restraint_and_skipped_turn_expiry() {
+        let mut f = fight_two_casters();
+        let exp = f.gt() + 60;
+        let ent = f.new_obj(
+            SpellId::Entangle,
+            ObjKind::Entangle { squares: vec![(5, 5)], dc: 14, restraints: Vec::new(), expires_at: exp },
+            0,
+            Vec::new(),
+            true,
+        );
+        f.concentration_on(0, ent);
+        let rest = f.new_obj(
+            SpellId::Entangle,
+            ObjKind::EntangleRestraint { target: 2, dc: 14, zone: ent },
+            0,
+            vec![2],
+            true,
+        );
+        if let ObjKind::Entangle { restraints, .. } = &mut f.objs[ent as usize].kind {
+            restraints.push(rest);
+        }
+        f.register_effect(2, EffKey::RestrainedOverride, rest, Some(60));
+        f.register_effect(2, EffKey::EscapableRestraint, rest, Some(60));
+
+        // Dismiss last restraint: difficult-terrain zone and caster concentration MUST survive.
+        f.dismiss_entangle_restraint(rest);
+        assert!(!f.has_effect(2, EffKey::RestrainedOverride));
+        assert_eq!(f.concentration_owner(0).unwrap().obj, ent);
+        assert_eq!(f.active_zones_by(0).len(), 1);
+
+        // Spiritual Weapon force active at round 1, expires across skipped turns at round 12.
+        let sw = f.new_obj(
+            SpellId::SpiritualWeapon,
+            ObjKind::Force { level: 2, pos: (4, 4), modifier: 4, cast_turn: (1, 0), last_attack_turn: None, expires_at: exp },
+            1,
+            Vec::new(),
+            true,
+        );
+        assert_eq!(f.active_forces().len(), 1);
+        assert_eq!(f.active_forces()[0].obj, sw);
+
+        // Skip directly to round 12 (gt = 72 > exp = 66): zone and force report expired cleanly.
+        f.round = 12;
+        assert!(f.active_zones_by(0).is_empty());
+        assert!(f.active_forces().is_empty());
+        f.assert_effect_masks_synced();
+    }
+
+    #[test]
+    fn concentration_drops_on_last_invisibility_target() {
+        let mut f = fight_two_casters();
+        let inv = f.new_obj(SpellId::Invisibility, ObjKind::Invisibility, 0, vec![0, 1], true);
+        f.concentration_on(0, inv);
+        for &t in &[0usize, 1usize] {
+            f.units[t].add_status(St::Invisible);
+            f.register_effect(t, EffKey::Invisible, inv, Some(3600));
+            f.add_casted(0, t, inv, Some(3600));
+        }
+
+        // Target 1 breaks invisibility: concentration stays alive for Target 0.
+        f.invisibility_end_for_target(1, inv);
+        assert!(!f.units[1].has(St::Invisible));
+        assert!(f.units[0].has(St::Invisible));
+        assert_eq!(f.concentration_owner(0).unwrap().obj, inv);
+
+        // Last target (0) breaks invisibility: caster concentration drops cleanly.
+        f.invisibility_end_for_target(0, inv);
+        assert!(!f.units[0].has(St::Invisible));
+        assert!(f.concentration_owner(0).is_none());
+        f.assert_effect_masks_synced();
+    }
+
+    #[test]
+    fn heightened_target_repeat_save_identity_isolated_per_target() {
+        let mut f = fight_two_casters();
+        // Caster 0 holds target 2 (heightened) and target 3 (not heightened) via Hold Person.
+        let hp_obj = f.new_obj(SpellId::HoldPerson, ObjKind::Spell, 0, vec![2, 3], true);
+        f.concentration_on(0, hp_obj);
+        f.units[2].add_status(St::Paralyzed);
+        f.units[2].add_status(St::Incapacitated);
+        f.units[2].druid_state = Some(Box::new(crate::druid::DruidUnitState {
+            hold_person_dc: 20,
+            hold_person_src: Some(0),
+            hold_person_heightened: true,
+            ..Default::default()
+        }));
+        f.units[3].add_status(St::Paralyzed);
+        f.units[3].add_status(St::Incapacitated);
+        f.units[3].druid_state = Some(Box::new(crate::druid::DruidUnitState {
+            hold_person_dc: 20,
+            hold_person_src: Some(0),
+            hold_person_heightened: false,
+            ..Default::default()
+        }));
+
+        // Dropping unrelated Caster 1's concentration leaves Caster 0's Hold Person & heightened flag intact.
+        f.drop_concentration(1);
+        assert!(f.units[2].druid_state.as_deref().unwrap().hold_person_heightened);
+        assert!(!f.units[3].druid_state.as_deref().unwrap().hold_person_heightened);
+        assert!(f.units[2].has(St::Paralyzed) && f.units[3].has(St::Paralyzed));
+
+        // Dropping Caster 0's concentration frees both targets cleanly.
+        let dropped = f.drop_concentration(0).unwrap();
+        assert_eq!(dropped.spell, SpellId::HoldPerson);
+        assert!(!f.units[2].has(St::Paralyzed) && !f.units[3].has(St::Paralyzed));
+        assert!(f.units[2].druid_state.as_deref().unwrap().hold_person_src.is_none());
         f.assert_effect_masks_synced();
     }
 }
