@@ -1,4 +1,4 @@
-//! Salvaged from `ember-engine` (`crates/ember/src/n20path.rs`, ours).
+//! Salvaged from the retired prototype (`n20path.rs`, ours).
 //!
 //! Exact port of natural20's A* (`natural20/ai/path_compute.py`, `PathCompute`)
 //! as native-v1 uses it: `ignore_opposing=True`, no movement budget, no doors,

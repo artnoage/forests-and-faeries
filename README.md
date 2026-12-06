@@ -64,7 +64,6 @@ Writing a rules engine this complete, with turn order, reactions, spells, condit
 | Folder | What it holds |
 |---|---|
 | `engine/` | The Rust engine (`ember-rs`): rules, built-in AI, map generator, observation encoder, the batched environment, the web game's presentation layer, golden replay tapes, and the Python module `ember_rs` (`engine/ember-py`). The game and the trainer both run on it. |
-| `ember/` | A clean rewrite of the engine: a data-driven SRD 5.2.1 core, a content compiler and a replay CLI. Phase 0 is done and the work is paused; nothing uses it yet. |
 | `rl/` | The Python trainer `ember_rl`: two-team PPO in alternating phases, a league of past opponents, decision-time lookahead search, distillation of the built-in AI, and a Bradley–Terry rating ladder. It talks only to `ember_rs.BatchEnv`. |
 | `game/` | The web game: Three.js client, the GLB figures, levels (`game/encounters/`, `game/maps/`), story campaigns (`game/story/`), sound, the Flask/gunicorn server backed by `ember_rs.WebGame`, and the static release builder. |
 | `catalogs/` | Encounter catalogs (JSON Lines): the fights the trainer and the grading tools play, each with its map, party, monsters, layout rule and measured balance. |

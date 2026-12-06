@@ -3,7 +3,7 @@
 //! score adjustments).
 //!
 //! Salvage note: the decision procedure follows `ember-engine`'s native-v1
-//! port (`crates/ember/src/native_v1.rs`, 99.96% agreement in phase 1), here
+//! port (retired prototype `native_v1.rs`, 99.96% agreement in phase 1), here
 //! rewritten against natural20's own action lists so candidate sets, scores
 //! and random draws match exactly.
 //!
