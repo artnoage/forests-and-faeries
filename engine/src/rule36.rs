@@ -187,6 +187,7 @@ impl Fight {
                 for (_, list) in self.units[old_t].effects.iter_mut() {
                     list.retain(|e| e.obj != c);
                 }
+                self.units[old_t].refresh_effect_mask();
             }
             if let Some(obj) = self.objs.get_mut(c as usize) {
                 obj.kind = ObjKind::Hex { target, ability: ab };

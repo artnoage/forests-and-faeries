@@ -79,6 +79,12 @@ pub enum EffKey {
 }
 
 impl EffKey {
+    /// Cached bit position in `Unit::effect_mask` / `UnitFlags` (35 variants < 64 bits).
+    #[inline]
+    pub const fn bit(self) -> u64 {
+        1u64 << (self as u32)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             EffKey::Bless => "bless",
@@ -248,6 +254,8 @@ pub enum ObjKind {
 pub struct EffObj {
     pub ident: Ident,
     pub spell: SpellId,
+    /// Cast spell level (used by SRD 5.2.1 `Dispel Magic` auto-dispel vs ability check).
+    pub spell_level: u8,
     pub kind: ObjKind,
     pub source: usize,
     /// `effect.action.target` of a `Spell` object (in target order).
@@ -255,8 +263,115 @@ pub struct EffObj {
     pub ended: bool,
 }
 
+/// Compact O(1) snapshot of a unit's cached status + active-effect bitmasks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct UnitFlags {
+    pub statuses: u64,
+    pub effects: u64,
+}
+
+impl UnitFlags {
+    #[inline]
+    pub const fn has_status(self, s: St) -> bool {
+        (self.statuses & s.bit()) != 0
+    }
+
+    #[inline]
+    pub const fn has_effect(self, k: EffKey) -> bool {
+        (self.effects & k.bit()) != 0
+    }
+
+    #[inline]
+    pub const fn is_incapacitated(self) -> bool {
+        (self.statuses & St::INCAPACITATED_MASK) != 0
+    }
+}
+
+/// Key identifying one entry in the unified `ActiveEffect` view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActiveEffectKey {
+    Status(St),
+    Effect(EffKey),
+    Named(&'static str),
+}
+
+/// Classification of an active effect (separates magical spells from non-magical
+/// conditions, class features, and monster traits for `Dispel Magic` & UI).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EffectCategory {
+    Condition,
+    MagicalSpell {
+        spell: SpellId,
+        spell_level: u8,
+        concentration: bool,
+    },
+    ClassFeature,
+    MonsterTrait,
+}
+
+/// Unified descriptor across conditions, `EffObj` entries, and non-concentration buffs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActiveEffect {
+    pub obj: Option<u32>,
+    pub key: ActiveEffectKey,
+    pub source: Option<usize>,
+    pub target: usize,
+    pub category: EffectCategory,
+    pub expires_at: Option<i32>,
+    pub dispellable: bool,
+}
+
 impl EffObj {
-    /// Concentration string written into `UnitDigest.conc` (mirrors `n20_record.py`).
+    /// True if this object represents a magical spell (eligible for `Dispel Magic`),
+    /// as opposed to a non-magical class feature (Bardic Inspiration) or monster trait
+    /// (Luring Song, Vanish, Steam Breath SpeedPenalty).
+    pub fn is_magical_spell(&self) -> bool {
+        !matches!(
+            self.kind,
+            ObjKind::BardicInspiration { .. }
+                | ObjKind::LuringSong { .. }
+                | ObjKind::Vanish
+                | ObjKind::SpeedPenalty { .. }
+                | ObjKind::HeldSpell { .. }
+        )
+    }
+
+    /// True if this object is a Concentration effect.
+    pub fn is_concentration_kind(&self) -> bool {
+        match self.kind {
+            ObjKind::Spell => matches!(
+                self.spell,
+                SpellId::Bless
+                    | SpellId::ShieldOfFaith
+                    | SpellId::ProtectionFromEvilAndGood
+                    | SpellId::HoldPerson
+                    | SpellId::Sleep
+                    | SpellId::CallLightning
+                    | SpellId::FogCloud
+                    | SpellId::ShiningSmite
+                    | SpellId::MagicWeapon
+            ),
+            ObjKind::Breath { .. }
+            | ObjKind::Blur
+            | ObjKind::Invisibility
+            | ObjKind::Vanish
+            | ObjKind::LuringSong { .. }
+            | ObjKind::Entangle { .. }
+            | ObjKind::FaerieFire
+            | ObjKind::Hex { .. }
+            | ObjKind::BeaconOfHope
+            | ObjKind::ProtectionFromEnergy { .. }
+            | ObjKind::HypnoticPattern
+            | ObjKind::HeldSpell { .. }
+            | ObjKind::Heroism { .. }
+            | ObjKind::HuntersMark { .. }
+            | ObjKind::EnsnaringStrike { .. }
+            | ObjKind::SpikeGrowth { .. }
+            | ObjKind::SilenceZone { .. } => true,
+            _ => false,
+        }
+    }
+
     /// Human-readable label override for non-spell concentration effects (e.g. Luring Song, Vanish).
     pub fn conc_label(&self) -> Option<&'static str> {
         match self.kind {
@@ -294,14 +409,27 @@ impl Fight {
     pub fn new_obj(&mut self, spell: SpellId, kind: ObjKind, source: usize, targets: Vec<usize>, unique: bool) -> u32 {
         let id = self.objs.len() as u32;
         let ident = if unique { Ident::Unique(id) } else { Ident::Spell(spell) };
-        self.objs.push(EffObj { ident, spell, kind, source, targets, ended: false });
+        let spell_level = spell.level().max(0) as u8;
+        self.objs.push(EffObj { ident, spell, spell_level, kind, source, targets, ended: false });
         id
     }
 
-    /// `Entity.has_effect(key)`.
+    /// Override cast spell level on an `EffObj` (e.g. upcast `Aid`, `Bless`, `Hold Person`).
+    #[inline]
+    pub fn set_obj_spell_level(&mut self, obj: u32, level: i32) {
+        if let Some(o) = self.objs.get_mut(obj as usize) {
+            o.spell_level = level.max(0) as u8;
+        }
+    }
+
+    /// `Entity.has_effect(key)` with O(1) `effect_mask` fast-path.
+    #[inline]
     pub fn has_effect(&self, u: usize, key: EffKey) -> bool {
-        self.units[u]
-            .effects
+        let unit = &self.units[u];
+        if (unit.effect_mask & key.bit()) == 0 {
+            return false;
+        }
+        unit.effects
             .iter()
             .find(|(k, _)| *k == key)
             .map_or(false, |(_, list)| list.iter().any(|e| self.entry_active(e.exp)))
@@ -309,7 +437,11 @@ impl Fight {
 
     /// Active descriptors of `key` (in order).
     pub fn active_effects(&self, u: usize, key: EffKey) -> Vec<u32> {
-        match self.units[u].effects.iter().find(|(k, _)| *k == key) {
+        let unit = &self.units[u];
+        if (unit.effect_mask & key.bit()) == 0 {
+            return Vec::new();
+        }
+        match unit.effects.iter().find(|(k, _)| *k == key) {
             Some((_, list)) => list.iter().filter(|e| self.entry_active(e.exp)).map(|e| e.obj).collect(),
             None => Vec::new(),
         }
@@ -317,7 +449,14 @@ impl Fight {
 
     /// `eval_effect` (not stacked): the last active descriptor.
     pub fn last_effect(&self, u: usize, key: EffKey) -> Option<u32> {
-        self.active_effects(u, key).last().copied()
+        let unit = &self.units[u];
+        if (unit.effect_mask & key.bit()) == 0 {
+            return None;
+        }
+        unit.effects
+            .iter()
+            .find(|(k, _)| *k == key)
+            .and_then(|(_, list)| list.iter().rev().find(|e| self.entry_active(e.exp)).map(|e| e.obj))
     }
 
     /// `Entity.register_effect`.
@@ -331,6 +470,7 @@ impl Fight {
             Some((_, list)) => list.push(EffEntry { obj, exp }),
             None => unit.effects.push((key, vec![EffEntry { obj, exp }])),
         }
+        unit.effect_mask |= key.bit();
     }
 
     /// `Entity.register_event_hook`.
@@ -373,6 +513,7 @@ impl Fight {
                 }
                 list.retain(|e| objs[e.obj as usize].ident != ident);
             }
+            unit.refresh_effect_mask();
             unit.hooks.retain(|h| h.obj != obj);
         }
         if let Some(r) = removed {
@@ -663,6 +804,7 @@ impl Fight {
         for (_, list) in unit.effects.iter_mut() {
             list.retain(|e| e.obj != obj);
         }
+        unit.refresh_effect_mask();
         unit.hooks.retain(|h| h.obj != obj);
         if self.rule_version >= 37 {
             let source = self.objs[obj as usize].source;
@@ -806,6 +948,7 @@ impl Fight {
             for (_, list) in self.units[t].effects.iter_mut() {
                 list.retain(|e| e.obj != obj);
             }
+            self.units[t].refresh_effect_mask();
         }
         self.units[caster].casted.retain(|c| c.1 != obj);
         self.units[caster].hooks.retain(|h| !(h.ev == HookEv::StartOfTurn && h.obj == obj));
@@ -891,6 +1034,7 @@ impl Fight {
         if let Some((_, list)) = unit.effects.iter_mut().find(|(k, _)| *k == EffKey::Commanded) {
             list.retain(|e| e.obj != obj);
         }
+        unit.refresh_effect_mask();
         unit.hooks.retain(|h| h.obj != obj);
     }
 
@@ -949,5 +1093,418 @@ impl Fight {
             }
         }
         out
+    }
+
+    /// Unified Phase 3a snapshot of every active condition, `EffObj` entry, and
+    /// non-`EffObj` buff/debuff on unit `u` in deterministic order.
+    pub fn active_effects_on(&self, u: usize) -> Vec<ActiveEffect> {
+        let unit = &self.units[u];
+        let mut out = Vec::new();
+
+        // 1. Conditions (`Unit::statuses`, in exact insertion order).
+        for &st in &unit.statuses {
+            out.push(ActiveEffect {
+                obj: None,
+                key: ActiveEffectKey::Status(st),
+                source: None,
+                target: u,
+                category: EffectCategory::Condition,
+                expires_at: None,
+                dispellable: false,
+            });
+        }
+
+        // 2. Registered `EffObj` effects (in exact `unit.effects` key & entry order).
+        for (key, list) in &unit.effects {
+            for e in list {
+                if !self.entry_active(e.exp) {
+                    continue;
+                }
+                let Some(o) = self.objs.get(e.obj as usize) else { continue };
+                if o.ended {
+                    continue;
+                }
+                let is_spell = o.is_magical_spell();
+                let category = if is_spell {
+                    EffectCategory::MagicalSpell {
+                        spell: o.spell,
+                        spell_level: o.spell_level,
+                        concentration: o.is_concentration_kind(),
+                    }
+                } else if matches!(o.kind, ObjKind::BardicInspiration { .. }) {
+                    EffectCategory::ClassFeature
+                } else {
+                    EffectCategory::MonsterTrait
+                };
+                out.push(ActiveEffect {
+                    obj: Some(e.obj),
+                    key: ActiveEffectKey::Effect(*key),
+                    source: Some(o.source),
+                    target: u,
+                    category,
+                    expires_at: e.exp,
+                    dispellable: is_spell,
+                });
+            }
+        }
+
+        // 3. Non-`EffObj` buffs & spell overlays (Druid, Barbarian, Sorcerer, Paladin).
+        if let Some(ds) = unit.druid_state.as_deref() {
+            if ds.barkskin {
+                out.push(ActiveEffect {
+                    obj: None,
+                    key: ActiveEffectKey::Named("barkskin"),
+                    source: Some(u),
+                    target: u,
+                    category: EffectCategory::MagicalSpell {
+                        spell: SpellId::Barkskin,
+                        spell_level: SpellId::Barkskin.level().max(0) as u8,
+                        concentration: false,
+                    },
+                    expires_at: None,
+                    dispellable: true,
+                });
+            }
+            if ds.longstrider {
+                out.push(ActiveEffect {
+                    obj: None,
+                    key: ActiveEffectKey::Named("longstrider"),
+                    source: Some(u),
+                    target: u,
+                    category: EffectCategory::MagicalSpell {
+                        spell: SpellId::Longstrider,
+                        spell_level: SpellId::Longstrider.level().max(0) as u8,
+                        concentration: false,
+                    },
+                    expires_at: None,
+                    dispellable: true,
+                });
+            }
+            if ds.protection_from_poison {
+                out.push(ActiveEffect {
+                    obj: None,
+                    key: ActiveEffectKey::Named("protection_from_poison"),
+                    source: Some(u),
+                    target: u,
+                    category: EffectCategory::MagicalSpell {
+                        spell: SpellId::ProtectionFromPoison,
+                        spell_level: SpellId::ProtectionFromPoison.level().max(0) as u8,
+                        concentration: false,
+                    },
+                    expires_at: None,
+                    dispellable: true,
+                });
+            }
+            if ds.shillelagh {
+                out.push(ActiveEffect {
+                    obj: None,
+                    key: ActiveEffectKey::Named("shillelagh"),
+                    source: Some(u),
+                    target: u,
+                    category: EffectCategory::MagicalSpell {
+                        spell: SpellId::Shillelagh,
+                        spell_level: 0,
+                        concentration: false,
+                    },
+                    expires_at: None,
+                    dispellable: true,
+                });
+            }
+            if let Some(src) = ds.hold_person_src {
+                out.push(ActiveEffect {
+                    obj: None,
+                    key: ActiveEffectKey::Named("hold_person"),
+                    source: Some(src),
+                    target: u,
+                    category: EffectCategory::MagicalSpell {
+                        spell: SpellId::HoldPerson,
+                        spell_level: SpellId::HoldPerson.level().max(0) as u8,
+                        concentration: true,
+                    },
+                    expires_at: None,
+                    dispellable: true,
+                });
+            }
+            if ds.sleep_stage > 0 {
+                out.push(ActiveEffect {
+                    obj: None,
+                    key: ActiveEffectKey::Named("sleep"),
+                    source: ds.sleep_src,
+                    target: u,
+                    category: EffectCategory::MagicalSpell {
+                        spell: SpellId::Sleep,
+                        spell_level: SpellId::Sleep.level().max(0) as u8,
+                        concentration: true,
+                    },
+                    expires_at: None,
+                    dispellable: true,
+                });
+            }
+        }
+        if unit.raging {
+            out.push(ActiveEffect {
+                obj: None,
+                key: ActiveEffectKey::Named("rage"),
+                source: Some(u),
+                target: u,
+                category: EffectCategory::ClassFeature,
+                expires_at: None,
+                dispellable: false,
+            });
+        }
+        if unit.innate_until.is_some_and(|exp| exp > self.gt()) {
+            out.push(ActiveEffect {
+                obj: None,
+                key: ActiveEffectKey::Named("innate_sorcery"),
+                source: Some(u),
+                target: u,
+                category: EffectCategory::ClassFeature,
+                expires_at: unit.innate_until,
+                dispellable: false,
+            });
+        }
+        out
+    }
+
+    /// All currently dispellable magical spell effects on unit `u` (deduplicated per `EffObj`).
+    pub fn dispellable_effects_on(&self, u: usize) -> Vec<ActiveEffect> {
+        let mut seen_objs: Vec<u32> = Vec::new();
+        let mut out = Vec::new();
+        for eff in self.active_effects_on(u) {
+            if !eff.dispellable {
+                continue;
+            }
+            if let Some(oid) = eff.obj {
+                if seen_objs.contains(&oid) {
+                    continue;
+                }
+                seen_objs.push(oid);
+            }
+            out.push(eff);
+        }
+        out
+    }
+
+    /// End one dispellable magical spell effect on unit `u`.
+    pub fn dispel_effect_on(&mut self, u: usize, eff: &ActiveEffect) -> bool {
+        if !eff.dispellable {
+            return false;
+        }
+        if let Some(oid) = eff.obj {
+            let source = self.objs[oid as usize].source;
+            if matches!(self.objs[oid as usize].kind, ObjKind::Invisibility) {
+                self.invisibility_end_for_target(u, oid);
+            } else if matches!(self.objs[oid as usize].kind, ObjKind::HypnoticPattern) {
+                self.remove_effect(u, oid);
+                self.clear_hypnotic_status_on(u, oid);
+            } else if self.objs[oid as usize].targets.len() > 1 {
+                self.remove_effect(u, oid);
+            } else {
+                self.dismiss_effect(source, oid);
+                self.remove_effect(u, oid);
+            }
+            return true;
+        }
+        if let ActiveEffectKey::Named(name) = eff.key {
+            if let Some(ds) = self.units[u].druid_state.as_deref_mut() {
+                match name {
+                    "barkskin" => {
+                        ds.barkskin = false;
+                        return true;
+                    }
+                    "longstrider" => {
+                        ds.longstrider = false;
+                        return true;
+                    }
+                    "protection_from_poison" => {
+                        ds.protection_from_poison = false;
+                        return true;
+                    }
+                    "shillelagh" => {
+                        ds.shillelagh = false;
+                        return true;
+                    }
+                    "hold_person" => {
+                        ds.hold_person_src = None;
+                        ds.hold_person_dc = 0;
+                        ds.hold_person_heightened = false;
+                        self.units[u].remove_status(St::Paralyzed);
+                        self.units[u].remove_status(St::Incapacitated);
+                        return true;
+                    }
+                    "sleep" => {
+                        ds.sleep_stage = 0;
+                        ds.sleep_src = None;
+                        ds.sleep_dc = 0;
+                        ds.sleep_heightened = false;
+                        self.units[u].remove_status(St::Unconscious);
+                        self.units[u].remove_status(St::Incapacitated);
+                        return true;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        false
+    }
+
+    /// SRD 5.2.1 p. 125 `Dispel Magic` primitive: ends every magical spell on `u`
+    /// of level `<= cast_level` automatically, and invokes `ability_check(10 + spell_level)`
+    /// for each higher-level spell. Returns all dispelled effects.
+    pub fn dispel_magic_on(
+        &mut self,
+        u: usize,
+        cast_level: u8,
+        mut ability_check: impl FnMut(u8) -> bool,
+    ) -> Vec<ActiveEffect> {
+        let targets = self.dispellable_effects_on(u);
+        let mut dispelled = Vec::new();
+        for eff in targets {
+            let level = match eff.category {
+                EffectCategory::MagicalSpell { spell_level, .. } => spell_level,
+                _ => continue,
+            };
+            let ok = if level <= cast_level {
+                true
+            } else {
+                ability_check(10 + level)
+            };
+            if ok && self.dispel_effect_on(u, &eff) {
+                dispelled.push(eff);
+            }
+        }
+        dispelled
+    }
+
+    /// Verify that cached `StatusList::mask` and `Unit::effect_mask` match the
+    /// backing vectors on every unit (invariant check for tests).
+    pub fn assert_effect_masks_synced(&self) {
+        for (idx, u) in self.units.iter().enumerate() {
+            let mut sm = 0u64;
+            for &s in &u.statuses {
+                sm |= s.bit();
+            }
+            assert_eq!(u.statuses.mask(), sm, "status_mask out of sync on unit {idx}");
+            let mut em = 0u64;
+            for (k, list) in &u.effects {
+                if !list.is_empty() {
+                    em |= k.bit();
+                }
+            }
+            assert_eq!(u.effect_mask, em, "effect_mask out of sync on unit {idx}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod phase3a_tests {
+    use super::*;
+    use crate::content::{Dice, SpellId};
+    use crate::engine::{Fight, St, CURRENT_RULE_VERSION};
+    use crate::tape::Placement;
+    use crate::trace::Trace;
+
+    fn test_fight() -> Fight {
+        let grid = std::sync::Arc::new(crate::map::Grid::from_rows(&["........"; 8]).unwrap());
+        let ids: Vec<String> = vec!["ilyra".into(), "rowan_l5".into(), "goblin_warrior-1".into()];
+        let placements = vec![
+            Placement { id: "ilyra".into(), x: 2, y: 2 },
+            Placement { id: "rowan_l5".into(), x: 3, y: 2 },
+            Placement { id: "goblin_warrior-1".into(), x: 6, y: 2 },
+        ];
+        let mut f = Fight::on_map(crate::content::ContentPool::global(), grid, &ids, &placements, 50, Trace::free(42)).unwrap();
+        f.set_rule_version(CURRENT_RULE_VERSION);
+        f
+    }
+
+    #[test]
+    fn status_list_and_unit_flags_o1_sync_and_order() {
+        let mut f = test_fight();
+        f.units[0].add_status(St::Prone);
+        f.units[0].statuses.push(St::Frightened);
+        assert_eq!(f.units[0].statuses.as_slice(), &[St::Prone, St::Frightened]);
+        assert!(f.units[0].has(St::Prone));
+        assert!(f.units[0].has(St::Frightened));
+        assert!(!f.units[0].incapacitated());
+        assert_eq!(f.units[0].flags().has_status(St::Prone), true);
+        assert_eq!(f.units[0].flags().is_incapacitated(), false);
+
+        f.units[0].add_status(St::Stunned);
+        assert!(f.units[0].incapacitated());
+        assert!(f.units[0].flags().is_incapacitated());
+        f.units[0].remove_status(St::Stunned);
+        assert!(!f.units[0].incapacitated());
+
+        f.units[0].statuses.extend([St::Blinded, St::Poisoned]);
+        assert!(f.units[0].has(St::Blinded) && f.units[0].has(St::Poisoned));
+        f.units[0].statuses.clear();
+        assert!(f.units[0].statuses.is_empty());
+        assert_eq!(f.units[0].statuses.mask(), 0);
+        f.assert_effect_masks_synced();
+    }
+
+    #[test]
+    fn active_effect_table_and_dispel_magic_lifecycle() {
+        let mut f = test_fight();
+        // Apply non-magical status, non-magical class features (Rage + Bardic Inspiration),
+        // and magical spells (Mage Armor L1, Aid upcast L4, Barkskin L2).
+        f.units[0].add_status(St::Prone);
+        f.units[0].raging = true;
+
+        let bi_obj = f.new_obj(
+            SpellId::Bless,
+            ObjKind::BardicInspiration { target: 0, die: Dice::new(1, 8, 0) },
+            1,
+            vec![0],
+            true,
+        );
+        f.register_effect(0, EffKey::BardicInspiration, bi_obj, Some(3600));
+
+        let ma_obj = f.new_obj(SpellId::MageArmor, ObjKind::Spell, 0, vec![0], false);
+        f.register_effect(0, EffKey::AcOverride, ma_obj, Some(28800));
+
+        let aid_obj = f.new_obj(SpellId::Aid, ObjKind::Aid { target: 0, bonus: 15 }, 0, vec![0], true);
+        f.set_obj_spell_level(aid_obj, 4);
+        f.register_effect(0, EffKey::HitPointMaxOverride, aid_obj, Some(28800));
+
+        f.units[0].druid_state = Some(Box::new(crate::druid::DruidUnitState {
+            barkskin: true,
+            longstrider: true,
+            ..Default::default()
+        }));
+
+        f.assert_effect_masks_synced();
+        assert!(f.units[0].flags().has_effect(EffKey::AcOverride));
+        assert!(f.units[0].flags().has_effect(EffKey::HitPointMaxOverride));
+
+        let dispellable = f.dispellable_effects_on(0);
+        // Mage Armor (L1), Aid (L4), Barkskin (L2), Longstrider (L1) = 4 dispellable spells;
+        // Prone, Rage, Bardic Inspiration are NOT dispellable.
+        assert_eq!(dispellable.len(), 4);
+
+        // Level-3 Dispel Magic failing DC 14 check: dispels L1/L2 (Mage Armor, Barkskin, Longstrider)
+        // while keeping Aid (L4), Rage, Bardic Inspiration, and Prone.
+        let mut checked_dcs = Vec::new();
+        let removed = f.dispel_magic_on(0, 3, |dc| {
+            checked_dcs.push(dc);
+            false
+        });
+        assert_eq!(removed.len(), 3);
+        assert_eq!(checked_dcs, vec![14]);
+        assert!(!f.has_effect(0, EffKey::AcOverride));
+        assert!(f.has_effect(0, EffKey::HitPointMaxOverride));
+        assert!(f.has_effect(0, EffKey::BardicInspiration));
+        assert!(f.units[0].raging);
+        assert!(f.units[0].has(St::Prone));
+        assert!(!f.units[0].druid_state.as_deref().unwrap().barkskin);
+        assert!(!f.units[0].druid_state.as_deref().unwrap().longstrider);
+        f.assert_effect_masks_synced();
+
+        // Passing DC 14 check dispels Aid (L4) too.
+        let removed2 = f.dispel_magic_on(0, 3, |dc| dc == 14);
+        assert_eq!(removed2.len(), 1);
+        assert!(!f.has_effect(0, EffKey::HitPointMaxOverride));
+        assert!(f.dispellable_effects_on(0).is_empty());
+        f.assert_effect_masks_synced();
     }
 }

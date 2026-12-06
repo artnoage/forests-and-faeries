@@ -260,7 +260,7 @@ fn crosses_an_occupied_corridor_without_overwriting_tokens_and_replays() {
     f.units[a].movement = 15;
     for (ally_side, status, expected) in [(true, St::Unconscious, 2), (false, St::Unconscious, 3), (false, St::Dead, 2)] {
         f.units[ally].team = if ally_side { f.units[a].team } else { 1 - f.units[a].team };
-        f.units[ally].statuses = vec![status];
+        f.units[ally].statuses = vec![status].into();
         let path = [(4, 1), (3, 1), (2, 1), (1, 1)];
         let (actual, left) = f.compute_actual_moves(a, &path[1..], 3);
         assert_eq!(actual, path[1..]);

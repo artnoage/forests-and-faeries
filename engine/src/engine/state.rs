@@ -69,6 +69,19 @@ pub enum St {
 }
 
 impl St {
+    /// Cached bit position in `StatusList` / `UnitFlags` (O(1) status queries).
+    #[inline]
+    pub const fn bit(self) -> u64 {
+        1u64 << (self as u32)
+    }
+
+    /// Bitmask covering every status that renders a creature Incapacitated.
+    pub const INCAPACITATED_MASK: u64 = (1u64 << (St::Unconscious as u32))
+        | (1u64 << (St::Dead as u32))
+        | (1u64 << (St::Paralyzed as u32))
+        | (1u64 << (St::Incapacitated as u32))
+        | (1u64 << (St::Stunned as u32));
+
     pub fn name(self) -> &'static str {
         match self {
             St::Prone => "prone",
@@ -89,6 +102,108 @@ impl St {
             St::Blinded => "blinded",
             St::Stunned => "stunned",
         }
+    }
+}
+
+/// Insertion-ordered status list paired with an always-synchronized `u64` bitmask
+/// so `Unit::has` / `Unit::incapacitated` execute in O(1) while preserving exact
+/// replay/digest ordering.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StatusList {
+    list: Vec<St>,
+    mask: u64,
+}
+
+impl StatusList {
+    #[inline]
+    pub fn new() -> Self {
+        Self { list: Vec::new(), mask: 0 }
+    }
+
+    #[inline]
+    pub fn mask(&self) -> u64 {
+        self.mask
+    }
+
+    #[inline]
+    pub fn contains(&self, s: &St) -> bool {
+        (self.mask & s.bit()) != 0
+    }
+
+    #[inline]
+    pub fn push(&mut self, s: St) {
+        self.list.push(s);
+        self.mask |= s.bit();
+    }
+
+    #[inline]
+    pub fn retain<F: FnMut(&St) -> bool>(&mut self, f: F) {
+        self.list.retain(f);
+        let mut m = 0u64;
+        for &s in &self.list {
+            m |= s.bit();
+        }
+        self.mask = m;
+    }
+
+    #[inline]
+    pub fn clear(&mut self) {
+        self.list.clear();
+        self.mask = 0;
+    }
+
+    #[inline]
+    pub fn extend<I: IntoIterator<Item = St>>(&mut self, iter: I) {
+        for s in iter {
+            self.push(s);
+        }
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.list.is_empty()
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.list.len()
+    }
+
+    #[inline]
+    pub fn iter(&self) -> std::slice::Iter<'_, St> {
+        self.list.iter()
+    }
+
+    #[inline]
+    pub fn as_slice(&self) -> &[St] {
+        &self.list
+    }
+}
+
+impl std::ops::Deref for StatusList {
+    type Target = [St];
+    #[inline]
+    fn deref(&self) -> &[St] {
+        &self.list
+    }
+}
+
+impl<'a> IntoIterator for &'a StatusList {
+    type Item = &'a St;
+    type IntoIter = std::slice::Iter<'a, St>;
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.list.iter()
+    }
+}
+
+impl From<Vec<St>> for StatusList {
+    fn from(list: Vec<St>) -> Self {
+        let mut mask = 0u64;
+        for &s in &list {
+            mask |= s.bit();
+        }
+        Self { list, mask }
     }
 }
 
@@ -138,7 +253,7 @@ pub struct Unit {
     pub hp: i32,
     pub max_hp_reduction: i32,
     pub temp_hp: i32,
-    pub statuses: Vec<St>,
+    pub statuses: StatusList,
     pub death_saves: i32,
     pub death_fails: i32,
     // battle.entities[e] state
@@ -198,6 +313,8 @@ pub struct Unit {
     pub concentration: Option<u32>,
     /// `entity.effects` (key order as inserted, as in the Python dict).
     pub effects: Vec<(EffKey, Vec<EffEntry>)>,
+    /// Cached `EffKey::bit()` presence bitmask over `self.effects` (O(1) fast-path).
+    pub effect_mask: u64,
     pub hooks: Vec<Hook>,
     /// `casted_effects`: (target, effect, expiration).
     pub casted: Vec<(usize, u32, Option<i32>)>,
@@ -332,7 +449,25 @@ impl Unit {
 
     #[inline]
     pub fn has(&self, s: St) -> bool {
-        self.statuses.contains(&s)
+        (self.statuses.mask() & s.bit()) != 0
+    }
+    #[inline]
+    pub fn flags(&self) -> crate::effects::UnitFlags {
+        crate::effects::UnitFlags {
+            statuses: self.statuses.mask(),
+            effects: self.effect_mask,
+        }
+    }
+    /// Recompute `effect_mask` from `self.effects` (called after rare removals).
+    #[inline]
+    pub fn refresh_effect_mask(&mut self) {
+        let mut m = 0u64;
+        for (k, list) in &self.effects {
+            if !list.is_empty() {
+                m |= k.bit();
+            }
+        }
+        self.effect_mask = m;
     }
     #[inline]
     pub fn dead(&self) -> bool {
@@ -354,7 +489,7 @@ impl Unit {
     /// `Entity.incapacitated`.
     #[inline]
     pub fn incapacitated(&self) -> bool {
-        self.has(St::Unconscious) || self.has(St::Dead) || self.has(St::Paralyzed) || self.has(St::Incapacitated) || self.has(St::Stunned)
+        (self.statuses.mask() & St::INCAPACITATED_MASK) != 0
     }
     pub fn max_hp(&self) -> i32 {
         (self.t.max_hp - self.max_hp_reduction).max(0)
@@ -723,7 +858,7 @@ impl Unit {
             hp: max_hp,
             max_hp_reduction: 0,
             temp_hp: 0,
-            statuses: Vec::new(),
+            statuses: StatusList::new(),
             death_saves: 0,
             death_fails: 0,
             action: 0,
@@ -769,6 +904,7 @@ impl Unit {
             last_slot_turn: None,
             concentration: None,
             effects: Vec::new(),
+            effect_mask: 0,
             hooks: Vec::new(),
             casted: Vec::new(),
             turned_by: Vec::new(),

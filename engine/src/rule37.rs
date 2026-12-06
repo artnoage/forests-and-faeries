@@ -408,6 +408,7 @@ impl Fight {
                 self.units[i]
                     .effects
                     .retain(|(k, _)| *k != EffKey::ImmunityOverride);
+                self.units[i].refresh_effect_mask();
                 self.units[i]
                     .effect_key_order
                     .retain(|m| *m != crate::effects::MarkSlot::Eff(EffKey::ImmunityOverride));
