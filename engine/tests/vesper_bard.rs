@@ -111,6 +111,7 @@ fn faerie_fire_cancels_invisibility_grants_advantage_and_casts_dim_light() {
             multi: false,
             point: Some((3, 1)),
         cmd: None,
+        hex_ability: None,
     };
         t.execute_action(0, &Act::Spell(Box::new(cast)));
         if t.has_effect(2, EffKey::FaerieFire) {
@@ -340,6 +341,7 @@ fn vicious_mockery_hits_invisible_heard_foe_and_starry_wisp_cancels_invisibility
                 multi: false,
                 point: None,
         cmd: None,
+        hex_ability: None,
     })),
         );
         if t.has_effect(1, EffKey::StarryWisp) {
@@ -549,6 +551,7 @@ fn vesper_spell_targeting_matches_natural20_perception_and_clear_path() {
         mm: None, heightened_target: None,
         dt: None,
         cmd: None,
+        hex_ability: None,
     };
     // Adjacent Sea Hag (AC 14) -> ranged spell attack at Disadvantage, +5 to hit: 0.60^2 * 9.0 = 3.24
     let v_unblessed = fb.spell_ai_value(0, &ros);
@@ -564,6 +567,7 @@ fn vesper_spell_targeting_matches_natural20_perception_and_clear_path() {
         mm: None, heightened_target: None,
         dt: None,
         cmd: None,
+        hex_ability: None,
     };
     fb.execute_action(0, &Act::Spell(Box::new(bless)));
     let v_blessed = fb.spell_ai_value(0, &ros);
@@ -711,6 +715,7 @@ fn cutting_words_damage_keeps_standing_ally_and_applies_once_to_shared_area_roll
             multi: false,
             point: Some((4, 1)),
         cmd: None,
+        hex_ability: None,
     };
         f.execute_action(3, &Act::Spell(Box::new(shatter)));
         let evs = f.web_events.as_ref().unwrap();

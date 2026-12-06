@@ -214,6 +214,7 @@ fn rule29_curated_spells_core_mechanics() {
             mm: None, heightened_target: None,
             multi: false,
         cmd: None,
+        hex_ability: None,
     },
     );
     assert!(!f.fog_clouds.is_empty(), "Fog Cloud must register an active zone");
@@ -233,6 +234,7 @@ fn rule29_curated_spells_core_mechanics() {
             mm: None, heightened_target: None,
             multi: false,
         cmd: None,
+        hex_ability: None,
     },
     );
     assert!(!f.units[d].statuses.contains(&St::Poisoned));
@@ -252,6 +254,7 @@ fn rule29_curated_spells_core_mechanics() {
             mm: None, heightened_target: None,
             multi: false,
         cmd: None,
+        hex_ability: None,
     },
     );
     assert_eq!(f.units[d].pos, (2, 5));
@@ -599,6 +602,7 @@ fn joseph_17b5ad0f_uncanny_dodge_on_spell_attacks() {
                 dt: None,
                 mm: None, heightened_target: None,
         cmd: None,
+        hex_ability: None,
     }));
             for _ in 0..3 {
                 let hp_before = f.units[r].hp;
@@ -643,6 +647,7 @@ fn joseph_17b5ad0f_uncanny_dodge_on_spell_attacks() {
                 dt: None,
                 mm: None, heightened_target: None,
         cmd: None,
+        hex_ability: None,
     }));
             f.execute_action(e, &sw);
             let init_dmg = 200 - f.units[r].hp;
@@ -699,6 +704,7 @@ fn joseph_17b5ad0f_uncanny_dodge_on_spell_attacks() {
                 dt: None,
                 mm: None, heightened_target: None,
         cmd: None,
+        hex_ability: None,
     }));
             f.execute_action(d, &act);
             Some((200 - f.units[r].hp, f.units[r].reaction))
@@ -734,6 +740,7 @@ fn joseph_17b5ad0f_uncanny_dodge_on_spell_attacks() {
         dt: None,
         mm: None, heightened_target: None,
         cmd: None,
+        hex_ability: None,
     }));
     f.execute_action(il, &mm);
     assert!(f.units[r].hp < 200, "Magic Missile must deal damage");

@@ -142,6 +142,7 @@ fn item2b_sleep_2024_immunity_exhaustion_and_elf() {
         heightened_target: None,
         dt: None,
         cmd: None,
+        hex_ability: None,
     }));
     f.execute_action(0, &act);
     assert!(

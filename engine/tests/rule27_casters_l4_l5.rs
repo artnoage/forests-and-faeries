@@ -164,6 +164,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
         mm: None, heightened_target: None,
         dt: None,
         cmd: None,
+        hex_ability: None,
     }));
     f.execute_action(0, &fb);
     assert!(f.units[1].hp < 100 && f.units[2].hp < 100);
@@ -183,6 +184,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
         mm: None, heightened_target: None,
         dt: None,
         cmd: None,
+        hex_ability: None,
     }));
     f.execute_action(0, &lb);
     assert!(f.units[1].hp < hp1 && f.units[2].hp < hp2);
@@ -213,6 +215,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
             mm: None, heightened_target: None,
             dt: None,
         cmd: None,
+        hex_ability: None,
     })),
     );
     assert!(fc.has_effect(1, EffKey::BeaconOfHope));
@@ -229,6 +232,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
             mm: None, heightened_target: None,
             dt: None,
         cmd: None,
+        hex_ability: None,
     })),
     );
     // Max 2d4 (8) + WIS (+4) + Disciple of Life (2 + 3 = 5) = 17 HP healed -> 1 + 17 = 18 HP!
@@ -250,6 +254,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
             mm: None, heightened_target: None,
             dt: Some(Dmg::Fire),
         cmd: None,
+        hex_ability: None,
     })),
     );
     assert!(fc.resists(1, Dmg::Fire));
@@ -277,6 +282,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
             mm: None, heightened_target: None,
             dt: None,
         cmd: None,
+        hex_ability: None,
     })),
     );
     assert!(!fc.units[1].dead());
@@ -309,6 +315,7 @@ fn rule27_seven_l3_spells_core_mechanics() {
                 mm: None, heightened_target: None,
                 dt: None,
         cmd: None,
+        hex_ability: None,
     })),
         );
         if fh.has_effect(1, EffKey::HypnoticPattern) && !fh.has_effect(2, EffKey::HypnoticPattern) {
@@ -396,6 +403,7 @@ fn rule27_review_e1_e2_m1_m2_hypnotic_pattern_and_shake_awake() {
                 dt: None,
                 mm: None, heightened_target: None,
         cmd: None,
+        hex_ability: None,
     })),
         );
         // E1: Blinded g2 must NEVER be afflicted regardless of dice seed!
@@ -457,6 +465,7 @@ fn rule27_review_e1_e2_m1_m2_hypnotic_pattern_and_shake_awake() {
                 dt: None,
                 mm: None, heightened_target: None,
         cmd: None,
+        hex_ability: None,
     })),
         );
         // If bard saved and g1 failed, concentration is active; if bard failed, concentration is broken and BOTH are clear!
@@ -559,6 +568,7 @@ fn rule27_review_e3_m4_m5_m6_parity() {
                 dt: None,
                 mm: None, heightened_target: None,
         cmd: None,
+        hex_ability: None,
     })),
         );
         assert!(f.has_effect(2, EffKey::BeaconOfHope));

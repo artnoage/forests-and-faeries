@@ -74,6 +74,7 @@ fn rule30_r10_invisibility_and_vanish_drop_concentration_when_last_target_ends()
             heightened_target: None,
             dt: None,
         cmd: None,
+        hex_ability: None,
     })));
         assert!(f.units[0].has(St::Invisible));
         let obj = f.units[0].concentration.expect("Invisibility starts Concentration");
@@ -104,6 +105,7 @@ fn rule30_r10_invisibility_and_vanish_drop_concentration_when_last_target_ends()
         heightened_target: None,
         dt: None,
         cmd: None,
+        hex_ability: None,
     })));
     let obj = f.units[0].concentration.expect("upcast Invisibility starts Concentration");
     assert!(f.units[1].has(St::Invisible) && f.units[2].has(St::Invisible));
@@ -355,6 +357,7 @@ fn rule30_sorcerous_burst_empowered_and_heightened_explicit_target() {
             heightened_target: None,
             dt: Some(Dmg::Fire),
         cmd: None,
+        hex_ability: None,
     }));
         f.execute_action(0, &act);
         if f.units[1].hp == hp0 {
@@ -404,6 +407,7 @@ fn rule30_sorcerous_burst_empowered_and_heightened_explicit_target() {
         heightened_target: Some(2),
         dt: None,
         cmd: None,
+        hex_ability: None,
     })));
 
     // (d) REAL ongoing repeat-save spell (Hold Person, upcast on 2 Humanoids) with Heightened Spell:
@@ -431,6 +435,7 @@ fn rule30_sorcerous_burst_empowered_and_heightened_explicit_target() {
         heightened_target: Some(2),
         dt: None,
         cmd: None,
+        hex_ability: None,
     })));
     assert!(fr.heightened.is_none(), "cast context must be cleared after casting Hold Person");
     assert!(fr.units[1].has(St::Paralyzed) && fr.units[2].has(St::Paralyzed));
@@ -613,6 +618,7 @@ fn rule30_r10_invisibility_ends_on_non_spell_damage_divine_spark() {
             heightened_target: None,
             dt: None,
         cmd: None,
+        hex_ability: None,
     })));
         assert!(f.units[1].has(St::Invisible));
         assert!(f.units[0].concentration.is_some());
@@ -651,6 +657,7 @@ fn rule30_empowered_sorcerous_burst_reroll_to_8_explodes_and_respects_cap() {
             at_level: 0, free: false, targets: vec![1], multi: false, point: None,
             mm: Some(Mm::Empowered), heightened_target: None, dt: Some(Dmg::Acid),
         cmd: None,
+        hex_ability: None,
     })));
         assert_eq!(hp0 - f.units[1].hp, 13, "base 4 -> Empowered 8 + extra 5 = 13 damage");
     }
@@ -677,6 +684,7 @@ fn rule30_empowered_sorcerous_burst_reroll_to_8_explodes_and_respects_cap() {
             at_level: 0, free: false, targets: vec![1], multi: false, point: None,
             mm: Some(Mm::Empowered), heightened_target: None, dt: Some(Dmg::Acid),
         cmd: None,
+        hex_ability: None,
     })));
         assert_eq!(hp0 - f.units[1].hp, 27, "8 + (2->8) + 8 + 3 = 27 damage (cap 3)");
     }
@@ -704,6 +712,7 @@ fn rule30_empowered_sorcerous_burst_reroll_to_8_explodes_and_respects_cap() {
             at_level: 0, free: false, targets: vec![1], multi: false, point: None,
             mm: Some(Mm::Empowered), heightened_target: None, dt: Some(Dmg::Acid),
         cmd: None,
+        hex_ability: None,
     })));
         assert_eq!(hp0 - f.units[1].hp, 40, "cap exhausted at 4: 8+8+8+8+(2->8) = 40, zero extra rolls");
     }

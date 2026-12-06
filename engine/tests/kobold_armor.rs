@@ -51,6 +51,7 @@ fn blur_scores_and_attack_rolls_use_the_attackers_sense() {
     let blur = Cast { spell: SpellId::Blur, at_level: 2, free: false, targets: vec![0],
                       multi: false, point: None, mm: None, heightened_target: None, dt: None,
         cmd: None,
+        hex_ability: None,
     };
     for observer in [&armor, &truesight] {
         for (lane, x, valuable, disadvantage) in [

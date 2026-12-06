@@ -610,7 +610,7 @@ fn check_relations(env: &Env, o: &Obs) {
                     && match RELATIONS[r] {
                         "frightened_of" => {
                             ui.frightened_by.iter().any(|&(s, until, _)| s == j && gt < until)
-                                || ui.source_fear.iter().any(|&(s, _)| s == j)
+                                || ui.source_fear.iter().any(|&(s, _, _)| s == j)
                         }
                         "save_immune" => ui.save_immune_to.iter().any(|&(s, _)| s == j) || ui.stench_immune.contains(&j),
                         "effect_from" => {
