@@ -35,6 +35,7 @@ pub fn check_retained_rule_version(version: i32) -> Result<i32, String> {
 }
 
 mod state;
+mod interrupts;
 mod actions;
 mod visibility;
 mod saves;
@@ -45,4 +46,5 @@ mod tests;
 
 pub use actions::{Act, WeaponKind};
 pub use combat::apply_gwf;
-pub use state::{team_name, CharmEntry, Fight, HitState, Memory, Notes, St, Unit, UnitCells};
+pub use interrupts::{Continuation, ContinuationStack, InterruptedMove, SpellCastReaction};
+pub use state::{team_name, CharmEntry, Fight, HitState, Memory, Notes, St, StatusList, Unit, UnitCells};

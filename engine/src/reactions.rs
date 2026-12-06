@@ -287,6 +287,8 @@ pub enum PendingWindowKind {
     PostHitSmiteOffer {
         continuation: AttackContinuation,
     },
+    /// Step 4B Counterspell reaction slot (consolidated in `engine/interrupts.rs`).
+    SpellCastReaction(crate::engine::SpellCastReaction),
 }
 
 /// Unified serial decision/reaction handoff state.

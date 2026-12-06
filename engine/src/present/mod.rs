@@ -179,14 +179,7 @@ struct FFArenaKey {
     path: String,
 }
 
-#[derive(Clone)]
-struct InterruptedMove {
-    champion: usize,
-    mover: usize,
-    requested: Vec<Pos>,
-    moves: Vec<Pos>,
-    opportunities: Vec<(usize, usize)>,
-}
+use crate::engine::InterruptedMove;
 
 /// Rule 33 / Web Replay v36 pre-action snapshot so mid-action reaction windows
 /// (OA, Shield, Uncanny Dodge, Cutting Words, DefenderSaveChoice, Ready, and any

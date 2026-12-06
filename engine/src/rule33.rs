@@ -1288,6 +1288,11 @@ impl Fight {
                 let _ = continuation;
                 Ok(!is_decline)
             }
+            PendingWindowKind::SpellCastReaction(mut scr) => {
+                // Step 4B Counterspell continuation slot.
+                scr.record_decision(!is_decline);
+                Ok(scr.countered)
+            }
         }
     }
 
