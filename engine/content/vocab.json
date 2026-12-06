@@ -32,7 +32,8 @@
       "charmed": 8,
       "grappled": 9,
       "restrained": 10,
-      "invisible": 11
+      "invisible": 11,
+      "stunned": 12
     },
     "action_kinds": {
       "move": 0,
@@ -174,7 +175,8 @@
       "black_bear": 53,
       "ape": 54,
       "sera": 55,
-      "otherworldly_steed": 56
+      "otherworldly_steed": 56,
+      "kahiko": 57
     },
     "classes": {
       "fighter": 0,
@@ -185,7 +187,8 @@
       "bard": 5,
       "rogue": 6,
       "druid": 7,
-      "paladin": 8
+      "paladin": 8,
+      "monk": 9
     },
     "attacks": {
       "greatsword": 0,
@@ -374,7 +377,22 @@
       "oath_of_devotion": 136,
       "divine_sense": 137,
       "sacred_weapon": 138,
-      "faithful_steed": 139
+      "faithful_steed": 139,
+      "martial_arts": 140,
+      "unarmored_defense_monk": 141,
+      "monks_focus": 142,
+      "flurry_of_blows": 143,
+      "patient_defense": 144,
+      "step_of_the_wind": 145,
+      "unarmored_movement": 146,
+      "uncanny_metabolism": 147,
+      "deflect_attacks": 148,
+      "monastic_tradition": 149,
+      "warrior_of_the_open_hand": 150,
+      "open_hand_technique": 151,
+      "slow_fall": 152,
+      "stunning_strike": 153,
+      "skilled": 154
     },
     "spells": {
       "sacred_flame": 0,
@@ -459,7 +477,8 @@
       "orc_chief": 16,
       "orrin_valecourt": 17,
       "druid": 18,
-      "sera": 19
+      "sera": 19,
+      "kahiko": 20
     }
   }
 }

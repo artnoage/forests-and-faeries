@@ -147,6 +147,19 @@ impl Fight {
                 k.ids = vec![self.units[*target].id.clone()];
             }
             Act::SteedFeyStep { destination } => k.point = vec![destination.0, destination.1],
+            Act::MartialArtsUnarmed { target }
+            | Act::FlurryOfBlows { target }
+            | Act::DeflectAttacksRedirect { target } => {
+                k.ids = vec![self.units[*target].id.clone()];
+            }
+            Act::PatientDefenseDisengage
+            | Act::PatientDefenseDodge
+            | Act::StepOfTheWindDash
+            | Act::StepOfTheWindDisengageDash
+            | Act::UncannyMetabolism
+            | Act::DeflectAttacksReaction
+            | Act::OpenHandChoice { .. }
+            | Act::StunningStrikeChoice => {}
             Act::Attack { atk, target, .. } | Act::SacredWeaponAttack { atk, target, .. } => {
                 k.kind = "attack";
                 let def = &self.units[src].t.attacks[*atk];
@@ -744,6 +757,7 @@ impl Fight {
         self.attack_candidates(u, false, &mut acts);
         self.lay_on_hands_candidates(u, &mut acts);
         self.mount_action_candidates(u, &mut acts, true);
+        self.r35_monk_candidates(u, &mut acts);
         if self.r34_can_dismiss_sacred_weapon(u) {
             acts.push(Act::DismissSacredWeapon);
         }
@@ -1439,6 +1453,27 @@ impl Fight {
                 Act::SacredWeaponAttack { atk, target, .. } => {
                     self.ai_attack_value(u, *atk, *target)
                 }
+                Act::MartialArtsUnarmed { target } => {
+                    self.r35_unarmed_attack_index(u)
+                        .map_or(0.5, |atk| self.ai_attack_value(u, atk, *target))
+                }
+                Act::FlurryOfBlows { .. } => 8.5,
+                Act::PatientDefenseDisengage => 0.25,
+                Act::PatientDefenseDodge => {
+                    let hp_frac = self.units[u].hp as f64 / self.units[u].max_hp().max(1) as f64;
+                    if hp_frac < 0.55 { 1.6 } else { 0.4 }
+                }
+                Act::StepOfTheWindDash => 0.15,
+                Act::StepOfTheWindDisengageDash => 0.35,
+                Act::UncannyMetabolism => 2.0,
+                Act::DeflectAttacksReaction => 3.0,
+                Act::DeflectAttacksRedirect { .. } => 2.5,
+                Act::OpenHandChoice { mode } => match mode {
+                    crate::rule35::OpenHandMode::Topple => 2.0,
+                    crate::rule35::OpenHandMode::Push => 1.5,
+                    crate::rule35::OpenHandMode::Addle => 1.0,
+                },
+                Act::StunningStrikeChoice => 2.5,
                 Act::BlindAttack { atk, heard, .. } => self.ai_blind_value(u, *atk, *heard),
                 Act::Move(path) if pursuit && !path.last().is_some_and(|p| closes_distance(*p)) => SKIP_NATIVE,
                 Act::Move(path) if self.rule_version >= 33 && pursuit && path.last().is_some_and(|p| self.units[u].trail.contains(p)) => SKIP_NATIVE,

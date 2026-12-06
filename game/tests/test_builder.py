@@ -613,7 +613,7 @@ def test_api_builder_options_preview_security_and_story_rejection(ff_app):
     opts = client.get('/api/builder/options')
     assert opts.status_code == 200
     odata = opts.get_json()
-    assert set(odata['classes']) == {'fighter', 'barbarian', 'rogue', 'cleric', 'wizard', 'sorcerer', 'bard', 'druid', 'paladin'}
+    assert set(odata['classes']) == {'fighter', 'barbarian', 'rogue', 'cleric', 'wizard', 'sorcerer', 'bard', 'druid', 'paladin', 'monk'}
 
     # Preview requires CSRF
     no_csrf = post(client, '/api/builder/preview', state, {'recipe': base_bard(level=3)}, token='bad')

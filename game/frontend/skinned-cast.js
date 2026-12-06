@@ -21,6 +21,8 @@ export const CAST_MODELS = Object.freeze({
   // Naniya (Rogue / Thief): small and quick; separate rigid weapons
   naniya:      Object.freeze({ file: 'models/naniya.glb',      height: 1.20, group: 'hero', walkSpeed: 0.8996, runSpeed: 1.894 }),
   sera:        Object.freeze({ file: 'models/sera.glb',        height: 1.28, group: 'hero', walkSpeed: 0.960, runSpeed: 2.0211 }),
+  // Kahiko (Human Warrior of the Open Hand Monk): unarmed strikes play `punch` and `kick`, Focus stances play `cast` / `guard`
+  kahiko:      Object.freeze({ file: 'models/kahiko.glb',      height: 1.28, group: 'hero', walkSpeed: 0.960, runSpeed: 2.0211 }),
   // Uncle Orrin Valecourt (Human Wizard, monster-side PC sheet)
   orrin:       Object.freeze({ file: 'models/orrin.glb',       height: 1.12, group: 'monster', walkSpeed: 0.840, runSpeed: 1.768 }),
   // Undead (all 8 project-original SRD 5.2.1 figures)
@@ -116,8 +118,9 @@ export function resolveCastKey(unit) {
     if (Object.hasOwn(CAST_MODELS, hero)) return hero;
     if (hero === 'rogue' || hero.startsWith('rogue_')) return 'naniya';
     if (hero === 'druid' || hero.startsWith('druid_') || hero === 'iak') return 'iak';
+    if (hero === 'monk' || hero.startsWith('monk_') || hero === 'kahiko') return 'kahiko';
     if (kind === 'mage' || unit.model?.base === 'mage') return hero === 'curogana' ? 'curogana' : 'ilyra';
-    return hero === 'guy' ? 'guy' : hero === 'elion' ? 'elion' : hero === 'chruna' ? 'chruna' : hero === 'vesper' ? 'vesper' : hero === 'naniya' ? 'naniya' : hero === 'iak' ? 'iak' : 'mara';
+    return hero === 'guy' ? 'guy' : hero === 'elion' ? 'elion' : hero === 'chruna' ? 'chruna' : hero === 'vesper' ? 'vesper' : hero === 'naniya' ? 'naniya' : hero === 'iak' ? 'iak' : hero === 'sera' ? 'sera' : hero === 'kahiko' ? 'kahiko' : 'mara';
   }
   if (kind === 'skeleton') return 'skeleton';
   if (kind === 'goblin') return 'goblin';
@@ -172,7 +175,7 @@ const AREA_STYLES = new Set([
   'turn_undead', 'preserve_life', 'shatter', 'thunderwave', 'burning_hands',
   'dragons_breath', 'acid_splash', 'dreadful_glare', 'faerie_fire',
 ]);
-const MELEE_STYLES = new Set(['slash', 'slam', 'rotting_fist', 'draining_swipe', 'claw', 'bite']);
+const MELEE_STYLES = new Set(['slash', 'slam', 'rotting_fist', 'draining_swipe', 'claw', 'bite', 'punch', 'kick']);
 
 function findAnchor(root, names, fallbackPos) {
   for (const name of names) {
@@ -391,6 +394,8 @@ export function createCastAsset(gltf, key) {
       function pickActionClip(style, actionKind) {
         if (style === 'arrow' && actions.arrow) return 'arrow';
         if (actionKind === 'dodge' || style === 'dodge') return actions.guard ? 'guard' : 'idle';
+        if (style === 'punch' && actions.punch) return 'punch';
+        if (style === 'kick' && actions.kick) return 'kick';
         if (MELEE_STYLES.has(style) && actions.slash) return 'slash';
         if (style === 'necrotic') return actions.slash ? 'slash' : 'cast';
         if (AREA_STYLES.has(style) && actions.cast_area) return 'cast_area';

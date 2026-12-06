@@ -149,6 +149,9 @@ impl Fight {
         if self.rule_version >= 28 && self.units[u].mastery_slow_from.is_some() {
             s = (s - 10).max(0);
         }
+        if self.rule_version >= 35 && !self.units[u].stun_pass_half_speed_by.is_empty() {
+            s /= 2;
+        }
         s
     }
 

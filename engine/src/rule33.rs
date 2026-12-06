@@ -99,6 +99,9 @@ impl Fight {
             DecisionClass::PostHitBonusAction => {
                 u.conscious() && !u.incapacitated() && u.bonus > 0
             }
+            DecisionClass::PostHitFeature => {
+                u.conscious() && !u.incapacitated()
+            }
         }
     }
 
@@ -110,7 +113,7 @@ impl Fight {
     /// and Unconscious auto-fail STR/DEX saves (Incapacitated alone does NOT).
     pub fn auto_fails_unarmed_save_2024(&self, tgt: usize) -> bool {
         let u = &self.units[tgt];
-        u.has(St::Paralyzed) || u.has(St::Unconscious)
+        u.has(St::Paralyzed) || u.has(St::Unconscious) || (self.rule_version >= 35 && u.has(St::Stunned))
     }
 
     /// SRD 5.2.1 p. 182: Grapple requires at least one free hand.
@@ -135,9 +138,14 @@ impl Fight {
         5
     }
 
-    /// SRD 5.2.1 p. 190 Unarmed Strike save DC: `8 + STR mod + PB`.
+    /// SRD 5.2.1 pp. 50, 190 Unarmed Strike save DC: `8 + STR mod + PB`
+    /// (Rule 35 Monk Martial Arts allows DEX in place of STR).
     pub fn unarmed_save_dc(&self, u: usize) -> i32 {
-        8 + self.units[u].str_mod() + self.units[u].t.prof_bonus
+        let mut ab = self.units[u].str_mod();
+        if self.r35_martial_arts_active(u) {
+            ab = ab.max(self.units[u].t.dex_mod());
+        }
+        8 + ab + self.units[u].t.prof_bonus
     }
 
     /// Whether `u` has an Attack action, Extra Attack slot, or Reaction (for OA) to spend.

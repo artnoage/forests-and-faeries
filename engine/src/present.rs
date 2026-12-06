@@ -32,7 +32,7 @@ use crate::tape::{DrawVal, Ev, Placement};
 use crate::trace::Trace;
 use crate::web_events::{DeathSave, SaveOutcome, WebEv};
 
-pub const CURRENT_WEB_REPLAY_VERSION: u8 = 37;
+pub const CURRENT_WEB_REPLAY_VERSION: u8 = 38;
 
 pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
     match replay_version {
@@ -56,12 +56,14 @@ pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
         34 => 31,
         35 => 32,
         37 => 34,
+        38 => 35,
         _ => 33,
     }
 }
 
 fn min_web_replay_version_for_rule(min_rule: i32) -> u8 {
     match min_rule {
+        35 => 38,
         34 => 37,
         33 => 36,
         32 => 35,
@@ -134,7 +136,7 @@ pub(crate) struct CustomHeroMeta {
     pub doc: Arc<ContentDoc>,
 }
 
-const ALLOWED_CUSTOM_MODELS: &[&str] = &["guy", "mara", "elion", "curogana", "ilyra", "chruna", "vesper", "naniya", "iak", "sera"];
+const ALLOWED_CUSTOM_MODELS: &[&str] = &["guy", "mara", "elion", "curogana", "ilyra", "chruna", "vesper", "naniya", "iak", "sera", "kahiko"];
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct LevelInput {
@@ -2857,6 +2859,13 @@ impl WebArena {
                 _ => "generic",
             };
         }
+        if self.replay_version >= 38 {
+            match attack_name {
+                "unarmed_attack" => return "punch",
+                "flurry_of_blows" | "flurry_kick" => return "kick",
+                _ => {}
+            }
+        }
         if self.replay_version >= 32 {
             match attack_name {
                 "produce_flame" => return "firebolt",
@@ -4750,6 +4759,21 @@ impl WebArena {
                     self.push_log(&format!("{who} vanishes from sight."), "status", self.current_round());
                     items.push((src, "invisibility", "INVISIBLE"));
                 }
+                Act::PatientDefenseDisengage if self.replay_version >= 38 => {
+                    items.push((src, "disengage_bonus", "DISENGAGE"));
+                }
+                Act::PatientDefenseDodge if self.replay_version >= 38 => {
+                    items.push((src, "dodge", "PATIENT DEFENSE"));
+                }
+                Act::StepOfTheWindDash if self.replay_version >= 38 => {
+                    items.push((src, "dash_bonus", "DASH"));
+                }
+                Act::StepOfTheWindDisengageDash if self.replay_version >= 38 => {
+                    items.push((src, "dash_bonus", "STEP OF THE WIND"));
+                }
+                Act::UncannyMetabolism if self.replay_version >= 38 => {
+                    items.push((src, "uncanny_metabolism", "FOCUS"));
+                }
                 _ => {}
             }
         }
@@ -5137,6 +5161,7 @@ impl WebArena {
                 if f.can_divine_sense(actor) {
                     non_spell.push(Act::DivineSense);
                 }
+                f.r35_monk_candidates(actor, &mut non_spell);
                 if unit.t.nimble_escape.is_some() && unit.bonus > 0 {
                     non_spell.push(Act::DisengageBonus);
                 }
@@ -5276,6 +5301,10 @@ impl WebArena {
                     ),
                     Act::SteedFeyStep { destination } => (
                         Vec::new(), Vec::new(), Some(*destination), "", None, None,
+                        "None".into(), "None".into(), "None".into(), "None".into(), "None".into(),
+                    ),
+                    Act::MartialArtsUnarmed { target } | Act::FlurryOfBlows { target } => (
+                        vec![*target], vec![f.units[*target].id.clone()], None, "unarmed_attack", None, None,
                         "None".into(), "None".into(), "None".into(), "None".into(), "None".into(),
                     ),
                     Act::MountSteed { steed } => (

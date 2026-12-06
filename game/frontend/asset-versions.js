@@ -26,6 +26,7 @@ export const ASSET_VERSIONS = Object.freeze({
   'models/homunculus.glb': '8319303f9e44',
   'models/iak.glb': 'd0fd5513aa63',
   'models/ilyra.glb': 'e80cb47c5b14',
+  'models/kahiko.glb': 'bdb26c299ddc',
   'models/kobold_warrior.glb': '46cbf51bb710',
   'models/mara.glb': 'cb6aa0365609',
   'models/mummy.glb': 'e5329cfb5594',

@@ -45,6 +45,7 @@ MAX_LEVEL_BY_CLASS: dict[str, int] = {
     'bard': 5,
     'druid': 5,
     'paladin': 5,
+    'monk': 5,
 }
 # SRD 5.2.1 p. 24 "Starting Equipment at Higher Levels": Level 5 adds +625 GP (500 + 5*25 GP); L2-L4 add +0 GP.
 HIGHER_LEVEL_BONUS_CP: dict[int, int] = {1: 0, 2: 0, 3: 0, 4: 0, 5: 62500}
@@ -96,11 +97,12 @@ ALLOWED_MODELS = (
     {'id': 'naniya', 'label': 'Rogue (Shortsword & Daggers)', 'default_class': 'rogue'},
     {'id': 'iak', 'label': 'Druid (Oak Staff & Wooden Shield)', 'default_class': 'druid'},
     {'id': 'sera', 'label': 'Paladin (Longsword & Shield)', 'default_class': 'paladin'},
+    {'id': 'kahiko', 'label': 'Monk (Bare-Handed)', 'default_class': 'monk'},
 )
 ALLOWED_MODEL_IDS = frozenset(m['id'] for m in ALLOWED_MODELS)
 
 CASTER_CLASSES = frozenset({'cleric', 'wizard', 'sorcerer', 'bard', 'druid', 'paladin'})
-NON_CASTER_CLASSES = frozenset({'fighter', 'barbarian', 'rogue'})
+NON_CASTER_CLASSES = frozenset({'fighter', 'barbarian', 'rogue', 'monk'})
 
 # Exact SRD 5.2.1 classes (Levels 1-3, zero new combat rules)
 CLASSES: dict[str, dict[str, Any]] = {
@@ -138,6 +140,33 @@ CLASSES: dict[str, dict[str, Any]] = {
                 'cp': 900,
             },
             'B': {'label': 'Package B: 150 GP (buy your own gear)', 'items': [], 'cp': 15000},
+        },
+    },
+    # SRD 5.2.1 pp. 49–52 (Monk — Warrior of the Open Hand, levels 1–5).
+    'monk': {
+        'id': 'monk',
+        'name': 'Monk',
+        'hit_die': 8,
+        'saves': ('str', 'dex'),
+        'armor_training': (),
+        'weapon_proficiencies': ('simple', 'martial_light'),
+        'skill_count': 2,
+        'skills': ('acrobatics', 'athletics', 'history', 'insight', 'religion', 'stealth'),
+        'subclass_id': 'warrior_of_the_open_hand',
+        'subclass_name': 'Warrior of the Open Hand',
+        'max_level': 5,
+        'weapon_mastery_count': 0,
+        'default_model': 'kahiko',
+        'recommended_array': {'str': 10, 'dex': 14, 'con': 13, 'int': 8, 'wis': 15, 'cha': 12},
+        'starting_equipment': {
+            'A': {
+                'label': "Package A: Spear, 5 Daggers, Artisan's Tools, Explorer's Pack, 11 GP",
+                'items': [
+                    ('spear', 1), ('dagger', 5), ('artisans_tools', 1), ('explorers_pack', 1),
+                ],
+                'cp': 1100,
+            },
+            'B': {'label': 'Package B: 50 GP (buy your own gear)', 'items': [], 'cp': 5000},
         },
     },
     'fighter': {
@@ -913,6 +942,8 @@ PACK_ITEM_LABELS: dict[str, str] = {
     'gaming_set': 'Gaming Set',
     'healers_kit': "Healer's Kit",
     'herbalism_kit': 'Herbalism Kit',
+    'artisans_tools': "Artisan's Tools",
+    'musical_instrument': 'Musical Instrument',
 }
 
 # Exact SRD 5.2.1 spells supported in Step 1 (combat-active + inert utility).
@@ -1497,6 +1528,8 @@ def validate_and_derive(
             return True
         if 'martial_finesse_or_light' in wprof_set and wdef['category'] == 'martial':
             return ('finesse' in wdef['properties']) or ('light' in wdef['properties'])
+        if 'martial_light' in wprof_set and wdef['category'] == 'martial':
+            return 'light' in wdef['properties']
         return False
 
     weapon_masteries: list[str] = []
@@ -2081,6 +2114,8 @@ def validate_and_derive(
     else:
         if class_id == 'barbarian':
             ac = 10 + mods['dex'] + mods['con']
+        elif class_id == 'monk' and not eq_shield:
+            ac = 10 + mods['dex'] + mods['wis']
         elif class_id == 'sorcerer' and level >= 3:
             ac = 10 + mods['dex'] + mods['cha']
         else:
@@ -2127,15 +2162,33 @@ def validate_and_derive(
     attacks: list[dict[str, Any]] = []
     savage = 'savage_attacker' in feats
     gwf = 'great_weapon_fighting' in feats
+    monk_ma_active = (
+        class_id == 'monk'
+        and eq_armor is None
+        and not eq_shield
+        and all(
+            (not WEAPONS[wid].get('ranged'))
+            and (WEAPONS[wid]['category'] == 'simple' or 'light' in WEAPONS[wid]['properties'])
+            for wid in valid_eq_weapons
+        )
+    )
+    monk_ma_die = ('1d8' if level >= 5 else '1d6') if monk_ma_active else None
+    monk_ma_sides = (8 if level >= 5 else 6) if monk_ma_active else 0
+
     for wid in valid_eq_weapons:
         w = WEAPONS[wid]
         props = w['properties']
         is_ranged = bool(w.get('ranged'))
         is_finesse = 'finesse' in props
-        atk_ability = 'dex' if is_ranged else ('finesse' if is_finesse else 'str')
-        atk_mod = mods['dex'] if is_ranged else (max(mods['str'], mods['dex']) if is_finesse else mods['str'])
+        is_monk_w = monk_ma_active and (not is_ranged) and (w['category'] == 'simple' or 'light' in props)
+        atk_ability = 'dex' if is_ranged else ('finesse' if (is_finesse or is_monk_w) else 'str')
+        atk_mod = mods['dex'] if is_ranged else (max(mods['str'], mods['dex']) if (is_finesse or is_monk_w) else mods['str'])
         two_hand_use = (not is_ranged) and (('two_handed' in props) or ('versatile' in props and hand_slots <= 1.0 + 1e-9))
         die = w['damage_2'] if ('versatile' in props and hand_slots <= 1.0 + 1e-9) else w['damage']
+        if is_monk_w and monk_ma_die:
+            cur_sides = int(die.split('d')[1]) if 'd' in die else 1
+            if monk_ma_sides >= cur_sides:
+                die = monk_ma_die
 
         riders = []
         if savage:
@@ -2198,28 +2251,35 @@ def validate_and_derive(
                 t_row['versatile'] = w['damage_2']
             attacks.append(t_row)
 
+    unarmed_mod = max(mods['str'], mods['dex']) if monk_ma_active else mods['str']
+    unarmed_ab = 'finesse' if monk_ma_active else 'str'
+    unarmed_die = monk_ma_die if monk_ma_active and monk_ma_die else '1'
     attacks.append({
         'name': 'unarmed_attack',
         'type': 'melee_attack',
         'range': 5,
         'range_max': 5,
-        'to_hit': mods['str'] + pb,
-        'damage': _fmt_damage('1', mods['str']),
+        'to_hit': unarmed_mod + pb,
+        'damage': _fmt_damage(unarmed_die, unarmed_mod),
         'damage_type': 'bludgeoning',
-        'ability': 'str',
+        'ability': unarmed_ab,
         'proficient': True,
         'additional': [],
         'on_hit': [],
         'save_attack': None,
         'multiattack_group': None,
         'masteries': [],
-        'riders': [],
+        'riders': ['savage_attacker'] if (savage and monk_ma_active) else [],
         'thrown': False,
         'item': None,
     })
 
     heavy_worn = bool(eq_armor and ARMORS[eq_armor]['category'] == 'heavy')
-    speed = sp['speed'] + (10 if class_id == 'barbarian' and level >= 5 and not heavy_worn else 0)
+    speed = (
+        sp['speed']
+        + (10 if class_id == 'barbarian' and level >= 5 and not heavy_worn else 0)
+        + (10 if class_id == 'monk' and level >= 2 and eq_armor is None and not eq_shield else 0)
+    )
 
     # Features
     features: list[dict[str, Any]] = []
@@ -2271,6 +2331,37 @@ def validate_and_derive(
         if level >= 5:
             features.append({'id': 'cunning_strike', 'dc': 8 + pb + mods['dex']})
             features.append({'id': 'uncanny_dodge'})
+    elif class_id == 'monk':
+        features.extend([
+            {'id': 'martial_arts'},
+            {'id': 'unarmored_defense_monk'},
+        ])
+        if level >= 2:
+            features.extend([
+                {'id': 'monks_focus', 'pool': level},
+                {'id': 'flurry_of_blows'},
+                {'id': 'patient_defense'},
+                {'id': 'step_of_the_wind'},
+                {'id': 'unarmored_movement'},
+                {'id': 'uncanny_metabolism'},
+            ])
+        if level >= 3:
+            features.extend([
+                {'id': 'deflect_attacks'},
+                {'id': 'monastic_tradition'},
+                {'id': 'warrior_of_the_open_hand'},
+                {'id': 'open_hand_technique'},
+            ])
+        if level >= 4:
+            features.extend([
+                {'id': 'ability_score_improvement'},
+                {'id': 'slow_fall'},
+            ])
+        if level >= 5:
+            features.extend([
+                {'id': 'extra_attack', 'attacks': 2},
+                {'id': 'stunning_strike'},
+            ])
     elif class_id == 'barbarian':
         features.append({
             'id': 'rage', 'uses': 3 if level >= 3 else 2, 'damage': 2,

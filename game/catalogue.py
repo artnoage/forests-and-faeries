@@ -76,7 +76,7 @@ def hero_ids():
     return frozenset(_pool().heroes)
 
 
-PRACTICE_HERO_ORDER = ('guy', 'elion', 'curogana', 'chruna', 'mara', 'ilyra', 'vesper', 'sera')
+PRACTICE_HERO_ORDER = ('guy', 'elion', 'curogana', 'chruna', 'mara', 'ilyra', 'vesper', 'sera', 'kahiko')
 PRACTICE_HERO_CLASSES = {
     'guy': 'Fighter',
     'elion': 'Cleric',
@@ -86,6 +86,7 @@ PRACTICE_HERO_CLASSES = {
     'ilyra': 'Wizard',
     'vesper': 'Bard',
     'sera': 'Paladin',
+    'kahiko': 'Monk',
 }
 
 
@@ -102,7 +103,7 @@ def practice_heroes():
                 'class_label': PRACTICE_HERO_CLASSES.get(base, 'Hero'),
                 'default_content': info['content'],
             }
-            if base == 'sera':
+            if base in ('sera', 'kahiko'):
                 entry['level_options'] = [
                     dict(_hero_sheet(f'{base}_l{level}'), pick_id=f'{base}_l{level}')
                     for level in range(1, 6)
@@ -287,14 +288,14 @@ class Level:
                 used_custom_inputs.append(ch)
                 ordered_entries.append((None, ch['unit_id']))
             else:
-                explicit_sera = raw in {f'sera_l{level}' for level in range(1, 6)}
-                base = _hero_sheet(raw)['base_id'] if explicit_sera or raw in hero_ids() else raw
+                explicit_level = raw in {f'{b}_l{level}' for b in ('sera', 'kahiko') for level in range(1, 6)}
+                base = _hero_sheet(raw)['base_id'] if explicit_level or raw in hero_ids() else raw
                 if base not in valid_bases:
                     raise ValueError(f'Unknown hero {raw!r}.')
                 if base in seen_bases:
                     raise ValueError(f'Duplicate hero {base!r} in party.')
                 seen_bases.add(base)
-                content = _hero_sheet(raw if explicit_sera else f'{base}_l{chosen_level}')['content']
+                content = _hero_sheet(raw if explicit_level else f'{base}_l{chosen_level}')['content']
                 ordered_entries.append((base, content))
 
         if built_custom and len(seen_custom) != len(built_custom):

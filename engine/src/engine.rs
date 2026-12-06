@@ -18,7 +18,7 @@ use crate::tape::{Ev, Placement, StateDigest, UnitDigest};
 use crate::trace::{RollMode, Trace};
 
 pub const MAX_ROUNDS: i32 = 50;
-pub const CURRENT_RULE_VERSION: i32 = 34;
+pub const CURRENT_RULE_VERSION: i32 = 35;
 
 /// Zero-allocation iterator over a creature's `s x s` grid cells in Natural20
 /// `Map.entity_squares_at_pos` order (`ox` outer `0..s`, `oy` inner `0..s`).
@@ -76,6 +76,8 @@ pub enum St {
     Deafened,
     Squeezed,
     Blinded,
+    /// Rule 35 Monk Stunning Strike (SRD 5.2.1 p. 189): Incapacitated, auto-fail STR/DEX saves, attacks against have Advantage.
+    Stunned,
 }
 
 impl St {
@@ -97,6 +99,7 @@ impl St {
             St::Deafened => "deafened",
             St::Squeezed => "squeezed",
             St::Blinded => "blinded",
+            St::Stunned => "stunned",
         }
     }
 }
@@ -169,6 +172,11 @@ pub struct Unit {
     pub(crate) weapon_state: Option<Box<crate::rule34::WeaponState>>,
     pub(crate) steed: Option<crate::steed::SteedState>,
     pub(crate) riding: Option<usize>,
+    // Rule 35 Monk state & Stunning Strike trackers
+    pub(crate) monk_state: Option<Box<crate::rule35::MonkState>>,
+    pub(crate) stunned_by: Vec<usize>,
+    pub(crate) stun_pass_half_speed_by: Vec<usize>,
+    pub(crate) stun_pass_next_adv_by: Vec<usize>,
     // bard resources (SRD 5.2.1)
     pub bardic_inspiration_count: i32,
     pub mem: Memory,
@@ -354,7 +362,7 @@ impl Unit {
     /// `Entity.incapacitated`.
     #[inline]
     pub fn incapacitated(&self) -> bool {
-        self.has(St::Unconscious) || self.has(St::Dead) || self.has(St::Paralyzed) || self.has(St::Incapacitated)
+        self.has(St::Unconscious) || self.has(St::Dead) || self.has(St::Paralyzed) || self.has(St::Incapacitated) || self.has(St::Stunned)
     }
     pub fn max_hp(&self) -> i32 {
         (self.t.max_hp - self.max_hp_reduction).max(0)
@@ -586,6 +594,19 @@ pub enum Act {
     SteedHeal { target: usize },
     SteedGlare { target: usize },
     SteedFeyStep { destination: Pos },
+    /// Rule 35 Monk Bonus Actions (SRD 5.2.1 pp. 49–52).
+    MartialArtsUnarmed { target: usize },
+    FlurryOfBlows { target: usize },
+    PatientDefenseDisengage,
+    PatientDefenseDodge,
+    StepOfTheWindDash,
+    StepOfTheWindDisengageDash,
+    UncannyMetabolism,
+    /// Rule 35 Monk `select_reaction` choices (never turn candidates).
+    DeflectAttacksReaction,
+    DeflectAttacksRedirect { target: usize },
+    OpenHandChoice { mode: crate::rule35::OpenHandMode },
+    StunningStrikeChoice,
     MagicWeapon {
         holder: usize,
         weapon: crate::rule34::WeaponHandle,
@@ -707,6 +728,21 @@ impl Act {
             Act::SteedHeal { .. } => "steed_heal",
             Act::SteedGlare { .. } => "steed_glare",
             Act::SteedFeyStep { .. } => "steed_fey_step",
+            Act::MartialArtsUnarmed { .. } => "martial_arts_unarmed",
+            Act::FlurryOfBlows { .. } => "flurry_of_blows",
+            Act::PatientDefenseDisengage => "patient_defense_disengage",
+            Act::PatientDefenseDodge => "patient_defense_dodge",
+            Act::StepOfTheWindDash => "step_of_the_wind_dash",
+            Act::StepOfTheWindDisengageDash => "step_of_the_wind_disengage_dash",
+            Act::UncannyMetabolism => "uncanny_metabolism",
+            Act::DeflectAttacksReaction => "deflect_attacks",
+            Act::DeflectAttacksRedirect { .. } => "deflect_attacks_redirect",
+            Act::OpenHandChoice { mode } => match mode {
+                crate::rule35::OpenHandMode::Addle => "open_hand_addle",
+                crate::rule35::OpenHandMode::Push => "open_hand_push",
+                crate::rule35::OpenHandMode::Topple => "open_hand_topple",
+            },
+            Act::StunningStrikeChoice => "stunning_strike",
             Act::EndTurn => "end_turn",
         }
     }
@@ -982,6 +1018,10 @@ impl Unit {
             weapon_state: None,
             steed: None,
             riding: None,
+            monk_state: None,
+            stunned_by: Vec::new(),
+            stun_pass_half_speed_by: Vec::new(),
+            stun_pass_next_adv_by: Vec::new(),
             bardic_inspiration_count: bardic_inspiration_uses,
             mem: Memory { visited: Bits::new(cells), ..Default::default() },
             str_drain: None,
@@ -1611,7 +1651,7 @@ impl Fight {
             return false;
         }
         let unit = &self.units[u];
-        !(unit.has(St::Unconscious) || unit.has(St::Dead) || unit.has(St::Paralyzed))
+        !(unit.has(St::Unconscious) || unit.has(St::Dead) || unit.has(St::Paralyzed) || unit.has(St::Stunned))
     }
 
     /// True when moving while grappling slows `u` (not `abduct`, target non-Tiny and within 1 size).
@@ -1757,6 +1797,9 @@ impl Fight {
     /// pack require rule version 20+.
     #[inline]
     pub fn min_rule_version_for_template(t: &Template) -> i32 {
+        if t.monk_level > 0 || t.martial_arts || t.flurry_of_blows || t.deflect_attacks || t.stunning_strike {
+            return 35;
+        }
         if t.lay_on_hands_max > 0 || t.divine_sense || t.archery || t.two_weapon_fighting
             || &*t.base_id == "otherworldly_steed"
             || t.caster.as_ref().is_some_and(|c| c.spells.iter().any(|&s| {
@@ -2425,7 +2468,9 @@ impl Fight {
     #[inline]
     pub(crate) fn auto_fails_save(&self, u: usize, ab: Ability) -> bool {
         matches!(ab, Ability::Str | Ability::Dex)
-            && (self.units[u].has(St::Paralyzed) || (self.rule_version >= 26 && self.units[u].has(St::Unconscious)))
+            && (self.units[u].has(St::Paralyzed)
+                || (self.rule_version >= 26 && self.units[u].has(St::Unconscious))
+                || (self.rule_version >= 35 && self.units[u].has(St::Stunned)))
     }
 
     pub(crate) fn save_throw_with_cover(&mut self, u: usize, ab: Ability, disadvantage: bool, cover: i32) -> (i32, String) {
@@ -2576,6 +2621,7 @@ impl Fight {
             let total = face + plus_string_modifier_init(init_bonus);
             self.units[u].initiative = total as f64 + dex as f64 / 100.0;
             self.emit_web(crate::web_events::WebEv::Initiative { u, roll_total: total });
+            self.r35_offer_uncanny_metabolism(u);
         }
         let mut order: Vec<usize> = (0..self.units.len()).filter(|&u| !self.units[u].dead()).collect();
         // sorted(..., key=initiative, reverse=True): stable for ties.
@@ -2732,6 +2778,7 @@ impl Fight {
         let here = self.units[u].pos;
         self.units[u].turn_start_pos = here;
         if self.rule_version >= 29 { self.r29_start_of_turn(u); }
+        if self.rule_version >= 35 { self.r35_on_unit_turn_start(u); }
         self.units[u].trail.clear();
         self.units[u].trail.push(here);
         if self.trace.on() {
@@ -3250,7 +3297,7 @@ impl Fight {
             Act::DivineSense => self.do_divine_sense(src),
             Act::SacredWeaponAttack { atk, target, choice } => {
                 if self.r34_activate_or_validate_sacred_weapon(src, *atk, *target, *choice) {
-                    self.do_attack_inner(src, *atk, *target, false, false, None, None, None, Some(*choice));
+                    self.do_attack_inner(src, *atk, *target, false, false, None, None, None, Some(*choice), None);
                 }
             }
             Act::DismissSacredWeapon => self.r34_end_sacred_weapon(src),
@@ -3259,6 +3306,17 @@ impl Fight {
             Act::DismountSteed { pos } => self.r34_dismount_steed(src, *pos),
             Act::MoveSteed { .. } | Act::SteedDash | Act::SteedDisengage | Act::SteedDodge => self.r34_command_steed(src, act),
             Act::SteedHeal { .. } | Act::SteedGlare { .. } | Act::SteedFeyStep { .. } => self.r34_steed_bonus(src, act),
+            Act::MartialArtsUnarmed { target } => self.r35_do_martial_arts_unarmed(src, *target),
+            Act::FlurryOfBlows { target } => self.r35_do_flurry_of_blows(src, *target),
+            Act::PatientDefenseDisengage => self.r35_do_patient_defense(src, false),
+            Act::PatientDefenseDodge => self.r35_do_patient_defense(src, true),
+            Act::StepOfTheWindDash => self.r35_do_step_of_the_wind(src, false),
+            Act::StepOfTheWindDisengageDash => self.r35_do_step_of_the_wind(src, true),
+            Act::UncannyMetabolism => self.r35_apply_uncanny_metabolism(src),
+            Act::DeflectAttacksReaction
+            | Act::DeflectAttacksRedirect { .. }
+            | Act::OpenHandChoice { .. }
+            | Act::StunningStrikeChoice => {}
             Act::MagicWeapon { holder, weapon, level, free } => {
                 self.r34_cast_magic_weapon(src, *holder, *weapon, *level, *free);
             }
@@ -3990,6 +4048,8 @@ impl Fight {
         if self.is_restrained(tgt) { adv("target restrained"); }
         if s.is_grappled() && !s.grappled_by.iter().any(|&(g, _)| g == tgt) { dis("grappled"); }
         if t.has(St::Paralyzed) { adv("target paralyzed"); }
+        if self.rule_version >= 35 && t.has(St::Stunned) { adv("target stunned"); }
+        if self.r35_has_stun_next_adv(tgt) { adv("stunning strike"); }
         if current && t.unconscious() { adv("target unconscious"); }
         if t.prone() {
             let adjacent = self.feet(src, tgt) <= 5;
@@ -4267,7 +4327,7 @@ impl Fight {
     /// attack (`CleaveAttackAction`: free, no positive ability modifier to
     /// damage, opens no window).
     pub(crate) fn do_attack_ex(&mut self, src: usize, atk: usize, tgt: usize, reaction: bool, cleave: bool) {
-        self.do_attack_inner(src, atk, tgt, reaction, cleave, None, None, None, None);
+        self.do_attack_inner(src, atk, tgt, reaction, cleave, None, None, None, None, None);
     }
 
     pub(crate) fn do_attack_r28(
@@ -4280,7 +4340,20 @@ impl Fight {
         two_weapon_nick: Option<bool>,
         cunning_strike: Option<crate::rogue::CunningStrike>,
     ) {
-        self.do_attack_inner(src, atk, tgt, reaction, cleave, None, two_weapon_nick, cunning_strike, None);
+        self.do_attack_inner(src, atk, tgt, reaction, cleave, None, two_weapon_nick, cunning_strike, None, None);
+    }
+
+    pub(crate) fn do_attack_r35(
+        &mut self,
+        src: usize,
+        tgt: usize,
+        atk: usize,
+        reaction: bool,
+        free_bonus: bool,
+        is_flurry: bool,
+    ) {
+        let monk_flag = if free_bonus { Some(is_flurry) } else { None };
+        self.do_attack_inner(src, atk, tgt, reaction, false, None, None, None, None, monk_flag);
     }
 
     fn do_attack_inner(
@@ -4294,6 +4367,7 @@ impl Fight {
         two_weapon_nick: Option<bool>,
         cunning_strike: Option<crate::rogue::CunningStrike>,
         sacred: Option<crate::rule34::SacredAttack>,
+        monk_attack: Option<bool>,
     ) {
         let orig_tgt = tgt;
         let mut tgt = tgt;
@@ -4459,6 +4533,7 @@ impl Fight {
                 }
             }
             self.consume_vicious_mockery(src);
+            self.r35_consume_stun_next_adv(tgt);
             let mode = Fight::mode_of(adv, dis);
             let mod_val = plus_string_modifier(to_hit);
             let (face, dv) = self.roll_d20_raw(src, "attack", mode);
@@ -4660,6 +4735,8 @@ impl Fight {
                 u.two_weapon_atk = None;
                 u.light_extra_attack_used = true;
                 u.break_stealth();
+            } else if monk_attack.is_some() {
+                self.units[src].break_stealth();
             } else {
                 self.spend_attack(src, atk, reaction, cleave, sacred.map(|choice| choice.weapon));
                 if self.rule_version >= 28 && !reaction && !cleave && def.light {
@@ -4904,7 +4981,6 @@ impl Fight {
                 crate::reactions::UncannyOutcome::No => {}
             }
         }
-        let amount: i32 = weapon_amount + sneak_damage;
         let mut hs = HitState { kill_at_zero: def.kill_at_zero, pool_concentration: self.rule_version >= 26, ..HitState::default() };
         // a `no_damage` action has no damage event (`damage_event` skipped)
         let effective_damage_type = if sacred.is_some_and(|choice| choice.radiant) {
@@ -4918,6 +4994,20 @@ impl Fight {
         } else {
             def.damage_type
         };
+        let deflect_res = if self.rule_version >= 35 && !def.no_damage && def.save_attack.is_none() {
+            self.r35_apply_deflect_attacks(
+                src,
+                tgt,
+                &mut weapon_amount,
+                &mut sneak_damage,
+                effective_damage_type,
+                &mut riders,
+                def.ranged || def.thrown,
+            )
+        } else {
+            None
+        };
+        let amount: i32 = weapon_amount + sneak_damage;
         let combined = self.rule_version >= 7 && !def.no_damage && !riders.is_empty();
         let mut rider_applied = Vec::new();
         let mut rider_offset = self.web_events.as_ref().map(|events| events.len() + usize::from(!def.no_damage));
@@ -5014,7 +5104,12 @@ impl Fight {
                 atk_roll_fmt,
                 dmg_roll_fmt,
             });
-            let app = if combined {
+            let app = if let Some(dres) = deflect_res.filter(|d| d.remaining_total == 0) {
+                // Deflect Attacks reduced total damage to 0: skip take_damage & Concentration save,
+                // and offer 1-Focus Redirect!
+                self.r35_resolve_deflect_redirect(tgt, src, dres.ranged, dres.damage_type);
+                Some(0)
+            } else if combined {
                 // Apply resistance to each damage type once, before the hit changes the target.
                 let base = self.adjusted_damage(tgt, amount, effective_damage_type).unwrap_or(0);
                 let mut raw = vec![(effective_damage_type, amount.max(0))];
@@ -5053,6 +5148,9 @@ impl Fight {
         };
         if let Some(smite) = smite {
             self.r34_commit_smite_effect(src, tgt, &smite);
+        }
+        if self.rule_version >= 35 {
+            self.r35_post_hit_monk_features(src, tgt, self.r35_is_monk_attack(src, atk), monk_attack == Some(true));
         }
         if def.sap && !self.units[tgt].dead() {
             self.emit_web(crate::web_events::WebEv::SapApplied { source: src, target: tgt });
@@ -5095,6 +5193,8 @@ impl Fight {
             u.two_weapon_atk = None;
             u.light_extra_attack_used = true;
             u.break_stealth();
+        } else if monk_attack.is_some() {
+            self.units[src].break_stealth();
         } else {
             self.spend_attack(src, atk, reaction, cleave, sacred.map(|choice| choice.weapon));
             if self.rule_version >= 28 && !reaction && !cleave && def.light {
@@ -5335,7 +5435,7 @@ impl Fight {
         let occupant = (0..self.units.len())
             .find(|&o| o != src && self.unit_occupies(o, square) && !self.units[o].dead() && !self.can_see(src, o));
         if let Some(o) = occupant {
-            self.do_attack_inner(src, atk, o, false, false, Some(o), None, None, None);
+            self.do_attack_inner(src, atk, o, false, false, Some(o), None, None, None, None);
             return;
         }
         let t = self.units[src].t.clone();
@@ -6146,6 +6246,27 @@ impl Fight {
                                 fx.sort();
                             }
                         }
+                        if self.rule_version >= 35 {
+                            let mut changed = false;
+                            if !u.stun_pass_half_speed_by.is_empty() {
+                                let n = u.stun_pass_half_speed_by.len();
+                                if let Some(entry) = fx.iter_mut().find(|s| s.starts_with("speed_override:")) {
+                                    let cur: usize = entry.split(':').nth(1).and_then(|v| v.parse().ok()).unwrap_or(1);
+                                    *entry = format!("speed_override:{}", cur + n);
+                                } else {
+                                    fx.push(format!("speed_override:{n}"));
+                                }
+                                fx.push(format!("stunning_strike_pass:{n}"));
+                                changed = true;
+                            }
+                            if !u.stunned_by.is_empty() {
+                                fx.push(format!("stunning_strike_marker:{}", u.stunned_by.len()));
+                                changed = true;
+                            }
+                            if changed {
+                                fx.sort();
+                            }
+                        }
                         fx
                     },
                     bst,
@@ -6185,6 +6306,9 @@ impl Fight {
                         }
                         if self.rule_version >= 34 && u.t.lay_on_hands_max > 0 {
                             m.insert("lay_on_hands".to_string(), i32::from(u.lay_on_hands_remaining));
+                        }
+                        if self.rule_version >= 35 && u.t.focus_max > 0 {
+                            m.insert("monks_focus".to_string(), i32::from(self.r35_focus_remaining(i)));
                         }
                         if self.divine_sense_active(i) {
                             m.insert("divine_sense_until".to_string(), u.divine_sense_until.unwrap());
@@ -6321,6 +6445,21 @@ impl Fight {
             Act::DismountSteed { pos } => format!("dismount_steed:@{},{}", pos.0, pos.1),
             Act::SteedHeal { target } | Act::SteedGlare { target } => format!("{}:>{}", act.kind(), self.units[*target].id),
             Act::SteedFeyStep { destination } => format!("steed_fey_step:@{},{}", destination.0, destination.1),
+            Act::MartialArtsUnarmed { target } => format!("martial_arts_unarmed:>{}", self.units[*target].id),
+            Act::FlurryOfBlows { target } => format!("flurry_of_blows:>{}", self.units[*target].id),
+            Act::PatientDefenseDisengage => "patient_defense:disengage".to_string(),
+            Act::PatientDefenseDodge => "patient_defense:disengage_dodge".to_string(),
+            Act::StepOfTheWindDash => "step_of_the_wind:dash".to_string(),
+            Act::StepOfTheWindDisengageDash => "step_of_the_wind:disengage_dash".to_string(),
+            Act::UncannyMetabolism => "uncanny_metabolism".to_string(),
+            Act::DeflectAttacksReaction => "deflect_attacks:reaction".to_string(),
+            Act::DeflectAttacksRedirect { target } => format!("deflect_attacks_redirect:>{}", self.units[*target].id),
+            Act::OpenHandChoice { mode } => match mode {
+                crate::rule35::OpenHandMode::Addle => "open_hand_addle".to_string(),
+                crate::rule35::OpenHandMode::Push => "open_hand_push".to_string(),
+                crate::rule35::OpenHandMode::Topple => "open_hand_topple".to_string(),
+            },
+            Act::StunningStrikeChoice => "stunning_strike".to_string(),
             Act::MoveSteed { path } => format!("move_steed:{}",
                 path.iter().map(|(x, y)| format!("{x},{y}")).collect::<Vec<_>>().join(";")),
             Act::FindSteed { kind, pos, level, free } => {

@@ -730,6 +730,19 @@ pub struct Template {
     pub two_weapon_fighting: bool,
     /// Level 5 Fighter Tactical Shift: activating Second Wind as a Bonus Action grants half Speed OA-free movement.
     pub tactical_shift: bool,
+    // Rule 35 Monk (SRD 5.2.1 pp. 49-52)
+    pub monk_level: u8,
+    pub martial_arts: bool,
+    pub martial_arts_die: u8,
+    pub focus_max: u8,
+    pub flurry_of_blows: bool,
+    pub patient_defense: bool,
+    pub step_of_the_wind: bool,
+    pub uncanny_metabolism: bool,
+    pub deflect_attacks: bool,
+    pub open_hand_technique: bool,
+    pub slow_fall: bool,
+    pub stunning_strike: bool,
     // Cleric
     /// Has `channel_divinity_count` (the digest's `cd`).
     pub channel_divinity: bool,
@@ -904,6 +917,16 @@ pub enum Feature {
     SacredWeapon,
     Archery,
     TwoWeaponFighting,
+    MartialArts,
+    MonksFocus,
+    FlurryOfBlows,
+    PatientDefense,
+    StepOfTheWind,
+    UncannyMetabolism,
+    DeflectAttacks,
+    OpenHandTechnique,
+    SlowFall,
+    StunningStrike,
     Inert,
 }
 
@@ -955,6 +978,17 @@ impl Feature {
             "sacred_weapon" => SacredWeapon,
             "two_weapon_fighting" => TwoWeaponFighting,
             "archery" => Archery,
+            "martial_arts" => MartialArts,
+            "monks_focus" | "ki" => MonksFocus,
+            "flurry_of_blows" => FlurryOfBlows,
+            "patient_defense" => PatientDefense,
+            "step_of_the_wind" => StepOfTheWind,
+            "uncanny_metabolism" => UncannyMetabolism,
+            "deflect_attacks" => DeflectAttacks,
+            "open_hand_technique" => OpenHandTechnique,
+            "slow_fall" => SlowFall,
+            "stunning_strike" => StunningStrike,
+            "unarmored_defense_monk" | "unarmored_movement" | "monastic_tradition" | "warrior_of_the_open_hand" => Inert,
             "blessed_warrior" | "paladins_smite" | "oath_of_devotion" | "faithful_steed" => Inert,
             "remarkable_athlete" => RemarkableAthlete,
             "potent_cantrip" => PotentCantrip,
@@ -1656,6 +1690,27 @@ impl Template {
             lay_on_hands_max: 0,
             two_weapon_fighting: false,
             tactical_shift: false,
+            monk_level: d.classes.get("monk").copied().unwrap_or(0) as u8,
+            martial_arts: false,
+            martial_arts_die: match d.classes.get("monk").copied().unwrap_or(0) {
+                0 => 0,
+                1..=4 => 6,
+                5..=10 => 8,
+                11..=16 => 10,
+                _ => 12,
+            },
+            focus_max: {
+                let ml = d.classes.get("monk").copied().unwrap_or(0);
+                if ml >= 2 { ml as u8 } else { 0 }
+            },
+            flurry_of_blows: false,
+            patient_defense: false,
+            step_of_the_wind: false,
+            uncanny_metabolism: false,
+            deflect_attacks: false,
+            open_hand_technique: false,
+            slow_fall: false,
+            stunning_strike: false,
             channel_divinity: false,
             turn_undead: false,
             divine_spark: false,
@@ -1986,6 +2041,20 @@ impl Template {
                     t.lay_on_hands_max = pool as u8;
                 }
                 Feature::TwoWeaponFighting => t.two_weapon_fighting = true,
+                Feature::MartialArts => t.martial_arts = true,
+                Feature::MonksFocus => {
+                    if let Ok(pool) = param_i32(f, "pool") {
+                        t.focus_max = pool.clamp(0, 20) as u8;
+                    }
+                }
+                Feature::FlurryOfBlows => t.flurry_of_blows = true,
+                Feature::PatientDefense => t.patient_defense = true,
+                Feature::StepOfTheWind => t.step_of_the_wind = true,
+                Feature::UncannyMetabolism => t.uncanny_metabolism = true,
+                Feature::DeflectAttacks => t.deflect_attacks = true,
+                Feature::OpenHandTechnique => t.open_hand_technique = true,
+                Feature::SlowFall => t.slow_fall = true,
+                Feature::StunningStrike => t.stunning_strike = true,
                 Feature::ExtraAttack => {
                     let n = f.params.get("attacks").and_then(|v| v.as_i64()).unwrap_or(2);
                     t.extra_attacks = n.clamp(1, 8) as u8;
@@ -3244,15 +3313,17 @@ mod tests {
     #[test]
     fn global_pool_loads() {
         let pool = ContentPool::global();
-        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 48);
+        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 53);
         assert_eq!(pool.tid("guy_l3"), pool.tid("guy"));
         assert_eq!(pool.tid("ilyra_l2"), pool.tid("ilyra"));
         assert_eq!(pool.tid("vesper_l3"), pool.tid("vesper"));
         assert_eq!(pool.tid("sera_l3"), pool.tid("sera"));
+        assert_eq!(pool.tid("kahiko_l3"), pool.tid("kahiko"));
         for id in [
             "guy", "elion", "curogana", "mara", "ilyra", "vesper", "vesper_l1", "vesper_l2",
             "fighter_l5", "barbarian_l5", "cleric_l5", "wizard_l5", "sorcerer_l5", "bard_l5",
             "sera", "sera_l1", "sera_l2", "sera_l4", "sera_l5", "otherworldly_steed",
+            "kahiko", "kahiko_l1", "kahiko_l2", "kahiko_l4", "kahiko_l5",
             "rogue_l1", "rogue_l2", "rogue_l3", "rogue_l4", "rogue_l5", "orc_fighter_l2", "orc_barbarian_l3", "orc_chief_l5", "orrin_valecourt", "homunculus", "animated_flying_sword", "flesh_golem",
             "skeleton", "zombie", "ghoul", "ghast", "specter", "shadow", "wight",
             "goblin_minion", "goblin_warrior", "goblin_boss", "mummy", "chruna",

@@ -42,6 +42,13 @@
     bardic_inspiration: 'Bardic Inspiration', cutting_words: 'Cutting Words',
     empowered_spell: 'Empowered', heightened_spell: 'Heightened',
     will_o_wisp: "Will-o'-Wisp",
+    martial_arts: 'Martial Arts', unarmored_defense_monk: 'Unarmored Defense',
+    monks_focus: "Monk's Focus", flurry_of_blows: 'Flurry of Blows',
+    patient_defense: 'Patient Defense', step_of_the_wind: 'Step of the Wind',
+    unarmored_movement: 'Unarmored Movement', uncanny_metabolism: 'Uncanny Metabolism',
+    deflect_attacks: 'Deflect Attacks', warrior_of_the_open_hand: 'Warrior of the Open Hand',
+    open_hand_technique: 'Open Hand Technique', slow_fall: 'Slow Fall',
+    stunning_strike: 'Stunning Strike',
   };
   const niceName = k => NICE_NAMES[k] || String(k || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
@@ -53,7 +60,7 @@
 
   const HERO_MODEL_PORTRAIT = {
     guy: 'fighter', mara: 'fighter', chruna: 'barbarian', naniya: 'rogue',
-    elion: 'cleric', ilyra: 'mage', curogana: 'sorcerer', vesper: 'bard', iak: 'dryad', sera: 'fighter',
+    elion: 'cleric', ilyra: 'mage', curogana: 'sorcerer', vesper: 'bard', iak: 'dryad', sera: 'fighter', kahiko: 'fighter',
   };
 
   function portraitSymbol(unit) {

@@ -1,0 +1,919 @@
+//! Rule 35 Monk mechanics — Warrior of the Open Hand, levels 1–5 (SRD 5.2.1, pp. 49–52).
+//!
+//! Strictly gated on `self.rule_version >= 35` so Rules 1..34 stay byte-identical.
+
+use crate::content::{ability_mod, Ability, Dmg};
+use crate::engine::{Act, Fight, St};
+use crate::tape::Ev;
+
+/// Per-unit mutable Monk combat state (lazily allocated only for Monks).
+#[derive(Clone, Debug, Default)]
+pub struct MonkState {
+    pub focus: u8,
+    pub uncanny_metabolism_used: bool,
+    pub stunning_strike_used_turn: bool,
+    pub step_of_the_wind_jump_double: bool,
+}
+
+/// Result of Deflect Attacks applied to an incoming attack hit before Resistance/Vulnerability.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeflectResult {
+    pub reduction: i32,
+    pub remaining_total: i32,
+    pub ranged: bool,
+    pub damage_type: Dmg,
+}
+
+/// SRD 5.2.1 p. 51 / Joseph Issue #24 #3: flat reduction applies BEFORE
+/// Resistance and Vulnerability, allocated largest-segment-first (stable index tie-break).
+pub fn allocate_deflect_largest_first(amounts: &[i32], reduction: i32) -> Vec<i32> {
+    let mut rem = reduction.max(0);
+    let mut out: Vec<i32> = amounts.iter().map(|&a| a.max(0)).collect();
+    if rem <= 0 || out.is_empty() {
+        return out;
+    }
+    let mut order: Vec<usize> = (0..out.len()).collect();
+    order.sort_by(|&a, &b| out[b].cmp(&out[a]).then_with(|| a.cmp(&b)));
+    for idx in order {
+        if rem <= 0 {
+            break;
+        }
+        let take = out[idx].min(rem);
+        out[idx] -= take;
+        rem -= take;
+    }
+    out
+}
+
+/// True for Bludgeoning, Piercing, or Slashing damage types (Deflect Attacks eligibility).
+#[inline]
+pub fn is_bps_damage(dt: Dmg) -> bool {
+    matches!(dt, Dmg::Bludgeoning | Dmg::Piercing | Dmg::Slashing)
+}
+
+impl Fight {
+    /// Emit an unscored `select_reaction` tape decision matching Natural20's
+    /// `GenericController.select_reaction` (and `rogue.rs` `try_uncanny_dodge_ex`).
+    pub(crate) fn r35_emit_select_reaction(&mut self, actor: usize, chosen: &str) {
+        if self.rule_version >= 35 && self.trace.on() {
+            self.trace.emit(crate::tape::Ev::Dec {
+                ctx: String::from("select_reaction"),
+                who: self.units[actor].id.clone(),
+                cands: Vec::new(),
+                scores: Vec::new(),
+                order: Vec::new(),
+                adj: Vec::new(),
+                chosen: String::from(chosen),
+                multi_sort: false,
+                ext: None,
+            });
+        }
+    }
+
+    /// Ensure a Monk's Focus pool is initialized (lazy; zero cost for non-Monks).
+    pub(crate) fn r35_monk_state_mut(&mut self, u: usize) -> &mut MonkState {
+        let max_focus = self.units[u].t.focus_max;
+        self.units[u].monk_state.get_or_insert_with(|| Box::new(MonkState {
+            focus: max_focus,
+            uncanny_metabolism_used: false,
+            stunning_strike_used_turn: false,
+            step_of_the_wind_jump_double: false,
+        }))
+    }
+
+    /// Current Focus points available on `u` (0 for non-Monks or L1 Monks).
+    #[inline]
+    pub fn r35_focus_remaining(&self, u: usize) -> u8 {
+        if self.units[u].t.focus_max == 0 {
+            return 0;
+        }
+        match self.units[u].monk_state.as_ref() {
+            Some(ms) => ms.focus,
+            None => self.units[u].t.focus_max,
+        }
+    }
+
+    /// SRD 5.2.1 p. 50: Focus save DC = `8 + WIS mod + PB`.
+    #[inline]
+    pub fn r35_focus_save_dc(&self, u: usize) -> i32 {
+        8 + ability_mod(self.units[u].t.abil[Ability::Wis as usize]) + self.units[u].t.prof_bonus
+    }
+
+    /// SRD 5.2.1 p. 50: Martial Arts is active when the Monk has `martial_arts`
+    /// and is wearing no armor / wielding no shield (enforced on sheet/loadout).
+    #[inline]
+    pub fn r35_martial_arts_active(&self, u: usize) -> bool {
+        self.rule_version >= 35 && self.units[u].t.martial_arts && self.units[u].t.monk_level > 0
+    }
+
+    /// True if attack index `atk` on `u` is an Unarmed Strike or Monk weapon
+    /// (Simple Melee or Light Martial Melee, SRD p. 50).
+    pub fn r35_is_monk_attack(&self, u: usize, atk: usize) -> bool {
+        let Some(def) = self.units[u].t.attacks.get(atk) else {
+            return false;
+        };
+        if !def.melee_type {
+            return false;
+        }
+        // Unarmed Strike + Simple melee weapons + Light martial melee weapons (SRD 5.2.1 p. 50)
+        def.light
+            || matches!(
+                def.name,
+                "unarmed_attack"
+                    | "Unarmed Attack"
+                    | "Unarmed Strike"
+                    | "club"
+                    | "dagger"
+                    | "greatclub"
+                    | "handaxe"
+                    | "javelin"
+                    | "light_hammer"
+                    | "mace"
+                    | "quarterstaff"
+                    | "sickle"
+                    | "spear"
+                    | "shortsword"
+                    | "scimitar"
+            )
+    }
+
+    /// Find the Unarmed Strike attack index on `u`.
+    pub fn r35_unarmed_attack_index(&self, u: usize) -> Option<usize> {
+        self.units[u]
+            .t
+            .attacks
+            .iter()
+            .position(|a| a.name == "unarmed_attack" || a.name == "Unarmed Attack" || a.name == "Unarmed Strike")
+    }
+
+    /// SRD 5.2.1 pp. 51, 183–184 Long Jump distance in feet (doubled by 1-Focus Step of the Wind).
+    pub fn r35_jump_distance_ft(&self, u: usize, standing: bool) -> i32 {
+        let strength = self.units[u].t.abil[Ability::Str as usize].max(0);
+        let base = if standing { strength / 2 } else { strength };
+        let mult = if self.rule_version >= 35
+            && self.units[u]
+                .monk_state
+                .as_ref()
+                .is_some_and(|ms| ms.step_of_the_wind_jump_double)
+        {
+            2
+        } else {
+            1
+        };
+        base * mult
+    }
+
+    /// Enumerate legal Rule 35 Monk Bonus Actions for `u`.
+    pub(crate) fn r35_monk_candidates(&self, u: usize, out: &mut Vec<Act>) {
+        if self.rule_version < 35 {
+            return;
+        }
+        let unit = &self.units[u];
+        if unit.t.monk_level == 0 || !unit.conscious() || unit.incapacitated() || unit.bonus <= 0 {
+            return;
+        }
+        let focus = self.r35_focus_remaining(u);
+        let has_unarmed = self.r35_unarmed_attack_index(u).is_some();
+
+        // 1. Martial Arts Bonus Unarmed Strike (L1+, 0 Focus, NO Attack-action prereq in 2024!)
+        if unit.t.martial_arts && has_unarmed {
+            for tgt in 0..self.units.len() {
+                if self.r35_can_unarmed_hit(u, tgt) {
+                    out.push(Act::MartialArtsUnarmed { target: tgt });
+                }
+            }
+        }
+        // 2. Flurry of Blows (L2+, 1 Focus, BA, NO Attack-action prereq in 2024!)
+        if unit.t.flurry_of_blows && focus >= 1 && has_unarmed {
+            for tgt in 0..self.units.len() {
+                if self.r35_can_unarmed_hit(u, tgt) {
+                    out.push(Act::FlurryOfBlows { target: tgt });
+                }
+            }
+        }
+        // 3. Patient Defense (L2+: 0-Focus Disengage, 1-Focus Disengage + Dodge)
+        if unit.t.patient_defense {
+            out.push(Act::PatientDefenseDisengage);
+            if focus >= 1 {
+                out.push(Act::PatientDefenseDodge);
+            }
+        }
+        // 4. Step of the Wind (L2+: 0-Focus Dash, 1-Focus Disengage + Dash + 2x Jump)
+        if unit.t.step_of_the_wind {
+            out.push(Act::StepOfTheWindDash);
+            if focus >= 1 {
+                out.push(Act::StepOfTheWindDisengageDash);
+            }
+        }
+    }
+
+    fn r35_can_unarmed_hit(&self, src: usize, tgt: usize) -> bool {
+        if tgt == src || tgt >= self.units.len() {
+            return false;
+        }
+        let t = &self.units[tgt];
+        if t.dead() || !self.opposing(src, tgt) {
+            return false;
+        }
+        self.feet(src, tgt) <= 5
+    }
+
+    /// Execute Martial Arts Bonus Unarmed Strike (SRD 5.2.1 p. 50).
+    pub(crate) fn r35_do_martial_arts_unarmed(&mut self, src: usize, tgt: usize) {
+        if self.units[src].bonus <= 0 {
+            return;
+        }
+        let Some(atk) = self.r35_unarmed_attack_index(src) else {
+            return;
+        };
+        self.units[src].bonus -= 1;
+        self.do_attack_r35(src, tgt, atk, false, true, false);
+    }
+
+    /// Execute Flurry of Blows (SRD 5.2.1 p. 50; Joseph Issue #24 #2):
+    /// Indivisible Bonus Action (1 Focus) resolving two sequential unarmed strikes
+    /// with independent retargeting if target 1 drops, and stopping if the Monk
+    /// becomes Incapacitated between strike 1 and strike 2.
+    pub(crate) fn r35_do_flurry_of_blows(&mut self, src: usize, tgt: usize) {
+        if self.units[src].bonus <= 0 || self.r35_focus_remaining(src) < 1 {
+            return;
+        }
+        let Some(atk) = self.r35_unarmed_attack_index(src) else {
+            return;
+        };
+        self.units[src].bonus -= 1;
+        let ms = self.r35_monk_state_mut(src);
+        ms.focus = ms.focus.saturating_sub(1);
+
+        // Strike 1
+        if self.r35_can_unarmed_hit(src, tgt) {
+            self.do_attack_r35(src, tgt, atk, false, true, true);
+        }
+        // Strike 2: abort if Monk died or became Incapacitated
+        if self.units[src].dead() || self.units[src].incapacitated() {
+            return;
+        }
+        let second_tgt = if self.r35_can_unarmed_hit(src, tgt) {
+            Some(tgt)
+        } else {
+            (0..self.units.len()).find(|&cand| self.r35_can_unarmed_hit(src, cand))
+        };
+        if let Some(t2) = second_tgt {
+            self.do_attack_r35(src, t2, atk, false, true, true);
+        }
+    }
+
+    /// Execute Patient Defense (SRD 5.2.1 pp. 50–51):
+    /// `spend_focus == false` -> 0-Focus BA Disengage;
+    /// `spend_focus == true`  -> 1-Focus BA Disengage + Dodge.
+    pub(crate) fn r35_do_patient_defense(&mut self, src: usize, spend_focus: bool) {
+        if self.units[src].bonus <= 0 {
+            return;
+        }
+        if spend_focus && self.r35_focus_remaining(src) < 1 {
+            return;
+        }
+        self.units[src].bonus -= 1;
+        if spend_focus {
+            let ms = self.r35_monk_state_mut(src);
+            ms.focus = ms.focus.saturating_sub(1);
+        }
+        self.units[src].disengage = true;
+        if spend_focus && !self.units[src].incapacitated() && self.speed_of(src) > 0 {
+            self.units[src].dodge = true;
+        }
+    }
+
+    /// Execute Step of the Wind (SRD 5.2.1 p. 51):
+    /// `spend_focus == false` -> 0-Focus BA Dash;
+    /// `spend_focus == true`  -> 1-Focus BA Disengage + Dash + 2x Jump distance for the turn.
+    pub(crate) fn r35_do_step_of_the_wind(&mut self, src: usize, spend_focus: bool) {
+        if self.units[src].bonus <= 0 {
+            return;
+        }
+        if spend_focus && self.r35_focus_remaining(src) < 1 {
+            return;
+        }
+        self.units[src].bonus -= 1;
+        let spd = self.speed_of(src);
+        self.units[src].movement += spd;
+        if spend_focus {
+            self.units[src].disengage = true;
+            let ms = self.r35_monk_state_mut(src);
+            ms.focus = ms.focus.saturating_sub(1);
+            ms.step_of_the_wind_jump_double = true;
+        }
+    }
+
+    /// SRD 5.2.1 p. 51 Uncanny Metabolism (L2, 1/Long Rest on Initiative roll):
+    /// Regain all expended Focus and roll `1d{ma_die} + monk_level` HP.
+    /// Declined when full HP and full Focus (preserving 1/Long Rest use).
+    pub(crate) fn r35_offer_uncanny_metabolism(&mut self, u: usize) {
+        if self.rule_version < 35 || !self.units[u].t.uncanny_metabolism {
+            return;
+        }
+        if self.units[u].dead() || self.units[u].incapacitated() {
+            return;
+        }
+        let already_used = self.units[u]
+            .monk_state
+            .as_ref()
+            .is_some_and(|ms| ms.uncanny_metabolism_used);
+        if already_used {
+            return;
+        }
+        let missing_focus = self.units[u].t.focus_max.saturating_sub(self.r35_focus_remaining(u));
+        let missing_hp = (self.units[u].max_hp() - self.units[u].hp).max(0);
+        if missing_focus == 0 && missing_hp == 0 {
+            return;
+        }
+        self.r35_apply_uncanny_metabolism(u);
+    }
+
+    /// Apply Uncanny Metabolism directly (restores Focus to max + rolls MA die + monk_level HP).
+    pub(crate) fn r35_apply_uncanny_metabolism(&mut self, u: usize) {
+        let max_focus = self.units[u].t.focus_max;
+        let monk_lvl = i32::from(self.units[u].t.monk_level);
+        let ma_sides = i32::from(self.units[u].t.martial_arts_die.max(6));
+        {
+            let ms = self.r35_monk_state_mut(u);
+            ms.uncanny_metabolism_used = true;
+            ms.focus = max_focus;
+        }
+        let roll: i32 = self.roll_dice(u, "uncanny_metabolism", 1, ma_sides).iter().sum::<i32>() + monk_lvl;
+        let healed = roll.max(0);
+        if healed > 0 {
+            let max_hp = self.units[u].max_hp();
+            self.units[u].hp = (self.units[u].hp + healed).min(max_hp);
+        }
+    }
+
+    /// SRD 5.2.1 p. 51 Deflect Attacks (L3 Reaction on hit including BPS damage):
+    /// Reduces raw damage BEFORE Resistance/Vulnerability using Joseph's Issue #24 #3
+    /// largest-segment-first allocation.
+    pub(crate) fn r35_apply_deflect_attacks(
+        &mut self,
+        attacker: usize,
+        defender: usize,
+        weapon_amount: &mut i32,
+        sneak_damage: &mut i32,
+        primary_type: Dmg,
+        riders: &mut [(i32, Dmg, Option<String>)],
+        ranged: bool,
+    ) -> Option<DeflectResult> {
+        if self.rule_version < 35 || attacker == defender {
+            return None;
+        }
+        if !self.units[defender].t.deflect_attacks || !self.units[defender].has_reaction() {
+            return None;
+        }
+        let has_bps = is_bps_damage(primary_type) || riders.iter().any(|r| is_bps_damage(r.1));
+        if !has_bps {
+            return None;
+        }
+        let primary_raw = (*weapon_amount + *sneak_damage).max(0);
+        let rider_raw: i32 = riders.iter().map(|r| r.0.max(0)).sum();
+        if primary_raw + rider_raw <= 0 {
+            return None;
+        }
+
+        // Record unscored select_reaction decision (matching Natural20 generic_controller & rogue.rs)
+        self.r35_emit_select_reaction(defender, "deflect_attacks:reaction");
+
+        // Consume reaction & roll 1d10 + DEX mod + Monk level
+        self.units[defender].reaction -= 1;
+        let dex_mod = self.units[defender].t.dex_mod();
+        let monk_lvl = i32::from(self.units[defender].t.monk_level);
+        let red_die: i32 = self.roll_dice(defender, "deflect_attacks", 1, 10).iter().sum();
+        let reduction = (red_die + dex_mod + monk_lvl).max(0);
+
+        let mut segs = Vec::with_capacity(1 + riders.len());
+        segs.push(primary_raw);
+        for r in riders.iter() {
+            segs.push(r.0.max(0));
+        }
+        let reduced = allocate_deflect_largest_first(&segs, reduction);
+        let new_primary = reduced[0];
+        let diff = primary_raw - new_primary;
+        let take_weapon = (*weapon_amount).min(diff);
+        *weapon_amount -= take_weapon;
+        let rem_diff = diff - take_weapon;
+        *sneak_damage = (*sneak_damage - rem_diff).max(0);
+        for (r, &new_amt) in riders.iter_mut().zip(reduced[1..].iter()) {
+            r.0 = new_amt;
+        }
+        let remaining_total: i32 = reduced.iter().sum();
+        Some(DeflectResult {
+            reduction,
+            remaining_total,
+            ranged,
+            damage_type: primary_type,
+        })
+    }
+
+    /// SRD 5.2.1 p. 51 Deflect Attacks 1-Focus Redirect when total damage was reduced to 0:
+    /// Pick a visible enemy within 5 ft (melee) or 60 ft without Total Cover (ranged),
+    /// spend 1 Focus, force a DEX save vs Focus DC, and on fail deal TWO independent
+    /// Martial Arts dice + DEX mod of the original attack's damage type.
+    pub(crate) fn r35_resolve_deflect_redirect(
+        &mut self,
+        monk: usize,
+        _attacker: usize,
+        ranged: bool,
+        damage_type: Dmg,
+    ) -> bool {
+        if self.rule_version < 35 || self.units[monk].dead() || self.units[monk].incapacitated() {
+            return false;
+        }
+        if self.r35_focus_remaining(monk) < 1 {
+            return false;
+        }
+        let max_ft = if ranged { 60 } else { 5 };
+        let mut victims: Vec<usize> = (0..self.units.len())
+            .filter(|&cand| {
+                cand != monk
+                    && !self.units[cand].dead()
+                    && self.opposing(monk, cand)
+                    && self.feet(monk, cand) <= max_ft
+                    && self.can_see(monk, cand)
+                    && (!ranged || self.grid.los(self.units[monk].pos, self.units[cand].pos))
+            })
+            .collect();
+        if victims.is_empty() {
+            return false;
+        }
+        victims.sort_by(|&a, &b| self.units[a].id.cmp(&self.units[b].id));
+        let victim = victims[0];
+        let chosen_label = format!("deflect_attacks_redirect:>{}", self.units[victim].id);
+        self.r35_emit_select_reaction(monk, &chosen_label);
+
+        let ms = self.r35_monk_state_mut(monk);
+        ms.focus = ms.focus.saturating_sub(1);
+
+        let dc = self.r35_focus_save_dc(monk);
+        let save_total = self.save_throw(victim, Ability::Dex);
+        if save_total < dc {
+            let ma_sides = i32::from(self.units[monk].t.martial_arts_die.max(6));
+            // SRD p. 51: TWO independent Martial Arts die rolls + DEX mod
+            let r1: i32 = self.roll_dice(monk, "deflect_redirect", 1, ma_sides).iter().sum();
+            let r2: i32 = self.roll_dice(monk, "deflect_redirect", 1, ma_sides).iter().sum();
+            let dealt = (r1 + r2 + self.units[monk].t.dex_mod()).max(0);
+            if dealt > 0 {
+                let mut hs = crate::engine::HitState::default();
+                self.damage_event(monk, victim, dealt, damage_type, false, &mut hs);
+            }
+        }
+        true
+    }
+
+    /// SRD 5.2.1 pp. 51–52: Post-hit Open Hand Technique (Flurry hit, 0 Focus) and
+    /// Stunning Strike (once/turn Monk weapon or Unarmed Strike hit, 1 Focus).
+    /// Gated on HIT (NOT on positive HP delta) and both can trigger on the same hit.
+    pub(crate) fn r35_post_hit_monk_features(
+        &mut self,
+        monk: usize,
+        target: usize,
+        is_monk_attack: bool,
+        is_flurry: bool,
+    ) {
+        if self.rule_version < 35 || monk == target {
+            return;
+        }
+        if self.units[monk].dead() || self.units[monk].incapacitated() || self.units[target].dead() {
+            return;
+        }
+        // 1. Open Hand Technique (Warrior of the Open Hand L3, on Flurry hit)
+        if is_flurry && self.units[monk].t.open_hand_technique {
+            self.r35_emit_select_reaction(monk, "open_hand_topple");
+            self.r35_apply_open_hand(monk, target, OpenHandMode::Topple);
+        }
+        // 2. Stunning Strike (Monk L5, once/turn, 1 Focus, on Monk weapon or Unarmed hit)
+        let already_used = self.units[monk]
+            .monk_state
+            .as_ref()
+            .is_some_and(|ms| ms.stunning_strike_used_turn);
+        if is_monk_attack
+            && self.units[monk].t.stunning_strike
+            && !already_used
+            && self.r35_focus_remaining(monk) >= 1
+            && !self.units[target].dead()
+        {
+            if !self.units[target].has(St::Stunned) {
+                self.r35_emit_select_reaction(monk, "stunning_strike");
+                self.r35_apply_stunning_strike(monk, target);
+            } else {
+                self.r35_emit_select_reaction(monk, "none");
+            }
+        }
+    }
+
+    /// Apply a chosen Open Hand Technique mode (Addle, Topple, or Push 15 ft).
+    pub fn r35_apply_open_hand(&mut self, monk: usize, target: usize, mode: OpenHandMode) {
+        if target >= self.units.len() || self.units[target].dead() {
+            return;
+        }
+        let dc = self.r35_focus_save_dc(monk);
+        match mode {
+            OpenHandMode::Addle => {
+                // Reuses existing Shocking Grasp OA block (clears at start of target's next turn)
+                self.druid_state_mut(target).cant_opportunity_attack = true;
+            }
+            OpenHandMode::Topple => {
+                let save_total = self.save_throw(target, Ability::Dex);
+                if save_total < dc && !self.units[target].t.immune_prone {
+                    self.units[target].do_prone();
+                }
+            }
+            OpenHandMode::Push => {
+                let save_total = self.save_throw(target, Ability::Str);
+                if save_total < dc {
+                    self.r35_push_away(monk, target, 3); // 15 ft = 3 squares
+                }
+            }
+        }
+    }
+
+    /// Push `target` up to `squares` straight away from `source`, stopping at walls/obstacles.
+    pub(crate) fn r35_push_away(&mut self, source: usize, target: usize, squares: i32) {
+        let sp = self.units[source].pos;
+        let mut cur = self.units[target].pos;
+        let dx = (cur.0 - sp.0).signum();
+        let dy = (cur.1 - sp.1).signum();
+        if dx == 0 && dy == 0 {
+            return;
+        }
+        for _ in 0..squares {
+            let next = (cur.0 + dx, cur.1 + dy);
+            if !self.grid.in_bounds(next.0, next.1) || self.grid.is_wall(next.0, next.1) {
+                break;
+            }
+            let idx = (next.1 as usize) * (self.grid.w as usize) + (next.0 as usize);
+            if self.occ[idx].is_some() {
+                break;
+            }
+            self.move_to(target, next);
+            cur = next;
+        }
+    }
+
+    /// Apply Stunning Strike (L5, 1 Focus, once/turn, CON save vs Focus DC):
+    /// Fail = Stunned until start of Monk's next turn;
+    /// Pass = half speed until start of Monk's next turn + next attack roll against target has Advantage.
+    pub fn r35_apply_stunning_strike(&mut self, monk: usize, target: usize) {
+        if self.r35_focus_remaining(monk) < 1 || self.units[target].dead() {
+            return;
+        }
+        {
+            let ms = self.r35_monk_state_mut(monk);
+            ms.focus = ms.focus.saturating_sub(1);
+            ms.stunning_strike_used_turn = true;
+        }
+        let dc = self.r35_focus_save_dc(monk);
+        let save_total = self.save_throw(target, Ability::Con);
+        if save_total < dc {
+            // Failed CON save: Stunned until start of Monk's next turn (Incapacitated -> breaks Conc & Rage!)
+            self.units[target].add_status(St::Stunned);
+            if !self.units[target].stunned_by.contains(&monk) {
+                self.units[target].stunned_by.push(monk);
+            }
+            self.lose_dodge_if_ineligible(target);
+            self.end_rage_if_incapacitated(target);
+            if let Some(conc) = self.units[target].concentration {
+                self.dismiss_effect(target, conc);
+            }
+        } else {
+            // Passed CON save (SRD 5.2.1 p. 51): Speed halved + next attack roll against has Advantage
+            if !self.units[target].stun_pass_half_speed_by.contains(&monk) {
+                self.units[target].stun_pass_half_speed_by.push(monk);
+            }
+            if !self.units[target].stun_pass_next_adv_by.contains(&monk) {
+                self.units[target].stun_pass_next_adv_by.push(monk);
+            }
+        }
+    }
+
+    /// SRD 5.2.1 pp. 51, 182: Shared fall-damage entry point (`1d6`/10 ft, cap `20d6`)
+    /// with Monk Slow Fall (L4 Reaction: reduce by `5 * monk_level`; 0-dmg suppresses Prone).
+    pub fn r35_apply_fall(&mut self, u: usize, drop_ft: i32) -> i32 {
+        if drop_ft < 10 || self.units[u].dead() {
+            return 0;
+        }
+        let dice_count = (drop_ft / 10).min(20);
+        let mut raw: i32 = self.roll_dice(u, "dice_roll.fall", dice_count, 6).iter().sum();
+        if self.rule_version >= 35
+            && self.units[u].t.slow_fall
+            && self.units[u].has_reaction()
+            && !self.units[u].incapacitated()
+        {
+            self.units[u].reaction -= 1;
+            let reduction = 5 * i32::from(self.units[u].t.monk_level);
+            raw = (raw - reduction).max(0);
+        }
+        if raw <= 0 {
+            return 0;
+        }
+        let mut hs = crate::engine::HitState::default();
+        let dealt = self.damage_event(u, u, raw, Dmg::Bludgeoning, false, &mut hs).unwrap_or(0);
+        if dealt > 0 && !self.units[u].dead() && !self.units[u].t.immune_prone {
+            self.units[u].do_prone();
+        }
+        dealt
+    }
+
+    /// Called at start of `u`'s turn under Rule 35:
+    /// resets per-turn Monk flags on `u` and expires Stunning Strike effects owned by `u`.
+    pub(crate) fn r35_on_unit_turn_start(&mut self, u: usize) {
+        if self.rule_version < 35 {
+            return;
+        }
+        if let Some(ms) = self.units[u].monk_state.as_mut() {
+            ms.stunning_strike_used_turn = false;
+            ms.step_of_the_wind_jump_double = false;
+        }
+        for tgt in 0..self.units.len() {
+            let had_stun = !self.units[tgt].stunned_by.is_empty();
+            self.units[tgt].stunned_by.retain(|&m| m != u);
+            if had_stun && self.units[tgt].stunned_by.is_empty() {
+                self.units[tgt].remove_status(St::Stunned);
+            }
+            self.units[tgt].stun_pass_half_speed_by.retain(|&m| m != u);
+            self.units[tgt].stun_pass_next_adv_by.retain(|&m| m != u);
+        }
+    }
+
+    /// True if `target` has the one-shot 2024 Stunning Strike pass-save next-attack Advantage.
+    #[inline]
+    pub fn r35_has_stun_next_adv(&self, target: usize) -> bool {
+        self.rule_version >= 35 && !self.units[target].stun_pass_next_adv_by.is_empty()
+    }
+
+    /// Consume the one-shot 2024 Stunning Strike pass-save next-attack Advantage on `target`.
+    #[inline]
+    pub(crate) fn r35_consume_stun_next_adv(&mut self, target: usize) {
+        if self.rule_version >= 35 && !self.units[target].stun_pass_next_adv_by.is_empty() {
+            self.units[target].stun_pass_next_adv_by.clear();
+        }
+    }
+
+    /// Emit tape event for Rule 35 Monk actions if recording.
+    #[allow(dead_code)]
+    pub(crate) fn r35_record_ev(&mut self, _ev: Ev) {}
+}
+
+/// Warrior of the Open Hand Technique options (SRD 5.2.1 p. 52).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenHandMode {
+    Addle,
+    Push,
+    Topple,
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::content::{ContentPool, TemplateRef};
+    use crate::map::{Grid, Pos};
+    use crate::tape::Placement;
+    use crate::trace::Trace;
+
+    fn monk_fight(rows: &[&str], enemy_pos: Pos, monk_lvl: u8) -> Fight {
+        let units = ["guy".to_owned(), "skeleton-1".to_owned()];
+        let places = [
+            Placement { id: units[0].clone(), x: 1, y: 1 },
+            Placement { id: units[1].clone(), x: enemy_pos.0, y: enemy_pos.1 },
+        ];
+        let rows: Vec<_> = rows.iter().map(|r| r.to_string()).collect();
+        let grid = Arc::new(Grid::from_rows(&rows).unwrap());
+        let mut f = Fight::on_map(ContentPool::global(), grid, &units, &places, 30, Trace::free(7)).unwrap();
+        f.order = vec![0, 1];
+        f.started = true;
+        f.set_rule_version(35);
+
+        let mut tmpl = (*f.units[0].t).clone();
+        tmpl.monk_level = monk_lvl;
+        tmpl.martial_arts = true;
+        tmpl.martial_arts_die = if monk_lvl >= 5 { 8 } else { 6 };
+        tmpl.focus_max = if monk_lvl >= 2 { monk_lvl } else { 0 };
+        tmpl.flurry_of_blows = monk_lvl >= 2;
+        tmpl.patient_defense = monk_lvl >= 2;
+        tmpl.step_of_the_wind = monk_lvl >= 2;
+        tmpl.uncanny_metabolism = monk_lvl >= 2;
+        tmpl.deflect_attacks = monk_lvl >= 3;
+        tmpl.open_hand_technique = monk_lvl >= 3;
+        tmpl.slow_fall = monk_lvl >= 4;
+        tmpl.stunning_strike = monk_lvl >= 5;
+        tmpl.abil = [10, 18, 14, 8, 15, 12]; // Kahiko L5 scores: STR 10, DEX 18 (+4), WIS 15 (+2)
+        tmpl.prof_bonus = if monk_lvl >= 5 { 3 } else { 2 };
+        tmpl.speed = if monk_lvl >= 2 { 40 } else { 30 };
+        tmpl.max_hp = 38;
+        f.units[0].t = TemplateRef::from_arc(Arc::new(tmpl));
+        f.units[0].hp = 38;
+        f.units[0].action = 1;
+        f.units[0].bonus = 1;
+        f.units[0].reaction = 1;
+        f.units[0].movement = f.speed_of(0);
+        f
+    }
+
+    #[test]
+    fn r35_martial_arts_dex_grapple_dc_and_ba_without_attack_action() {
+        let f = monk_fight(&["....."; 4], (2, 1), 5);
+        // SRD 5.2.1 pp. 50, 190: DEX (+4) replaces STR (+0) for Unarmed Grapple/Shove DC: 8 + 4 + 3 = 15
+        assert_eq!(f.unarmed_save_dc(0), 15);
+        assert_eq!(f.r35_focus_save_dc(0), 13); // 8 + WIS(+2) + PB(3)
+        // Bonus Unarmed Strike & Flurry offered with NO prior Attack action
+        let mut acts = Vec::new();
+        f.r35_monk_candidates(0, &mut acts);
+        assert!(acts.contains(&Act::MartialArtsUnarmed { target: 1 }));
+        assert!(acts.contains(&Act::FlurryOfBlows { target: 1 }));
+        assert!(acts.contains(&Act::PatientDefenseDisengage));
+        assert!(acts.contains(&Act::PatientDefenseDodge));
+        assert!(acts.contains(&Act::StepOfTheWindDash));
+        assert!(acts.contains(&Act::StepOfTheWindDisengageDash));
+    }
+
+    #[test]
+    fn r35_patient_defense_and_step_of_the_wind_0_vs_1_focus_and_jump_double() {
+        let mut f = monk_fight(&["....."; 4], (4, 1), 2);
+        f.r35_monk_state_mut(0).focus = 0;
+        // 0-Focus Patient Defense works at 0 Focus -> Disengage only (not Dodge)
+        f.execute_action(0, &Act::PatientDefenseDisengage);
+        assert!(f.units[0].disengage);
+        assert!(!f.units[0].dodge);
+        assert_eq!(f.r35_focus_remaining(0), 0);
+
+        // 1-Focus Step of the Wind -> Disengage + Dash + 2x Jump distance
+        f.r35_monk_state_mut(0).focus = 2;
+        f.units[0].bonus = 1;
+        f.units[0].disengage = false;
+        let mv_before = f.units[0].movement;
+        assert_eq!(f.r35_jump_distance_ft(0, false), 10);
+        f.execute_action(0, &Act::StepOfTheWindDisengageDash);
+        assert!(f.units[0].disengage);
+        assert_eq!(f.units[0].movement, mv_before + 40);
+        assert_eq!(f.r35_focus_remaining(0), 1);
+        assert_eq!(f.r35_jump_distance_ft(0, false), 20);
+        assert_eq!(f.r35_jump_distance_ft(0, true), 10);
+        // Resets at start of Monk's next turn
+        f.r35_on_unit_turn_start(0);
+        assert_eq!(f.r35_jump_distance_ft(0, false), 10);
+    }
+
+    #[test]
+    fn r35_uncanny_metabolism_restores_focus_and_hp_once_per_long_rest() {
+        let mut f = monk_fight(&["....."; 4], (4, 1), 5);
+        f.r35_monk_state_mut(0).focus = 1;
+        f.units[0].hp = 20;
+        f.r35_offer_uncanny_metabolism(0);
+        assert_eq!(f.r35_focus_remaining(0), 5);
+        assert!(f.units[0].hp > 20);
+        assert!(f.units[0].monk_state.as_ref().unwrap().uncanny_metabolism_used);
+        // Second call does not fire again (1/Long Rest)
+        f.r35_monk_state_mut(0).focus = 0;
+        f.units[0].hp = 10;
+        f.r35_offer_uncanny_metabolism(0);
+        assert_eq!(f.r35_focus_remaining(0), 0);
+        assert_eq!(f.units[0].hp, 10);
+    }
+
+    #[test]
+    fn r35_deflect_attacks_largest_segment_first_and_zero_damage_redirect() {
+        assert_eq!(allocate_deflect_largest_first(&[6, 10, 4], 12), vec![4, 0, 4]);
+        assert_eq!(allocate_deflect_largest_first(&[8, 8], 10), vec![0, 6]);
+        assert_eq!(allocate_deflect_largest_first(&[5, 3], 20), vec![0, 0]);
+
+        let mut f = monk_fight(&["....."; 4], (2, 1), 5);
+        let mut enemy_t = (*f.units[1].t).clone();
+        enemy_t.max_hp = 50;
+        enemy_t.abil[Ability::Dex as usize] = 1; // -5 DEX save -> guarantees failed redirect save vs DC 13
+        f.units[1].t = TemplateRef::from_arc(Arc::new(enemy_t));
+        f.units[1].hp = 50;
+
+        let mut weapon_amt = 4;
+        let mut sneak_amt = 0;
+        let mut riders = vec![];
+        let res = f.r35_apply_deflect_attacks(1, 0, &mut weapon_amt, &mut sneak_amt, Dmg::Slashing, &mut riders, false).unwrap();
+        assert_eq!(res.remaining_total, 0);
+        assert_eq!(f.units[0].reaction, 0);
+        assert!(f.r35_resolve_deflect_redirect(0, 1, false, Dmg::Slashing));
+        assert_eq!(f.r35_focus_remaining(0), 4);
+        assert!(f.units[1].hp < 50);
+    }
+
+    #[test]
+    fn r35_open_hand_addle_push_and_topple() {
+        let mut f = monk_fight(&["........"; 4], (2, 1), 3);
+        let mut enemy_t = (*f.units[1].t).clone();
+        enemy_t.abil[Ability::Str as usize] = 1;
+        enemy_t.abil[Ability::Dex as usize] = 1;
+        f.units[1].t = TemplateRef::from_arc(Arc::new(enemy_t));
+
+        // Addle blocks OA
+        f.r35_apply_open_hand(0, 1, OpenHandMode::Addle);
+        assert!(f.units[1].druid_state.as_ref().unwrap().cant_opportunity_attack);
+
+        // Push moves 15 ft (3 squares) from (2,1) -> (5,1)
+        f.r35_apply_open_hand(0, 1, OpenHandMode::Push);
+        assert_eq!(f.units[1].pos, (5, 1));
+
+        // Topple knocks Prone
+        f.r35_apply_open_hand(0, 1, OpenHandMode::Topple);
+        assert!(f.units[1].prone());
+    }
+
+    #[test]
+    fn r35_stunning_strike_pass_half_speed_next_adv_and_fail_stunned_expiry() {
+        let mut f = monk_fight(&["....."; 4], (2, 1), 5);
+        let base_spd = f.speed_of(1);
+
+        // Force PASS on CON save (huge CON score -> pass DC 13)
+        let mut high_con = (*f.units[1].t).clone();
+        high_con.abil[Ability::Con as usize] = 30;
+        f.units[1].t = TemplateRef::from_arc(Arc::new(high_con));
+        f.r35_apply_stunning_strike(0, 1);
+        assert!(!f.units[1].has(St::Stunned));
+        assert_eq!(f.speed_of(1), base_spd / 2);
+        assert!(f.r35_has_stun_next_adv(1));
+        f.r35_consume_stun_next_adv(1);
+        assert!(!f.r35_has_stun_next_adv(1));
+
+        // Reset at Monk's next turn start
+        f.r35_on_unit_turn_start(0);
+        assert_eq!(f.speed_of(1), base_spd);
+
+        // Force FAIL on CON save (CON 1 -> fail DC 13)
+        let mut low_con = (*f.units[1].t).clone();
+        low_con.abil[Ability::Con as usize] = 1;
+        f.units[1].t = TemplateRef::from_arc(Arc::new(low_con));
+        f.r35_apply_stunning_strike(0, 1);
+        assert!(f.units[1].has(St::Stunned));
+        assert!(f.units[1].incapacitated());
+        assert!(f.auto_fails_save(1, Ability::Str));
+        assert!(f.auto_fails_save(1, Ability::Dex));
+        // Expires at start of Monk's next turn
+        f.r35_on_unit_turn_start(0);
+        assert!(!f.units[1].has(St::Stunned));
+    }
+
+    #[test]
+    fn r35_slow_fall_avoids_damage_and_suppresses_prone() {
+        let mut f = monk_fight(&["....."; 4], (4, 1), 4); // L4 Slow Fall reduces up to 20 dmg
+        let hp_before = f.units[0].hp;
+        let dealt = f.r35_apply_fall(0, 20); // 2d6 <= 12 <= 20 -> 0 dmg!
+        assert_eq!(dealt, 0);
+        assert_eq!(f.units[0].hp, hp_before);
+        assert!(!f.units[0].prone());
+        assert_eq!(f.units[0].reaction, 0);
+    }
+
+    #[test]
+    fn r35_kahiko_l1_to_l5_sheets_load_and_fight() {
+        let pool = ContentPool::global();
+        let expected = [
+            ("kahiko_l1", 10, 15, 30, 5, 0, 1),
+            ("kahiko_l2", 17, 15, 40, 5, 2, 1),
+            ("kahiko", 24, 15, 40, 5, 3, 1),
+            ("kahiko_l4", 31, 16, 40, 6, 4, 1),
+            ("kahiko_l5", 38, 16, 40, 7, 5, 2),
+        ];
+        for (id, hp, ac, speed, init, focus, attacks) in expected {
+            let tid = pool.tid(id).unwrap_or_else(|| panic!("missing {id}"));
+            let t = &pool.templates[tid as usize];
+            assert_eq!(t.max_hp, hp, "{id} max_hp");
+            assert_eq!(t.ac, ac, "{id} ac");
+            assert_eq!(t.speed, speed, "{id} speed");
+            assert_eq!(t.init_bonus, init, "{id} init_bonus");
+            assert_eq!(t.extra_attacks, attacks, "{id} extra_attacks");
+            assert_eq!(t.focus_max, focus, "{id} focus_max");
+            assert!(t.martial_arts, "{id} martial_arts");
+        }
+        // Run a quick live combat with kahiko_l5 vs two skeletons under Rule 35.
+        let rows: Vec<_> = ["........"; 6].iter().map(|r| r.to_string()).collect();
+        let grid = Arc::new(Grid::from_rows(&rows).unwrap());
+        let ids = ["kahiko_l5".to_owned(), "skeleton-1".to_owned(), "skeleton-2".to_owned()];
+        let placements = vec![
+            Placement { id: "kahiko_l5".into(), x: 2, y: 2 },
+            Placement { id: "skeleton-1".into(), x: 3, y: 2 },
+            Placement { id: "skeleton-2".into(), x: 2, y: 3 },
+        ];
+        let mut f = Fight::on_map(pool, grid, &ids, &placements, 10, Trace::free(42)).unwrap();
+        f.set_rule_version(35);
+        f.order = vec![0, 1, 2];
+        f.started = true;
+        f.units[0].action = 1;
+        f.units[0].bonus = 1;
+        f.units[0].movement = f.speed_of(0);
+        assert_eq!(f.units[0].t.monk_level, 5);
+        assert_eq!(f.r35_focus_remaining(0), 5);
+        let mut acts = Vec::new();
+        f.r35_monk_candidates(0, &mut acts);
+        assert!(acts.contains(&Act::FlurryOfBlows { target: 1 }));
+        assert!(acts.contains(&Act::PatientDefenseDodge));
+        assert!(acts.contains(&Act::StepOfTheWindDisengageDash));
+        f.execute_action(0, &Act::FlurryOfBlows { target: 1 });
+        assert!(f.r35_focus_remaining(0) <= 4);
+        assert_eq!(f.units[0].bonus, 0);
+    }
+}

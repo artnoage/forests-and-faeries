@@ -46,6 +46,10 @@ pub enum DecisionClass {
     /// Post-hit Bonus Action (Rule 34 Paladin Smites): gated on `bonus > 0` + slot/free use.
     #[serde(rename = "post_hit_bonus_action")]
     PostHitBonusAction,
+    /// Post-hit class feature (Rule 35 Monk Stunning Strike / Open Hand Technique):
+    /// no BA/Reaction cost, never suppressed by `ReactionPref::Never`, gated on Focus/Flurry/turn.
+    #[serde(rename = "post_hit_feature")]
+    PostHitFeature,
 }
 
 /// SRD 5.2.1 p. 190 Unarmed Strike options usable on Attack action or Opportunity Attack.

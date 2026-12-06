@@ -543,9 +543,10 @@ def test_batch_env_rule_version_isolation_and_rule17_curogana_compat(tmp_path: P
         31: 'b0b083b77695574f8531a546224c712b07f9296b',
         32: '732bf8939b7f635a121d1ad09014712c1a148984',
         33: '7eb8f5294695b310ad87804f381fe060307b6f30',
-        34: ember_rs.NATURAL20_COMMIT,
+        34: '46dacc898c5a70ec2171f936d4e5b2d740abd442',
+        35: ember_rs.NATURAL20_COMMIT,
     }
-    for rv in range(18, 35):
+    for rv in range(18, 36):
         expected_commit = rule_pins[rv]
         env_v = ember_rs.BatchEnv(n_slots=1, catalog=[row], threads=1, rule_version=rv)
         assert env_v.rule_version == rv
@@ -559,11 +560,13 @@ def test_batch_env_rule_version_isolation_and_rule17_curogana_compat(tmp_path: P
     # Every rule-version pin must match real provenance / reference history (never a typo or made-up hash).
     repo_root = Path(__file__).resolve().parents[2]
     ref_pin = (repo_root / 'engine' / 'reference' / 'NATURAL20_COMMIT').read_text(encoding='utf-8').strip()
-    assert rule_pins[34] == ref_pin
+    assert rule_pins[35] == ref_pin
     srd_commits = {
         json.loads(p.read_text(encoding='utf-8')).get('provenance', {}).get('natural20_commit')
         for p in (repo_root / 'engine' / 'content' / 'srd').glob('*.json')
     }
+    assert rule_pins[34] in srd_commits, f'rule 34 pin {rule_pins[34]} not found in engine/content/srd provenance'
+    assert rule_pins[35] in srd_commits, f'rule 35 pin {rule_pins[35]} not found in engine/content/srd provenance'
     assert rule_pins[18] in srd_commits, f'rule 18/19 pin {rule_pins[18]} not found in engine/content/srd provenance'
     assert rule_pins[22] in srd_commits, f'rule 22 pin {rule_pins[22]} not found in engine/content/srd provenance'
     assert rule_pins[23] in srd_commits, f'rule 23 pin {rule_pins[23]} not found in engine/content/srd provenance'

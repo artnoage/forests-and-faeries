@@ -714,11 +714,17 @@ impl EncIds {
 pub fn act_kind_index(a: &Act) -> usize {
     match a {
         Act::Move(_) | Act::MountSteed { .. } | Act::DismountSteed { .. } | Act::MoveSteed { .. } => 0,
-        Act::Attack { .. } | Act::BlindAttack { .. } => 1,
+        Act::Attack { .. }
+        | Act::BlindAttack { .. }
+        | Act::MartialArtsUnarmed { .. }
+        | Act::FlurryOfBlows { .. }
+        | Act::DeflectAttacksRedirect { .. }
+        | Act::OpenHandChoice { .. }
+        | Act::StunningStrikeChoice => 1,
         Act::Dash | Act::SteedDash => 2,
-        Act::Dodge | Act::SteedDodge => 3,
+        Act::Dodge | Act::SteedDodge | Act::PatientDefenseDodge | Act::DeflectAttacksReaction => 3,
         Act::Stand => 4,
-        Act::SecondWind => 5,
+        Act::SecondWind | Act::UncannyMetabolism => 5,
         Act::ActionSurge => 6,
         Act::Spell(_) | Act::MagicWeapon { .. } | Act::FindSteed { .. } => 7,
         Act::TurnUndead | Act::DivineSense | Act::SacredWeaponAttack { .. } | Act::DismissSacredWeapon => 8,
@@ -731,7 +737,7 @@ pub fn act_kind_index(a: &Act) -> usize {
         Act::InnateSorcery => 12,
         Act::DragonsBreathExhale => 13,
         Act::EndTurn => 14,
-        Act::DisengageBonus => 15,
+        Act::DisengageBonus | Act::PatientDefenseDisengage => 15,
         Act::HideBonus => 16,
         Act::RedirectAttack { .. } => 17,
         Act::Rage => 18,
@@ -752,7 +758,7 @@ pub fn act_kind_index(a: &Act) -> usize {
         Act::BardicInspiration { .. } => 33,
         Act::FontOfInspiration { .. } => 34,
         Act::ShakeAwake { .. } => 35,
-        Act::DashBonus => 36,
+        Act::DashBonus | Act::StepOfTheWindDash | Act::StepOfTheWindDisengageDash => 36,
         Act::SteadyAim => 37,
         Act::AdrenalineRush => 38,
         Act::TwoWeaponAttack { .. } => 39,
@@ -3293,6 +3299,32 @@ fn encode_cand(cx: &Ctx, a: usize, act: &Act, row: &mut [f32], tg: &mut Targets)
             tg.add(*target);
         }
         Act::DismissSacredWeapon => row[ai!("no_cost")] = 1.0,
+        Act::MartialArtsUnarmed { target } | Act::FlurryOfBlows { target } => {
+            row[ai!("uses_bonus_action")] = 1.0;
+            row[ai!("range_div120")] = 5.0 / 120.0;
+            tg.add(*target);
+        }
+        Act::PatientDefenseDisengage
+        | Act::PatientDefenseDodge
+        | Act::StepOfTheWindDash
+        | Act::StepOfTheWindDisengageDash => {
+            row[ai!("uses_bonus_action")] = 1.0;
+            row[ai!("targets_self")] = 1.0;
+        }
+        Act::UncannyMetabolism => {
+            row[ai!("no_cost")] = 1.0;
+            row[ai!("heals")] = 1.0;
+            row[ai!("targets_self")] = 1.0;
+        }
+        Act::DeflectAttacksReaction => {
+            row[ai!("targets_self")] = 1.0;
+        }
+        Act::DeflectAttacksRedirect { target } => {
+            tg.add(*target);
+        }
+        Act::OpenHandChoice { .. } | Act::StunningStrikeChoice => {
+            row[ai!("no_cost")] = 1.0;
+        }
         Act::DivineSense => {
             row[ai!("uses_bonus_action")] = 1.0;
             row[ai!("channel_divinity")] = 1.0;

@@ -1,0 +1,140 @@
+{
+  "schema": 1,
+  "id": "kahiko_l1",
+  "base_id": "kahiko",
+  "source": "srd-5.2.1",
+  "licence": "CC-BY-4.0",
+  "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
+  "provenance": {
+    "natural20_commit": "ee45634ed4ce9df54314307fbaa656e886f340ae",
+    "exporter": "SRD 5.2.1 pp. 49\u201352, 83, 86\u201387; Rule 35 Monk build",
+    "files": {}
+  },
+  "name": "Kahiko",
+  "side": "heroes",
+  "pc": true,
+  "size": "medium",
+  "races": [
+    "human"
+  ],
+  "classes": {
+    "monk": 1
+  },
+  "ac": 15,
+  "max_hp": 10,
+  "speed": 30,
+  "climb_speed": 0,
+  "fly": false,
+  "hover": false,
+  "abilities": {
+    "str": 10,
+    "dex": 16,
+    "con": 14,
+    "int": 8,
+    "wis": 15,
+    "cha": 12
+  },
+  "saves": {
+    "str": 2,
+    "dex": 5,
+    "con": 2,
+    "int": -1,
+    "wis": 2,
+    "cha": 1
+  },
+  "skills": {
+    "acrobatics": 5,
+    "animal_handling": 2,
+    "arcana": -1,
+    "athletics": 2,
+    "deception": 1,
+    "history": -1,
+    "insight": 4,
+    "intimidation": 1,
+    "investigation": -1,
+    "medicine": 2,
+    "nature": -1,
+    "perception": 4,
+    "performance": 1,
+    "persuasion": 1,
+    "religion": 1,
+    "sleight_of_hand": 5,
+    "stealth": 5,
+    "survival": 4
+  },
+  "proficiency_bonus": 2,
+  "initiative": {
+    "bonus": 5,
+    "advantage": false
+  },
+  "passive_perception": 14,
+  "darkvision": 0,
+  "blindsight": 0,
+  "truesight": 0,
+  "damage": {
+    "resistances": [],
+    "vulnerabilities": [],
+    "immunities": []
+  },
+  "condition_immunities": [],
+  "tags": {
+    "undead": false,
+    "elf": false,
+    "object": false
+  },
+  "attacks": [
+    {
+      "name": "unarmed_attack",
+      "type": "melee_attack",
+      "range": 5,
+      "range_max": 5,
+      "to_hit": 5,
+      "damage": "1d6+3",
+      "damage_type": "bludgeoning",
+      "ability": "finesse",
+      "proficient": true,
+      "additional": [],
+      "on_hit": [],
+      "save_attack": null,
+      "multiattack_group": null,
+      "masteries": [],
+      "riders": [],
+      "thrown": false,
+      "item": null
+    }
+  ],
+  "multiattack": [],
+  "melee_reach": 5,
+  "loadout": {
+    "equipment": [],
+    "spares": {},
+    "wearing_armor": false
+  },
+  "features": [
+    {
+      "id": "martial_arts"
+    },
+    {
+      "id": "unarmored_defense_monk"
+    },
+    {
+      "id": "alert"
+    },
+    {
+      "id": "skilled"
+    },
+    {
+      "id": "resourceful"
+    },
+    {
+      "id": "skillful"
+    },
+    {
+      "id": "versatile"
+    }
+  ],
+  "traits": [],
+  "spellcasting": null,
+  "has_poisoners_kit": false,
+  "healers_kit_uses": 0
+}
