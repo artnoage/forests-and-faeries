@@ -1,10 +1,12 @@
 """Rule 37 Ranger (Hunter, L1-L5) & Rowan Ashwood integration tests."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 import ember_rs
-from game import builder, catalogue
+from game import assets, builder, catalogue
 
 
 def ranger_recipe(*, level: int = 3, fighting_style: str | None = None, hunters_prey: str | None = None,
@@ -21,7 +23,7 @@ def ranger_recipe(*, level: int = 3, fighting_style: str | None = None, hunters_
         'version': 1,
         'id': f'test_ranger_l{level}',
         'name': 'Rowan Test',
-        'model_key': 'naniya',
+        'model_key': 'rowan',
         'level': level,
         'class_id': 'ranger',
         'species': 'human',
@@ -132,3 +134,6 @@ def test_practice_catalogue_includes_rowan_l1_to_l5_and_web_arena_starts():
     pool = ember_rs.ContentPool()
     for cid in ('rowan_l1', 'rowan_l2', 'rowan', 'rowan_l4', 'rowan_l5'):
         assert cid in pool.heroes
+    assert 'rowan' in assets.MODEL_KEYS
+    glb = Path(__file__).resolve().parent.parent / 'static' / 'models' / 'rowan.glb'
+    assert glb.is_file() and glb.stat().st_size > 100_000

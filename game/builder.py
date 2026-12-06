@@ -101,6 +101,7 @@ ALLOWED_MODELS = (
     {'id': 'sera', 'label': 'Paladin (Longsword & Shield)', 'default_class': 'paladin'},
     {'id': 'kahiko', 'label': 'Monk (Bare-Handed)', 'default_class': 'monk'},
     {'id': 'cassian', 'label': 'Warlock (Sapphire Staff & Grimoire)', 'default_class': 'warlock'},
+    {'id': 'rowan', 'label': 'Ranger (Longbow & Forest Cloak)', 'default_class': 'ranger'},
 )
 ALLOWED_MODEL_IDS = frozenset(m['id'] for m in ALLOWED_MODELS)
 
@@ -191,7 +192,7 @@ CLASSES: dict[str, dict[str, Any]] = {
         'prepared_counts': {1: 2, 2: 3, 3: 4, 4: 5, 5: 6},
         'always_prepared_l1': ('hunters_mark',),
         'weapon_mastery_count': 2,
-        'default_model': 'naniya',
+        'default_model': 'rowan',
         'recommended_array': {'str': 10, 'dex': 15, 'con': 13, 'int': 8, 'wis': 14, 'cha': 12},
         'starting_equipment': {
             'A': {

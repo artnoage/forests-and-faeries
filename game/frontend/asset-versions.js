@@ -39,6 +39,7 @@ export const ASSET_VERSIONS = Object.freeze({
   'models/orrin.glb': '16efa6e108f3',
   'models/owlbear.glb': 'c22b211b04ab',
   'models/panther.glb': '4c95a4edb852',
+  'models/rowan.glb': '4cd0297819cb',
   'models/satyr.glb': '2b4216e8cfd4',
   'models/sea_hag.glb': '06f0e5bf3d39',
   'models/sera.glb': '65a9c9c2c020',
