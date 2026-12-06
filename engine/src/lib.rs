@@ -8,6 +8,8 @@
 //! SRD 5.2.1 content under CC-BY-4.0 (see `content.rs` and NOTICE).
 
 pub mod ai;
+pub mod api;
+#[cfg(feature = "parallel")]
 pub mod balance;
 pub mod barbarian;
 pub mod bard;
