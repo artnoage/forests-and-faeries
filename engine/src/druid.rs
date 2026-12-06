@@ -116,11 +116,7 @@ pub fn immune_to_sleep_2024(t: &Template) -> bool {
 }
 
 pub fn immune_to_sleep_2024_for_rule(t: &Template, rule_version: i32) -> bool {
-    if rule_version >= 37 {
-        t.fey_ancestry || t.elf || t.immune_exhaustion
-    } else {
-        immune_to_sleep_2024(t)
-    }
+    crate::special::is_sleep_2024_immune(t, rule_version)
 }
 
 /// Build the merged 2024 Wild Shape `TemplateRef` for a Druid assuming `beast`:

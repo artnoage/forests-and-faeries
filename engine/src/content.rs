@@ -614,6 +614,26 @@ impl Mm {
     }
 }
 
+/// Unified spell-grant classification across hero slots, Warlock Pact Magic,
+/// Magic Initiate per-long-rest casts, and NPC innate at-will / per-day spells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpellGrantKind {
+    Slot,
+    AtWill,
+    PerLongRest(i32),
+    PerShortRest(i32),
+}
+
+/// One validated spell grant on a creature's `CasterSpec`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SpellGrant {
+    pub spell: SpellId,
+    pub kind: SpellGrantKind,
+    pub fixed_level: Option<i32>,
+    pub self_only: bool,
+    pub pool: Option<&'static str>,
+}
+
 /// Spellcasting numbers natural20 derives for a hero.
 #[derive(Clone, Debug)]
 pub struct CasterSpec {
@@ -654,6 +674,8 @@ pub struct CasterSpec {
     pub self_only: Vec<SpellId>,
     /// Fixed innate upcast levels (Green Hag `ray_of_sickness`: 3).
     pub spell_levels: Vec<(SpellId, i32)>,
+    /// Phase 4: Unified declarative spell-grant table (`Slot`, `AtWill`, `PerLongRest`, `PerShortRest`).
+    pub grants: Vec<SpellGrant>,
 }
 
 /// A creature of the pool. `id` is the natural20 content id.
@@ -878,6 +900,14 @@ pub struct Template {
     pub lands_aid_dice: Option<Dice>,
     pub wild_resurgence: bool,
     pub primal_order: Option<String>,
+    /// Phase 4: Validated JSON `min_rule_version` (1 | 17 | 37; replaces hardcoded creature-ID lists).
+    pub min_rule_version: i32,
+    /// Phase 4: Optional SRD 5.2.1 page citation from JSON (validated non-empty when present).
+    pub srd_page: Option<Arc<str>>,
+    /// Phase 4: SRD 5.2.1 metadata flags (Kobold p. 302, Shadow p. 322, Elf Trance p. 85).
+    pub sunlight_sensitivity: bool,
+    pub sunlight_weakness: bool,
+    pub trance: bool,
 }
 
 impl Template {
@@ -966,6 +996,7 @@ pub enum Feature {
     HuntersPrey,
     ColossusSlayer,
     HordeBreaker,
+    Trance,
     Inert,
 }
 
@@ -1048,11 +1079,12 @@ impl Feature {
             "wizard_subclass" | "evocation_savant" | "martial_archetype" | "weapon_mastery" | "divine_order" | "divine_domain"
             | "draconic_resilience" | "sorcerer_subclass" | "draconic_spells" | "spellcasting" | "alert"
             | "magic_initiate_cleric" | "magic_initiate_wizard" | "skilled" | "resourceful" | "skillful" | "versatile"
-            | "elven_lineage" | "keen_senses" | "trance" | "defense" | "ritual_adept"
+            | "elven_lineage" | "keen_senses" | "defense" | "ritual_adept"
             | "arcane_recovery" | "scholar" | "unarmored_defense_barbarian" | "primal_path" | "primal_knowledge"
             | "expertise" | "jack_of_all_trades" | "bard_subclass" | "bonus_proficiencies"
             | "fiendish_legacy" | "otherworldly_presence"
             | "memorize_spell" | "sorcerous_restoration" | "bardic_inspiration_improvement" | "thieves_cant" | "druidic" | "wild_companion" | "druid_subclass" | "circle_of_the_land_spells" => Inert,
+            "trance" => Trance,
             _ => return None,
         })
     }
@@ -1079,6 +1111,8 @@ pub enum Trait {
     ImmutableForm,
     LightningAbsorption,
     BloodiedFury,
+    SunlightSensitivity,
+    SunlightWeakness,
     Inert,
 }
 
@@ -1102,7 +1136,9 @@ impl Trait {
             "immutable_form" => Trait::ImmutableForm,
             "lightning_absorption" => Trait::LightningAbsorption,
             "bloodied_fury" => Trait::BloodiedFury,
-            "sunlight_sensitivity" | "sunlight_weakness" | "amorphous"
+            "sunlight_sensitivity" => Trait::SunlightSensitivity,
+            "sunlight_weakness" => Trait::SunlightWeakness,
+            "amorphous"
             | "amphibious" | "coven_magic" | "mimicry" | "ephemeral" | "illumination"
             | "speak_with_beasts_and_plants" | "telepathic_bond" => Trait::Inert,
             _ => return None,
@@ -1481,6 +1517,12 @@ pub struct ContentDoc {
     pub has_poisoners_kit: bool,
     #[serde(default)]
     pub healers_kit_uses: i32,
+    /// Phase 4: Optional explicit minimum rule version (1 | 17 | 37); validated fail-closed.
+    #[serde(default)]
+    pub min_rule_version: Option<i32>,
+    /// Phase 4: Optional SRD 5.2.1 page citation (e.g. "pp. 343-344"); validated non-empty.
+    #[serde(default)]
+    pub srd_page: Option<String>,
 }
 
 // ----------------------------------------------------------------------------
@@ -1852,6 +1894,21 @@ impl Template {
             teleports: Vec::new(),
             luring_song: None,
             vanish: None,
+            min_rule_version: match d.min_rule_version {
+                None => 1,
+                Some(v) => crate::engine::check_retained_rule_version(v)
+                    .map_err(|e| format!("min_rule_version: {e}"))?,
+            },
+            srd_page: match &d.srd_page {
+                None => None,
+                Some(p) if p.trim().is_empty() => {
+                    return Err("srd_page must be non-empty when specified".into());
+                }
+                Some(p) => Some(Arc::from(p.trim())),
+            },
+            sunlight_sensitivity: false,
+            sunlight_weakness: false,
+            trance: false,
         };
         match (&d.inventory, d.pc) {
             (Some(inv), false) => {
@@ -2079,6 +2136,8 @@ impl Template {
                 Trait::ImmutableForm => t.immutable_form = true,
                 Trait::LightningAbsorption => t.lightning_absorption = true,
                 Trait::BloodiedFury => t.bloodied_fury = true,
+                Trait::SunlightSensitivity => t.sunlight_sensitivity = true,
+                Trait::SunlightWeakness => t.sunlight_weakness = true,
                 Trait::Inert => {}
             }
         }
@@ -2237,6 +2296,7 @@ impl Template {
                     }
                 }
                 Feature::WildResurgence => t.wild_resurgence = true,
+                Feature::Trance => t.trance = true,
                 Feature::FontOfMagic | Feature::Inert => {}
             }
         }
@@ -2595,6 +2655,46 @@ fn caster(sc: &SpellcastingDoc, t: &Template, metamagic: Vec<Mm>) -> Result<Cast
     for (k, &lvl) in &sc.spell_levels {
         spell_levels.push((spell(k)?, lvl));
     }
+    // Phase 4: Unified SpellGrant table (Slot, AtWill, PerLongRest, PerShortRest).
+    let mut grants: Vec<SpellGrant> = Vec::new();
+    let pact_slots: i32 = if sc.class == "warlock" { slots.iter().sum() } else { 0 };
+    for &s in &at_will {
+        grants.push(SpellGrant {
+            spell: s,
+            kind: SpellGrantKind::AtWill,
+            fixed_level: spell_levels.iter().find(|&&(sp, _)| sp == s).map(|&(_, lv)| lv),
+            self_only: self_only.contains(&s),
+            pool: None,
+        });
+    }
+    for (idx, &s) in free_casts.iter().enumerate() {
+        grants.push(SpellGrant {
+            spell: s,
+            kind: SpellGrantKind::PerLongRest(free_cast_uses[idx]),
+            fixed_level: spell_levels.iter().find(|&&(sp, _)| sp == s).map(|&(_, lv)| lv),
+            self_only: self_only.contains(&s),
+            pool: Some(free_cast_pools[idx]),
+        });
+    }
+    for &s in spells.iter().chain(reaction_spells.iter()) {
+        if grants.iter().any(|g| g.spell == s) {
+            continue;
+        }
+        let kind = if s.level() == 0 {
+            SpellGrantKind::AtWill
+        } else if sc.class == "warlock" && pact_slots > 0 {
+            SpellGrantKind::PerShortRest(pact_slots)
+        } else {
+            SpellGrantKind::Slot
+        };
+        grants.push(SpellGrant {
+            spell: s,
+            kind,
+            fixed_level: spell_levels.iter().find(|&&(sp, _)| sp == s).map(|&(_, lv)| lv),
+            self_only: self_only.contains(&s),
+            pool: None,
+        });
+    }
     Ok(CasterSpec {
         ability: ab,
         spell_attack: sc.attack,
@@ -2618,6 +2718,7 @@ fn caster(sc: &SpellcastingDoc, t: &Template, metamagic: Vec<Mm>) -> Result<Cast
         inert_pools,
         self_only,
         spell_levels,
+        grants,
     })
 }
 
@@ -3452,6 +3553,10 @@ mod tests {
             ("\"id\": \"undead_fortitude\"", "\"id\": \"regeneration\""),
             ("\"type\": \"melee_attack\"", "\"type\": \"area_save\""),
             ("\"poison\"", "\"psychic_x\""),
+            ("\"schema\": 1,", "\"schema\": 1, \"min_rule_version\": 99,"),
+            ("\"schema\": 1,", "\"schema\": 1, \"min_rule_version\": 33,"),
+            ("\"schema\": 1,", "\"schema\": 1, \"srd_page\": \"   \","),
+            ("\"schema\": 1,", "\"schema\": 1, \"unknown_srd_key\": true,"),
         ] {
             let bad = text.replacen(from, to, 1);
             assert_ne!(&bad, text, "pattern {from} not found");

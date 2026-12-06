@@ -1,181 +1,182 @@
 {
- "schema": 1,
- "id": "orc_barbarian_l3",
- "source": "srd-5.2.1",
- "licence": "CC-BY-4.0",
- "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
- "provenance": {
-  "natural20_commit": "ddcb715090c134ffc9fd7ddc2c1ad81349626b49",
-  "exporter": "validation/export_content.py",
-  "files": {
-   "scenarios/general/campaign/characters/orc_barbarian_l3.yml": "3287207682fc5d402154bb00c7359c404c3941b4735ed7b39892de063463d34e",
-   "scenarios/general/campaign/game.yml": "d17569c7b7a99cfdedc84514d8c2bdaf4fafa9e690076e100d4748884d516361",
-   "templates/char_classes/barbarian.yml": "fa608a2984c22d3f911e58a62225d47b206f65b488ef01555df6acf90e4fc33b",
-   "templates/feats/savage_attacker.yml": "b6a8f1e0becc7beef65bf135d2821336c824b1ccb1a91e644244ed8da5126b99",
-   "templates/items/equipment.yml": "3bcbd81adfb5d0990115be4f05ff4070b0f405d6d85485664aba499d96111dcb",
-   "templates/items/magic_items.yml": "c7faf12f92d0074926e8b3fa3efd6016843ce87e915ca223d4dc9f7a0775f949",
-   "templates/items/weapons.yml": "6a9e0007b3e653e3d35a1de93d2abd512217311d4819cdb56140283987718e7b",
-   "templates/rulesets/5e-2024/char_classes/barbarian.yml": "55ee5b599feadfe62f8fd0a8be807764ee57c4c9db64d9d26e441578cc8e4ae0",
-   "templates/rulesets/5e-2024/items/weapons.yml": "abf8633431ca61f271237dbf6266d2e2a70a57e27b3844d583dbcb88ed4d0602",
-   "templates/rulesets/5e-2024/races/orc.yml": "d06fed9cb54caaf97c9fdb0d9e7c8dfb1d3a4d53bf2f81e8008529fd86dfb878"
-  }
- },
- "side": "monsters",
- "name": "Orc Berserker",
- "pc": true,
- "size": "medium",
- "tags": {
-  "undead": false,
-  "elf": false,
-  "object": false
- },
- "races": [
-  "orc"
- ],
- "ac": 13,
- "max_hp": 32,
- "speed": 30,
- "fly": false,
- "abilities": {
-  "str": 17,
-  "dex": 13,
-  "con": 15,
-  "int": 10,
-  "wis": 12,
-  "cha": 8
- },
- "proficiency_bonus": 2,
- "saves": {
-  "str": 5,
-  "dex": 1,
-  "con": 4,
-  "int": 0,
-  "wis": 1,
-  "cha": -1
- },
- "initiative": {
-  "bonus": 1,
-  "advantage": false
- },
- "melee_reach": 5,
- "damage": {
-  "resistances": [],
-  "immunities": [],
-  "vulnerabilities": []
- },
- "condition_immunities": [],
- "passive_perception": 13,
- "skills": {
-  "medicine": 1,
-  "athletics": 5,
-  "acrobatics": 1
- },
- "darkvision": 120,
- "base_id": "orc_barbarian",
- "loadout": {
-  "equipment": [
-   {
-    "id": "greataxe",
-    "type": "melee_attack",
-    "hand_slots": 2.0
-   }
+  "schema": 1,
+  "id": "orc_barbarian_l3",
+  "source": "srd-5.2.1",
+  "licence": "CC-BY-4.0",
+  "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
+  "provenance": {
+    "natural20_commit": "ddcb715090c134ffc9fd7ddc2c1ad81349626b49",
+    "exporter": "validation/export_content.py",
+    "files": {
+      "scenarios/general/campaign/characters/orc_barbarian_l3.yml": "3287207682fc5d402154bb00c7359c404c3941b4735ed7b39892de063463d34e",
+      "scenarios/general/campaign/game.yml": "d17569c7b7a99cfdedc84514d8c2bdaf4fafa9e690076e100d4748884d516361",
+      "templates/char_classes/barbarian.yml": "fa608a2984c22d3f911e58a62225d47b206f65b488ef01555df6acf90e4fc33b",
+      "templates/feats/savage_attacker.yml": "b6a8f1e0becc7beef65bf135d2821336c824b1ccb1a91e644244ed8da5126b99",
+      "templates/items/equipment.yml": "3bcbd81adfb5d0990115be4f05ff4070b0f405d6d85485664aba499d96111dcb",
+      "templates/items/magic_items.yml": "c7faf12f92d0074926e8b3fa3efd6016843ce87e915ca223d4dc9f7a0775f949",
+      "templates/items/weapons.yml": "6a9e0007b3e653e3d35a1de93d2abd512217311d4819cdb56140283987718e7b",
+      "templates/rulesets/5e-2024/char_classes/barbarian.yml": "55ee5b599feadfe62f8fd0a8be807764ee57c4c9db64d9d26e441578cc8e4ae0",
+      "templates/rulesets/5e-2024/items/weapons.yml": "abf8633431ca61f271237dbf6266d2e2a70a57e27b3844d583dbcb88ed4d0602",
+      "templates/rulesets/5e-2024/races/orc.yml": "d06fed9cb54caaf97c9fdb0d9e7c8dfb1d3a4d53bf2f81e8008529fd86dfb878"
+    }
+  },
+  "side": "monsters",
+  "name": "Orc Berserker",
+  "pc": true,
+  "size": "medium",
+  "tags": {
+    "undead": false,
+    "elf": false,
+    "object": false
+  },
+  "races": [
+    "orc"
   ],
-  "spares": {},
-  "wearing_armor": false
- },
- "classes": {
-  "barbarian": 3
- },
- "attacks": [
-  {
-   "name": "greataxe",
-   "type": "melee_attack",
-   "range": 5,
-   "range_max": 5,
-   "to_hit": 5,
-   "damage": "1d12+3",
-   "damage_type": "slashing",
-   "ability": "str",
-   "proficient": true,
-   "additional": [],
-   "on_hit": [],
-   "save_attack": null,
-   "multiattack_group": null,
-   "masteries": [
-    "cleave"
-   ],
-   "riders": [
-    "savage_attacker"
-   ],
-   "thrown": false,
-   "versatile": null,
-   "light": false,
-   "item": "greataxe"
+  "ac": 13,
+  "max_hp": 32,
+  "speed": 30,
+  "fly": false,
+  "abilities": {
+    "str": 17,
+    "dex": 13,
+    "con": 15,
+    "int": 10,
+    "wis": 12,
+    "cha": 8
   },
-  {
-   "name": "unarmed_attack",
-   "type": "melee_attack",
-   "range": 5,
-   "range_max": 5,
-   "to_hit": 5,
-   "damage": "1+3",
-   "damage_type": "bludgeoning",
-   "ability": "str",
-   "proficient": true,
-   "additional": [],
-   "on_hit": [],
-   "save_attack": null,
-   "multiattack_group": null,
-   "masteries": [],
-   "riders": [],
-   "thrown": false,
-   "versatile": null,
-   "light": false,
-   "item": null
-  }
- ],
- "multiattack": [],
- "features": [
-  {
-   "id": "savage_attacker"
+  "proficiency_bonus": 2,
+  "saves": {
+    "str": 5,
+    "dex": 1,
+    "con": 4,
+    "int": 0,
+    "wis": 1,
+    "cha": -1
   },
-  {
-   "id": "adrenaline_rush",
-   "uses": 2,
-   "temp_hp": 2
+  "initiative": {
+    "bonus": 1,
+    "advantage": false
   },
-  {
-   "id": "relentless_endurance"
+  "melee_reach": 5,
+  "damage": {
+    "resistances": [],
+    "immunities": [],
+    "vulnerabilities": []
   },
-  {
-   "id": "rage",
-   "uses": 3,
-   "damage": 2,
-   "model": "2024",
-   "heavy_armor": false
+  "condition_immunities": [],
+  "passive_perception": 13,
+  "skills": {
+    "medicine": 1,
+    "athletics": 5,
+    "acrobatics": 1
   },
-  {
-   "id": "unarmored_defense_barbarian"
+  "darkvision": 120,
+  "base_id": "orc_barbarian",
+  "loadout": {
+    "equipment": [
+      {
+        "id": "greataxe",
+        "type": "melee_attack",
+        "hand_slots": 2.0
+      }
+    ],
+    "spares": {},
+    "wearing_armor": false
   },
-  {
-   "id": "weapon_mastery"
+  "classes": {
+    "barbarian": 3
   },
-  {
-   "id": "reckless_attack"
-  },
-  {
-   "id": "danger_sense"
-  },
-  {
-   "id": "primal_path"
-  },
-  {
-   "id": "primal_knowledge"
-  },
-  {
-   "id": "frenzy"
-  }
- ],
- "traits": [],
- "spellcasting": null
+  "attacks": [
+    {
+      "name": "greataxe",
+      "type": "melee_attack",
+      "range": 5,
+      "range_max": 5,
+      "to_hit": 5,
+      "damage": "1d12+3",
+      "damage_type": "slashing",
+      "ability": "str",
+      "proficient": true,
+      "additional": [],
+      "on_hit": [],
+      "save_attack": null,
+      "multiattack_group": null,
+      "masteries": [
+        "cleave"
+      ],
+      "riders": [
+        "savage_attacker"
+      ],
+      "thrown": false,
+      "versatile": null,
+      "light": false,
+      "item": "greataxe"
+    },
+    {
+      "name": "unarmed_attack",
+      "type": "melee_attack",
+      "range": 5,
+      "range_max": 5,
+      "to_hit": 5,
+      "damage": "1+3",
+      "damage_type": "bludgeoning",
+      "ability": "str",
+      "proficient": true,
+      "additional": [],
+      "on_hit": [],
+      "save_attack": null,
+      "multiattack_group": null,
+      "masteries": [],
+      "riders": [],
+      "thrown": false,
+      "versatile": null,
+      "light": false,
+      "item": null
+    }
+  ],
+  "multiattack": [],
+  "features": [
+    {
+      "id": "savage_attacker"
+    },
+    {
+      "id": "adrenaline_rush",
+      "uses": 2,
+      "temp_hp": 2
+    },
+    {
+      "id": "relentless_endurance"
+    },
+    {
+      "id": "rage",
+      "uses": 3,
+      "damage": 2,
+      "model": "2024",
+      "heavy_armor": false
+    },
+    {
+      "id": "unarmored_defense_barbarian"
+    },
+    {
+      "id": "weapon_mastery"
+    },
+    {
+      "id": "reckless_attack"
+    },
+    {
+      "id": "danger_sense"
+    },
+    {
+      "id": "primal_path"
+    },
+    {
+      "id": "primal_knowledge"
+    },
+    {
+      "id": "frenzy"
+    }
+  ],
+  "traits": [],
+  "spellcasting": null,
+  "min_rule_version": 37
 }

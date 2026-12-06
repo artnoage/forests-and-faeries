@@ -261,7 +261,7 @@ impl Fight {
         let Some(caster) = self.units[u].t.caster.as_ref() else {
             return Vec::new();
         };
-        let legacy_curogana = self.rule_version < 37 && &*self.units[u].t.id == "curogana";
+        let legacy_curogana = crate::special::is_legacy_curogana_burning_hands(&self.units[u].t, self.rule_version);
         caster
             .spells
             .iter()
@@ -650,15 +650,7 @@ impl Fight {
                             )
                     })
             })
-            || matches!(
-                &*t.base_id,
-                "otherworldly_steed"
-                    | "wolf" | "panther" | "boar" | "giant_badger" | "black_bear" | "ape"
-                    | "druid_l1" | "druid_l2" | "druid_l3" | "druid_l4" | "druid_l5"
-                    | "homunculus" | "animated_flying_sword" | "flesh_golem"
-                    | "orc_fighter_l2" | "orc_barbarian_l3" | "orc_chief_l5" | "orrin_valecourt"
-                    | "ogre" | "owlbear"
-            );
+            || t.min_rule_version >= super::CURRENT_RULE_VERSION;
         if needs_current {
             super::CURRENT_RULE_VERSION
         } else {

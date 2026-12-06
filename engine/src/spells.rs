@@ -735,7 +735,7 @@ impl Fight {
 
     fn is_sorcerer_spell(&self, caster: usize, spell: SpellId) -> bool {
         let u = &self.units[caster];
-        if self.rule_version < 37 && &*u.t.id == "curogana" && spell == SpellId::BurningHands {
+        if crate::special::is_legacy_curogana_burning_hands(&u.t, self.rule_version) && spell == SpellId::BurningHands {
             return true;
         }
         u.t.caster.as_ref().is_some_and(|c| c.sorcerer_spells.contains(&spell))

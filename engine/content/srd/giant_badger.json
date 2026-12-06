@@ -1,105 +1,106 @@
 {
- "schema": 1,
- "id": "giant_badger",
- "source": "srd-5.2.1",
- "licence": "CC-BY-4.0",
- "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
- "provenance": {
-  "natural20_commit": "5b5a19adc91b4062b67a2b8c45ba5789a5082c28",
-  "exporter": "validation/export_content.py",
-  "files": {
-   "scenarios/general/campaign/game.yml": "d17569c7b7a99cfdedc84514d8c2bdaf4fafa9e690076e100d4748884d516361",
-   "templates/npcs/giant_badger.yml": "486a7cd8b8d0d6f6bc335297a58ec2b68cf45391c0d916f3af661750fc8dae42",
-   "templates/rulesets/5e-2024/npcs/giant_badger.yml": "e208ac84b1f2c184ffd4de6634b11568cb679c5be030c8e136767020a51812a8"
-  }
- },
- "side": "monsters",
- "name": "Giant Badger",
- "pc": false,
- "size": "medium",
- "tags": {
-  "undead": false,
-  "elf": false,
-  "object": false
- },
- "races": [
-  "beast"
- ],
- "ac": 13,
- "max_hp": 15,
- "speed": 30,
- "fly": false,
- "abilities": {
-  "str": 13,
-  "dex": 10,
-  "con": 17,
-  "int": 2,
-  "wis": 12,
-  "cha": 5
- },
- "proficiency_bonus": 2,
- "saves": {
-  "str": 1,
-  "dex": 0,
-  "con": 3,
-  "int": -4,
-  "wis": 1,
-  "cha": -3
- },
- "initiative": {
-  "bonus": 0,
-  "advantage": false
- },
- "melee_reach": 5,
- "damage": {
-  "resistances": [
-   "poison"
+  "schema": 1,
+  "id": "giant_badger",
+  "source": "srd-5.2.1",
+  "licence": "CC-BY-4.0",
+  "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
+  "provenance": {
+    "natural20_commit": "5b5a19adc91b4062b67a2b8c45ba5789a5082c28",
+    "exporter": "validation/export_content.py",
+    "files": {
+      "scenarios/general/campaign/game.yml": "d17569c7b7a99cfdedc84514d8c2bdaf4fafa9e690076e100d4748884d516361",
+      "templates/npcs/giant_badger.yml": "486a7cd8b8d0d6f6bc335297a58ec2b68cf45391c0d916f3af661750fc8dae42",
+      "templates/rulesets/5e-2024/npcs/giant_badger.yml": "e208ac84b1f2c184ffd4de6634b11568cb679c5be030c8e136767020a51812a8"
+    }
+  },
+  "side": "monsters",
+  "name": "Giant Badger",
+  "pc": false,
+  "size": "medium",
+  "tags": {
+    "undead": false,
+    "elf": false,
+    "object": false
+  },
+  "races": [
+    "beast"
   ],
-  "immunities": [],
-  "vulnerabilities": []
- },
- "condition_immunities": [],
- "passive_perception": 13,
- "skills": {
-  "medicine": 1,
-  "athletics": 1,
-  "acrobatics": 0
- },
- "darkvision": 60,
- "attacks": [
-  {
-   "name": "Bite",
-   "type": "melee_attack",
-   "range": 5,
-   "range_max": 5,
-   "to_hit": 3,
-   "damage": "2d4+1",
-   "damage_type": "piercing",
-   "ability": null,
-   "proficient": null,
-   "additional": [],
-   "on_hit": [],
-   "save_attack": null,
-   "multiattack_group": null,
-   "masteries": [],
-   "riders": []
-  }
- ],
- "inventory": {},
- "reactions": [],
- "multiattack": [],
- "expected_round_damage": {
+  "ac": 13,
+  "max_hp": 15,
+  "speed": 30,
+  "fly": false,
+  "abilities": {
+    "str": 13,
+    "dex": 10,
+    "con": 17,
+    "int": 2,
+    "wis": 12,
+    "cha": 5
+  },
+  "proficiency_bonus": 2,
+  "saves": {
+    "str": 1,
+    "dex": 0,
+    "con": 3,
+    "int": -4,
+    "wis": 1,
+    "cha": -3
+  },
+  "initiative": {
+    "bonus": 0,
+    "advantage": false
+  },
+  "melee_reach": 5,
+  "damage": {
+    "resistances": [
+      "poison"
+    ],
+    "immunities": [],
+    "vulnerabilities": []
+  },
+  "condition_immunities": [],
+  "passive_perception": 13,
+  "skills": {
+    "medicine": 1,
+    "athletics": 1,
+    "acrobatics": 0
+  },
+  "darkvision": 60,
   "attacks": [
-   [
-    3,
-    6.0
-   ]
+    {
+      "name": "Bite",
+      "type": "melee_attack",
+      "range": 5,
+      "range_max": 5,
+      "to_hit": 3,
+      "damage": "2d4+1",
+      "damage_type": "piercing",
+      "ability": null,
+      "proficient": null,
+      "additional": [],
+      "on_hit": [],
+      "save_attack": null,
+      "multiattack_group": null,
+      "masteries": [],
+      "riders": []
+    }
   ],
-  "count": 1
- },
- "traits": [],
- "features": [],
- "loadout": null,
- "classes": {},
- "spellcasting": null
+  "inventory": {},
+  "reactions": [],
+  "multiattack": [],
+  "expected_round_damage": {
+    "attacks": [
+      [
+        3,
+        6.0
+      ]
+    ],
+    "count": 1
+  },
+  "traits": [],
+  "features": [],
+  "loadout": null,
+  "classes": {},
+  "spellcasting": null,
+  "min_rule_version": 37
 }

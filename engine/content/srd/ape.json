@@ -1,130 +1,131 @@
 {
- "schema": 1,
- "id": "ape",
- "source": "srd-5.2.1",
- "licence": "CC-BY-4.0",
- "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
- "provenance": {
-  "natural20_commit": "5b5a19adc91b4062b67a2b8c45ba5789a5082c28",
-  "exporter": "validation/export_content.py",
-  "files": {
-   "scenarios/general/campaign/game.yml": "d17569c7b7a99cfdedc84514d8c2bdaf4fafa9e690076e100d4748884d516361",
-   "templates/npcs/ape.yml": "56d6b4d56db3c1366cee74cea4ccf9646b393d2067652756781426a4ce75e045",
-   "templates/rulesets/5e-2024/npcs/ape.yml": "c7dc357ca4477abef259821b13371894ff384b2ab1909b059f2f3f794f2a38ec"
-  }
- },
- "side": "monsters",
- "name": "Ape",
- "pc": false,
- "size": "medium",
- "tags": {
-  "undead": false,
-  "elf": false,
-  "object": false
- },
- "races": [
-  "beast"
- ],
- "ac": 12,
- "max_hp": 19,
- "speed": 30,
- "fly": false,
- "abilities": {
-  "str": 16,
-  "dex": 14,
-  "con": 14,
-  "int": 6,
-  "wis": 12,
-  "cha": 7
- },
- "proficiency_bonus": 2,
- "saves": {
-  "str": 3,
-  "dex": 2,
-  "con": 2,
-  "int": -2,
-  "wis": 1,
-  "cha": -2
- },
- "initiative": {
-  "bonus": 2,
-  "advantage": false
- },
- "melee_reach": 5,
- "damage": {
-  "resistances": [],
-  "immunities": [],
-  "vulnerabilities": []
- },
- "condition_immunities": [],
- "passive_perception": 13,
- "skills": {
-  "medicine": 1,
-  "athletics": 5,
-  "acrobatics": 2
- },
- "climb_speed": 30,
- "attacks": [
-  {
-   "name": "Fist",
-   "type": "melee_attack",
-   "range": 5,
-   "range_max": 5,
-   "to_hit": 5,
-   "damage": "1d4+3",
-   "damage_type": "bludgeoning",
-   "ability": null,
-   "proficient": null,
-   "additional": [],
-   "on_hit": [],
-   "save_attack": null,
-   "multiattack_group": 1,
-   "masteries": [],
-   "riders": []
+  "schema": 1,
+  "id": "ape",
+  "source": "srd-5.2.1",
+  "licence": "CC-BY-4.0",
+  "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
+  "provenance": {
+    "natural20_commit": "5b5a19adc91b4062b67a2b8c45ba5789a5082c28",
+    "exporter": "validation/export_content.py",
+    "files": {
+      "scenarios/general/campaign/game.yml": "d17569c7b7a99cfdedc84514d8c2bdaf4fafa9e690076e100d4748884d516361",
+      "templates/npcs/ape.yml": "56d6b4d56db3c1366cee74cea4ccf9646b393d2067652756781426a4ce75e045",
+      "templates/rulesets/5e-2024/npcs/ape.yml": "c7dc357ca4477abef259821b13371894ff384b2ab1909b059f2f3f794f2a38ec"
+    }
   },
-  {
-   "name": "Rock",
-   "type": "ranged_attack",
-   "range": 25,
-   "range_max": 50,
-   "to_hit": 5,
-   "damage": "2d6+3",
-   "damage_type": "bludgeoning",
-   "ability": null,
-   "proficient": null,
-   "additional": [],
-   "on_hit": [],
-   "save_attack": null,
-   "multiattack_group": null,
-   "masteries": [],
-   "riders": [],
-   "recharge": 6
-  }
- ],
- "inventory": {},
- "reactions": [],
- "multiattack": [
-  [
-   "Fist",
-   "Fist"
-  ]
- ],
- "expected_round_damage": {
-  "attacks": [
-   [
-    5,
-    5.5
-   ],
-   [
-    5,
-    10.0
-   ]
+  "side": "monsters",
+  "name": "Ape",
+  "pc": false,
+  "size": "medium",
+  "tags": {
+    "undead": false,
+    "elf": false,
+    "object": false
+  },
+  "races": [
+    "beast"
   ],
-  "count": 2
- },
- "traits": [],
- "features": [],
- "loadout": null,
- "classes": {},
- "spellcasting": null
+  "ac": 12,
+  "max_hp": 19,
+  "speed": 30,
+  "fly": false,
+  "abilities": {
+    "str": 16,
+    "dex": 14,
+    "con": 14,
+    "int": 6,
+    "wis": 12,
+    "cha": 7
+  },
+  "proficiency_bonus": 2,
+  "saves": {
+    "str": 3,
+    "dex": 2,
+    "con": 2,
+    "int": -2,
+    "wis": 1,
+    "cha": -2
+  },
+  "initiative": {
+    "bonus": 2,
+    "advantage": false
+  },
+  "melee_reach": 5,
+  "damage": {
+    "resistances": [],
+    "immunities": [],
+    "vulnerabilities": []
+  },
+  "condition_immunities": [],
+  "passive_perception": 13,
+  "skills": {
+    "medicine": 1,
+    "athletics": 5,
+    "acrobatics": 2
+  },
+  "climb_speed": 30,
+  "attacks": [
+    {
+      "name": "Fist",
+      "type": "melee_attack",
+      "range": 5,
+      "range_max": 5,
+      "to_hit": 5,
+      "damage": "1d4+3",
+      "damage_type": "bludgeoning",
+      "ability": null,
+      "proficient": null,
+      "additional": [],
+      "on_hit": [],
+      "save_attack": null,
+      "multiattack_group": 1,
+      "masteries": [],
+      "riders": []
+    },
+    {
+      "name": "Rock",
+      "type": "ranged_attack",
+      "range": 25,
+      "range_max": 50,
+      "to_hit": 5,
+      "damage": "2d6+3",
+      "damage_type": "bludgeoning",
+      "ability": null,
+      "proficient": null,
+      "additional": [],
+      "on_hit": [],
+      "save_attack": null,
+      "multiattack_group": null,
+      "masteries": [],
+      "riders": [],
+      "recharge": 6
+    }
+  ],
+  "inventory": {},
+  "reactions": [],
+  "multiattack": [
+    [
+      "Fist",
+      "Fist"
+    ]
+  ],
+  "expected_round_damage": {
+    "attacks": [
+      [
+        5,
+        5.5
+      ],
+      [
+        5,
+        10.0
+      ]
+    ],
+    "count": 2
+  },
+  "traits": [],
+  "features": [],
+  "loadout": null,
+  "classes": {},
+  "spellcasting": null,
+  "min_rule_version": 37
 }
