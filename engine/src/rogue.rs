@@ -514,7 +514,7 @@ impl Fight {
         let unit = &self.units[u];
         // Cunning Strike Withdraw immediate post-attack OA-free move window
         if unit.cunning_strike_withdraw_ft >= 5 {
-            for path in crate::batch::movement_paths_with_budget(self, u, 0, false, None, unit.cunning_strike_withdraw_ft) {
+            for path in crate::batch::movement_paths_with_budget(self, u, 0, false, None, unit.cunning_strike_withdraw_ft / 5) {
                 if path.len() >= 2 {
                     out.push(Act::CunningStrikeWithdraw(path));
                 }

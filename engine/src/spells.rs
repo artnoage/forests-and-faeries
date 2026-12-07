@@ -3004,14 +3004,14 @@ impl Fight {
                     items.push(Item::SpellMiss { t, save: None, save_info: None, atk_roll_fmt: atk_fmt });
                 }
             }
-            ScorchingRay if self.rule_version == 17 => {}
+            ScorchingRay if self.rule_version >= 17 => {}
             ChromaticOrb if self.rule_version >= 17 => {}
             _ => rerolled = self.resolve_sorcerer(u, c, &mut items, &mut rolls),
         }
         // `metamagic.finish`: disarm Heightened, spend Sorcery Points, Empowered rerolls
         self.heightened = None;
         if let Some(mm) = c.mm {
-            if mm == Mm::Empowered && (self.rule_version < 17 || c.spell != ChromaticOrb) {
+            if mm == Mm::Empowered && (self.rule_version < 17 || !matches!(c.spell, ChromaticOrb | ScorchingRay)) {
                 let dmgs: Vec<DmgRef> = items.iter().filter_map(|i| if let Item::RDamage(d) = i { Some(d.clone()) } else { None }).collect();
                 rerolled = self.empower(u, &dmgs, &mut rolls, ability_mod(self.units[u].t.abil[Ability::Cha.idx()]).max(1) as usize);
             }
@@ -3042,6 +3042,52 @@ impl Fight {
             let rays = ScorchingRays { caster: u, level: c.at_level, next: 1,
                 free: c.free, metamagic: c.mm, rerolls_left, paid_empowered: false };
             self.resolve_ray(u, c, rays);
+            return;
+        }
+        if self.rule_version >= 37 && c.spell == ScorchingRay {
+            // SRD 5.2.1 p. 161: resolve each ray sequentially so earlier damage/unconsciousness/death
+            // and Shield reactions take effect before subsequent rays roll.
+            let mut rerolls_left = if c.mm == Some(Mm::Empowered) {
+                ability_mod(self.units[u].t.abil[Ability::Cha.idx()]).max(1) as usize
+            } else { 0 };
+            let mut paid_empowered = false;
+            for &orig_t in &c.targets {
+                if self.units[u].dead() {
+                    break;
+                }
+                let mut t = orig_t;
+                if self.units[t].dead() {
+                    if let Some(new_t) = self.scorching_ray_retarget(u, t) {
+                        let old_name = self.units[t].prompt_name().to_string();
+                        self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
+                            src: u,
+                            tgt: new_t,
+                            message: format!("is targeted by a redirected Scorching Ray from {{src}} ({old_name} already fell)"),
+                        });
+                        t = new_t;
+                    }
+                }
+                let mut ray_items = Vec::new();
+                let mut ray_rolls = Vec::new();
+                let ray_cast = Cast { targets: vec![t], ..c.clone() };
+                self.resolve_sorcerer(u, &ray_cast, &mut ray_items, &mut ray_rolls);
+                if self.pending_decision.is_some() {
+                    return;
+                }
+                if rerolls_left > 0 {
+                    let dmgs: Vec<DmgRef> = ray_items.iter().filter_map(|i| if let Item::RDamage(d) = i { Some(d.clone()) } else { None }).collect();
+                    let used = self.empower(u, &dmgs, &mut ray_rolls, rerolls_left);
+                    rerolls_left -= used;
+                    if used > 0 && !paid_empowered && self.units[u].sorcery_points >= Mm::Empowered.cost() {
+                        self.units[u].sorcery_points -= Mm::Empowered.cost();
+                        paid_empowered = true;
+                    }
+                }
+                self.commit_spell_items(u, &ray_cast, ray_items, &mut ray_rolls, None);
+                if self.pending_decision.is_some() {
+                    return;
+                }
+            }
             return;
         }
         if self.rule_version >= 17 && c.spell == ChromaticOrb {

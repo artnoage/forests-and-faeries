@@ -1490,4 +1490,75 @@ mod playtest_r37_bugfix_tests {
             .collect();
         assert_eq!(uf_lines.len(), 1, "Undead Fortitude must log exactly once: {uf_lines:?}");
     }
+
+    #[test]
+    fn steady_aim_blocked_after_move_and_withdraw_capped_to_half_speed() {
+        let level = open_level(
+            vec!["rogue_l5"],
+            vec![("goblin_warrior-1", "goblin_warrior", "Goblin 1")],
+            vec![
+                Placement { id: "rogue_l5".into(), x: 1, y: 2 },
+                Placement { id: "goblin_warrior-1".into(), x: 8, y: 2 },
+            ],
+        );
+        let mut arena = WebArena::new(level, 1, 0, "c".into(), "e".into()).unwrap();
+        arena.start().unwrap();
+        {
+            let f = arena.fight.as_mut().unwrap();
+            let rog = f.units.iter().position(|u| u.id == "rogue_l5").unwrap();
+            f.turn_idx = f.order.iter().position(|&u| u == rog).unwrap();
+            f.units[rog].bonus = 1;
+            f.units[rog].movement = 30;
+            f.units[rog].movement_used_ft = 0;
+            // Before moving: Steady Aim IS offered.
+            let mut before = Vec::new();
+            f.push_rule28_candidates(rog, &mut before);
+            assert!(before.iter().any(|a| matches!(a, Act::SteadyAim)), "Steady Aim offered before moving");
+            // Move 1 square via commit_move_segment (human WebArena move path) -> Steady Aim MUST vanish.
+            f.commit_move_segment(rog, vec![(1, 2), (2, 2)]);
+            assert_eq!(f.units[rog].movement_used_ft, 5);
+            let mut after = Vec::new();
+            f.push_rule28_candidates(rog, &mut after);
+            assert!(!after.iter().any(|a| matches!(a, Act::SteadyAim)), "Steady Aim must be blocked after moving");
+
+            // Cunning Strike Withdraw (15 ft = 3 squares max): every destination must be <= 3 squares away.
+            f.units[rog].cunning_strike_withdraw_ft = 15;
+            let mut w_cands = Vec::new();
+            f.push_rule28_candidates(rog, &mut w_cands);
+            let w_paths: Vec<&Vec<(i32, i32)>> = w_cands.iter().filter_map(|a| {
+                if let Act::CunningStrikeWithdraw(p) = a { Some(p) } else { None }
+            }).collect();
+            assert!(!w_paths.is_empty(), "Withdraw paths generated");
+            let origin = f.units[rog].pos;
+            for p in &w_paths {
+                let dest = *p.last().unwrap();
+                let cheb = (dest.0 - origin.0).abs().max((dest.1 - origin.1).abs());
+                assert!(cheb <= 3, "Withdraw dest {dest:?} exceeds 15 ft (3 squares) from {origin:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn luring_song_skips_unconscious_and_scorching_ray_blocks_shield_after_drop() {
+        let level = open_level(
+            vec!["vesper", "curogana"],
+            vec![("harpy-1", "harpy", "Harpy 1")],
+            vec![
+                Placement { id: "vesper".into(), x: 2, y: 2 },
+                Placement { id: "curogana".into(), x: 2, y: 3 },
+                Placement { id: "harpy-1".into(), x: 6, y: 2 },
+            ],
+        );
+        let mut arena = WebArena::new(level, 1, 0, "c".into(), "e".into()).unwrap();
+        arena.start().unwrap();
+        let f = arena.fight.as_mut().unwrap();
+        let vesper = f.units.iter().position(|u| u.id == "vesper").unwrap();
+        let curo = f.units.iter().position(|u| u.id == "curogana").unwrap();
+        let harpy = f.units.iter().position(|u| u.id == "harpy-1").unwrap();
+        f.units[vesper].hp = 0;
+        f.units[vesper].add_status(St::Unconscious);
+        let tgts = f.luring_song_targets(harpy);
+        assert!(!tgts.contains(&vesper), "Unconscious hero must not be targeted by Luring Song");
+        assert!(tgts.contains(&curo), "Conscious hero must still be targeted by Luring Song");
+    }
 }

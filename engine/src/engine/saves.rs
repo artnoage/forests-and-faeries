@@ -793,8 +793,12 @@ impl Fight {
                 self.notes.stands += 1;
                 self.units[src].remove_status(St::Prone);
                 let cost = self.speed_of(src) / 2;
+                let rv37 = self.rule_version >= 37;
                 let u = &mut self.units[src];
                 u.movement = (u.movement - cost).max(0);
+                if rv37 && cost > 0 {
+                    u.movement_used_ft += cost;
+                }
             }
             Act::SecondWind => {
                 let die = self.units[src].t.second_wind_die;

@@ -180,6 +180,9 @@ impl Fight {
             self.units[src].tactical_shift_movement = 0;
             self.units[src].movement -= cost * 5;
         }
+        if self.rule_version >= 37 && cost > 0 {
+            self.units[src].movement_used_ft += cost * 5;
+        }
         let trail = &mut self.units[src].trail;
         for &p in &seg {
             if trail.last() != Some(&p) {
@@ -246,6 +249,9 @@ impl Fight {
             self.units[src].tactical_shift_movement = 0;
             self.units[src].movement -= cost * 5;
         }
+        if self.rule_version >= 37 && cost > 0 {
+            self.units[src].movement_used_ft += cost * 5;
+        }
         // the path starts on the mover's square
         let trail = &mut self.units[src].trail;
         for &p in &seg {
@@ -294,9 +300,6 @@ impl Fight {
         }
         let start_pos = self.units[src].pos;
         self.commit_move_segment(src, moves);
-        if self.rule_version >= 37 && self.units[src].pos != start_pos {
-            self.units[src].movement_used_ft += 5;
-        }
         if self.rule_version >= 37 && self.units[src].pos != start_pos {
             self.dispatch_ready_triggers("movement", src, Some(path));
             if self.pending_decision.is_none() {

@@ -1100,6 +1100,13 @@ impl Fight {
         }
         let (total, roll_fmt) = self.save_with_dc(tgt, Ability::Wis, dc, false, 0, true, true, false);
         let passed = total >= dc;
+        self.emit_web(crate::web_events::WebEv::LuringSongRepeatSave {
+            tgt,
+            harpy,
+            dc,
+            passed,
+            roll_fmt,
+        });
         if passed {
             self.end_lure(tgt);
             let until = self.gt() + 24 * 3600;
@@ -1108,13 +1115,6 @@ impl Fight {
                 None => self.units[tgt].luring_song_immune.push((harpy, until)),
             }
         }
-        self.emit_web(crate::web_events::WebEv::LuringSongRepeatSave {
-            tgt,
-            harpy,
-            dc,
-            passed,
-            roll_fmt,
-        });
     }
 
     /// `luring_song.on_damaged`: repeat WIS save on damage from any source other than the harpy.
@@ -1689,7 +1689,7 @@ impl Fight {
         let gt = self.gt();
         (0..self.units.len())
             .filter(|&o| {
-                if o == src || self.units[o].dead() {
+                if o == src || self.units[o].dead() || (self.rule_version >= 37 && self.units[o].unconscious()) {
                     return false;
                 }
                 if self.dist(src, o) * 5 > cfg.range {
