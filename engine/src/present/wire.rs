@@ -332,6 +332,7 @@ impl WebArena {
             let unit = &f.units[u];
             let mut conds: Vec<&str> = unit.statuses.iter().map(|s| s.name()).collect();
             if self.replay_version >= 19 && unit.poisoned() && !conds.contains(&"poisoned") { conds.push("poisoned"); }
+            if self.replay_version >= 40 && unit.aversion_to_fire_turns > 0 && !conds.contains(&"aversion_to_fire") { conds.push("aversion_to_fire"); }
             conds.sort_unstable();
             let mut uobj = json!({
                 "id": unit.id,
@@ -504,6 +505,7 @@ impl WebArena {
         let mut conds: Vec<&str> = unit.statuses.iter().map(|s| s.name()).collect();
         if self.replay_version >= 19 && unit.poisoned() && !conds.contains(&"poisoned") { conds.push("poisoned"); }
         if self.replay_version >= 19 && f.is_restrained(u) && !conds.contains(&"restrained") { conds.push("restrained"); }
+        if self.replay_version >= 40 && unit.aversion_to_fire_turns > 0 && !conds.contains(&"aversion_to_fire") { conds.push("aversion_to_fire"); }
         conds.sort_unstable();
 
         let mut m = Map::new();

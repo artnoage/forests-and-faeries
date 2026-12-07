@@ -383,6 +383,15 @@ impl WebArena {
                         self.push_log(&format!("{tname}'s Protection from Evil and Good wards off {condition} from {sname}."), "info", r);
                     }
                 }
+                WebEv::StatusEffectApplied { src, tgt, message } if self.replay_version >= 40 => {
+                    if !self.concealed_from_heroes(tgt) {
+                        let r = self.current_round();
+                        let tgt_name = self.unit_display_name(tgt).to_string();
+                        let src_name = if self.concealed_from_heroes(src) { "something unseen".to_string() } else { self.unit_display_name(src).to_string() };
+                        let resolved = message.replace("{src}", &src_name);
+                        self.push_log(&format!("{tgt_name} {resolved}."), "status", r);
+                    }
+                }
                 WebEv::RechargeRoll { src, ability, roll, min_roll, recharged } if self.replay_version >= 40 => {
                     if !self.concealed_from_heroes(src) {
                         let r = self.current_round();
@@ -1446,6 +1455,10 @@ impl WebArena {
                         let name = self.unit_display_name(u);
                         let outcome = if success { "succeeds and stays at 1 HP" } else { "fails" };
                         self.push_log(&format!("{name} {outcome} on Undead Fortitude (CON save {roll} vs DC {dc})."), "status", round);
+                    } else {
+                        let name = self.unit_display_name(u).to_string();
+                        let msg = if success { "keeps it standing at 1 HP" } else { "fails" };
+                        self.push_log(&format!("{name}'s Undead Fortitude {msg}."), "info", round);
                     }
                     if success {
                         let uid = self.fight.as_ref().unwrap().units[u].id.clone();
@@ -1462,9 +1475,6 @@ impl WebArena {
                         m.insert("target".into(), json!({"x": pos.0, "y": pos.1}));
                         self.push_effect(m);
                     }
-                    let name = self.unit_display_name(u).to_string();
-                    let msg = if success { "keeps it standing at 1 HP" } else { "fails" };
-                    self.push_log(&format!("{name}'s Undead Fortitude {msg}."), "info", round);
                 }
                 WebEv::StrengthDrain { attacker, target, src_pos, tgt_pos, drain, strength_before, died } => {
                     if self.replay_version >= 19 {

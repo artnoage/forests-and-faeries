@@ -1180,7 +1180,7 @@ impl Fight {
     }
 
     /// `monster_traits.trigger_death_burst` (Steam Mephit Death Burst).
-    pub(super) fn trigger_death_burst(&mut self, src: usize) {
+    pub(crate) fn trigger_death_burst(&mut self, src: usize) {
         let Some(db) = self.units[src].t.death_burst else { return };
         let origin = self.units[src].pos;
         let squares = self.squares_in_radius(origin, db.radius, false);

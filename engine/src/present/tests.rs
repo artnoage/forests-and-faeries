@@ -1227,3 +1227,267 @@ mod rule30_heightened_concealment_tests {
         assert!(!heightened_options.iter().any(|o| o.contains("Goblin 2")), "concealed Goblin 2 must NOT leak: {heightened_options:?}");
     }
 }
+
+mod playtest_r37_bugfix_tests {
+    use super::*;
+    use crate::content::{Dmg, SpellId};
+    use crate::reactions::{CuttingWordsOutcome, ReactionPref};
+    use crate::rogue::CunningStrike;
+    use crate::spells::Cast;
+    use crate::tape::Placement;
+
+    fn open_level(heroes: Vec<&str>, monsters: Vec<(&str, &str, &str)>, placements: Vec<Placement>) -> LevelInput {
+        LevelInput {
+            encounter_id: "playtest_r37_fix".into(),
+            preset_id: "test".into(),
+            theme: "mire".into(),
+            map_name: "Open Room".into(),
+            rows: vec![
+                "HHHHHHHHHH".into(),
+                "H........H".into(),
+                "H........H".into(),
+                "H........H".into(),
+                "H........H".into(),
+                "HHHHHHHHHH".into(),
+            ],
+            scene: json!({"props": []}),
+            level_view: json!({"id": "playtest_r37_fix", "preset": "test"}),
+            heroes: heroes.into_iter().map(String::from).collect(),
+            monsters: monsters.into_iter().map(|(a, b, c)| (a.into(), b.into(), c.into())).collect(),
+            suggested_placements: placements,
+            custom_heroes: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn cutting_words_never_prompts_on_allies_or_unpreventable_hits() {
+        let level = open_level(
+            vec!["vesper", "elion"],
+            vec![("goblin_warrior-1", "goblin_warrior", "Goblin 1")],
+            vec![
+                Placement { id: "vesper".into(), x: 2, y: 2 },
+                Placement { id: "elion".into(), x: 4, y: 2 },
+                Placement { id: "goblin_warrior-1".into(), x: 5, y: 2 },
+            ],
+        );
+        let mut arena = WebArena::new(level, 1, 0, "c".into(), "e".into()).unwrap();
+        arena.start().unwrap();
+        let f = arena.fight.as_mut().unwrap();
+        let vesper = f.units.iter().position(|u| u.id == "vesper").unwrap();
+        let elion = f.units.iter().position(|u| u.id == "elion").unwrap();
+        let goblin = f.units.iter().position(|u| u.id == "goblin_warrior-1").unwrap();
+        f.web_human_reactions = true;
+        f.units[vesper].reaction_pref = ReactionPref::Ask;
+        f.units[vesper].reaction = 1;
+        f.units[vesper].bardic_inspiration_count = 2;
+
+        // Ally Elion attacking Goblin must NEVER prompt Vesper!
+        assert!(matches!(
+            f.try_cutting_words_attack_ex(elion, goblin, 16, 15, false),
+            CuttingWordsOutcome::None
+        ));
+        assert!(f.pending_decision.is_none());
+
+        // Ally Elion rolling damage against Goblin must NEVER prompt Vesper!
+        assert!(matches!(
+            f.try_cutting_words_damage_roll_ex(elion, 10, &[(goblin, false)]),
+            CuttingWordsOutcome::None
+        ));
+        assert!(f.pending_decision.is_none());
+
+        // Enemy hitting ally by >= 6 (cannot turn into miss with -1d6) must NOT prompt!
+        assert!(matches!(
+            f.try_cutting_words_attack_ex(goblin, elion, 22, 16, false),
+            CuttingWordsOutcome::None
+        ));
+        assert!(f.pending_decision.is_none());
+
+        // Enemy hitting ally within 0..5 of AC MUST prompt Vesper!
+        assert!(matches!(
+            f.try_cutting_words_attack_ex(goblin, elion, 20, 16, false),
+            CuttingWordsOutcome::Pending
+        ));
+        assert!(f.pending_decision.is_some());
+    }
+
+    #[test]
+    fn cunning_strike_withdraw_grants_move_even_on_killing_blow() {
+        let level = open_level(
+            vec!["rogue_l5", "guy"],
+            vec![("homunculus-1", "homunculus", "Homunculus 1")],
+            vec![
+                Placement { id: "rogue_l5".into(), x: 3, y: 2 },
+                Placement { id: "guy".into(), x: 4, y: 3 },
+                Placement { id: "homunculus-1".into(), x: 4, y: 2 },
+            ],
+        );
+        let mut arena = WebArena::new(level, 1, 0, "c".into(), "e".into()).unwrap();
+        arena.start().unwrap();
+        let f = arena.fight.as_mut().unwrap();
+        let naniya = f.units.iter().position(|u| u.id == "rogue_l5").unwrap();
+        let hom = f.units.iter().position(|u| u.id == "homunculus-1").unwrap();
+        f.units[hom].hp = 1;
+        f.take_damage(hom, 50, Dmg::Piercing, false, None, Some(naniya));
+        assert!(f.units[hom].dead());
+        // Directly verify apply_cunning_strike(Withdraw) grants half speed even when target is dead.
+        f.apply_cunning_strike(naniya, hom, CunningStrike::Withdraw);
+        assert_eq!(f.units[naniya].cunning_strike_withdraw_ft, 15);
+    }
+
+    #[test]
+    fn wild_shape_and_revert_adjust_mid_turn_movement_budget() {
+        let level = open_level(
+            vec!["druid_l4"],
+            vec![("goblin_warrior-1", "goblin_warrior", "Goblin 1")],
+            vec![
+                Placement { id: "druid_l4".into(), x: 2, y: 2 },
+                Placement { id: "goblin_warrior-1".into(), x: 7, y: 2 },
+            ],
+        );
+        let mut arena = WebArena::new(level, 1, 0, "c".into(), "e".into()).unwrap();
+        arena.start().unwrap();
+        let f = arena.fight.as_mut().unwrap();
+        let iak = f.units.iter().position(|u| u.id == "druid_l4").unwrap();
+        f.units[iak].movement = 20; // e.g., already walked 10 ft of 30 ft speed
+        f.units[iak].bonus = 1;
+        let wolf_idx = f.units[iak].t.wild_shape_forms.iter().position(|s| s == "wolf").unwrap();
+        f.do_wild_shape(iak, wolf_idx);
+        assert_eq!(f.units[iak].movement, 30, "30->40 ft Wolf should add +10 ft remaining movement");
+        // Spend 25 ft in Wolf form (leaving 5 ft), then revert to 30 ft humanoid -> clamps to 0 ft
+        f.units[iak].movement = 5;
+        f.units[iak].bonus = 1;
+        f.do_revert_wild_shape(iak, true);
+        assert_eq!(f.units[iak].movement, 0, "40->30 ft revert with 5 ft left must clamp to 0 ft");
+    }
+
+    #[test]
+    fn harpy_luring_song_offers_forced_step_and_blocks_end_turn() {
+        let level = open_level(
+            vec!["vesper"],
+            vec![("harpy-1", "harpy", "Harpy 1")],
+            vec![
+                Placement { id: "vesper".into(), x: 1, y: 2 },
+                Placement { id: "harpy-1".into(), x: 6, y: 2 },
+            ],
+        );
+        let mut arena = WebArena::new(level, 1, 0, "c".into(), "e".into()).unwrap();
+        arena.start().unwrap();
+        {
+            let f = arena.fight.as_mut().unwrap();
+            let vesper = f.units.iter().position(|u| u.id == "vesper").unwrap();
+            let harpy = f.units.iter().position(|u| u.id == "harpy-1").unwrap();
+            f.turn_idx = f.order.iter().position(|&u| u == vesper).unwrap();
+            f.units[vesper].movement = 30;
+            let obj = f.new_obj(
+                SpellId::CharmMonster,
+                crate::effects::ObjKind::LuringSong { dc: 11 },
+                harpy,
+                Vec::new(),
+                true,
+            );
+            f.concentration_on(harpy, obj);
+            f.apply_lure(vesper, harpy, 11);
+        }
+        arena.cache_revision = None;
+        let st = arena.state();
+        let moves: Vec<_> = st["actions"].as_array().unwrap().iter().filter(|a| a["category"] == "move").collect();
+        assert_eq!(moves.len(), 1, "lured hero must be offered exactly the forced step toward Harpy");
+        assert!(moves[0]["x"].as_i64().unwrap() > 1, "forced step must move toward Harpy");
+        assert!(arena.end_turn().is_err(), "end_turn must be blocked while forced lure step remains");
+    }
+
+    #[test]
+    fn magic_missile_defers_death_burst_until_all_darts_land() {
+        let level = open_level(
+            vec!["curogana"],
+            vec![("steam_mephit-1", "steam_mephit", "Steam Mephit 1")],
+            vec![
+                Placement { id: "curogana".into(), x: 2, y: 2 },
+                Placement { id: "steam_mephit-1".into(), x: 3, y: 2 },
+            ],
+        );
+        let mut arena = WebArena::new(level, 1, 0, "c".into(), "e".into()).unwrap();
+        arena.start().unwrap();
+        let (curo, mephit) = {
+            let f = arena.fight.as_mut().unwrap();
+            let c = f.units.iter().position(|u| u.id == "curogana").unwrap();
+            let m = f.units.iter().position(|u| u.id == "steam_mephit-1").unwrap();
+            f.units[m].hp = 5; // dies by dart 2
+            f.turn_idx = f.order.iter().position(|&u| u == c).unwrap();
+            f.units[c].action = 1;
+            f.units[c].slots[1] = 2;
+            (c, m)
+        };
+        let cast = Cast {
+            spell: SpellId::MagicMissile,
+            at_level: 1,
+            free: false,
+            targets: vec![mephit, mephit, mephit],
+            multi: false,
+            point: None,
+            mm: None,
+            heightened_target: None,
+            dt: None,
+            cmd: None,
+            hex_ability: None,
+        };
+        arena.fight.as_mut().unwrap().do_spell(curo, &cast);
+        let evs = arena.fight.as_mut().unwrap().take_web_events();
+        let mm_indices: Vec<usize> = evs.iter().enumerate().filter_map(|(i, e)| {
+            matches!(e, crate::web_events::WebEv::AttackOutcome { attack_name, .. } if *attack_name == "spell.magic_missile").then_some(i)
+        }).collect();
+        let db_idx = evs.iter().position(|e| matches!(e, crate::web_events::WebEv::DeathBurstUse { .. })).expect("DeathBurstUse fired");
+        assert_eq!(mm_indices.len(), 3, "all 3 darts emitted");
+        assert!(db_idx > *mm_indices.last().unwrap(), "Death Burst must fire AFTER all 3 simultaneous darts: mm={mm_indices:?}, db={db_idx}");
+    }
+
+    #[test]
+    fn undead_fortitude_logs_once_and_aversion_to_fire_exposed() {
+        let level = open_level(
+            vec!["curogana"],
+            vec![
+                ("zombie-1", "zombie", "Zombie 1"),
+                ("flesh_golem-1", "flesh_golem", "Flesh Golem 1"),
+            ],
+            vec![
+                Placement { id: "curogana".into(), x: 1, y: 2 },
+                Placement { id: "zombie-1".into(), x: 3, y: 2 },
+                Placement { id: "flesh_golem-1".into(), x: 5, y: 2 },
+            ],
+        );
+        let mut arena = WebArena::new(level, 1, 0, "c".into(), "e".into()).unwrap();
+        arena.start().unwrap();
+        {
+            let f = arena.fight.as_mut().unwrap();
+            let curo = f.units.iter().position(|u| u.id == "curogana").unwrap();
+            let golem = f.units.iter().position(|u| u.id == "flesh_golem-1").unwrap();
+            f.take_damage(golem, 4, Dmg::Fire, false, None, Some(curo));
+        }
+        let evs = arena.fight.as_mut().unwrap().take_web_events();
+        arena.process_non_action_events(evs);
+        let st = arena.state();
+        let golem_u = st["units"].as_array().unwrap().iter().find(|u| u["id"] == "flesh_golem-1").unwrap();
+        let conds: Vec<&str> = golem_u["conditions"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        assert!(conds.contains(&"aversion_to_fire"), "aversion_to_fire must be in conditions: {conds:?}");
+        let log_texts: Vec<&str> = st["log"].as_array().unwrap().iter().filter_map(|e| e["text"].as_str()).collect();
+        assert!(log_texts.iter().any(|t| t.contains("Aversion to Fire")), "Aversion to Fire log missing: {log_texts:?}");
+
+        // Verify Undead Fortitude logs exactly once (not duplicated)
+        let curo = arena.fight.as_ref().unwrap().units.iter().position(|u| u.id == "curogana").unwrap();
+        {
+            let f = arena.fight.as_mut().unwrap();
+            let z = f.units.iter().position(|u| u.id == "zombie-1").unwrap();
+            f.emit_web(crate::web_events::WebEv::UndeadFortitude {
+                u: z, pos: (3, 2), success: false, roll: "d20(5) + 3 = 8".into(), dc: 17,
+            });
+        }
+        let evs2 = arena.fight.as_mut().unwrap().take_web_events();
+        let _ = arena.process_action_events(curo, &Act::Dodge, None, evs2, false);
+        let st2 = arena.state();
+        let uf_lines: Vec<&str> = st2["log"].as_array().unwrap().iter()
+            .filter_map(|e| e["text"].as_str())
+            .filter(|t| t.contains("Undead Fortitude"))
+            .collect();
+        assert_eq!(uf_lines.len(), 1, "Undead Fortitude must log exactly once: {uf_lines:?}");
+    }
+}

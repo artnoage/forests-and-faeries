@@ -1055,7 +1055,8 @@ impl Fight {
             } else {
                 0
             };
-            let raw_total = weapon_amount + sneak_damage + rider_total;
+            let base_before = weapon_amount + sneak_damage;
+            let raw_total = base_before + rider_total;
             match self.try_uncanny_dodge_ex(src, tgt, raw_total) {
                 crate::reactions::UncannyOutcome::Pending => return,
                 crate::reactions::UncannyOutcome::Yes => {
@@ -1071,7 +1072,7 @@ impl Fight {
                         } else {
                             0
                         };
-                        uncanny_before = Some(raw_before);
+                        uncanny_before = Some(base_before);
                         self.emit_web(crate::web_events::WebEv::UncannyDodge {
                             tgt,
                             src,
@@ -1332,6 +1333,13 @@ impl Fight {
         if self.rule_version >= 37 {
             self.r37_record_horde_breaker_attack(src, tgt, atk, reaction, self.r37_in_horde_breaker);
         }
+        if self.rule_version >= 37 {
+            if let Some(cs) = applied_cunning_strike {
+                // SRD 5.2.1 p. 63: Cunning Strike Withdraw applies to the Rogue even when the attack kills the target
+                // (Trip and Poison guard `self.units[tgt].dead()` internally).
+                self.apply_cunning_strike(src, tgt, cs);
+            }
+        }
         if self.rule_version >= 37 && !self.units[tgt].dead() {
             let dealt = mastery_damage_dealt > 0;
             if dealt && def.vex {
@@ -1340,9 +1348,6 @@ impl Fight {
             }
             if dealt && def.slow {
                 self.units[tgt].mastery_slow_from = Some(src);
-            }
-            if let Some(cs) = applied_cunning_strike {
-                self.apply_cunning_strike(src, tgt, cs);
             }
             if let Some(dc) = def.homunculus_bite_dc {
                 self.apply_homunculus_bite(src, tgt, dc);
@@ -1471,6 +1476,11 @@ impl Fight {
                 HitEffect::AutoProne => {
                     if !self.units[tgt].dead() && !self.units[tgt].t.immune_prone && !self.units[tgt].has(St::Prone) {
                         self.knock_prone(tgt);
+                        self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
+                            src,
+                            tgt,
+                            message: "is knocked Prone".to_string(),
+                        });
                     }
                 }
                 HitEffect::ConsumeLife { heal_die } => {
@@ -1929,6 +1939,11 @@ impl Fight {
             if dt == Dmg::Fire && t.aversion_to_fire {
                 let own_turn = self.started && !self.order.is_empty() && self.current() == u;
                 self.units[u].aversion_to_fire_turns = if own_turn { 2 } else { 1 };
+                self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
+                    src: attacker.unwrap_or(u),
+                    tgt: u,
+                    message: "suffers Aversion to Fire (Disadvantage on attacks and ability checks until the end of its next turn)".to_string(),
+                });
             }
         }
         if self.units[u].hp <= 0 && total > 0 && !already_down {
@@ -2165,7 +2180,13 @@ impl Fight {
         }
         self.end_rage_if_incapacitated(u);
         if self.units[u].t.death_burst.is_some() {
-            self.trigger_death_burst(u);
+            if self.defer_death_bursts {
+                if !self.deferred_death_bursts.contains(&u) {
+                    self.deferred_death_bursts.push(u);
+                }
+            } else {
+                self.trigger_death_burst(u);
+            }
         }
         let unit = &mut self.units[u];
         unit.do_prone();

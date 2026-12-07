@@ -819,8 +819,12 @@ impl WebArena {
                 return Err("Choose a target for the next Scorching Ray.".to_string());
             }
             if self.replay_version >= 40 {
-                if let Some(msg) = f.command_blocks_end_turn(self.acting_unit(f)) {
+                let actor = self.acting_unit(f);
+                if let Some(msg) = f.command_blocks_end_turn(actor) {
                     return Err(msg.to_string());
+                }
+                if f.units[actor].incapacitated() && f.lure_step(actor).is_some() {
+                    return Err("Lured by Luring Song: you must move toward the harpy before ending your turn.".to_string());
                 }
             }
         }

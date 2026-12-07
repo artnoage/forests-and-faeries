@@ -778,6 +778,10 @@ pub struct Fight {
     /// Rule >= 26 pooled Concentration damage per weapon hit, flushed at the
     /// end of the attack's commit: (pool id, the concentrating creature, damage).
     pub(crate) pending_concentration: Vec<(u32, usize, i32)>,
+    /// Simultaneous multi-dart spells (Magic Missile, SRD 5.2.1 p. 149) defer Death Burst
+    /// until all darts resolve so an early dart's explosion never interrupts later darts.
+    pub(crate) defer_death_bursts: bool,
+    pub(crate) deferred_death_bursts: Vec<usize>,
     pub(crate) next_concentration_pool: u32,
     /// Optional presentation event sink (`Some` only in `present::WebArena`).
     pub web_events: Option<Vec<crate::web_events::WebEv>>,
@@ -1065,6 +1069,8 @@ impl Fight {
             move_cache: Default::default(),
             notes: Notes::default(),
             pending_concentration: Vec::new(),
+            defer_death_bursts: false,
+            deferred_death_bursts: Vec::new(),
             next_concentration_pool: 0,
             web_events: None,
             web_replay_version: 0,

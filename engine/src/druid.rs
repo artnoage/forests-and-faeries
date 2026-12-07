@@ -227,9 +227,14 @@ impl Fight {
             None => return,
         };
         let orig_t = self.units[src].t.clone();
+        let old_speed = self.speed_of(src);
         let druid_level = orig_t.druid_level.max(2);
         let merged = merge_wild_shape_template(&orig_t, &beast_t);
         self.units[src].t = merged;
+        let new_speed = self.speed_of(src);
+        if self.rule_version >= 37 && new_speed != old_speed {
+            self.units[src].movement = (self.units[src].movement + new_speed - old_speed).max(0);
+        }
         self.units[src].bonus = (self.units[src].bonus - 1).max(0);
         if self.units[src].temp_hp < druid_level {
             self.units[src].temp_hp = druid_level;
@@ -261,7 +266,12 @@ impl Fight {
             Some(o) => o.orig_t,
             None => return,
         };
+        let old_speed = self.speed_of(src);
         self.units[src].t = orig_t;
+        let new_speed = self.speed_of(src);
+        if self.rule_version >= 37 && new_speed != old_speed {
+            self.units[src].movement = (self.units[src].movement + new_speed - old_speed).max(0);
+        }
         if consume_bonus {
             self.units[src].bonus = (self.units[src].bonus - 1).max(0);
         }

@@ -3160,8 +3160,15 @@ impl Fight {
         }
         let mut cw_checked = vec![false; rolls.len()];
         let mut hs = HitState::default();
+        let prev_defer = self.defer_death_bursts;
+        if c.spell == MagicMissile && self.rule_version >= 37 {
+            self.defer_death_bursts = true;
+        }
         for item in items {
-            if self.pending_decision.is_some() { return; }
+            if self.pending_decision.is_some() {
+                self.defer_death_bursts = prev_defer;
+                return;
+            }
             match item {
                 Item::Damage { t, amount, halved, dt, crit, save, save_info, atk_roll_fmt, dmg_roll_fmt } => {
                     self.spell_damage_with_web(
@@ -3730,6 +3737,13 @@ impl Fight {
                     self.concentration_on(u, obj);
                     self.register_effect(t, EffKey::ProtectionFromEnergy, obj, Some(3600));
                 }
+            }
+        }
+        self.defer_death_bursts = prev_defer;
+        if !self.defer_death_bursts && !self.deferred_death_bursts.is_empty() {
+            let pending = std::mem::take(&mut self.deferred_death_bursts);
+            for victim in pending {
+                self.trigger_death_burst(victim);
             }
         }
     }

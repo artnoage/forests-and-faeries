@@ -113,7 +113,8 @@ impl WebArena {
             raw_cands.extend(f_ref.ray_choices(actor, rays).into_iter()
                 .map(|act| HumanCandidate { act, exhale_aim: None }));
         } else if incap {
-            if let Some(step) = self.fight.as_mut().unwrap().flee_step(actor) {
+            let f_mut = self.fight.as_mut().unwrap();
+            if let Some(step) = f_mut.flee_step(actor).or_else(|| f_mut.lure_step(actor)) {
                 raw_cands.push(HumanCandidate { act: Act::Move(step), exhale_aim: None });
             }
         } else {

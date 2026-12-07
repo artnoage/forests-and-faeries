@@ -243,7 +243,7 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
                     "improved_critical" => "Your weapon attacks and Unarmed Strikes score a Critical Hit on a natural 19 or 20.",
                     _ if replay_version < 40 => "",
                     "bardic_inspiration" => "Bonus Action (3 uses, Long Rest): grant an ally within 60 ft a d6 die for 1 hour. Auto-triggers when the ally misses an attack or fails a saving throw by 1–6.",
-                    "cutting_words" => "College of Lore Reaction (spends 1 Bardic Inspiration die): subtract 1d6 from an enemy within 60 ft. Auto-triggers when a non-critical enemy hit beats AC by 0–5 (so 1–6 can turn it into a miss) or deals 8+ / lethal damage to an ally.",
+                    "cutting_words" => "College of Lore Reaction (spends 1 Bardic Inspiration die): subtract 1d6 from an enemy within 60 ft. Prompts when a non-critical enemy hit against an ally can be turned into a miss (beats AC by 0–5), or when an enemy rolls damage against an ally (or an enemy check can be turned into a failure).",
                     "expertise" => "Double your Proficiency Bonus for Perception and Stealth.",
                     "jack_of_all_trades" => "Add half your Proficiency Bonus (+1) to ability checks you aren't proficient in (does not apply to Initiative).",
                     "college_of_lore" => "Your Bard subclass is College of Lore.",

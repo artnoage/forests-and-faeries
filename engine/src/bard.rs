@@ -290,10 +290,9 @@ impl Fight {
                 let die = b.t.bardic_inspiration_die;
                 let max_sub = die.count * die.sides + die.modifier;
                 let interactive_ask = self.is_interactive_reactor(bard) && pref == ReactionPref::Ask;
-                if !interactive_ask {
-                    if !self.opposing(bard, attacker) || !self.allies(bard, tgt) || total - max_sub >= ac {
-                        continue;
-                    }
+                // Never ask or auto-trigger Cutting Words against allies or on hits that -max_die cannot flip to a miss.
+                if !self.opposing(bard, attacker) || !self.allies(bard, tgt) || total - max_sub >= ac {
+                    continue;
                 }
                 if let Some(rep) = self.take_replayed_reply(bard, "cutting_words_attack") {
                     if rep == "decline" {
@@ -426,10 +425,9 @@ impl Fight {
                 let die = b.t.bardic_inspiration_die;
                 let max_sub = die.count * die.sides + die.modifier;
                 let interactive_ask = self.is_interactive_reactor(bard) && pref == ReactionPref::Ask;
-                if !interactive_ask {
-                    if !self.opposing(bard, roller) || total - max_sub >= threshold {
-                        continue;
-                    }
+                // Never ask or auto-trigger Cutting Words against allies or on checks that -max_die cannot turn into failure.
+                if !self.opposing(bard, roller) || total - max_sub >= threshold {
+                    continue;
                 }
                 if let Some(rep) = self.take_replayed_reply(bard, "cutting_words_check") {
                     if rep == "decline" {
@@ -549,12 +547,15 @@ impl Fight {
                 && self.web_human_reactions
                 && self.is_interactive_reactor(bard)
                 && self.effective_reaction_pref(bard) == ReactionPref::Ask;
+            if !self.opposing(bard, attacker) {
+                continue;
+            }
             let focus_tgt = if interactive_ask {
-                targets[0].0
-            } else {
-                if !self.opposing(bard, attacker) {
+                let Some((ft, _)) = targets.iter().copied().find(|&(tgt, _)| self.allies(bard, tgt)) else {
                     continue;
-                }
+                };
+                ft
+            } else {
                 let max_sub = die.count * die.sides + die.modifier;
                 let reduced_raw = (raw_damage - max_sub).max(0);
                 let saved_ally = targets.iter().copied().find(|&(tgt, halved)| {
