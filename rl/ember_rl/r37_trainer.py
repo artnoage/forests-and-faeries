@@ -298,14 +298,23 @@ class R37Trainer(GeneralTrainer):
             roots.append(Root(slot=g, team=team, logits=logits[p, :legal[p]], value=float(values[p]),
                               round=info['round'], actor=info['actor'], potential=info['potential'],
                               models=models, controllers=controllers,
-                              kinds=part['cand_kind'][p, :legal[p]]))
-        results = la.search(roots, explore=True)
+                              kinds=part['cand_ids'][p, :legal[p], 0]))
+        results = la.search(self.env, roots, explore=True)
+        self._searched = True
         out = {}
         for j, res in zip(pick, results, strict=True):
             if res.searched:
                 out[j] = res
                 self.search_counts[f'searched_{team}'] += 1
         return out
+
+    def complete(self, g, slot_state, team, info, next_value, terminal=False):
+        tact_row = slot_state['pending'][team].get('tactical_row', -1) if team in slot_state['pending'] else -1
+        super().complete(g, slot_state, team, info, next_value, terminal=terminal)
+        if tact_row >= 0:
+            key = (g, team, slot_state['episode'])
+            if key in self.streams and self.streams[key]:
+                self.streams[key][-1]['tactical_row'] = tact_row
 
     # ---- Batch decision + optional Rust tactical expert labels ----
 
@@ -434,14 +443,18 @@ class R37Trainer(GeneralTrainer):
                     tidx = (tidx.pin_memory() if pin else tidx).to(device, non_blocking=True)
                     logits, values = model(batch, check=False)
                     tgt = on_dev_tact[tidx]
-                    valid = (tgt >= 0) & (tgt < logits.shape[1])
+                    safe_logits = logits.float().masked_fill(~batch['cand_mask'], -1e9)
+                    tgt_c = tgt.clamp(0, logits.shape[1] - 1)
+                    legal_tgt = batch['cand_mask'].gather(1, tgt_c[:, None]).squeeze(1)
+                    valid = (tgt >= 0) & (tgt < logits.shape[1]) & legal_tgt
                     if bool(valid.any()):
-                        ce = F.cross_entropy(logits[valid], tgt[valid])
-                        acc = (logits[valid].argmax(dim=-1) == tgt[valid]).float().mean()
+                        lp_v = F.log_softmax(safe_logits[valid], dim=-1)
+                        ce = -lp_v.gather(1, tgt_c[valid, None]).squeeze(1).mean()
+                        acc = (safe_logits[valid].argmax(dim=-1) == tgt_c[valid]).float().mean()
                     else:
-                        ce = logits.sum() * 0.0
-                        acc = logits.sum() * 0.0
-                    vloss = 0.5 * (values - on_dev_ret[tidx]).square().mean()
+                        ce = torch.zeros((), device=device)
+                        acc = torch.zeros((), device=device)
+                    vloss = 0.5 * (values.float() - on_dev_ret[tidx]).square().mean()
                     loss = ce + args.value_coef * vloss
                     w = len(chunk) / len(idx)
                     (loss * w).backward()
@@ -455,7 +468,7 @@ class R37Trainer(GeneralTrainer):
         model.eval()
         self.updates[team] += 1
         row = dict(type='update', mode='bc_warmup', team=team, update=self.updates[team],
-                   decisions=self.decisions[team], samples=len(samples), explained_variance=round(float(ev), 4),
+                   decisions=dict(self.decisions), samples=len(samples), explained_variance=round(float(ev), 4),
                    seconds=round(time.time() - started, 3))
         for k in metrics[0]:
             row[k] = round(float(np.mean([m[k] for m in metrics])), 5)
@@ -468,11 +481,9 @@ class R37Trainer(GeneralTrainer):
             self.policies.optimizer[team] = torch.optim.Adam(model.parameters(), lr=args.lr, eps=1e-5)
             self.policies.snapshot(team, f'{team}-bc')
             self.log_row(dict(type='bc_complete', team=team, update=self.updates[team],
-                              decisions=self.decisions[team], bc_acc=row['bc_acc']), f'BC_DONE {team}')
-            if all(self._bc_done.values()):
+                              decisions=dict(self.decisions), bc_acc=row['bc_acc']), f'BC_DONE {team}')
+            if all(self._bc_done.values()) and not self.eval_queue and not self.eval_rounds:
                 self.schedule_eval()
-        self.maybe_eval()
-        self.maybe_checkpoint()
 
     def _ppo_with_tactical_bc_update(self, team, bc_coef: float):
         """Standard GeneralTrainer PPO update + decaying online Tactical AI CE regularization."""
@@ -542,13 +553,17 @@ class R37Trainer(GeneralTrainer):
                                                     values, on_dev['returns'][tidx], ent, clip=args.clip,
                                                     vf=args.value_coef, ent=args.entropy_coef, validate=False)
                     tgt = on_dev['tact'][tidx]
-                    valid = (tgt >= 0) & (tgt < logits.shape[1])
+                    safe_logits = logits.float().masked_fill(~batch['cand_mask'], -1e9)
+                    tgt_c = tgt.clamp(0, logits.shape[1] - 1)
+                    legal_tgt = batch['cand_mask'].gather(1, tgt_c[:, None]).squeeze(1)
+                    valid = (tgt >= 0) & (tgt < logits.shape[1]) & legal_tgt
                     if bool(valid.any()):
-                        tce = F.cross_entropy(logits[valid], tgt[valid])
-                        tacc = (logits[valid].argmax(dim=-1) == tgt[valid]).float().mean()
+                        lp_v = F.log_softmax(safe_logits[valid], dim=-1)
+                        tce = -lp_v.gather(1, tgt_c[valid, None]).squeeze(1).mean()
+                        tacc = (safe_logits[valid].argmax(dim=-1) == tgt_c[valid]).float().mean()
                     else:
-                        tce = logits.sum() * 0.0
-                        tacc = logits.sum() * 0.0
+                        tce = torch.zeros((), device=device)
+                        tacc = torch.zeros((), device=device)
                     loss = loss + bc_coef * tce
                     detail['tactical_ce'] = tce.detach()
                     detail['tactical_acc'] = tacc.detach()
@@ -577,7 +592,7 @@ class R37Trainer(GeneralTrainer):
 
         model.eval()
         self.updates[team] += 1
-        row = dict(type='update', team=team, update=self.updates[team], decisions=self.decisions[team],
+        row = dict(type='update', team=team, update=self.updates[team], decisions=dict(self.decisions),
                    samples=len(samples), explained_variance=round(float(ev), 4),
                    tactical_bc_coef=round(bc_coef, 5), seconds=round(time.time() - started, 3))
         for k in metrics[0]:
@@ -585,8 +600,6 @@ class R37Trainer(GeneralTrainer):
         self.log_row(row, f'UPD {team}')
         if self.args.snapshot_every > 0 and self.updates[team] % self.args.snapshot_every == 0:
             self.policies.snapshot(team, f'{team}-u{self.updates[team]}')
-        self.maybe_eval()
-        self.maybe_checkpoint()
 
 
 if __name__ == '__main__':
