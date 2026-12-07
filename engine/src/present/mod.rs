@@ -217,6 +217,7 @@ pub struct WebArena {
     roster_by_id: HashMap<String, usize>,
     placements: Vec<Placement>,
     monster_control: String, // "ai" | "manual"
+    monster_ai: String,      // "native" | "tactical" | "tactical_preview"
     in_setup: bool,
     pub finished: bool,
     pub winner: Option<String>,

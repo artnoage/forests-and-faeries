@@ -20,7 +20,6 @@
       "roster": [
         "harpy",
         "harpy",
-        "harpy",
         "steam_mephit",
         "steam_mephit",
         "giant_wasp"
@@ -45,10 +44,6 @@
         "harpy-2": [
           11,
           5
-        ],
-        "harpy-3": [
-          13,
-          7
         ],
         "steam_mephit-1": [
           12,
@@ -116,9 +111,7 @@
       "roster": [
         "green_hag",
         "sea_hag",
-        "sea_hag",
-        "harpy",
-        "bugbear_warrior"
+        "harpy"
       ],
       "placements": {
         "chruna": [
@@ -141,17 +134,9 @@
           11,
           5
         ],
-        "sea_hag-2": [
-          13,
-          7
-        ],
         "harpy-1": [
           12,
           3
-        ],
-        "bugbear_warrior-1": [
-          12,
-          7
         ]
       },
       "variant_of": "mire_crossing/l3_coven_and_wisps",
@@ -198,7 +183,7 @@
       "name": "Lanterns in the Mire",
       "difficulty": "Easy",
       "hero_level": 3,
-      "blurb": "Two invisible Will-o'-Wisps drift over the dark fen beside a sea hag and a harpy \u2014 combine Vesper's Faerie Fire and Curogana's See Invisibility.",
+      "blurb": "Two invisible Will-o'-Wisps drift over the dark fen beside a sea hag and a harpy — combine Vesper's Faerie Fire and Curogana's See Invisibility.",
       "party": [
         "guy",
         "curogana",

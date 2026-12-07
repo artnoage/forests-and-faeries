@@ -25,12 +25,6 @@
         "animated_armor",
         "animated_armor",
         "animated_armor",
-        "animated_armor",
-        "homunculus",
-        "homunculus",
-        "homunculus",
-        "homunculus",
-        "homunculus",
         "homunculus",
         "homunculus",
         "homunculus"
@@ -80,10 +74,6 @@
           6,
           4
         ],
-        "animated_armor-4": [
-          10,
-          4
-        ],
         "homunculus-1": [
           2,
           2
@@ -95,26 +85,6 @@
         "homunculus-3": [
           1,
           4
-        ],
-        "homunculus-4": [
-          16,
-          4
-        ],
-        "homunculus-5": [
-          5,
-          2
-        ],
-        "homunculus-6": [
-          11,
-          2
-        ],
-        "homunculus-7": [
-          7,
-          5
-        ],
-        "homunculus-8": [
-          9,
-          5
         ]
       },
       "story": "twentyfive",

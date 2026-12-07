@@ -1,0 +1,594 @@
+"""Rule-37 multi-method RL trainer (subclass of ``GeneralTrainer``).
+
+Supports all 12 overnight Rule-37 from-scratch RL methods in one unified,
+apples-to-apples trainer:
+  - ``--env-opponent``: native | tactical | tactical_preview | mix
+  - ``--opp-curriculum``: update-threshold ramp, e.g. ``0:native,60:tactical,150:tactical_preview``
+  - ``--hero-level-curriculum``: update-threshold hero-level cap, e.g. ``0:1,50:2,120:3,220:5``
+  - ``--bc-warmup-updates``: fast Tactical AI DAgger/BC warmstart before PPO/League
+  - ``--tactical-bc-coef`` (+ ``--tactical-bc-final``, ``--tactical-bc-decay-updates``):
+    online decaying Tactical AI cross-entropy prior during PPO
+  - ``--search-opponent-ctrl``: Rust controller used inside ``BatchEnv.fork`` lookahead rollouts
+  - ``--eval-tactical``: evaluate BOTH teams against BOTH ``native`` and ``tactical_preview``
+    on the exact same fixed 512-spec Rule-37 eval panel every eval round.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import time
+from collections import Counter, defaultdict
+from pathlib import Path
+
+import numpy as np
+
+from ember_rl.duel import OTHER, TEAMS, parser as base_parser, prepare_args
+from ember_rl.general_duel import GeneralTrainer, info_row
+from ember_rl.general_env import EpisodeSpec
+
+
+def parse_schedule(spec: str, cast=str) -> list[tuple[int, object]]:
+    if not spec or not spec.strip():
+        return []
+    out = []
+    for part in spec.split(','):
+        part = part.strip()
+        if not part:
+            continue
+        k, sep, v = part.partition(':')
+        if not sep:
+            raise ValueError(f'bad curriculum entry {part!r}; expected UPDATE:VALUE')
+        out.append((int(k.strip()), cast(v.strip())))
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+def active_stage(schedule: list[tuple[int, object]], updates: int, default):
+    val = default
+    for thresh, stage_val in schedule:
+        if updates >= thresh:
+            val = stage_val
+    return val
+
+
+def r37_controller_names(controllers, units=None) -> dict:
+    """Map controller tuples to ``ember_rs.BatchEnv`` controller strings."""
+    if units:
+        return dict(heroes='native', monsters='native', external_units=[int(k) for k in units])
+    out = {}
+    for team in TEAMS:
+        c = controllers[team]
+        if c[0] == 'native':
+            out[team] = 'native'
+        elif c[0] == 'bot':
+            out[team] = c[1]
+        else:
+            out[team] = 'external'
+    return out
+
+
+def is_env_bot(ctrl) -> bool:
+    return ctrl[0] in ('native', 'bot')
+
+
+def r37_parser():
+    p = base_parser()
+    p.add_argument('--env-opponent', choices=('native', 'tactical', 'tactical_preview', 'mix'),
+                   default='native', help='Rust bot controller for non-self-play opponent slots')
+    p.add_argument('--opp-curriculum', default='',
+                   help='update:opponent schedule, e.g. 0:native,60:tactical,150:tactical_preview')
+    p.add_argument('--hero-level-curriculum', default='',
+                   help='update:max_hero_level schedule, e.g. 0:1,50:2,120:3,220:5')
+    p.add_argument('--hero-levels-file', default='',
+                   help='JSON mapping encounter_id -> max hero level (1..5)')
+    p.add_argument('--bc-warmup-updates', type=int, default=0,
+                   help='Initial Tactical AI DAgger/BC warmup updates per team before PPO')
+    p.add_argument('--bc-lr', type=float, default=3e-4,
+                   help='Adam LR during BC warmup (resets to --lr when PPO begins)')
+    p.add_argument('--bc-profile', choices=('story', 'tactical', 'tactical_preview'),
+                   default='tactical_preview', help='Tactical AI profile used for BC / online KL')
+    p.add_argument('--tactical-bc-coef', type=float, default=0.0,
+                   help='Initial online Tactical AI cross-entropy regularization weight during PPO')
+    p.add_argument('--tactical-bc-final', type=float, default=0.0,
+                   help='Final online Tactical AI CE weight after decay')
+    p.add_argument('--tactical-bc-decay-updates', type=int, default=0,
+                   help='PPO updates over which --tactical-bc-coef decays linearly')
+    p.add_argument('--search-opponent-ctrl', choices=('native', 'tactical', 'tactical_preview'),
+                   default='native', help='Rust bot controller inside lookahead forks')
+    p.add_argument('--eval-tactical', action='store_true',
+                   help='Evaluate both teams against tactical_preview in addition to native')
+    return p
+
+
+class R37Trainer(GeneralTrainer):
+    """Unified Rule-37 trainer supporting Tactical opponents, lookahead, BC warmstart,
+    online Tactical KL shaping, and hero-level / opponent curricula."""
+
+    def __init__(self, args):
+        self._opp_sched = parse_schedule(args.opp_curriculum, str)
+        self._lvl_sched = parse_schedule(args.hero_level_curriculum, int)
+        self._hero_levels: dict[str, int] = {}
+        if args.hero_levels_file:
+            self._hero_levels = json.loads(Path(args.hero_levels_file).read_text())
+        self._bc_done = {t: (args.bc_warmup_updates <= 0) for t in TEAMS}
+        super().__init__(args)
+
+        # Build hero-level curriculum pools over training encounters
+        self._level_pools: dict[int, list[str]] = {}
+        if self._lvl_sched:
+            train_encs = self.specs.train_encounters()
+            for max_l in (1, 2, 3, 4, 5):
+                pool = [e for e in train_encs if self._hero_levels.get(e, 3) <= max_l]
+                self._level_pools[max_l] = pool or train_encs
+            self.log_row(dict(type='curriculum_pools', counts={str(k): len(v) for k, v in self._level_pools.items()}),
+                         'CURRICULUM')
+
+        # If BC warmup is requested, start Adam at bc_lr
+        if args.bc_warmup_updates > 0:
+            for team in TEAMS:
+                for pg in self.policies.optimizer[team].param_groups:
+                    pg['lr'] = args.bc_lr
+
+        # Unified dual benchmarks: native + tactical_preview
+        self.benchmarks = {}
+        for team in TEAMS:
+            b = [('native',)]
+            if args.eval_tactical:
+                b.append(('bot', 'tactical_preview'))
+            self.benchmarks[team] = b
+        self.eval_cases = self.out / 'eval-cases'
+        self.eval_cases.mkdir(exist_ok=True)
+
+    def _mean_updates(self) -> int:
+        return min(self.updates['heroes'], self.updates['monsters'])
+
+    def _draw_bot_controller(self):
+        mode = active_stage(self._opp_sched, self._mean_updates(), self.args.env_opponent)
+        if mode == 'mix':
+            choice = self.rng.choice(('native', 'tactical', 'tactical_preview'))
+            return ('native',) if choice == 'native' else ('bot', choice)
+        return ('native',) if mode == 'native' else ('bot', mode)
+
+    def _current_tactical_bc_coef(self, team: str) -> float:
+        base = float(self.args.tactical_bc_coef)
+        if base <= 0.0:
+            return 0.0
+        final = float(self.args.tactical_bc_final)
+        decay = int(self.args.tactical_bc_decay_updates)
+        if decay <= 0:
+            return base
+        u = max(0, self.updates[team] - self.args.bc_warmup_updates)
+        frac = min(1.0, u / float(decay))
+        return base + (final - base) * frac
+
+    def _needs_tactical_labels(self) -> bool:
+        if any(not self._bc_done[t] for t in TEAMS):
+            return True
+        return self.args.tactical_bc_coef > 0.0 or self.args.tactical_bc_final > 0.0
+
+    # ---- Episode & curriculum sampling ----
+
+    def new_episode(self, gslot):
+        args = self.args
+        if self.takes_eval(gslot):
+            item = self.eval_queue.popleft()
+            self.slots_in_eval += 1
+            return item['controllers'], self.eval_job(item), item
+        # During BC warmup, pair one learner with tactical_preview so trajectories are rich & clean
+        if any(not self._bc_done[t] for t in TEAMS):
+            team = self.rng.choice(TEAMS)
+            controllers = {team: ('learner', team), OTHER[team]: ('bot', args.bc_profile)}
+            return controllers, self.training_job(controllers), None
+        roll = self.rng.random()
+        controllers = {team: ('learner', team) for team in TEAMS}
+        if roll >= args.self_play_prob:
+            team = self.rng.choice(TEAMS)
+            if roll < args.self_play_prob + args.native_prob:
+                controllers[team] = self._draw_bot_controller()
+            else:
+                label, model = self.choose_pool(team)
+                controllers[team] = ('pool', team, label, model)
+        return controllers, self.training_job(controllers), None
+
+    def training_job(self, controllers):
+        if self._lvl_sched:
+            max_l = active_stage(self._lvl_sched, self._mean_updates(), 5)
+            if max_l < 5:
+                pool = self._level_pools[max_l]
+                enc = self.rng.choice(pool)
+                spec = EpisodeSpec(enc, self.rng.randrange(2**31), self.rng.randrange(2**31),
+                                   self.rng.randrange(2**31), -1, -1)
+                return dict(spec=spec, native=tuple(t for t, c in controllers.items() if is_env_bot(c)),
+                            balance=None)
+        job = super().training_job(controllers)
+        job['native'] = tuple(t for t, c in controllers.items() if is_env_bot(c))
+        return job
+
+    def schedule_eval(self):
+        """Evaluate every team vs both native and (when enabled) tactical_preview on the exact 512 eval specs."""
+        args, round_id = self.args, self.eval_index
+        self.eval_index += 1
+        frozen = {}
+        for team in TEAMS:
+            key = f'eval-{round_id}-{team}'
+            self.policies.frozen[key] = copy.deepcopy(self.policies.learner[team]).eval().requires_grad_(False)
+            frozen[team] = ('frozen', key)
+        record = dict(round=round_id, updates=dict(self.updates), decisions=dict(self.decisions),
+                      elapsed=self.elapsed(), results=defaultdict(list), items=defaultdict(list), pending=0)
+        episodes = args.eval_native_episodes or args.eval_episodes
+        for learner_team in TEAMS:
+            opponent_team = OTHER[learner_team]
+            for bench in self.benchmarks[opponent_team]:
+                opp_label = 'native' if bench[0] == 'native' else bench[1]
+                name = f'{learner_team}-vs-{opp_label}'
+                for k in range(episodes):
+                    controllers = {learner_team: frozen[learner_team], opponent_team: bench}
+                    native = tuple(t for t, c in controllers.items() if is_env_bot(c))
+                    self.eval_queue.append(dict(
+                        controllers=controllers, native=native, round=round_id, name=name,
+                        learner_team=learner_team, **self.eval_episode(k, True),
+                    ))
+                    record['pending'] += 1
+        self.eval_rounds[round_id] = record
+
+    def complete_eval_round(self, round_id):
+        record = self.eval_rounds[round_id]
+        rows = []
+        for name, items in record['items'].items():
+            for item, (outcome, score) in zip(items, record['results'][name], strict=True):
+                rows.append(dict(name=name, team=item['learner_team'], spec=item['spec'].to_json(),
+                                 outcome=outcome, score=score))
+        path = self.eval_cases / f'{round_id:04d}.json'
+        tmp = path.with_suffix('.tmp')
+        tmp.write_text(json.dumps(dict(round=round_id, decisions=record['decisions'],
+                                       updates=record['updates'], elapsed=record['elapsed'],
+                                       cases=rows)) + '\n')
+        tmp.replace(path)
+        super().complete_eval_round(round_id)
+
+    def reset_slots(self, slots):
+        """Identical to GeneralTrainer.reset_slots but maps ('bot', name) -> Rust bot controller."""
+        specs, controllers = [], []
+        for g in slots:
+            previous = self.slot_state[g]
+            ctrl, job, item = self.new_episode(g)
+            self.slot_state[g] = dict(controllers=ctrl, pending={}, eval=item, spec=job['spec'],
+                                      episode=previous['episode'] + 1 if previous else 0, units=job.get('units'),
+                                      moves=Counter(), walks=Counter(), decided=Counter(), balance=job.get('balance'))
+            specs.append(job['spec'])
+            controllers.append(r37_controller_names(ctrl, job.get('units')))
+        info = self.env.reset(slots, specs, controllers)
+        again = []
+        for i, g in enumerate(slots):
+            self.infos[g] = info_row(info, i)
+            if self.infos[g]['done']:
+                again.append(g)
+        if again:
+            self.finish_games(again)
+        return again
+
+    # ---- Tactical Lookahead opponent controller override ----
+
+    def search_learner(self, team, live, index, sub):
+        from ember_rl.general_model import forward_in_chunks, select
+        from ember_rl.search import Root
+        la = self.lookahead
+        if self.args.search_step_prob < 1 and la.rng.random() >= self.args.search_step_prob:
+            return {}
+        pick = [j for j, i in enumerate(index)
+                if self.slot_state[live[i]]['eval'] is None and la.rng.random() < self.args.search_prob]
+        if not pick:
+            return {}
+        part = select(sub, pick)
+        started = time.time()
+        logits, values = forward_in_chunks(self.policies.learner[team], part, self.device)
+        logits, values = logits.float().cpu().numpy(), values.float().cpu().numpy()
+        la.stats['root_model_seconds'] += time.time() - started
+        legal = part['cand_mask'].sum(1)
+        roots = []
+        opp_ctrl = self.args.search_opponent_ctrl
+        for p, j in enumerate(pick):
+            g = live[index[j]]
+            info = self.infos[g]
+            state = self.slot_state[g]
+            models = {t: None if is_env_bot(c) else self.policies.model_for(c)
+                      for t, c in state['controllers'].items()}
+            controllers = {team: 'external', OTHER[team]: opp_ctrl}
+            models[OTHER[team]] = None
+            roots.append(Root(slot=g, team=team, logits=logits[p, :legal[p]], value=float(values[p]),
+                              round=info['round'], actor=info['actor'], potential=info['potential'],
+                              models=models, controllers=controllers,
+                              kinds=part['cand_kind'][p, :legal[p]]))
+        results = la.search(roots, explore=True)
+        out = {}
+        for j, res in zip(pick, results, strict=True):
+            if res.searched:
+                out[j] = res
+                self.search_counts[f'searched_{team}'] += 1
+        return out
+
+    # ---- Batch decision + optional Rust tactical expert labels ----
+
+    def decide_batch(self, live, obs):
+        from ember_rl.general_model import act_in_chunks, drop_ids, select, split_obs
+        need_tact = self._needs_tactical_labels()
+        tact_rows = None
+        if need_tact:
+            train_positions = [i for i, g in enumerate(live) if self.slot_state[g]['eval'] is None]
+            if train_positions:
+                train_slots = [live[i] for i in train_positions]
+                raw = self.env.tactical_choices(train_slots, self.args.bc_profile)
+                tact_rows = {pos: int(r) for pos, r in zip(train_positions, raw.tolist(), strict=True)}
+            else:
+                tact_rows = {}
+
+        groups = defaultdict(list)
+        for i, g in enumerate(live):
+            key = self.slot_state[g]['controllers'][self.infos[g]['team']]
+            if is_env_bot(key):
+                raise RuntimeError(f'An env-bot team {key} surfaced a decision')
+            groups[key].append(i)
+        rows = np.zeros(len(live), np.int32)
+        with self.torch.no_grad():
+            for key, index in groups.items():
+                sub = select(obs, index)
+                learner = key[0] == 'learner'
+                in_bc = learner and (not self._bc_done[key[1]])
+                searched = (self.search_learner(key[1], live, index, sub)
+                            if (learner and not in_bc and self.lookahead is not None and self.search_active(key[1])) else {})
+                if learner and self.args.p_id > 0:
+                    sub['creature_ids'] = drop_ids(sub['creature_ids'], self.args.p_id, self.np_rng)
+                model = self.policies.model_for(key)
+                chosen, log_probs, values = act_in_chunks(model, sub, self.device, greedy=key[0] == 'frozen')
+                for j, (i, choice, log_prob, value) in enumerate(zip(index, chosen.tolist(), log_probs.tolist(), values.tolist())):
+                    g = live[i]
+                    slot_state, info = self.slot_state[g], self.infos[g]
+                    self.total_decisions += 1
+                    if learner:
+                        team = key[1]
+                        if team in slot_state['pending']:
+                            self.complete(g, slot_state, team, info, next_value=value)
+                        tact_r = tact_rows.get(i, -1) if tact_rows is not None else -1
+                        if in_bc and tact_r >= 0:
+                            # DAgger: pure teacher for first 60% of BC warmup, 50/50 mix for last 40%
+                            use_teacher = (self.updates[team] < int(self.args.bc_warmup_updates * 0.6)) or (self.rng.random() < 0.5)
+                            if use_teacher:
+                                choice = tact_r
+                        pending = dict(obs=split_obs(sub, j), choice=choice, log_prob=log_prob,
+                                       value=value, potential=info['potential'], round=info['round'])
+                        if tact_r >= 0:
+                            pending['tactical_row'] = tact_r
+                        result = searched.get(j)
+                        if result is not None:
+                            pending['target'] = result.target
+                            if self.args.search_mode == 'act':
+                                choice = pending['choice'] = result.row
+                                pending['ppo'] = False
+                        slot_state['pending'][team] = pending
+                        self.decisions[team] += 1
+                        if slot_state['eval'] is None:
+                            self.search_counts[f'train_decisions_{team}'] += 1
+                            slot_state['decided'][team] += 1
+                    rows[i] = choice
+        return rows
+
+    # ---- Update: supports BC warmup phase + PPO + optional Online Tactical CE ----
+
+    def update(self, team):
+        if not self._bc_done[team]:
+            return self._bc_update(team)
+        bc_coef = self._current_tactical_bc_coef(team)
+        if bc_coef <= 0.0:
+            return super().update(team)
+        return self._ppo_with_tactical_bc_update(team, bc_coef)
+
+    def _bc_update(self, team):
+        """Supervised Behavior Cloning + Value regression on Tactical AI rollouts."""
+        torch, args = self.torch, self.args
+        import torch.nn.functional as F
+        from ember_rl.distill import explained_variance
+        from ember_rl.general_model import collate
+        from ember_rl.model import compute_gae_streams
+
+        started = time.time()
+        model, optimizer = self.policies.learner[team], self.policies.optimizer[team]
+        entries, self.buffer[team] = self.buffer[team], []
+        by_stream = defaultdict(list)
+        for key, index in entries:
+            by_stream[key].append(index)
+        samples, lengths = [], []
+        for key, indices in by_stream.items():
+            stream = self.streams[key]
+            items = [stream[i] for i in indices]
+            samples.extend(items)
+            lengths.append(len(items))
+            if items[-1]['terminated'] or items[-1]['truncated']:
+                del self.streams[key]
+            else:
+                self.streams[key] = []
+        col = lambda name, dtype=np.float32: np.array([t[name] for t in samples], dtype)
+        _, ret = compute_gae_streams(col('reward'), col('value'), col('next_value'),
+                                     col('terminated', np.bool_), col('truncated', np.bool_),
+                                     col('discount'), col('lam'), lengths)
+        returns = torch.from_numpy(ret)
+        tact = torch.tensor([t.get('tactical_row', -1) for t in samples], dtype=torch.long)
+        ev = explained_variance(torch.tensor([t['value'] for t in samples], dtype=torch.float32), returns)
+
+        device = self.device
+        pin = device.type == 'cuda'
+        on_dev_ret = returns.to(device)
+        on_dev_tact = tact.to(device)
+        micro = args.micro_batch or args.minibatch
+        model.train()
+        metrics = []
+        for _ in range(args.epochs):
+            perm = self.np_rng.permutation(len(samples))
+            for start in range(0, len(samples), args.minibatch):
+                idx = sorted(perm[start:start + args.minibatch], key=lambda i: samples[i]['obs']['cand_mask'].shape[0])
+                optimizer.zero_grad(set_to_none=True)
+                ce_sum = v_sum = acc_sum = 0.0
+                for offset in range(0, len(idx), micro):
+                    chunk = idx[offset:offset + micro]
+                    batch = collate([samples[i]['obs'] for i in chunk], device, pin=pin)
+                    tidx = torch.as_tensor(np.asarray(chunk, dtype=np.int64))
+                    tidx = (tidx.pin_memory() if pin else tidx).to(device, non_blocking=True)
+                    logits, values = model(batch, check=False)
+                    tgt = on_dev_tact[tidx]
+                    valid = (tgt >= 0) & (tgt < logits.shape[1])
+                    if bool(valid.any()):
+                        ce = F.cross_entropy(logits[valid], tgt[valid])
+                        acc = (logits[valid].argmax(dim=-1) == tgt[valid]).float().mean()
+                    else:
+                        ce = logits.sum() * 0.0
+                        acc = logits.sum() * 0.0
+                    vloss = 0.5 * (values - on_dev_ret[tidx]).square().mean()
+                    loss = ce + args.value_coef * vloss
+                    w = len(chunk) / len(idx)
+                    (loss * w).backward()
+                    ce_sum += float(ce.detach()) * w
+                    v_sum += float(vloss.detach()) * w
+                    acc_sum += float(acc.detach()) * w
+                norm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), args.max_grad_norm))
+                optimizer.step()
+                metrics.append(dict(bc_ce=ce_sum, value_loss=v_sum, bc_acc=acc_sum, grad_norm=norm))
+
+        model.eval()
+        self.updates[team] += 1
+        row = dict(type='update', mode='bc_warmup', team=team, update=self.updates[team],
+                   decisions=self.decisions[team], samples=len(samples), explained_variance=round(float(ev), 4),
+                   seconds=round(time.time() - started, 3))
+        for k in metrics[0]:
+            row[k] = round(float(np.mean([m[k] for m in metrics])), 5)
+        self.log_row(row, f'BC {team}')
+
+        # Transition cleanly from BC warmup to PPO/League!
+        if self.updates[team] >= args.bc_warmup_updates:
+            self._bc_done[team] = True
+            self.policies.initial[team] = copy.deepcopy(model).eval().requires_grad_(False)
+            self.policies.optimizer[team] = torch.optim.Adam(model.parameters(), lr=args.lr, eps=1e-5)
+            self.policies.snapshot(team, f'{team}-bc')
+            self.log_row(dict(type='bc_complete', team=team, update=self.updates[team],
+                              decisions=self.decisions[team], bc_acc=row['bc_acc']), f'BC_DONE {team}')
+            if all(self._bc_done.values()):
+                self.schedule_eval()
+        self.maybe_eval()
+        self.maybe_checkpoint()
+
+    def _ppo_with_tactical_bc_update(self, team, bc_coef: float):
+        """Standard GeneralTrainer PPO update + decaying online Tactical AI CE regularization."""
+        torch, args = self.torch, self.args
+        import torch.nn.functional as F
+        from torch.distributions import Categorical
+        from ember_rl.distill import explained_variance, teacher_kl
+        from ember_rl.general_model import collate, finite
+        from ember_rl.model import clipped_ppo_loss, compute_gae_streams
+
+        started = time.time()
+        model, optimizer = self.policies.learner[team], self.policies.optimizer[team]
+        entries, self.buffer[team] = self.buffer[team], []
+        by_stream = defaultdict(list)
+        for key, index in entries:
+            by_stream[key].append(index)
+        samples, lengths = [], []
+        for key, indices in by_stream.items():
+            stream = self.streams[key]
+            items = [stream[i] for i in indices]
+            samples.extend(items)
+            lengths.append(len(items))
+            if items[-1]['terminated'] or items[-1]['truncated']:
+                del self.streams[key]
+            else:
+                self.streams[key] = []
+        col = lambda name, dtype=np.float32: np.array([t[name] for t in samples], dtype)
+        adv, ret = compute_gae_streams(col('reward'), col('value'), col('next_value'),
+                                       col('terminated', np.bool_), col('truncated', np.bool_),
+                                       col('discount'), col('lam'), lengths)
+        advantages, returns = torch.from_numpy(adv), torch.from_numpy(ret)
+        ev = explained_variance(torch.tensor([t['value'] for t in samples], dtype=torch.float32), returns)
+        advantages = (advantages - advantages.mean()) / (advantages.std(unbiased=False) + 1e-8)
+        choices = torch.tensor([t['choice'] for t in samples], dtype=torch.long)
+        old_lp = torch.tensor([t['log_prob'] for t in samples], dtype=torch.float32)
+        tact = torch.tensor([t.get('tactical_row', -1) for t in samples], dtype=torch.long)
+        t_coef = self.teacher_coef(team)
+        teacher = self.policies.initial.get(team) if t_coef > 0 else None
+
+        device = self.device
+        pin = device.type == 'cuda'
+        on_dev = {k: v.to(device) for k, v in (('returns', returns), ('advantages', advantages),
+                                               ('choices', choices), ('old', old_lp), ('tact', tact))}
+        micro = args.micro_batch or args.minibatch
+        model.train()
+        metrics = []
+        for _ in range(args.epochs):
+            perm = self.np_rng.permutation(len(samples))
+            kls = []
+            for start in range(0, len(samples), args.minibatch):
+                idx = sorted(perm[start:start + args.minibatch], key=lambda i: samples[i]['obs']['cand_mask'].shape[0])
+                optimizer.zero_grad(set_to_none=True)
+                parts, legal, finite_flags = [], [], []
+                for offset in range(0, len(idx), micro):
+                    chunk = idx[offset:offset + micro]
+                    batch = collate([samples[i]['obs'] for i in chunk], device, pin=pin)
+                    tidx = torch.as_tensor(np.asarray(chunk, dtype=np.int64))
+                    tidx = (tidx.pin_memory() if pin else tidx).to(device, non_blocking=True)
+                    chosen = on_dev['choices'][tidx]
+                    legal.append(batch['cand_mask'].gather(1, chosen[:, None]).all())
+                    logits, values = model(batch, check=False)
+                    dist = Categorical(logits=logits, validate_args=False)
+                    lp, ent = dist.log_prob(chosen), dist.entropy()
+                    finite_flags.append(finite(logits, values, batch['cand_mask'])
+                                        & torch.isfinite(lp).all() & torch.isfinite(ent).all())
+                    loss, detail = clipped_ppo_loss(lp, on_dev['old'][tidx], on_dev['advantages'][tidx],
+                                                    values, on_dev['returns'][tidx], ent, clip=args.clip,
+                                                    vf=args.value_coef, ent=args.entropy_coef, validate=False)
+                    tgt = on_dev['tact'][tidx]
+                    valid = (tgt >= 0) & (tgt < logits.shape[1])
+                    if bool(valid.any()):
+                        tce = F.cross_entropy(logits[valid], tgt[valid])
+                        tacc = (logits[valid].argmax(dim=-1) == tgt[valid]).float().mean()
+                    else:
+                        tce = logits.sum() * 0.0
+                        tacc = logits.sum() * 0.0
+                    loss = loss + bc_coef * tce
+                    detail['tactical_ce'] = tce.detach()
+                    detail['tactical_acc'] = tacc.detach()
+                    if teacher is not None:
+                        prior = teacher_kl(teacher, logits, batch)
+                        loss = loss + t_coef * prior
+                        detail['teacher_kl'] = prior.detach()
+                    w = len(chunk) / len(idx)
+                    (loss * w).backward()
+                    parts.append((w, detail))
+                if legal and not bool(torch.stack(legal).all()):
+                    raise ValueError('PPO sample refers to an illegal candidate')
+                if finite_flags and not bool(torch.stack(finite_flags).all()):
+                    raise FloatingPointError('non-finite PPO tensors')
+                keys = list(parts[0][1])
+                read = torch.stack([torch.stack([d[k] for k in keys]) for _, d in parts]).tolist()
+                parts = [(w, dict(zip(keys, row))) for (w, _), row in zip(parts, read)]
+                norm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), args.max_grad_norm))
+                optimizer.step()
+                entry = {k: sum(w * d[k] for w, d in parts) for k in parts[0][1]}
+                entry['grad_norm'] = norm
+                metrics.append(entry)
+                kls.append(entry['approx_kl'])
+            if kls and np.mean(kls) > args.target_kl:
+                break
+
+        model.eval()
+        self.updates[team] += 1
+        row = dict(type='update', team=team, update=self.updates[team], decisions=self.decisions[team],
+                   samples=len(samples), explained_variance=round(float(ev), 4),
+                   tactical_bc_coef=round(bc_coef, 5), seconds=round(time.time() - started, 3))
+        for k in metrics[0]:
+            row[k] = round(float(np.mean([m[k] for m in metrics])), 5)
+        self.log_row(row, f'UPD {team}')
+        if self.args.snapshot_every > 0 and self.updates[team] % self.args.snapshot_every == 0:
+            self.policies.snapshot(team, f'{team}-u{self.updates[team]}')
+        self.maybe_eval()
+        self.maybe_checkpoint()
+
+
+if __name__ == '__main__':
+    args = prepare_args(r37_parser().parse_args())
+    R37Trainer(args).run()

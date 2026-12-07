@@ -149,8 +149,8 @@ def create_app():
     levels = catalogue.load(include_private=private)
     default = next(iter(levels.values()))
 
-    def factory(level=default, seed=None, revision=0, csrf_token=None):
-        return FFArena(level, seed=seed, revision=revision, csrf_token=csrf_token)
+    def factory(level=default, seed=None, revision=0, csrf_token=None, monster_ai='native'):
+        return FFArena(level, seed=seed, revision=revision, csrf_token=csrf_token, monster_ai=monster_ai)
 
     raw = os.environ.get('FF_CAPACITY', '')
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 256):
@@ -273,11 +273,11 @@ def create_app():
                                     max_age=store.ttl, path='/')
             return response
 
-    allowed = {'new': {'encounter', 'preset', 'seed', 'hero_level', 'party', 'custom_heroes'}, 'action': {'revision', 'action_id'},
+    allowed = {'new': {'encounter', 'preset', 'seed', 'hero_level', 'party', 'custom_heroes', 'monster_ai'}, 'action': {'revision', 'action_id'},
                'end-turn': {'revision'},
         'react': {'revision', 'window_id', 'choice_id'},
         'reaction-pref': {'revision', 'unit_id', 'pref'}, 'advance': {'revision', 'autoplay'},
-               'setup': {'revision', 'placements', 'monster_control'}, 'start': {'revision'}}
+               'setup': {'revision', 'placements', 'monster_control', 'monster_ai'}, 'start': {'revision'}}
 
     def mutation(operation):
         if request.mimetype != 'application/json':
@@ -333,11 +333,18 @@ def create_app():
                         level = level.with_party(data['party'], hero_level=data.get('hero_level'))
                     elif 'hero_level' in data:
                         level = level.with_hero_level(data['hero_level'])
-                    game = factory(level=level, seed=seed, revision=game.revision + 1, csrf_token=game.csrf_token)
+                    monster_ai = data.get('monster_ai')
+                    if 'monster_ai' in data and (not isinstance(monster_ai, str) or monster_ai not in FFArena.VALID_MONSTER_AI):
+                        raise ValueError('monster_ai must be native, tactical, or tactical_preview.')
+                    extra_kw = {'monster_ai': monster_ai} if monster_ai is not None else {}
+                    game = factory(level=level, seed=seed, revision=game.revision + 1, csrf_token=game.csrf_token, **extra_kw)
                     store.put(key, client_address(), game)
                     return jsonify(wire(game, game.state()))
                 if operation == 'setup':
-                    result = game.configure(data.get('placements'), data.get('monster_control'))
+                    if 'monster_ai' in data:
+                        result = game.configure(data.get('placements'), data.get('monster_control'), monster_ai=data.get('monster_ai'))
+                    else:
+                        result = game.configure(data.get('placements'), data.get('monster_control'))
                 elif operation == 'start':
                     result = game.start()
                 elif operation == 'action':

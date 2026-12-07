@@ -94,7 +94,7 @@
       "title": "The Loose Mooring",
       "place": "Reed Lock, the lower crossing",
       "encounter": "reed_lock",
-      "preset": "l1_the_loose_mooring_v3",
+      "preset": "l1_the_loose_mooring_v3_bell",
       "hero_level": 1,
       "blurb": "The first night without the bell, the dead come up out of the canal, and they are looking uphill.",
       "node": [
@@ -109,7 +109,7 @@
       "title": "Brass and Brick Dust",
       "place": "Split Kiln",
       "encounter": "split_kiln",
-      "preset": "l1_the_brick_stack_v3",
+      "preset": "l1_the_brick_stack_v3_bell",
       "hero_level": 1,
       "blurb": "Goblins stripping the kilns, and paid in gold too old to spend.",
       "node": [
@@ -124,7 +124,7 @@
       "title": "The Side Gate",
       "place": "Bell Court",
       "encounter": "bell_court",
-      "preset": "l1_the_side_gate_v3",
+      "preset": "l1_the_side_gate_v3_bell",
       "hero_level": 1,
       "blurb": "Seven torches come up the hill with a saw and ropes, while the ringer keeps ringing.",
       "node": [
@@ -184,7 +184,7 @@
       "title": "The Deep Shift",
       "place": "Lantern Mine, the deep shift",
       "encounter": "lantern_mine",
-      "preset": "l3_the_deep_shift_v3",
+      "preset": "l3_the_deep_shift_v3_bell",
       "hero_level": 3,
       "blurb": "Five suits of armour across the miners' breach, and one of Mara's own.",
       "node": [
@@ -199,7 +199,7 @@
       "title": "The Reliquary",
       "place": "The Reliquary, under the valley head",
       "encounter": "crypt",
-      "preset": "mummies_tomb",
+      "preset": "mummies_tomb_bell",
       "hero_level": 3,
       "blurb": "Two founders who will not lie down, and a clapper wrapped like a baby.",
       "node": [

@@ -142,7 +142,7 @@
     },
     {
       "id": "l2_the_lockkeepers_shift_v3",
-      "name": "The Lockkeeper\u2019s Shift",
+      "name": "The Lockkeeper’s Shift",
       "difficulty": "Medium",
       "hero_level": 2,
       "blurb": "Both towpaths reach the two crossings over the lock.",
@@ -560,7 +560,6 @@
       "roster": [
         "mummy",
         "mummy",
-        "mummy",
         "mummy"
       ],
       "placements": {
@@ -587,10 +586,6 @@
         "mummy-3": [
           9,
           3
-        ],
-        "mummy-4": [
-          4,
-          9
         ]
       },
       "variant_of": "reed_lock/l3_the_sunken_toll_v3",
@@ -627,6 +622,45 @@
         "measured": "2026-11-25"
       },
       "story": "claude"
+    },
+    {
+      "id": "l1_the_loose_mooring_v3_bell",
+      "name": "The Loose Mooring",
+      "difficulty": "Easy",
+      "hero_level": 1,
+      "blurb": "The central divide breaks sight between the upper and lower landings.",
+      "party": [
+        "guy_l1",
+        "elion_l1",
+        "chruna_l1"
+      ],
+      "roster": [
+        "ghast",
+        "skeleton"
+      ],
+      "placements": {
+        "guy_l1": [
+          4,
+          2
+        ],
+        "elion_l1": [
+          8,
+          3
+        ],
+        "chruna_l1": [
+          5,
+          2
+        ],
+        "ghast-1": [
+          11,
+          9
+        ],
+        "skeleton-1": [
+          6,
+          9
+        ]
+      },
+      "story": "bell"
     }
   ]
 }

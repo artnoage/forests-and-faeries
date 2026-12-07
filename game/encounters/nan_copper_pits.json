@@ -24,9 +24,6 @@
         "animated_armor",
         "animated_flying_sword",
         "animated_flying_sword",
-        "animated_flying_sword",
-        "homunculus",
-        "homunculus",
         "homunculus",
         "orc_fighter_l2",
         "orc_fighter_l2"
@@ -72,21 +69,9 @@
           11,
           2
         ],
-        "animated_flying_sword-3": [
-          5,
-          2
-        ],
         "homunculus-1": [
           13,
           3
-        ],
-        "homunculus-2": [
-          3,
-          3
-        ],
-        "homunculus-3": [
-          12,
-          2
         ],
         "orc_fighter_l2-1": [
           10,

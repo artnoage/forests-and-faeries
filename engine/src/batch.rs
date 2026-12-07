@@ -592,6 +592,23 @@ impl Game {
         }
     }
 
+    /// Index of the row chosen by `tactical_ai` over the exact presented candidate rows
+    /// (`-1` when the game is finished or has no pending decision).
+    pub fn tactical_choice(&self, profile: crate::tactical_ai::TacticalProfile) -> i32 {
+        let Some((d, _)) = self.presented() else {
+            return -1;
+        };
+        if d.legal.is_empty() {
+            return -1;
+        }
+        const POLICY_SEED: u64 = 0x5441_4354_4943_414Cu64;
+        let seed = POLICY_SEED
+            ^ ((self.env.fight.round as u64) << 32)
+            ^ ((d.actor as u64) << 16)
+            ^ (self.steps as u64);
+        crate::tactical_ai::choose(&self.env.fight, d.actor, &d.legal, profile, seed) as i32
+    }
+
     /// Execute row `row` of the presented decision, then forced steps and
     /// native turns to the next external decision; the step cap applies
     /// after it (one policy decision, however many squares it walks).

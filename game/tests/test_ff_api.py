@@ -760,3 +760,52 @@ def test_rule33_reaction_pref_and_react_endpoints(ff_app):
     # Calling /api/react with no pending prompt returns 400 cleanly
     no_pd = client.post('/api/react', json={'revision': st2['revision'], 'window_id': 1, 'choice_id': 'decline'}, headers=headers)
     assert no_pd.status_code == 400
+
+
+def test_monster_ai_difficulty_tiers_and_replay(ff_app):
+    client = ff_app.test_client()
+    st = client.get('/api/state').get_json()
+    # Invalid monster_ai rejected cleanly on /api/new and /api/setup
+    bad_new = post(client, '/api/new', st, {'encounter': 'crypt', 'preset': 'bone_patrol', 'monster_ai': 'godmode'})
+    assert bad_new.status_code == 400
+    bad_setup = post(client, '/api/setup', st, {
+        'revision': st['revision'],
+        'placements': st['setup']['suggested_placements'],
+        'monster_control': 'ai',
+        'monster_ai': 'invalid',
+    })
+    assert bad_setup.status_code == 400
+
+    # Valid tiers: Easy (native), Medium (tactical), Hard (tactical_preview)
+    for tier in ('native', 'tactical', 'tactical_preview'):
+        r = post(client, '/api/new', st, {
+            'encounter': 'crypt', 'preset': 'bone_patrol', 'seed': 19, 'monster_ai': tier,
+        })
+        assert r.status_code == 200, r.get_json()
+        st = r.get_json()
+        assert st['setup'].get('monster_ai', 'native') == tier
+        st = post(client, '/api/start', st, {'revision': st['revision']}).get_json()
+        # Advance up to 14 turns to confirm monsters act cleanly under every tier
+        for _ in range(14):
+            if st['phase'] == 'finished':
+                break
+            st = post(client, '/api/advance', st, {'revision': st['revision'], 'autoplay': True}).get_json()
+        assert st['round'] >= 1 or st['phase'] == 'finished'
+
+    # Direct FFArena session replay round-trip preserves monster_ai
+    lv = catalogue.load(include_private=False)[('crypt', 'bone_patrol')]
+    g = FFArena(lv, seed=23, monster_ai='tactical_preview')
+    assert g.monster_ai == 'tactical_preview'
+    g.configure(lv.suggested_placements(), 'ai', monster_ai='tactical')
+    assert g.monster_ai == 'tactical'
+    s = g.start()
+    for _ in range(4):
+        if s['phase'] == 'finished':
+            break
+        s = g.advance(autoplay=True)
+    rep = g.export_session_replay()
+    assert rep.get('monster_ai') == 'tactical'
+    g2 = FFArena.from_session_replay(lv, rep)
+    assert g2.monster_ai == 'tactical'
+    assert g2.state()['round'] == g.state()['round']
+    assert g2.state()['units'] == g.state()['units']

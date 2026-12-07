@@ -27,10 +27,6 @@
         "ghast",
         "specter",
         "specter",
-        "specter",
-        "shadow",
-        "shadow",
-        "shadow",
         "shadow",
         "shadow",
         "shadow"
@@ -84,10 +80,6 @@
           5,
           3
         ],
-        "specter-3": [
-          9,
-          3
-        ],
         "shadow-1": [
           7,
           4
@@ -99,18 +91,6 @@
         "shadow-3": [
           13,
           3
-        ],
-        "shadow-4": [
-          4,
-          1
-        ],
-        "shadow-5": [
-          10,
-          1
-        ],
-        "shadow-6": [
-          6,
-          2
         ]
       },
       "story": "colours",

@@ -22,7 +22,6 @@
       "roster": [
         "owlbear",
         "owlbear",
-        "harpy",
         "harpy"
       ],
       "placements": {
@@ -57,10 +56,6 @@
         "harpy-1": [
           10,
           1
-        ],
-        "harpy-2": [
-          12,
-          2
         ]
       },
       "story": "claude-tall-country",

@@ -630,6 +630,12 @@
                 <option value="ai">played by the engine</option>
                 <option value="manual">played by you too</option>
               </select>
+              <label for="start-monster-ai" class="eyebrow">AI</label>
+              <select id="start-monster-ai" class="hud-select lg" aria-label="Monster AI difficulty">
+                <option value="native">Easy</option>
+                <option value="tactical" selected>Medium</option>
+                <option value="tactical_preview">Hard</option>
+              </select>
             </div>
             <div class="start-ctas">
               <button type="button" class="button quiet" id="start-custom-place">Place the figures</button>
@@ -797,6 +803,11 @@
             <select id="setup-monster-control" class="hud-select lg" aria-label="Who plays the monsters">
               <option value="ai">Monsters: engine</option>
               <option value="manual">Monsters: you</option>
+            </select>
+            <select id="setup-monster-ai" class="hud-select lg" aria-label="Monster AI difficulty">
+              <option value="native">AI: Easy</option>
+              <option value="tactical">AI: Medium</option>
+              <option value="tactical_preview">AI: Hard</option>
             </select>
             <button class="button primary start-cta" id="start-button" disabled>⚔ Roll initiative and start →</button>
           </div>

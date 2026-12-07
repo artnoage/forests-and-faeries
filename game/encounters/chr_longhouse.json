@@ -25,16 +25,10 @@
         "wight",
         "wight",
         "wight",
-        "wight",
         "ghast",
         "ghast",
         "ghast",
         "ghast",
-        "ghast",
-        "ghoul",
-        "ghoul",
-        "ghoul",
-        "ghoul",
         "ghoul",
         "ghoul",
         "ghoul",
@@ -84,10 +78,6 @@
           7,
           12
         ],
-        "wight-4": [
-          10,
-          12
-        ],
         "ghast-1": [
           8,
           13
@@ -104,10 +94,6 @@
           10,
           13
         ],
-        "ghast-5": [
-          6,
-          11
-        ],
         "ghoul-1": [
           11,
           11
@@ -123,22 +109,6 @@
         "ghoul-4": [
           1,
           6
-        ],
-        "ghoul-5": [
-          16,
-          6
-        ],
-        "ghoul-6": [
-          5,
-          10
-        ],
-        "ghoul-7": [
-          12,
-          10
-        ],
-        "ghoul-8": [
-          2,
-          11
         ]
       },
       "story": "colours",

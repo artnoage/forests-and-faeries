@@ -20,7 +20,6 @@
       "roster": [
         "blink_dog",
         "blink_dog",
-        "blink_dog",
         "sprite",
         "sprite"
       ],
@@ -44,10 +43,6 @@
         "blink_dog-2": [
           14,
           5
-        ],
-        "blink_dog-3": [
-          14,
-          6
         ],
         "sprite-1": [
           13,
@@ -274,7 +269,6 @@
       ],
       "roster": [
         "will_o_wisp",
-        "will_o_wisp",
         "bugbear_warrior",
         "bugbear_warrior",
         "dryad"
@@ -295,10 +289,6 @@
         "will_o_wisp-1": [
           13,
           4
-        ],
-        "will_o_wisp-2": [
-          14,
-          5
         ],
         "bugbear_warrior-1": [
           14,

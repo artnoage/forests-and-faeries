@@ -147,7 +147,7 @@
     },
     {
       "id": "l2_the_kilnmasters_mark_v3",
-      "name": "The Kilnmaster\u2019s Mark",
+      "name": "The Kilnmaster’s Mark",
       "difficulty": "Medium",
       "hero_level": 2,
       "blurb": "The three central firebricks screen the opposite aisle.",
@@ -552,6 +552,153 @@
           4
         ]
       }
+    },
+    {
+      "id": "l1_the_brick_stack_v3_bell",
+      "name": "The Brick Stack",
+      "difficulty": "Easy",
+      "hero_level": 1,
+      "blurb": "The raised kilns leave passages along both outer walls.",
+      "party": [
+        "guy_l1",
+        "elion_l1"
+      ],
+      "roster": [
+        "goblin_boss",
+        "goblin_minion"
+      ],
+      "placements": {
+        "guy_l1": [
+          13,
+          4
+        ],
+        "elion_l1": [
+          14,
+          6
+        ],
+        "goblin_boss-1": [
+          4,
+          1
+        ],
+        "goblin_minion-1": [
+          4,
+          6
+        ]
+      },
+      "story": "bell"
+    },
+    {
+      "id": "l2_the_draught_shaft_v3_claude",
+      "name": "The Draught Shaft",
+      "difficulty": "Hard",
+      "hero_level": 2,
+      "blurb": "The stoking aisles meet in the open space between the kilns.",
+      "party": [
+        "elion_l2",
+        "ilyra",
+        "chruna_l2"
+      ],
+      "roster": [
+        "ghast",
+        "ghast",
+        "ghoul",
+        "skeleton"
+      ],
+      "placements": {
+        "elion_l2": [
+          11,
+          4
+        ],
+        "ilyra": [
+          12,
+          9
+        ],
+        "chruna_l2": [
+          9,
+          3
+        ],
+        "ghast-1": [
+          2,
+          5
+        ],
+        "ghast-2": [
+          3,
+          7
+        ],
+        "ghoul-1": [
+          1,
+          5
+        ],
+        "skeleton-1": [
+          4,
+          5
+        ]
+      },
+      "story": "claude"
+    },
+    {
+      "id": "l3_the_shattered_glaze_v3_claude",
+      "name": "The Shattered Glaze",
+      "difficulty": "Easy",
+      "hero_level": 3,
+      "blurb": "The gaps between the furnaces are narrower than the loading aisles.",
+      "party": [
+        "curogana",
+        "mara_l3",
+        "ilyra_l3"
+      ],
+      "roster": [
+        "ghast",
+        "ghast",
+        "ghast",
+        "goblin_minion",
+        "goblin_minion",
+        "kobold_warrior",
+        "skeleton"
+      ],
+      "placements": {
+        "curogana": [
+          11,
+          1
+        ],
+        "mara_l3": [
+          13,
+          3
+        ],
+        "ilyra_l3": [
+          9,
+          2
+        ],
+        "ghast-1": [
+          4,
+          8
+        ],
+        "ghast-2": [
+          3,
+          6
+        ],
+        "ghast-3": [
+          5,
+          6
+        ],
+        "goblin_minion-1": [
+          3,
+          5
+        ],
+        "goblin_minion-2": [
+          4,
+          9
+        ],
+        "kobold_warrior-1": [
+          6,
+          9
+        ],
+        "skeleton-1": [
+          1,
+          5
+        ]
+      },
+      "story": "claude"
     }
   ]
 }

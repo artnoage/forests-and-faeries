@@ -76,7 +76,7 @@
       "title": "Rain in the Arcade",
       "place": "The Rain Court",
       "encounter": "bell_court",
-      "preset": "l2_rain_in_the_arcade_v3",
+      "preset": "l2_rain_in_the_arcade_v3_claude",
       "blurb": "A ruined court of pillars where it has rained for three hundred years, and someone still holds court.",
       "node": [
         0.3,
@@ -90,7 +90,7 @@
       "title": "The Draught Shaft",
       "place": "The Split Kiln",
       "encounter": "split_kiln",
-      "preset": "l2_the_draught_shaft_v3",
+      "preset": "l2_the_draught_shaft_v3_claude",
       "blurb": "A night in a cracked brickworks, and something climbing up the draught shaft.",
       "node": [
         0.536,
@@ -118,7 +118,7 @@
       "title": "The Shattered Glaze",
       "place": "The Kiln Yard",
       "encounter": "split_kiln",
-      "preset": "l3_the_shattered_glaze_v3",
+      "preset": "l3_the_shattered_glaze_v3_claude",
       "blurb": "Scavengers and the dead together in a yard of broken pottery. Someone has been dropping pages.",
       "node": [
         0.254,
@@ -160,7 +160,7 @@
       "title": "The Last Toll",
       "place": "The Rain Court, again",
       "encounter": "bell_court",
-      "preset": "l3_the_last_toll_v3",
+      "preset": "l3_the_last_toll_v3_claude",
       "blurb": "Fenn on the throne with the seal, the court’s old armour around him, and a goblin chief waiting to be paid.",
       "node": [
         0.905,

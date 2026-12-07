@@ -797,10 +797,16 @@
 
   // --- The default renderer: cards, map, chapter panel ------------------------------------------
   function header(m, extra = '') {
+    const ai = window.FFGame?.getMonsterAi?.() || 'tactical';
     return `<header class="story-head">
       <div class="story-head-title"><span class="eyebrow">${escape(STORIES.find(s => s.id === active?.id)?.label || 'STORY')}</span>
         <h1>${escape(m.title)}</h1>${m.subtitle ? `<p>${escape(m.subtitle)}</p>` : ''}</div>
       <div class="story-head-actions">${extra}
+        <select class="hud-select" data-act="monster-ai" aria-label="Monster AI difficulty">
+          <option value="native"${ai === 'native' ? ' selected' : ''}>AI: Easy</option>
+          <option value="tactical"${ai === 'tactical' ? ' selected' : ''}>AI: Medium</option>
+          <option value="tactical_preview"${ai === 'tactical_preview' ? ' selected' : ''}>AI: Hard</option>
+        </select>
         <button type="button" class="button quiet" data-act="sound" aria-pressed="${soundOn}">${soundOn ? '🔊 Sound on' : '🔇 Sound off'}</button>
         <button type="button" class="button quiet" data-act="exit">← Modes</button>
       </div></header>`;
@@ -1430,6 +1436,10 @@
   $('mode-grid')?.addEventListener('click', e => {
     const card = e.target.closest('[data-story]');
     if (card) enterStory(card.dataset.story);
+  });
+  layer.addEventListener('change', e => {
+    const sel = e.target.closest('[data-act="monster-ai"]');
+    if (sel) window.FFGame?.setMonsterAi?.(sel.value);
   });
   layer.addEventListener('keydown', e => {
     if (e.key === 'Escape' && !scenePlayer && !creditsPlayer) { e.preventDefault(); exitStory(); }

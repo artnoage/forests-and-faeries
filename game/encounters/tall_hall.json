@@ -26,9 +26,6 @@
         "goblin_warrior",
         "goblin_warrior",
         "goblin_warrior",
-        "goblin_warrior",
-        "goblin_warrior",
-        "goblin_warrior",
         "goblin_warrior"
       ],
       "names": {
@@ -82,18 +79,6 @@
         "goblin_warrior-4": [
           7,
           1
-        ],
-        "goblin_warrior-5": [
-          10,
-          1
-        ],
-        "goblin_warrior-6": [
-          1,
-          4
-        ],
-        "goblin_warrior-7": [
-          16,
-          4
         ]
       },
       "story": "claude-tall-country",

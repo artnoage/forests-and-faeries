@@ -872,6 +872,35 @@ impl BatchEnv {
         Self::observations(slf, slots, team, true)
     }
 
+    /// Tactical AI chosen row index over the presented legal rows for each slot (`-1` if done).
+    #[pyo3(signature = (slots, profile="tactical_preview"))]
+    fn tactical_choices<'py>(
+        &self,
+        py: Python<'py>,
+        slots: &Bound<'py, PyAny>,
+        profile: &str,
+    ) -> PyResult<Bound<'py, PyArray1<i32>>> {
+        let prof = match profile {
+            "story" => ember::tactical_ai::TacticalProfile::Story,
+            "tactical" | "standard" => ember::tactical_ai::TacticalProfile::Standard,
+            "tactical_preview" => ember::tactical_ai::TacticalProfile::TacticalPreview,
+            other => return Err(verr(format!("unknown tactical profile {other:?}"))),
+        };
+        let slots = self.slots(slots, false)?;
+        let mut out = vec![-1i32; slots.len()];
+        let games = &self.games;
+        py.allow_threads(|| {
+            self.rt.install(|| {
+                out.par_iter_mut().zip(slots.par_iter()).for_each(|(dst, &s)| {
+                    if let Some(slot) = &games[s] {
+                        *dst = slot.game.tactical_choice(prof);
+                    }
+                });
+            });
+        });
+        Ok(PyArray1::from_vec(py, out))
+    }
+
     /// An opaque copy of the slot's whole game.
     fn snapshot(&self, slot: usize) -> PyResult<Snapshot> {
         let s = self.slots_one(slot)?;
@@ -1243,7 +1272,7 @@ impl WebGame {
 #[pymethods]
 impl WebGame {
     #[new]
-    #[pyo3(signature = (level_json, seed=0, revision=0, csrf_token=String::new(), encounter_id=String::new(), replay_draws_json=None, replay_version=1))]
+    #[pyo3(signature = (level_json, seed=0, revision=0, csrf_token=String::new(), encounter_id=String::new(), replay_draws_json=None, replay_version=1, monster_ai=None))]
     fn new(
         level_json: &str,
         seed: i64,
@@ -1252,20 +1281,25 @@ impl WebGame {
         encounter_id: String,
         replay_draws_json: Option<&str>,
         replay_version: u8,
+        monster_ai: Option<&str>,
     ) -> PyResult<Self> {
         let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> PyResult<ember::present::WebArena> {
             let level: ember::present::LevelInput =
                 serde_json::from_str(level_json).map_err(|e| verr(format!("invalid level_json: {e}")))?;
-            if let Some(raw_draws) = replay_draws_json {
+            let mut arena = if let Some(raw_draws) = replay_draws_json {
                 let arr: Vec<serde_json::Value> =
                     serde_json::from_str(raw_draws).map_err(|e| verr(format!("invalid replay_draws_json: {e}")))?;
                 let draws: Vec<ember::tape::Ev> =
                     arr.iter().map(ember::present::parse_draw_json).collect::<Result<_, _>>().map_err(verr)?;
-                ember::present::WebArena::with_versioned_replay_draws(level, draws, revision, csrf_token, encounter_id, replay_version).map_err(verr)
+                ember::present::WebArena::with_versioned_replay_draws(level, draws, revision, csrf_token, encounter_id, replay_version).map_err(verr)?
             } else {
                 let s = crate::seed(seed, "seed")?;
-                ember::present::WebArena::new(level, s, revision, csrf_token, encounter_id).map_err(verr)
+                ember::present::WebArena::new(level, s, revision, csrf_token, encounter_id).map_err(verr)?
+            };
+            if let Some(ai) = monster_ai {
+                arena.set_monster_ai(ai).map_err(verr)?;
             }
+            Ok(arena)
         }));
         match built {
             Ok(Ok(arena)) => Ok(WebGame { inner: Mutex::new(Some(arena)) }),
@@ -1328,13 +1362,24 @@ impl WebGame {
         json_to_py(py, &val)
     }
 
-    fn configure<'py>(&self, py: Python<'py>, placements_json: &str, monster_control_json: &str) -> PyResult<Bound<'py, PyAny>> {
+    #[pyo3(signature = (placements_json, monster_control_json, monster_ai=None))]
+    fn configure<'py>(&self, py: Python<'py>, placements_json: &str, monster_control_json: &str, monster_ai: Option<&str>) -> PyResult<Bound<'py, PyAny>> {
         let placements: serde_json::Value =
             serde_json::from_str(placements_json).map_err(|e| verr(format!("invalid placements: {e}")))?;
         let mc: serde_json::Value =
             serde_json::from_str(monster_control_json).map_err(|e| verr(format!("invalid monster_control: {e}")))?;
-        let val = self.with_game(|g| g.configure(&placements, &mc).map_err(verr))?;
+        let val = self.with_game(|g| {
+            if let Some(ai) = monster_ai {
+                g.set_monster_ai(ai).map_err(verr)?;
+            }
+            g.configure(&placements, &mc).map_err(verr)
+        })?;
         json_to_py(py, &val)
+    }
+
+    #[getter]
+    fn monster_ai(&self) -> PyResult<String> {
+        self.with_game(|g| Ok(g.monster_ai().to_string()))
     }
 
     fn start<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {

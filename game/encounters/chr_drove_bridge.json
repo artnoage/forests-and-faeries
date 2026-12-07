@@ -1,82 +1,77 @@
 {
- "id": "chr_drove_bridge",
- "name": "The Drovers' Bridge",
- "order": 41,
- "map": "tall_bridge",
- "map_name": "The Drovers' Bridge",
- "theme": "woodland",
- "blurb": "An old bridge three cells wide over a gorge on the drove road south.",
- "presets": [
-  {
-   "id": "hc2_a_name_on_the_road",
-   "name": "A Name on the Road",
-   "difficulty": "Medium",
-   "blurb": "Goblins at the drovers' bridge, one stranger holding them off, and nobody else coming.",
-   "party": [
-    "chruna_l2",
-    "guy_l2"
-   ],
-   "roster": [
-    "goblin_boss",
-    "goblin_warrior",
-    "goblin_warrior",
-    "goblin_warrior",
-    "goblin_warrior",
-    "goblin_warrior"
-   ],
-   "hero_level": 2,
-   "placements": {
-    "chruna_l2": [
-     4,
-     5
-    ],
-    "guy_l2": [
-     5,
-     4
-    ],
-    "goblin_boss-1": [
-     15,
-     5
-    ],
-    "goblin_warrior-1": [
-     12,
-     4
-    ],
-    "goblin_warrior-2": [
-     12,
-     6
-    ],
-    "goblin_warrior-3": [
-     13,
-     5
-    ],
-    "goblin_warrior-4": [
-     14,
-     3
-    ],
-    "goblin_warrior-5": [
-     14,
-     7
-    ]
-   },
-   "story": "colours",
-   "balance": {
-    "story_measure": {
-     "games": 200,
-     "native_hero_win_rate": 0.68,
-     "native_wins": 136,
-     "monster_wins": 64,
-     "no_winner_at_round_cap": 0,
-     "no_winner_both_sides_down": 0,
-     "errors": 0,
-     "mean_rounds": 5.62,
-     "max_round_seen": 10,
-     "mean_heroes_down": 0.91,
-     "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
-     "engine": "ember-rs a1de830 with the chruna_l4/l5 sheets (rule 26, web replay v28, Natural20 92ac9e92)",
-     "measured": "2026-12-01"
+  "id": "chr_drove_bridge",
+  "name": "The Drovers' Bridge",
+  "order": 41,
+  "map": "tall_bridge",
+  "map_name": "The Drovers' Bridge",
+  "theme": "woodland",
+  "blurb": "An old bridge three cells wide over a gorge on the drove road south.",
+  "presets": [
+    {
+      "id": "hc2_a_name_on_the_road",
+      "name": "A Name on the Road",
+      "difficulty": "Medium",
+      "blurb": "Goblins at the drovers' bridge, one stranger holding them off, and nobody else coming.",
+      "party": [
+        "chruna_l2",
+        "guy_l2"
+      ],
+      "roster": [
+        "goblin_boss",
+        "goblin_warrior",
+        "goblin_warrior",
+        "goblin_warrior",
+        "goblin_warrior"
+      ],
+      "hero_level": 2,
+      "placements": {
+        "chruna_l2": [
+          4,
+          5
+        ],
+        "guy_l2": [
+          5,
+          4
+        ],
+        "goblin_boss-1": [
+          15,
+          5
+        ],
+        "goblin_warrior-1": [
+          12,
+          4
+        ],
+        "goblin_warrior-2": [
+          12,
+          6
+        ],
+        "goblin_warrior-3": [
+          13,
+          5
+        ],
+        "goblin_warrior-4": [
+          14,
+          3
+        ]
+      },
+      "story": "colours",
+      "balance": {
+        "story_measure": {
+          "games": 200,
+          "native_hero_win_rate": 0.68,
+          "native_wins": 136,
+          "monster_wins": 64,
+          "no_winner_at_round_cap": 0,
+          "no_winner_both_sides_down": 0,
+          "errors": 0,
+          "mean_rounds": 5.62,
+          "max_round_seen": 10,
+          "mean_heroes_down": 0.91,
+          "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
+          "engine": "ember-rs a1de830 with the chruna_l4/l5 sheets (rule 26, web replay v28, Natural20 92ac9e92)",
+          "measured": "2026-12-01"
+        }
+      }
     }
-   }
-  }
- ]
+  ]
 }

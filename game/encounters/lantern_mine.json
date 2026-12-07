@@ -389,9 +389,8 @@
         "chruna_l2"
       ],
       "roster": [
-        "shadow",
-        "specter",
-        "wight"
+        "wight",
+        "specter"
       ],
       "placements": {
         "elion_l2": [
@@ -405,10 +404,6 @@
         "chruna_l2": [
           10,
           2
-        ],
-        "shadow-1": [
-          2,
-          8
         ],
         "specter-1": [
           4,
@@ -466,13 +461,12 @@
         "chruna"
       ],
       "roster": [
-        "shadow",
-        "shadow",
-        "skeleton",
-        "skeleton",
-        "specter",
         "wight",
-        "wight"
+        "wight",
+        "specter",
+        "shadow",
+        "shadow",
+        "skeleton"
       ],
       "placements": {
         "elion": [
@@ -498,10 +492,6 @@
         "skeleton-1": [
           12,
           4
-        ],
-        "skeleton-2": [
-          9,
-          7
         ],
         "specter-1": [
           11,
@@ -550,6 +540,60 @@
         "measured": "2026-11-25"
       },
       "story": "claude"
+    },
+    {
+      "id": "l3_the_deep_shift_v3_bell",
+      "name": "The Deep Shift",
+      "difficulty": "Medium",
+      "hero_level": 3,
+      "blurb": "The rock spine splits the gallery before the far lamp shelf.",
+      "party": [
+        "elion",
+        "mara_l3",
+        "ilyra_l3"
+      ],
+      "roster": [
+        "animated_armor",
+        "animated_armor",
+        "animated_armor",
+        "animated_armor",
+        "specter"
+      ],
+      "placements": {
+        "elion": [
+          2,
+          3
+        ],
+        "mara_l3": [
+          2,
+          7
+        ],
+        "ilyra_l3": [
+          2,
+          4
+        ],
+        "animated_armor-1": [
+          12,
+          3
+        ],
+        "animated_armor-2": [
+          13,
+          7
+        ],
+        "animated_armor-3": [
+          12,
+          4
+        ],
+        "animated_armor-4": [
+          12,
+          7
+        ],
+        "specter-1": [
+          10,
+          3
+        ]
+      },
+      "story": "bell"
     }
   ]
 }

@@ -1,121 +1,106 @@
 {
- "id": "chr_kiln_yard",
- "name": "The Kiln Yard at Ashby",
- "order": 43,
- "map": "split_kiln",
- "map_name": "The Kiln Yard at Ashby",
- "theme": "crucible",
- "blurb": "Two banks of brick kilns in a potters' yard, and one of them is cracked.",
- "presets": [
-  {
-   "id": "hc4_clay_and_fire",
-   "name": "Clay and Fire",
-   "difficulty": "Medium",
-   "blurb": "A cracked kiln boils over with steam, and the kobolds who fed it want the yard.",
-   "party": [
-    "chruna",
-    "guy_l2",
-    "vesper_l2",
-    "curogana_l2"
-   ],
-   "roster": [
-    "steam_mephit",
-    "steam_mephit",
-    "steam_mephit",
-    "steam_mephit",
-    "steam_mephit",
-    "steam_mephit",
-    "kobold_warrior",
-    "kobold_warrior",
-    "kobold_warrior",
-    "kobold_warrior",
-    "kobold_warrior",
-    "kobold_warrior"
-   ],
-   "placements": {
-    "chruna": [
-     4,
-     8
-    ],
-    "guy_l2": [
-     3,
-     8
-    ],
-    "vesper_l2": [
-     2,
-     9
-    ],
-    "curogana_l2": [
-     1,
-     8
-    ],
-    "steam_mephit-1": [
-     13,
-     2
-    ],
-    "steam_mephit-2": [
-     14,
-     3
-    ],
-    "steam_mephit-3": [
-     12,
-     4
-    ],
-    "steam_mephit-4": [
-     12,
-     6
-    ],
-    "steam_mephit-5": [
-     11,
-     5
-    ],
-    "steam_mephit-6": [
-     14,
-     5
-    ],
-    "kobold_warrior-1": [
-     13,
-     1
-    ],
-    "kobold_warrior-2": [
-     10,
-     1
-    ],
-    "kobold_warrior-3": [
-     10,
-     6
-    ],
-    "kobold_warrior-4": [
-     12,
-     1
-    ],
-    "kobold_warrior-5": [
-     8,
-     2
-    ],
-    "kobold_warrior-6": [
-     8,
-     3
-    ]
-   },
-   "story": "colours",
-   "balance": {
-    "story_measure": {
-     "games": 200,
-     "native_hero_win_rate": 0.5,
-     "native_wins": 100,
-     "monster_wins": 92,
-     "no_winner_at_round_cap": 0,
-     "no_winner_both_sides_down": 8,
-     "errors": 0,
-     "mean_rounds": 3.92,
-     "max_round_seen": 8,
-     "mean_heroes_down": 2.94,
-     "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
-     "engine": "ember-rs bb652946 (rule 30, web replay v33, Natural20 afa3da43)",
-     "measured": "2026-12-03"
+  "id": "chr_kiln_yard",
+  "name": "The Kiln Yard at Ashby",
+  "order": 43,
+  "map": "split_kiln",
+  "map_name": "The Kiln Yard at Ashby",
+  "theme": "crucible",
+  "blurb": "Two banks of brick kilns in a potters' yard, and one of them is cracked.",
+  "presets": [
+    {
+      "id": "hc4_clay_and_fire",
+      "name": "Clay and Fire",
+      "difficulty": "Medium",
+      "blurb": "A cracked kiln boils over with steam, and the kobolds who fed it want the yard.",
+      "party": [
+        "chruna",
+        "guy_l2",
+        "vesper_l2",
+        "curogana_l2"
+      ],
+      "roster": [
+        "steam_mephit",
+        "steam_mephit",
+        "steam_mephit",
+        "steam_mephit",
+        "steam_mephit",
+        "kobold_warrior",
+        "kobold_warrior",
+        "kobold_warrior",
+        "kobold_warrior"
+      ],
+      "placements": {
+        "chruna": [
+          4,
+          8
+        ],
+        "guy_l2": [
+          3,
+          8
+        ],
+        "vesper_l2": [
+          2,
+          9
+        ],
+        "curogana_l2": [
+          1,
+          8
+        ],
+        "steam_mephit-1": [
+          13,
+          2
+        ],
+        "steam_mephit-2": [
+          14,
+          3
+        ],
+        "steam_mephit-3": [
+          12,
+          4
+        ],
+        "steam_mephit-4": [
+          12,
+          6
+        ],
+        "steam_mephit-5": [
+          11,
+          5
+        ],
+        "kobold_warrior-1": [
+          13,
+          1
+        ],
+        "kobold_warrior-2": [
+          10,
+          1
+        ],
+        "kobold_warrior-3": [
+          10,
+          6
+        ],
+        "kobold_warrior-4": [
+          12,
+          1
+        ]
+      },
+      "story": "colours",
+      "balance": {
+        "story_measure": {
+          "games": 200,
+          "native_hero_win_rate": 0.5,
+          "native_wins": 100,
+          "monster_wins": 92,
+          "no_winner_at_round_cap": 0,
+          "no_winner_both_sides_down": 8,
+          "errors": 0,
+          "mean_rounds": 3.92,
+          "max_round_seen": 8,
+          "mean_heroes_down": 2.94,
+          "method": "web game server path (suggested layout), engine native AI on both sides, seeds 0-199, win = every monster down",
+          "engine": "ember-rs bb652946 (rule 30, web replay v33, Natural20 afa3da43)",
+          "measured": "2026-12-03"
+        }
+      }
     }
-   }
-  }
- ]
+  ]
 }

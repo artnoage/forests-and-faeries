@@ -110,7 +110,6 @@
       ],
       "roster": [
         "satyr",
-        "satyr",
         "giant_wasp",
         "giant_wasp"
       ],
@@ -130,10 +129,6 @@
         "satyr-1": [
           12,
           4
-        ],
-        "satyr-2": [
-          12,
-          5
         ],
         "giant_wasp-1": [
           12,
@@ -188,7 +183,7 @@
       "name": "Sprite Ring",
       "difficulty": "Easy",
       "hero_level": 1,
-      "blurb": "Invisible sprites flit between mossy oaks with a blink dog \u2014 Vesper's Faerie Fire reveals them in violet light.",
+      "blurb": "Invisible sprites flit between mossy oaks with a blink dog — Vesper's Faerie Fire reveals them in violet light.",
       "party": [
         "guy_l1",
         "elion_l1",
@@ -236,7 +231,7 @@
       "name": "Unseen Glade",
       "difficulty": "Easy",
       "hero_level": 2,
-      "blurb": "Sprites vanish under a dryad's canopy while a blink dog circles \u2014 outline the unseen before their arrows drop the party.",
+      "blurb": "Sprites vanish under a dryad's canopy while a blink dog circles — outline the unseen before their arrows drop the party.",
       "party": [
         "guy_l2",
         "curogana_l2",
@@ -289,7 +284,7 @@
       "name": "The Glade Owlbear",
       "difficulty": "Hard",
       "hero_level": 2,
-      "blurb": "A territorial owlbear stalks the mossy clearing \u2014 watch its twin claws.",
+      "blurb": "A territorial owlbear stalks the mossy clearing — watch its twin claws.",
       "party": [
         "mara",
         "ilyra"

@@ -713,6 +713,18 @@ impl WebArena {
         let tl_vec: Vec<Value> = self.timeline.iter().cloned().collect();
         let eff_vec: Vec<Value> = self.effects.iter().cloned().collect();
 
+        let mut setup_obj = json!({
+            "roster": setup_roster,
+            "placements": setup_placements,
+            "monster_control": self.monster_control,
+            "suggested_placements": setup_suggested,
+            "can_start": self.in_setup && self.can_start(),
+            "encounter": self.level.encounter_id,
+            "preset": self.level.preset_id,
+        });
+        if self.monster_ai != "native" {
+            setup_obj["monster_ai"] = json!(self.monster_ai);
+        }
         let mut payload = self.with_interrupt_state(json!({
             "revision": self.revision,
             "csrf_token": self.csrf_token,
@@ -723,15 +735,7 @@ impl WebArena {
             "turn_id": turn_id,
             "phase": self.phase(),
             "can_act": self.can_act(),
-            "setup": {
-                "roster": setup_roster,
-                "placements": setup_placements,
-                "monster_control": self.monster_control,
-                "suggested_placements": setup_suggested,
-                "can_start": self.in_setup && self.can_start(),
-                "encounter": self.level.encounter_id,
-                "preset": self.level.preset_id,
-            },
+            "setup": setup_obj,
             "objects": [],
             "winner": self.winner,
             "map": self.map_view(),

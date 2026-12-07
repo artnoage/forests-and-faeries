@@ -169,6 +169,7 @@ impl WebArena {
             roster_by_id,
             placements,
             monster_control: "ai".to_string(),
+            monster_ai: "native".to_string(),
             in_setup: true,
             finished: false,
             winner: None,
@@ -563,6 +564,18 @@ impl WebArena {
     // ------------------------------------------------------------------
     // Public API mutations (`configure`, `start`, `perform`, `end_turn`, `advance`)
     // ------------------------------------------------------------------
+
+    pub fn set_monster_ai(&mut self, ai: &str) -> Result<(), String> {
+        if ai != "native" && ai != "tactical" && ai != "tactical_preview" {
+            return Err("monster_ai must be native, tactical, or tactical_preview.".to_string());
+        }
+        self.monster_ai = ai.to_string();
+        Ok(())
+    }
+
+    pub fn monster_ai(&self) -> &str {
+        &self.monster_ai
+    }
 
     pub fn configure(&mut self, placements: &Value, monster_control: &Value) -> Result<Value, String> {
         if !self.in_setup {
@@ -982,14 +995,18 @@ impl WebArena {
         let placements: Vec<Value> = self.placements.iter()
             .map(|p| json!({ "id": p.id, "x": p.x, "y": p.y }))
             .collect();
-        json!({
+        let mut out = json!({
             "replay_version": self.replay_version,
             "seed": self.initial_seed,
             "placements": placements,
             "monster_control": self.monster_control,
             "inputs": self.recorded_inputs,
             "reactions": self.recorded_reactions,
-        })
+        });
+        if self.monster_ai != "native" {
+            out["monster_ai"] = json!(self.monster_ai);
+        }
+        out
     }
 
     /// Rule 33 / Web Replay v36: rebuild a `WebArena` from an exported session replay
@@ -1009,8 +1026,10 @@ impl WebArena {
             .ok_or_else(|| "Session replay missing placements.".to_string())?;
         let mc = replay.get("monster_control")
             .ok_or_else(|| "Session replay missing monster_control.".to_string())?;
+        let mai = replay.get("monster_ai").and_then(Value::as_str).unwrap_or("native");
         let mut arena = Self::with_trace(level, Trace::web_free(seed), 0, csrf_token, encounter_token, rv)?;
         arena.initial_seed = Some(seed);
+        arena.set_monster_ai(mai)?;
         arena.configure(placements, mc)?;
         arena.start()?;
         let inputs_val = replay.get("inputs").cloned().unwrap_or_else(|| json!([]));
@@ -1067,6 +1086,52 @@ impl WebArena {
             .or_else(|| pd.options.first())
             .map(|o| o.id.clone())
             .unwrap_or_else(|| "decline".to_string())
+    }
+
+    fn choose_ai_move(&mut self, actor: usize, actions_taken: usize) -> Option<Act> {
+        let profile = match self.monster_ai.as_str() {
+            "tactical" => Some(crate::tactical_ai::TacticalProfile::Standard),
+            "tactical_preview" => Some(crate::tactical_ai::TacticalProfile::TacticalPreview),
+            _ => None,
+        };
+        let f = self.fight.as_mut().unwrap();
+        let Some(profile) = profile else {
+            return f.move_for(actor);
+        };
+        if f.units[actor].team != 1 {
+            return f.move_for(actor);
+        }
+        let d = f.external_decision(actor, false, actions_taken as u32);
+        if d.forced.is_some() {
+            let act = d.legal[d.native_choice.unwrap()].clone();
+            return match act {
+                Act::EndTurn => None,
+                other => Some(other),
+            };
+        }
+        let dests = crate::batch::destinations(f, actor, d.team, &d.legal);
+        let mut rows = Vec::with_capacity(dests.len() + d.legal.len());
+        for path in dests {
+            rows.push(Act::Move(path));
+        }
+        for act in &d.legal {
+            if !matches!(act, Act::Move(_)) {
+                rows.push(act.clone());
+            }
+        }
+        if rows.is_empty() {
+            return None;
+        }
+        const POLICY_SEED: u64 = 0x5441_4354_4943_414Cu64;
+        let seed = POLICY_SEED
+            ^ ((f.round as u64) << 32)
+            ^ ((actor as u64) << 16)
+            ^ (actions_taken as u64);
+        let chosen = crate::tactical_ai::choose(f, actor, &rows, profile, seed);
+        match rows.swap_remove(chosen) {
+            Act::EndTurn => None,
+            other => Some(other),
+        }
     }
 
     pub fn advance(&mut self, autoplay: bool) -> Result<Value, String> {
@@ -1132,7 +1197,7 @@ impl WebArena {
                 hit_cap = false;
                 break;
             }
-            let chosen = self.fight.as_mut().unwrap().move_for(actor);
+            let chosen = self.choose_ai_move(actor, actions_taken);
             let Some(act) = chosen else {
                 if self.replay_version >= 40 && actions_taken == 1 {
                     let cmd_opt = self.fight.as_ref().and_then(|f| f.units[actor].command_word);

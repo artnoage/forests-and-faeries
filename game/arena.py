@@ -10,7 +10,11 @@ import ember_rs
 class FFArena:
     """One Forests and Faeries game session backed by ``ember_rs.WebGame``."""
 
-    def __init__(self, level, seed=None, revision=0, csrf_token=None, replay_draws=None, replay_version=1):
+    VALID_MONSTER_AI = ('native', 'tactical', 'tactical_preview')
+
+    def __init__(self, level, seed=None, revision=0, csrf_token=None, replay_draws=None, replay_version=1, monster_ai='native'):
+        if not isinstance(monster_ai, str) or monster_ai not in self.VALID_MONSTER_AI:
+            raise ValueError('monster_ai must be native, tactical, or tactical_preview.')
         self.level = level
         actual_seed = secrets.randbelow(2**31) if seed is None else int(seed)
         token = csrf_token or secrets.token_urlsafe(32)
@@ -24,6 +28,7 @@ class FFArena:
             encounter_id=encounter_token,
             replay_draws_json=replay_json,
             **({'replay_version': replay_version} if replay_draws is not None and replay_version != 1 else {}),
+            **({'monster_ai': monster_ai} if monster_ai != 'native' else {}),
         )
         self._in_setup = True
         counts: dict[str, int] = {}
@@ -97,8 +102,16 @@ class FFArena:
                 raise ValueError('Placement coordinates must be in-bounds integers.')
             seen.add(uid)
 
-    def configure(self, placements, monster_control):
+    @property
+    def monster_ai(self):
+        return self._game.monster_ai
+
+    def configure(self, placements, monster_control, monster_ai=None):
         self._prevalidate_setup(placements, monster_control)
+        if monster_ai is not None and (not isinstance(monster_ai, str) or monster_ai not in self.VALID_MONSTER_AI):
+            raise ValueError('monster_ai must be native, tactical, or tactical_preview.')
+        if monster_ai is not None:
+            return self._game.configure(json.dumps(placements), json.dumps(monster_control), monster_ai)
         return self._game.configure(json.dumps(placements), json.dumps(monster_control))
 
     def start(self):

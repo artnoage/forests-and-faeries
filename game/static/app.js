@@ -1288,10 +1288,28 @@
     if (!skipScene) syncViewer(true);
   }
 
+  // --- Monster AI difficulty preference (Easy=native, Medium=tactical, Hard=tactical_preview)
+  const VALID_MONSTER_AI = new Set(['native', 'tactical', 'tactical_preview']);
+  let monsterAiPref = (() => {
+    try {
+      const saved = localStorage.getItem('ff-monster-ai');
+      if (VALID_MONSTER_AI.has(saved)) return saved;
+    } catch {}
+    return 'tactical';
+  })();
+  function setMonsterAiPref(value) {
+    if (!VALID_MONSTER_AI.has(value)) return monsterAiPref;
+    monsterAiPref = value;
+    try { localStorage.setItem('ff-monster-ai', value); } catch {}
+    const startSel = $('start-monster-ai');
+    if (startSel) startSel.value = value;
+    return monsterAiPref;
+  }
+
   // --- Setup, initiative, rosters and the command deck --------------------------------------
-  function configure(placements, monster_control = state.setup.monster_control) {
+  function configure(placements, monster_control = state.setup.monster_control, monster_ai = (state.setup.monster_ai || 'native')) {
     if (state.phase !== 'setup' || busy) return;
-    request('setup', { placements, monster_control });
+    request('setup', { placements, monster_control, monster_ai });
   }
   const suggestedPlacements = () => state?.setup?.suggested_placements || [];
 
@@ -1324,6 +1342,12 @@
       : levelName.startsWith(state.level.encounter_name) ? levelName : `${state.level.encounter_name}: ${levelName}`;
     $('setup-monster-control').value = state.setup.monster_control;
     $('setup-monster-control').disabled = busy;
+    const setupAi = $('setup-monster-ai');
+    if (setupAi) {
+      setupAi.value = state.setup.monster_ai || 'native';
+      setupAi.disabled = busy || state.setup.monster_control === 'manual';
+      setupAi.hidden = state.setup.monster_control === 'manual';
+    }
     $('setup-suggested').disabled = busy || !suggestedPlacements().length;
     $('start-button').disabled = busy || !state.setup.can_start;
     const sel = roster.find(u => u.id === setupFigure);
@@ -3409,8 +3433,11 @@
       if (!state) state = await api('state');
       const heroLevel = opts.story ? Number(opts.story.hero_level) || 0 : Number($('start-hero-level').value);
       const seed = opts.story && Number.isInteger(opts.story.seed) ? opts.story.seed : null;
+      const monsterAi = opts.story ? monsterAiPref : ($('start-monster-ai')?.value || monsterAiPref);
+      setMonsterAiPref(monsterAi);
       let fresh = await api('new', {
         encounter: lv.group.id, preset: lv.preset.id,
+        monster_ai: monsterAi,
         ...(heroLevel && { hero_level: heroLevel }),
         ...(resolved.party && { party: resolved.party }),
         ...(resolved.custom_heroes && { custom_heroes: resolved.custom_heroes }),
@@ -3418,10 +3445,10 @@
       });
       lastActionId = 0;
       if (quickFight) {
-        fresh = await apiWith(fresh, 'setup', { placements: fresh.setup?.suggested_placements || [], monster_control: monsterControl });
+        fresh = await apiWith(fresh, 'setup', { placements: fresh.setup?.suggested_placements || [], monster_control: monsterControl, monster_ai: monsterAi });
         if (fresh.setup?.can_start) fresh = await apiWith(fresh, 'start', {});
       } else if (monsterControl !== fresh.setup?.monster_control) {
-        fresh = await apiWith(fresh, 'setup', { placements: fresh.setup?.placements || [], monster_control: monsterControl });
+        fresh = await apiWith(fresh, 'setup', { placements: fresh.setup?.placements || [], monster_control: monsterControl, monster_ai: monsterAi });
       }
       startScreenOpen = false;
       launched = true;
@@ -5272,6 +5299,15 @@
     if (state?.phase === 'setup') { setupFigure = null; configure(suggestedPlacements()); }
   });
   $('setup-monster-control').addEventListener('change', e => configure(state.setup.placements, e.target.value));
+  $('setup-monster-ai')?.addEventListener('change', e => {
+    const val = setMonsterAiPref(e.target.value);
+    configure(state.setup.placements, state.setup.monster_control, val);
+  });
+  $('start-monster-ai')?.addEventListener('change', e => setMonsterAiPref(e.target.value));
+  $('start-monster-control')?.addEventListener('change', e => {
+    const sel = $('start-monster-ai');
+    if (sel) sel.disabled = e.target.value === 'manual';
+  });
   $('start-button').addEventListener('click', () => {
     if (state?.phase === 'setup' && state.setup.can_start && !busy) { setupFigure = null; request('start', {}); }
   });
@@ -5745,9 +5781,13 @@
     battle: () => (state && launched && storyRun ? { ...storyRun, phase: state.phase,
       outcome: state.phase === 'finished' ? (state.winner === 'heroes' ? 'win' : state.winner === 'monsters' ? 'loss' : 'draw') : null } : null),
     isBusy: () => busy,
+    getMonsterAi: () => monsterAiPref,
+    setMonsterAi: v => setMonsterAiPref(v),
     openStartScreen: (step = 'mode') => { if (step === 'mode') { clearTimer(); watching = false; startStep = 'mode'; startScreenOpen = true; renderStartScreen(); } else openStartScreen(step); },
     closeStartScreen: () => closeStartScreen(),
   };
+
+  setMonsterAiPref(monsterAiPref);
 
   savedHeroes = loadSavedHeroes();
   setDrawer('left', leftDrawerOpen);
