@@ -330,7 +330,7 @@
   let state = null;
   let busy = false, paused = false, watching = false, timer = null, playing = false;
   let selectedGroup = null, activeCatFilter = 'all', setupFigure = null, inspectedId = null, scrollStripToStart = false;
-  let choices = [], focusCell = { x: 1, y: 1 }, lastLogIds = [], seenRevision = null, lastAutoRevision = null;
+  let choices = [], focusCell = { x: 1, y: 1 }, lastLogIds = [], logFilter = 'all', seenRevision = null, lastAutoRevision = null;
   let hadError = false, lastActionId = 0;
   const retiredEncounters = [];
   let selectedLevel = null, selectedOption = null, allocation = new Map(), allocationOrder = [], landsAidSel = null, preview = null, armed = null;
@@ -2092,33 +2092,199 @@
     return out;
   }
 
+  const LOG_COND_RE = /\b(Paralyzed|Poisoned|Frightened|Prone|Turned|Charmed|Restrained|Stunned|Blinded|Invisible|Hidden|Incapacitated|Unconscious|Stable|Concentrating|Concentration|Opportunity Attack|Disadvantage|Advantage|Resistance|Resisted|Vulnerability|Vulnerable|Immune|Half on save|Critical hit)\b/g;
+  const LOG_ROLL_RE = /(\([^()]*\b(?:vs\s+(?:AC|DC)|d\d+\s*\(\d+\)|Stealth\s+\d+|DC\s+\d+)[^()]*\)|\bd\d+\(\d+\)(?:\s*[+-]\s*\d+)?(?:\s*=\s*\d+)?)/gi;
+  const LOG_DMG_RE = /(\b\d+\s+(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder|additional\s+\w+)\s+damage\b)/gi;
+  const LOG_HEAL_RE = /(\b(?:regains?|heals?(?:\s+for)?|restores?)\s+\d+\s*(?:HP|hit points)?\b|\+\d+\s*(?:HP|temp HP)\b)/gi;
+  const LOG_MOVE_RE = /moves from \[(\d+),\s*(\d+)\] to \[(\d+),\s*(\d+)\]/i;
+
+  function logEntryCategory(entry) {
+    const tone = entry.tone || 'info';
+    const text = String(entry.text || '');
+    if (tone === 'turn' || tone === 'end') return 'always';
+    if (tone === 'spell' || /\bcasts\b|\bspell\b|\bcantrip\b|\bmetamagic\b|\bconcentration\b/i.test(text)) return 'spell';
+    if (tone === 'hit' || tone === 'miss' || tone === 'damage' || /\bhits\b|\bmisses\b|\bdamage\b|\bheals?\b|\bregains\b|\bdeath\b/i.test(text)) return 'combat';
+    if (tone === 'status' || entry.mark === 'ward' || entry.mark === 'death' || LOG_COND_RE.test(text)) return 'status';
+    return 'info';
+  }
+
+  function logEntryMatchesFilter(entry, filter) {
+    if (filter === 'all') return true;
+    const cat = logEntryCategory(entry);
+    if (cat === 'always') return true;
+    if (filter === 'combat') return cat === 'combat';
+    if (filter === 'spell') return cat === 'spell';
+    if (filter === 'status') return cat === 'status' || entry.mark === 'death' || entry.mark === 'ward';
+    return true;
+  }
+
+  function logEntryIconAndFlags(entry) {
+    const tone = entry.tone || 'info';
+    const text = String(entry.text || '');
+    const isCrit = /\bcritically hits\b|\bcritical hit\b/i.test(text);
+    const isHeal = /\bheals?\b|\bregains?\s+\d+\s*HP\b|\bSecond Wind\b|\bLay on Hands\b|\bPreserve Life\b/i.test(text);
+    const isDeath = entry.mark === 'death' || /\bdeath save\b|\bdeath fail\b|\bfalls unconscious\b|\bdrops to 0 HP\b|\bdies\b/i.test(text);
+    const isMove = LOG_MOVE_RE.test(text);
+    let icon = '•';
+    if (tone === 'end') icon = '🏆';
+    else if (tone === 'turn') icon = '▶';
+    else if (isDeath) icon = '🩸';
+    else if (isCrit) icon = '💥';
+    else if (isHeal) icon = '💚';
+    else if (tone === 'spell') icon = '✨';
+    else if (entry.mark === 'ward' || /\bShield\b|\bSanctuary\b|\bDodge\b|\bwards off\b/i.test(text)) icon = '🛡';
+    else if (tone === 'hit' || tone === 'damage') icon = '⚔';
+    else if (tone === 'miss') icon = '💨';
+    else if (isMove) icon = '👣';
+    else if (tone === 'status') icon = '✦';
+    else icon = '🎲';
+    return { icon, isCrit, isHeal, isDeath, isMove };
+  }
+
+  function logDescriptiveSubline(entry, unitsByName) {
+    const text = String(entry.text || '');
+    const mv = text.match(LOG_MOVE_RE);
+    if (mv) {
+      const dx = Math.abs(Number(mv[3]) - Number(mv[1]));
+      const dy = Math.abs(Number(mv[4]) - Number(mv[2]));
+      const sq = Math.max(dx, dy);
+      if (sq > 0) return `Moved ${sq * 5} ft (${sq} ${sq === 1 ? 'square' : 'squares'}).`;
+    }
+    if (/— turn begins\.$/.test(text)) {
+      const actorName = text.replace(/\s*—\s*turn begins\.$/, '').trim();
+      const u = unitsByName.get(actorName);
+      if (u && !u.hidden) {
+        const side = u.team === 'heroes' ? 'Hero' : 'Enemy';
+        const hp = Number.isFinite(u.hp) && Number.isFinite(u.max_hp) ? `HP ${u.hp}/${u.max_hp}` : '';
+        const ac = Number.isFinite(u.ac) ? `AC ${u.ac}` : '';
+        const conds = Array.isArray(u.conditions) && u.conditions.length ? u.conditions.slice(0, 3).join(', ') : '';
+        return [side, hp, ac, conds].filter(Boolean).join(' · ');
+      }
+      return '';
+    }
+    if (/\buses Dash\b/i.test(text)) return 'Action: doubles movement speed for this turn.';
+    if (/\buses Dodge\b/i.test(text)) return 'Action: incoming attacks have Disadvantage; DEX saves have Advantage until next turn.';
+    if (/\buses Disengage\b/i.test(text)) return 'Action: movement will not provoke Opportunity Attacks this turn.';
+    if (/\bstands up\b/i.test(text)) return 'Spends half movement speed to end the Prone condition.';
+    if (/\bcritically hits\b/i.test(text)) return 'Critical hit: damage dice are rolled twice.';
+    if (/\bloses concentration\b/i.test(text)) return 'Concentration spell ends immediately.';
+    if (/\bfalls unconscious\b|\bdrops to 0 HP\b/i.test(text)) return 'Incapacitated & Prone; death saving throws begin on next turn.';
+    return '';
+  }
+
+  function buildRichLogFragment(text, unitsByName) {
+    const frag = document.createDocumentFragment();
+    const names = [...unitsByName.keys()].sort((a, b) => b.length - a.length);
+    const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const namePart = names.length ? `(?<name>${names.map(esc).join('|')})` : '';
+    const parts = [
+      `(?<roll>${LOG_ROLL_RE.source})`,
+      `(?<dmg>${LOG_DMG_RE.source})`,
+      `(?<heal>${LOG_HEAL_RE.source})`,
+      `(?<cond>${LOG_COND_RE.source})`,
+      namePart,
+    ].filter(Boolean);
+    const master = new RegExp(parts.join('|'), 'gi');
+    let last = 0;
+    for (const m of text.matchAll(master)) {
+      const idx = m.index ?? 0;
+      if (idx > last) frag.append(document.createTextNode(text.slice(last, idx)));
+      const raw = m[0];
+      const g = m.groups || {};
+      const span = document.createElement('span');
+      if (g.roll) {
+        span.className = 'log-roll-tag';
+        span.textContent = raw;
+      } else if (g.dmg) {
+        span.className = 'log-dmg';
+        span.textContent = raw;
+      } else if (g.heal) {
+        span.className = 'log-heal-amt';
+        span.textContent = raw;
+      } else if (g.cond) {
+        span.className = 'log-cond-tag';
+        span.textContent = raw;
+      } else if (g.name) {
+        const u = unitsByName.get(raw) || [...unitsByName.entries()].find(([k]) => k.toLowerCase() === raw.toLowerCase())?.[1];
+        span.className = u?.team === 'heroes' ? 'log-name-hero' : 'log-name-enemy';
+        span.textContent = raw;
+      } else {
+        span.textContent = raw;
+      }
+      frag.append(span);
+      last = idx + raw.length;
+    }
+    if (last < text.length) frag.append(document.createTextNode(text.slice(last)));
+    return frag;
+  }
+
   function renderLog() {
     const el = $('combat-log');
-    const logs = displayLog();
+    const allLogs = displayLog();
+    const logs = allLogs.filter(e => logEntryMatchesFilter(e, logFilter));
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-    const key = e => `${e.id}|${e.extra || ''}`;
+    const key = e => `${logFilter}|${e.id}|${e.extra || ''}`;
     const prefix = lastLogIds.length <= logs.length && lastLogIds.every((id, idx) => id === key(logs[idx] || {}));
     if (!prefix || !lastLogIds.length) { el.replaceChildren(); lastLogIds = []; }
     const fresh = logs.slice(lastLogIds.length);
+    const unitsByName = new Map();
+    if (Array.isArray(state?.units)) {
+      for (const u of state.units) {
+        if (u?.name) unitsByName.set(u.name, u);
+      }
+    }
     for (const entry of fresh) {
       const row = document.createElement('div');
-      row.className = `log-entry ${['info', 'hit', 'miss', 'spell', 'turn', 'status', 'end'].includes(entry.tone) ? entry.tone : 'info'}${entry.mark ? ' log-' + entry.mark : ''}`;
+      const tone = ['info', 'hit', 'miss', 'spell', 'turn', 'status', 'end'].includes(entry.tone)
+        ? entry.tone
+        : (entry.tone === 'damage' ? 'hit' : 'info');
+      const { icon, isCrit, isHeal, isDeath } = logEntryIconAndFlags(entry);
+      let cls = `log-entry ${tone}`;
+      if (entry.mark) cls += ` log-${entry.mark}`;
+      if (isCrit) cls += ' log-crit';
+      if (isHeal) cls += ' log-heal';
+      if (isDeath && !entry.mark) cls += ' log-death';
+      if (tone === 'turn') {
+        const actorName = String(entry.text || '').replace(/\s*—\s*turn begins\.$/, '').trim();
+        const u = unitsByName.get(actorName);
+        if (u && u.team !== 'heroes') cls += ' is-enemy-turn';
+      }
+      row.className = cls;
       const r = document.createElement('span');
       r.className = 'log-round';
       r.textContent = `R${(Number(entry.round) || 0) + 1}`;
-      const t = document.createElement('span');
-      t.textContent = entry.text;
-      row.append(r, t);
+      const ic = document.createElement('span');
+      ic.className = 'log-icon';
+      ic.setAttribute('aria-hidden', 'true');
+      ic.textContent = icon;
+      const body = document.createElement('div');
+      body.className = 'log-body';
+      const main = document.createElement('span');
+      main.className = 'log-main';
+      main.append(buildRichLogFragment(String(entry.text || ''), unitsByName));
+      body.append(main);
+      const sub = logDescriptiveSubline(entry, unitsByName);
+      if (sub) {
+        const sEl = document.createElement('span');
+        sEl.className = 'log-sub';
+        sEl.textContent = sub;
+        body.append(sEl);
+      }
       if (entry.extra) {
         const x = document.createElement('span');
         x.className = 'log-extra';
         x.textContent = entry.extra;
-        row.append(x);
+        body.append(x);
       }
+      row.append(r, ic, body);
       el.append(row);
     }
     lastLogIds = logs.map(key);
-    if (!logs.length) el.innerHTML = '<p class="log-empty">No events yet.</p>';
+    if (!logs.length) {
+      el.innerHTML = allLogs.length
+        ? '<p class="log-empty">No events match this filter.</p>'
+        : '<p class="log-empty">No events yet.</p>';
+    }
     if (nearBottom || !prefix) { el.scrollTop = el.scrollHeight; $('latest-button').hidden = true; }
     else if (fresh.length) $('latest-button').hidden = false;
   }
@@ -5383,6 +5549,98 @@
   $('retry-button').addEventListener('click', () => { $('error-banner').hidden = true; request('state'); });
   $('dismiss-error').addEventListener('click', () => { $('error-banner').hidden = true; });
   $('latest-button').addEventListener('click', () => { $('combat-log').scrollTop = $('combat-log').scrollHeight; $('latest-button').hidden = true; });
+
+  // --- Battle Log Filters & Draggable Resizing ------------------------------------------
+  (function initBattleLogControls() {
+    const panel = $('journal-panel');
+    if (!panel) return;
+    const STORAGE_KEY = 'ff.logSize.v1';
+    const DEF_W = 328, DEF_H = 252, EXP_W = 480, EXP_H = 440;
+    const clampSize = (w, h) => {
+      const maxW = Math.max(280, Math.min(680, window.innerWidth - 28));
+      const maxH = Math.max(180, window.innerHeight - 280);
+      return [
+        Math.round(Math.max(240, Math.min(maxW, w))),
+        Math.round(Math.max(128, Math.min(maxH, h))),
+      ];
+    };
+    const applySize = (w, h, save = false) => {
+      const [cw, ch] = clampSize(w, h);
+      panel.style.setProperty('--log-w', `${cw}px`);
+      panel.style.setProperty('--log-h', `${ch}px`);
+      const btn = $('log-size-toggle');
+      if (btn) {
+        const expanded = cw >= 420 || ch >= 360;
+        btn.textContent = expanded ? '⤡' : '⤢';
+        btn.title = expanded ? 'Restore default battle log size' : 'Expand battle log (or drag edges/corner)';
+      }
+      if (save) {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ w: cw, h: ch })); } catch {}
+      }
+    };
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (saved && Number.isFinite(saved.w) && Number.isFinite(saved.h)) applySize(saved.w, saved.h, false);
+    } catch {}
+
+    $('log-size-toggle')?.addEventListener('click', () => {
+      const rect = panel.getBoundingClientRect();
+      const expanded = rect.width >= 420 || rect.height >= 360;
+      if (expanded) applySize(DEF_W, DEF_H, true);
+      else applySize(EXP_W, EXP_H, true);
+    });
+
+    panel.querySelectorAll('.log-resize-handle').forEach(handle => {
+      const mode = handle.dataset.resize || 'se';
+      handle.addEventListener('dblclick', () => applySize(DEF_W, DEF_H, true));
+      handle.addEventListener('pointerdown', ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const startX = ev.clientX, startY = ev.clientY;
+        const rect = panel.getBoundingClientRect();
+        const startW = rect.width, startH = rect.height;
+        panel.classList.add('is-resizing');
+        try { handle.setPointerCapture(ev.pointerId); } catch {}
+        const onMove = me => {
+          const nw = (mode === 'e' || mode === 'se') ? startW + (me.clientX - startX) : startW;
+          const nh = (mode === 's' || mode === 'se') ? startH + (me.clientY - startY) : startH;
+          applySize(nw, nh, false);
+        };
+        const onUp = me => {
+          panel.classList.remove('is-resizing');
+          try { handle.releasePointerCapture(me.pointerId); } catch {}
+          handle.removeEventListener('pointermove', onMove);
+          handle.removeEventListener('pointerup', onUp);
+          handle.removeEventListener('pointercancel', onUp);
+          const r2 = panel.getBoundingClientRect();
+          applySize(r2.width, r2.height, true);
+        };
+        handle.addEventListener('pointermove', onMove);
+        handle.addEventListener('pointerup', onUp);
+        handle.addEventListener('pointercancel', onUp);
+      });
+    });
+
+    window.addEventListener('resize', () => {
+      const rect = panel.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) applySize(rect.width, rect.height, false);
+    });
+
+    $('log-filters')?.addEventListener('click', ev => {
+      const btn = ev.target.closest('.log-filter-btn');
+      if (!btn) return;
+      const next = btn.dataset.logFilter || 'all';
+      if (next === logFilter) return;
+      logFilter = next;
+      $('log-filters').querySelectorAll('.log-filter-btn').forEach(b => {
+        const active = b.dataset.logFilter === logFilter;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+      lastLogIds = [];
+      renderLog();
+    });
+  })();
 
   const help = $('help-dialog');
   $('help-button').addEventListener('click', () => typeof help.showModal === 'function' ? help.showModal() : help.setAttribute('open', ''));

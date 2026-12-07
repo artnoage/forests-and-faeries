@@ -597,16 +597,20 @@ a:hover { color: var(--gold-bright); text-decoration: underline; }
   pointer-events: none;
   transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.2s;
 }
-/* Left drawer stops cleanly above the Bottom-Left Expedition Party Frame! */
+/* Left drawer: dice tray stays compact while the Battle Log can resize smoothly! */
 .left-drawer {
   left: 12px;
-  max-height: calc(100vh - 332px);
+  width: auto;
+  max-height: calc(100vh - 120px);
+}
+.left-drawer .dice-arena-card {
+  width: 288px;
 }
 .right-drawer {
   right: 12px;
   bottom: 168px;
 }
-.left-drawer.is-collapsed { transform: translateX(-320px); opacity: 0; }
+.left-drawer.is-collapsed { transform: translateX(-115%); opacity: 0; }
 .right-drawer.is-collapsed { transform: translateX(320px); opacity: 0; }
 
 .dice-arena-card, .chronicle-card, .inspect-card, .roster-card, .minimap-panel {
@@ -660,28 +664,126 @@ a:hover { color: var(--gold-bright); text-decoration: underline; }
 .die-chip-mini.crit { border-color: #ffe38a; background: rgba(255, 214, 102, 0.2); box-shadow: 0 0 10px rgba(255, 214, 102, 0.3); }
 .die-chip-mini.fumble { border-color: var(--enemy); background: rgba(222, 111, 89, 0.2); }
 
-/* CHRONICLE CARD */
-.chronicle-card { flex: 1; min-height: 110px; max-height: 220px; display: flex; flex-direction: column; position: relative; overflow: hidden; }
-.combat-log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 3.5px; padding-right: 3px; }
+/* CHRONICLE CARD (RESIZABLE & DESCRIPTIVE BATTLE LOG) */
+.chronicle-card {
+  flex: none;
+  width: var(--log-w, 328px);
+  height: var(--log-h, 252px);
+  min-width: 240px;
+  max-width: min(680px, calc(100vw - 24px));
+  min-height: 128px;
+  max-height: calc(100vh - 280px);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  padding-bottom: 12px;
+}
+.chronicle-card.is-resizing {
+  user-select: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px rgba(217, 174, 102, 0.35), var(--shadow-hud);
+}
+.log-head { margin-bottom: 4px; }
+.log-head-left { display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; }
+.log-head-left .map-tag { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.log-head-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.log-filters {
+  display: flex; align-items: center; gap: 4px; margin-bottom: 5px; flex-wrap: wrap;
+}
+.log-filter-btn {
+  appearance: none;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-muted);
+  border-radius: 5px;
+  padding: 1.5px 7px;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+.log-filter-btn:hover { color: var(--text-main); border-color: var(--border-bronze); }
+.log-filter-btn.is-active {
+  background: rgba(217, 174, 102, 0.18);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+.combat-log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 4px; }
 .log-empty { color: var(--text-muted); font-style: italic; font-size: 11px; margin: 4px 0; }
 .log-entry {
-  display: flex; gap: 6px; padding: 3px 6px; border-radius: 5px; font-size: 11px;
-  background: rgba(255, 255, 255, 0.03); border-left: 2.5px solid var(--border-subtle);
+  display: flex; align-items: flex-start; gap: 6px; padding: 4px 7px; border-radius: 6px;
+  font-size: 11.5px; line-height: 1.38;
+  background: rgba(255, 255, 255, 0.035); border-left: 2.5px solid var(--border-subtle);
 }
-.log-entry.hit { border-left-color: var(--enemy); background: rgba(222, 111, 89, 0.09); }
-.log-entry.spell { border-left-color: var(--violet); background: rgba(182, 148, 246, 0.09); }
-.log-entry.turn { border-left-color: var(--hero); color: var(--text-soft); }
-.log-entry.status { border-left-color: #d9ae66; background: rgba(217, 174, 102, 0.08); }
-.log-entry.end { border-left-color: var(--gold); background: rgba(217, 174, 102, 0.14); font-weight: 700; color: var(--gold-bright); }
-.log-round { font-size: 9.5px; font-weight: 800; color: var(--gold); min-width: 20px; }
-.log-entry.log-death { flex-wrap: wrap; border-left-color: #ff5a4a; background: rgba(255, 90, 74, 0.1); }
-.log-entry.log-ward { border-left-color: #d8ccff; background: rgba(216, 204, 255, 0.1); }
-.log-extra { flex-basis: 100%; padding-left: 26px; font-weight: 700; color: #ff9d8f; }
+.log-entry.hit { border-left-color: var(--enemy); background: rgba(222, 111, 89, 0.10); }
+.log-entry.log-crit { border-left-color: #ffd666; background: rgba(255, 214, 102, 0.13); }
+.log-entry.log-heal { border-left-color: #5ee69c; background: rgba(94, 230, 156, 0.10); }
+.log-entry.miss { border-left-color: rgba(160, 174, 192, 0.45); color: var(--text-soft); }
+.log-entry.spell { border-left-color: var(--violet); background: rgba(182, 148, 246, 0.10); }
+.log-entry.turn {
+  border-left-color: var(--hero);
+  background: rgba(114, 216, 206, 0.09);
+  color: var(--text-main);
+  margin-top: 3px;
+  font-weight: 650;
+}
+.log-entry.turn.is-enemy-turn {
+  border-left-color: var(--enemy);
+  background: rgba(222, 111, 89, 0.09);
+}
+.log-entry.status { border-left-color: #d9ae66; background: rgba(217, 174, 102, 0.09); }
+.log-entry.end { border-left-color: var(--gold); background: rgba(217, 174, 102, 0.16); font-weight: 700; color: var(--gold-bright); }
+.log-round { font-size: 9.5px; font-weight: 800; color: var(--gold); min-width: 21px; padding-top: 1px; flex-shrink: 0; }
+.log-icon { font-size: 11px; line-height: 1.3; width: 14px; text-align: center; flex-shrink: 0; }
+.log-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; word-break: break-word; }
+.log-main { color: inherit; }
+.log-sub { font-size: 10px; color: var(--text-muted); line-height: 1.3; }
+.log-name-hero { color: var(--hero); font-weight: 700; }
+.log-name-enemy { color: #f09582; font-weight: 700; }
+.log-dmg { color: #ff9c88; font-weight: 750; }
+.log-heal-amt { color: #7ff2b2; font-weight: 750; }
+.log-roll-tag {
+  display: inline-block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #e6d5b2;
+}
+.log-cond-tag {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(217, 174, 102, 0.16);
+  color: #f6d58f;
+}
+.log-entry.log-death { border-left-color: #ff5a4a; background: rgba(255, 90, 74, 0.12); }
+.log-entry.log-ward { border-left-color: #d8ccff; background: rgba(216, 204, 255, 0.11); }
+.log-extra { font-size: 10.5px; font-weight: 700; color: #ff9d8f; }
 .latest-button {
-  position: absolute; right: 12px; bottom: 10px;
+  position: absolute; right: 16px; bottom: 14px;
   background: var(--gold); color: #111; border: none; border-radius: 99px;
   padding: 3px 9px; font-size: 10.5px; font-weight: 750; cursor: pointer;
+  z-index: 3;
 }
+/* Drag resize handles for Battle Log */
+.log-resize-handle { position: absolute; z-index: 4; touch-action: none; }
+.log-resize-e { top: 6px; right: 0; bottom: 14px; width: 7px; cursor: ew-resize; }
+.log-resize-s { left: 6px; right: 14px; bottom: 0; height: 7px; cursor: ns-resize; }
+.log-resize-se {
+  right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 42%, rgba(217, 174, 102, 0.45) 45%, rgba(217, 174, 102, 0.45) 54%, transparent 57%, transparent 70%, rgba(217, 174, 102, 0.65) 73%, rgba(217, 174, 102, 0.65) 82%, transparent 85%);
+  border-bottom-right-radius: 10px;
+}
+.log-resize-e:hover, .log-resize-s:hover { background: rgba(217, 174, 102, 0.22); }
+.log-resize-se:hover { filter: brightness(1.35); }
 
 /* RIGHT DRAWER: 2D RADAR, INSPECTOR & ADVERSARIES */
 

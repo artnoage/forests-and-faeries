@@ -715,12 +715,26 @@
         <div class="dice-strip" id="dice-strip" aria-live="polite"></div>
       </section>
       <section class="chronicle-card" id="journal-panel">
-        <div class="drawer-head">
-          <span class="eyebrow">LOG</span>
-          <span class="map-tag" id="map-name"></span>
+        <div class="drawer-head log-head">
+          <div class="log-head-left">
+            <span class="eyebrow">BATTLE LOG</span>
+            <span class="map-tag" id="map-name"></span>
+          </div>
+          <div class="log-head-actions">
+            <button class="mini-action-btn" id="log-size-toggle" title="Expand or restore battle log (or drag edges/corner)" aria-label="Toggle battle log size">⤢</button>
+          </div>
+        </div>
+        <div class="log-filters" id="log-filters" role="group" aria-label="Filter battle log">
+          <button class="log-filter-btn is-active" data-log-filter="all" aria-pressed="true">All</button>
+          <button class="log-filter-btn" data-log-filter="combat" aria-pressed="false">Combat</button>
+          <button class="log-filter-btn" data-log-filter="spell" aria-pressed="false">Spells</button>
+          <button class="log-filter-btn" data-log-filter="status" aria-pressed="false">Status</button>
         </div>
         <div class="combat-log" id="combat-log" role="log" aria-live="polite" tabindex="0"></div>
         <button id="latest-button" class="latest-button" hidden>↓ Latest</button>
+        <div class="log-resize-handle log-resize-e" data-resize="e" title="Drag to resize width" aria-hidden="true"></div>
+        <div class="log-resize-handle log-resize-s" data-resize="s" title="Drag to resize height" aria-hidden="true"></div>
+        <div class="log-resize-handle log-resize-se" data-resize="se" title="Drag to resize (double-click to reset)" aria-hidden="true"></div>
       </section>
     </aside>
 
