@@ -48,6 +48,7 @@ pub mod spells;
 pub mod special;
 pub mod sorcerer;
 pub mod spec;
+pub mod tactical_ai;
 pub mod tape;
 pub mod trace;
 pub mod web_events;

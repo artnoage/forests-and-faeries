@@ -55,6 +55,12 @@ pub enum Controller {
     Native,
     /// Every action is a decision for the caller.
     External,
+    /// Hand-made deterministic, fog-of-war-honest tactical AI (`tactical_ai.rs`, Standard profile).
+    Tactical,
+    /// Hand-made tactical AI with bounded top-4 analytic move preview.
+    TacticalPreview,
+    /// Hand-made tactical AI with seeded near-tie softening (Story difficulty).
+    Story,
 }
 
 impl Controller {
@@ -62,7 +68,29 @@ impl Controller {
         match name {
             "native" => Ok(Controller::Native),
             "external" => Ok(Controller::External),
-            _ => Err(format!("unknown controller {name:?} (native, external)")),
+            "tactical" | "standard" => Ok(Controller::Tactical),
+            "tactical_preview" | "tactical-preview" => Ok(Controller::TacticalPreview),
+            "story" => Ok(Controller::Story),
+            _ => Err(format!("unknown controller {name:?} (native, external, tactical, tactical_preview, story)")),
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Controller::Native => "native",
+            Controller::External => "external",
+            Controller::Tactical => "tactical",
+            Controller::TacticalPreview => "tactical_preview",
+            Controller::Story => "story",
+        }
+    }
+
+    pub fn tactical_profile(self) -> Option<crate::tactical_ai::TacticalProfile> {
+        match self {
+            Controller::Tactical => Some(crate::tactical_ai::TacticalProfile::Standard),
+            Controller::TacticalPreview => Some(crate::tactical_ai::TacticalProfile::TacticalPreview),
+            Controller::Story => Some(crate::tactical_ai::TacticalProfile::Story),
+            _ => None,
         }
     }
 }
@@ -893,6 +921,11 @@ impl Env {
                     let actor = f.current();
                     self.counts.turns += 1;
                     if !self.is_external(actor) {
+                        let team_ctrl = self.ctrl.teams[self.fight.units[actor].team as usize];
+                        if let Some(profile) = team_ctrl.tactical_profile() {
+                            self.run_tactical_turn(actor, profile);
+                            continue;
+                        }
                         let before = self.fight.decisions;
                         self.fight.advance();
                         let n = self.fight.decisions - before;
@@ -924,6 +957,132 @@ impl Env {
         self.turn = None;
         if !self.fight.finished {
             self.fight.arena_end_turn();
+        }
+    }
+
+    /// Execute one complete turn for `actor` using the deterministic fog-of-war-honest
+    /// `tactical_ai` controller over destination-expanded legal rows (`scores = false`).
+    fn run_tactical_turn(&mut self, actor: usize, profile: crate::tactical_ai::TacticalProfile) {
+        const POLICY_SEED: u64 = 0x5441_4354_4943_414Cu64; // "TACTICAL"
+        self.turn = Some((actor, 0));
+        loop {
+            let Some((a, actions)) = self.turn else { break };
+            if a != actor || self.fight.finished || !self.fight.can_take_turn(actor) {
+                self.close_turn();
+                break;
+            }
+            let d = self.fight.external_decision(actor, false, actions);
+            if d.forced.is_some() {
+                self.last.forced += 1;
+                let row = d.native_choice.unwrap();
+                self.apply(d, row);
+                continue;
+            }
+            // Build fog-of-war-honest destination rows + non-move legal rows.
+            let dests = crate::batch::destinations(&self.fight, actor, d.team, &d.legal);
+            let mut rows = Vec::with_capacity(dests.len() + d.legal.len());
+            let mut kinds = Vec::with_capacity(rows.capacity());
+            for path in dests {
+                rows.push(Act::Move(path.clone()));
+                kinds.push(crate::batch::RowKind::Walk(path));
+            }
+            for (r, act) in d.legal.iter().enumerate() {
+                if !matches!(act, Act::Move(_)) {
+                    rows.push(act.clone());
+                    kinds.push(crate::batch::RowKind::Native(r));
+                }
+            }
+            let seed = POLICY_SEED ^ ((self.fight.round as u64) << 32) ^ ((actor as u64) << 16) ^ (actions as u64);
+            let chosen = crate::tactical_ai::choose(&self.fight, actor, &rows, profile, seed);
+            match &kinds[chosen] {
+                crate::batch::RowKind::Native(r) => {
+                    self.apply(d, *r);
+                    self.counts.native_actions += 1;
+                    self.last.native_actions += 1;
+                }
+                crate::batch::RowKind::Walk(path) => {
+                    self.walk_tactical_path(actor, path);
+                }
+            }
+        }
+    }
+
+    /// Walk a chosen destination path step-by-step with exact fog-of-war contact,
+    /// OA/reaction, HP/condition, and newly-spotted enemy stopping rules.
+    fn walk_tactical_path(&mut self, actor: usize, path: &[crate::map::Pos]) {
+        let sees = |f: &Fight| -> u32 {
+            let mut m = 0u32;
+            for (e, u) in f.units.iter().enumerate() {
+                if f.opposing(actor, e) && u.conscious() && f.can_see(actor, e) {
+                    m |= 1 << e;
+                }
+            }
+            m
+        };
+        let state = |f: &Fight| {
+            let u = &f.units[actor];
+            let mut st: Vec<&'static str> = u.statuses.iter()
+                .filter(|&&s| s != crate::engine::St::Squeezed)
+                .map(|s| s.name())
+                .collect();
+            st.sort_unstable();
+            (u.hp, u.temp_hp, st)
+        };
+        let reactions = |f: &Fight| -> Vec<i32> { f.units.iter().map(|u| u.reaction).collect() };
+        let seen0 = sees(&self.fight);
+        let hidden = if self.fight.rule_version() >= 17 {
+            crate::encode::masked_from(&self.fight, self.fight.units[actor].team)
+        } else {
+            0
+        };
+        let contact = |f: &Fight, p: crate::map::Pos| f.token_at(p).is_some_and(|u| hidden & (1 << u) != 0);
+        let limit = path.iter().skip(1).position(|&p| contact(&self.fight, p)).map_or(path.len(), |i| i + 1);
+        let path = &path[..limit];
+        let mut start = 0usize;
+        let mut walked_any = false;
+        while start + 1 < path.len() {
+            let Some((a, actions)) = self.turn else { break };
+            if a != actor || self.fight.finished || !self.fight.can_take_turn(actor) {
+                break;
+            }
+            let d = self.fight.external_decision(actor, false, actions);
+            if d.forced.is_some() {
+                self.last.forced += 1;
+                let row = d.native_choice.unwrap();
+                self.apply(d, row);
+                break;
+            }
+            let f = &self.fight;
+            let mut end = start + 1;
+            while end < path.len() && f.passable(actor, path[end]) && !f.placeable(actor, path[end]) {
+                end += 1;
+            }
+            if end == path.len() {
+                break;
+            }
+            let segment = &path[start..=end];
+            let Some(r) = d.legal.iter().position(|act| matches!(act, Act::Move(p) if p.as_slice() == segment)) else {
+                break;
+            };
+            let before = (state(&self.fight), reactions(&self.fight));
+            self.apply(d, r);
+            self.counts.native_actions += 1;
+            self.last.native_actions += 1;
+            walked_any = true;
+            let reached = self.fight.units[actor].pos;
+            start = end;
+            if reached != path[end] {
+                break;
+            }
+            let f = &self.fight;
+            let reacted = reactions(f).iter().zip(&before.1).any(|(now, was)| now < was);
+            if self.fight.finished || reacted || state(f) != before.0 || (sees(f) & !seen0) != 0 {
+                break;
+            }
+        }
+        if !walked_any {
+            // Unreachable due to hidden blocker on first square: end turn cleanly to avoid infinite loop.
+            self.close_turn();
         }
     }
 

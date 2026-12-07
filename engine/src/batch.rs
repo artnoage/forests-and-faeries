@@ -868,7 +868,7 @@ impl Game {
         for uid in &e.units {
             stats.insert(uid.clone(), pool.stats_row(uid)?);
         }
-        let name = |c: Controller| if c == Controller::External { "external" } else { "native" }.to_string();
+        let name = |c: Controller| c.name().to_string();
         let chooser = (!control.all_native()).then(|| ChooserHdr {
             heroes: name(control.teams[0]),
             monsters: name(control.teams[1]),
