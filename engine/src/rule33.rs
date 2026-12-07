@@ -1046,6 +1046,7 @@ impl Fight {
                             if self.pending_decision.is_none() {
                                 // Flush pooled Concentration saves immediately upon Readied attack damage
                                 // (mirrors `execute_oa_attack` / `Battle.commit`, SRD 5.2.1 p. 363).
+                                if self.rule_version >= 37 { self.check_incapacitated_concentration_breaks(); }
                                 self.flush_pending_concentration();
                                 if self.rule_version >= 37 { self.check_wild_shape_incapacitated_reverts(); }
                                 self.expire_timed_conditions();
@@ -1087,6 +1088,7 @@ impl Fight {
                     self.do_cast_reaction_free_slot(readier, &cast);
                     self.note_noise(readier);
                     if self.pending_decision.is_none() {
+                        if self.rule_version >= 37 { self.check_incapacitated_concentration_breaks(); }
                         self.flush_pending_concentration();
                         if self.rule_version >= 37 { self.check_wild_shape_incapacitated_reverts(); }
                         self.expire_timed_conditions();

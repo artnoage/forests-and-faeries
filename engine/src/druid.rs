@@ -297,6 +297,37 @@ impl Fight {
         }
     }
 
+    /// SRD 5.2.1 pp. 363, 369: gaining the Incapacitated condition (while > 0 HP,
+    /// e.g. Harpy Luring Song, Paralyzed, Stunned, Hypnotic Pattern, Sleep, Hold Person)
+    /// immediately ends active Concentration.
+    pub fn check_incapacitated_concentration_breaks(&mut self) {
+        if self.rule_version < 37 {
+            return;
+        }
+        let n = self.units.len();
+        for u in 0..n {
+            if !self.units[u].incapacitated() {
+                continue;
+            }
+            if let Some(oid) = self.units[u].concentration {
+                let spell = self.objs.get(oid as usize).map(|o| o.spell);
+                self.dismiss_effect(u, oid);
+                if self.units[u].ready_state.as_ref().is_some_and(|st| st.held_spell_conc) {
+                    self.clear_ready_action(u);
+                }
+                if let Some(sp) = spell {
+                    if self.web_events.is_some() {
+                        self.emit_web(crate::web_events::WebEv::ConcentrationLost {
+                            caster: u,
+                            spell: sp,
+                            reason: "incapacitated",
+                        });
+                    }
+                }
+            }
+        }
+    }
+
     /// Default AI target selection for Land's Aid at `center`: all living enemies
     /// in the 10-ft Sphere (sorted by unit id) and the lowest-HP injured ally in sphere.
     pub fn lands_aid_default_targets(&self, src: usize, center: Pos) -> (Vec<usize>, Option<usize>) {

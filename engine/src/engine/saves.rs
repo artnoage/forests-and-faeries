@@ -935,8 +935,10 @@ impl Fight {
             Act::Ready { trigger, prepared } => self.do_ready(src, *trigger, prepared.clone()),
             other => self.do_feature(src, other),
         }
-        // the end of `Battle.commit`: pooled Concentration saves (rule 26),
-        // then conditions whose source dropped or lapsed end
+        // the end of `Battle.commit`: Incapacitated breaks Concentration immediately
+        // (SRD 5.2.1 pp. 363, 369), then pooled Concentration saves (rule 26),
+        // then conditions whose source dropped or lapsed end.
+        if self.rule_version >= 37 { self.check_incapacitated_concentration_breaks(); }
         self.flush_pending_concentration();
         if self.rule_version >= 37 && self.pending_decision.is_none() {
             let is_reaction = matches!(

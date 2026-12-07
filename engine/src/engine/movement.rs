@@ -453,6 +453,7 @@ impl Fight {
         self.do_attack(reactor, atk, target, true);
         self.note_noise(reactor);
         // the opportunity attack's own `Battle.commit`
+        if self.rule_version >= 37 { self.check_incapacitated_concentration_breaks(); }
         self.flush_pending_concentration();
         if self.rule_version >= 37 { self.check_wild_shape_incapacitated_reverts(); }
         self.expire_timed_conditions();

@@ -1057,7 +1057,14 @@ impl Fight {
             };
             let base_before = weapon_amount + sneak_damage;
             let raw_total = base_before + rider_total;
-            match self.try_uncanny_dodge_ex(src, tgt, raw_total) {
+            let halved_total = weapon_amount / 2
+                + sneak_damage / 2
+                + if self.rule_version >= 37 {
+                    riders.iter().map(|rider| rider.0 / 2).sum()
+                } else {
+                    0
+                };
+            match self.try_uncanny_dodge_with_halved(src, tgt, raw_total, halved_total) {
                 crate::reactions::UncannyOutcome::Pending => return,
                 crate::reactions::UncannyOutcome::Yes => {
                     let raw_before = raw_total;

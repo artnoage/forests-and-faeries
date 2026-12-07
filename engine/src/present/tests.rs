@@ -1780,4 +1780,53 @@ mod playtest_r37_bugfix_tests {
             "Guy's Ready: Ally attacks must open when Ilyra casts Fire Bolt at visible adjacent Ghast"
         );
     }
+
+    #[test]
+    fn neon_r37_incapacitated_breaks_concentration() {
+        let level = open_level(
+            vec!["vesper", "elion"],
+            vec![("harpy-1", "harpy", "Harpy 1")],
+            vec![
+                Placement { id: "vesper".into(), x: 2, y: 2 },
+                Placement { id: "elion".into(), x: 2, y: 3 },
+                Placement { id: "harpy-1".into(), x: 5, y: 2 },
+            ],
+        );
+        let mut arena = WebArena::new(level, 5, 0, "c".into(), "e".into()).unwrap();
+        arena.start().unwrap();
+        let f = arena.fight.as_mut().unwrap();
+        let vesper = f.units.iter().position(|u| u.id == "vesper").unwrap();
+        let elion = f.units.iter().position(|u| u.id == "elion").unwrap();
+        // Vesper casts Bless on Vesper + Elion (Concentration).
+        f.units[vesper].action = 1;
+        let cast = crate::spells::Cast {
+            spell: SpellId::Bless,
+            at_level: 1,
+            free: true,
+            targets: vec![vesper, elion],
+            multi: false,
+            point: None,
+            mm: None,
+            heightened_target: None,
+            dt: None,
+            cmd: None,
+            hex_ability: None,
+        };
+        f.execute_action_inner(vesper, &Act::Spell(Box::new(cast)));
+        assert!(f.units[vesper].concentration.is_some(), "Vesper is concentrating on Bless");
+        assert!(f.has_effect(elion, EffKey::Bless), "Elion has Bless");
+        // Vesper becomes Incapacitated while at full HP (e.g. from Harpy Luring Song).
+        f.web_events = Some(Vec::new());
+        f.units[vesper].add_status(St::Incapacitated);
+        f.check_incapacitated_concentration_breaks();
+        assert!(f.units[vesper].concentration.is_none(), "Incapacitated must immediately break Concentration");
+        assert!(!f.has_effect(elion, EffKey::Bless), "Bless must be dismissed from allies when caster is Incapacitated");
+        assert!(
+            f.web_events.as_ref().unwrap().iter().any(|ev| matches!(
+                ev,
+                WebEv::ConcentrationLost { caster, spell: SpellId::Bless, reason: "incapacitated" } if *caster == vesper
+            )),
+            "ConcentrationLost(incapacitated) event must be emitted"
+        );
+    }
 }

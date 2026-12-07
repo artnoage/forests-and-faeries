@@ -267,6 +267,16 @@ impl Fight {
     }
 
     pub fn try_uncanny_dodge_ex(&mut self, src: usize, tgt: usize, raw_damage: i32) -> crate::reactions::UncannyOutcome {
+        self.try_uncanny_dodge_with_halved(src, tgt, raw_damage, raw_damage / 2)
+    }
+
+    pub fn try_uncanny_dodge_with_halved(
+        &mut self,
+        src: usize,
+        tgt: usize,
+        raw_damage: i32,
+        halved: i32,
+    ) -> crate::reactions::UncannyOutcome {
         use crate::reactions::{DecisionClass, PendingDecision, PendingWindowKind, ReactionOption, ReactionPref, UncannyOutcome};
         if self.rule_version < 37 || src == tgt {
             return UncannyOutcome::No;
@@ -289,7 +299,6 @@ impl Fight {
                 }
             } else if self.is_interactive_reactor(tgt) && pref == ReactionPref::Ask {
                 let aname = self.units[src].prompt_name().to_string();
-                let halved = raw_damage / 2;
                 let prompt = if raw_damage > 0 {
                     format!("{aname} hits for {raw_damage} damage. Spend your Reaction for Uncanny Dodge to halve damage to {halved}?")
                 } else {
