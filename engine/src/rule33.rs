@@ -863,7 +863,7 @@ impl Fight {
                     continue;
                 }
             }
-            if !self.ready_trigger_matches(readier, &st.trigger, event, actor, move_path, seen_at_prev) {
+            if !self.ready_trigger_matches(readier, &st.trigger, event, actor, move_path, seen_at_prev, subject_hint) {
                 continue;
             }
 
@@ -964,6 +964,7 @@ impl Fight {
         actor: usize,
         move_path: Option<&[Pos]>,
         seen_at_prev: Option<&[bool]>,
+        subject_hint: Option<usize>,
     ) -> bool {
         match (*trigger, event) {
             (ReadyTriggerKind::MovementWithinRange { range_ft }, "movement") => {
@@ -1005,7 +1006,12 @@ impl Fight {
                 true
             }
             (ReadyTriggerKind::AllyAttacks, "ally_attacks") => {
-                self.allies(readier, actor) && self.can_see(readier, actor)
+                // SRD 5.2.1 Ready ("a perceivable circumstance") & Natural20 ready_action.py:
+                // perceiving either the attacking ally OR the attacked target (e.g. a Fire Bolt
+                // striking an adjacent foe while a pillar hides the caster) triggers Ready.
+                self.allies(readier, actor)
+                    && (self.can_see(readier, actor)
+                        || subject_hint.is_some_and(|t| self.can_see(readier, t)))
             }
             (ReadyTriggerKind::GoesDown { allies_only }, "goes_down") => {
                 if allies_only { self.allies(readier, actor) } else { self.opposing(readier, actor) }
@@ -1036,6 +1042,14 @@ impl Fight {
                         let range_max = self.units[readier].t.attacks[atk].range_max;
                         if (self.dist(readier, tgt) * 5) <= range_max && self.can_see(readier, tgt) {
                             self.do_attack(readier, atk, tgt, true);
+                            self.note_noise(readier);
+                            if self.pending_decision.is_none() {
+                                // Flush pooled Concentration saves immediately upon Readied attack damage
+                                // (mirrors `execute_oa_attack` / `Battle.commit`, SRD 5.2.1 p. 363).
+                                self.flush_pending_concentration();
+                                if self.rule_version >= 37 { self.check_wild_shape_incapacitated_reverts(); }
+                                self.expire_timed_conditions();
+                            }
                             return;
                         }
                     }
@@ -1071,6 +1085,12 @@ impl Fight {
                         cmd: None, hex_ability: None,
                     };
                     self.do_cast_reaction_free_slot(readier, &cast);
+                    self.note_noise(readier);
+                    if self.pending_decision.is_none() {
+                        self.flush_pending_concentration();
+                        if self.rule_version >= 37 { self.check_wild_shape_incapacitated_reverts(); }
+                        self.expire_timed_conditions();
+                    }
                 }
             }
             ReadyPrepared::Move { destination } => {

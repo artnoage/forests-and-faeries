@@ -69,7 +69,8 @@
  "skills": {
   "medicine": 1,
   "athletics": -1,
-  "acrobatics": 7
+  "acrobatics": 7,
+  "stealth": 10
  },
  "base_id": "rogue",
  "loadout": {

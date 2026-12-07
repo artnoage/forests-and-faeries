@@ -1561,4 +1561,223 @@ mod playtest_r37_bugfix_tests {
         assert!(!tgts.contains(&vesper), "Unconscious hero must not be targeted by Luring Song");
         assert!(tgts.contains(&curo), "Conscious hero must still be targeted by Luring Song");
     }
+
+    #[test]
+    fn neon_r37_large_no_squeeze_around_creatures_on_open_floor() {
+        // 10x7 arena with a 1-wide gap at (5,2)..(5,3) and wide open 2x2 floor on rows 4-5.
+        let level = LevelInput {
+            encounter_id: "squeeze".into(),
+            preset_id: "test".into(),
+            theme: "ossuary".into(),
+            map_name: "squeeze".into(),
+            rows: vec![
+                "HHHHHHHHHH".into(),
+                "H........H".into(),
+                "H.HHH.HH.H".into(),
+                "H.HHH.HH.H".into(),
+                "H........H".into(),
+                "H........H".into(),
+                "HHHHHHHHHH".into(),
+            ],
+            scene: json!({}),
+            level_view: json!({}),
+            heroes: vec!["mara".into()],
+            monsters: vec![
+                ("ogre-1".into(), "ogre".into(), "Ogre 1".into()),
+                ("ogre-2".into(), "ogre".into(), "Ogre 2".into()),
+            ],
+            suggested_placements: vec![
+                Placement { id: "mara".into(), x: 3, y: 5 },
+                Placement { id: "ogre-1".into(), x: 4, y: 4 },
+                Placement { id: "ogre-2".into(), x: 7, y: 4 },
+            ],
+            custom_heroes: Vec::new(),
+        };
+        let mut arena = WebArena::new(level, 1, 0, "c".into(), "e".into()).unwrap();
+        arena.start().unwrap();
+        let f = arena.fight.as_ref().unwrap();
+        let ogre1 = f.units.iter().position(|u| u.id == "ogre-1").unwrap();
+        // Open floor (2,4) with opposing hero Mara at (3,5): must NOT squeeze!
+        assert!(!f.requires_squeeze(ogre1, (2, 4)), "Enemy on open floor must not trigger squeeze");
+        assert!(!f.passable(ogre1, (2, 4)), "Large must not pass through enemy on open floor by squeezing");
+        assert!(!f.placeable(ogre1, (2, 4)), "Large must not end squeezed next to enemy on open floor");
+        // Open floor (6,4) with allied Ogre 2 at (7,4): must NOT squeeze to overlap ally!
+        assert!(!f.requires_squeeze(ogre1, (6, 4)), "Ally on open floor must not trigger squeeze");
+        assert!(!f.placeable(ogre1, (6, 4)), "Large must not end squeezed overlapping ally on open floor");
+        // Genuine 1-wide terrain gap (5,3): MUST still allow squeezing!
+        assert!(f.requires_squeeze(ogre1, (5, 3)), "1-wide wall gap must require squeeze");
+        assert!(f.placeable(ogre1, (5, 3)), "1-wide wall gap must remain placeable when squeezing");
+    }
+
+    #[test]
+    fn neon_r37_ready_attack_flushes_concentration_immediately() {
+        let level = open_level(
+            vec!["guy"],
+            vec![("harpy-1", "harpy", "Harpy 1")],
+            vec![
+                Placement { id: "guy".into(), x: 3, y: 3 },
+                Placement { id: "harpy-1".into(), x: 5, y: 3 },
+            ],
+        );
+        let mut arena = WebArena::new(level, 42, 0, "c".into(), "e".into()).unwrap();
+        arena.start().unwrap();
+        let f = arena.fight.as_mut().unwrap();
+        let guy = f.units.iter().position(|u| u.id == "guy").unwrap();
+        let harpy = f.units.iter().position(|u| u.id == "harpy-1").unwrap();
+        f.web_human_reactions = false; // auto-release Ready for deterministic check
+        // Harpy starts concentrating on Luring Song; Guy readies Greatsword on Harpy entering 5 ft.
+        f.units[harpy].action = 1;
+        f.execute_action_inner(harpy, &Act::LuringSong);
+        assert!(f.units[harpy].concentration.is_some(), "Harpy must be concentrating on Luring Song");
+        let gs = f.units[guy].t.attacks.iter().position(|a| a.name.contains("greatsword")).unwrap_or(0);
+        f.units[guy].action = 1;
+        f.units[guy].reaction = 1;
+        f.do_ready(
+            guy,
+            crate::reactions::ReadyTriggerKind::MovementWithinRange { range_ft: 5 },
+            crate::reactions::ReadyPrepared::Attack { atk: gs, target: None },
+        );
+        // Move Harpy into 5 ft of Guy so Readied Greatsword fires.
+        f.units[harpy].movement = 30;
+        f.execute_action_inner(harpy, &Act::Move(vec![(5, 3), (4, 3)]));
+        assert!(
+            f.pending_concentration.is_empty(),
+            "Readied attack must flush pending_concentration immediately, not defer to a later turn"
+        );
+    }
+
+    #[test]
+    fn neon_r37_steady_aim_blocked_after_withdraw_and_cunning_strike_on_nick() {
+        let level = open_level(
+            vec!["rogue_l5", "guy"],
+            vec![("skeleton-1", "skeleton", "Skeleton 1")],
+            vec![
+                Placement { id: "rogue_l5".into(), x: 2, y: 2 },
+                Placement { id: "guy".into(), x: 3, y: 3 },
+                Placement { id: "skeleton-1".into(), x: 3, y: 2 },
+            ],
+        );
+        let mut arena = WebArena::new(level, 7, 0, "c".into(), "e".into()).unwrap();
+        arena.start().unwrap();
+        let rog = arena.fight.as_ref().unwrap().units.iter().position(|u| u.id == "rogue_l5").unwrap();
+        let skel = arena.fight.as_ref().unwrap().units.iter().position(|u| u.id == "skeleton-1").unwrap();
+        {
+            let f = arena.fight.as_mut().unwrap();
+            f.turn_idx = f.order.iter().position(|&u| u == rog).unwrap();
+            let ss = f.units[rog].t.attacks.iter().position(|a| a.name == "shortsword").unwrap();
+            f.units[rog].bonus = 1;
+            f.units[rog].movement = 30;
+            f.units[rog].movement_used_ft = 0;
+            // Simulate missed Shortsword: Sneak Attack unused, two_weapon_atk set so Dagger (Nick) is available.
+            f.units[rog].two_weapon_atk = Some(ss);
+            f.units[rog].light_extra_attack_used = false;
+            f.units[rog].sneak_attack_turn = None;
+            f.units[rog].action = 0;
+        }
+        // Web v40 candidates must offer Cunning Strike variants on Dagger (Nick)!
+        arena.cache_revision = None;
+        arena.build_candidates();
+        assert!(
+            arena.candidates.values().any(|c| matches!(
+                c.act,
+                Act::TwoWeaponAttack { target, nick: true, strike: Some(crate::rogue::CunningStrike::Withdraw), .. }
+                    if target == skel
+            )),
+            "Dagger (Nick) must offer Cunning Strike: Withdraw when Sneak Attack is eligible"
+        );
+        // After executing Cunning Strike Withdraw move, Steady Aim must be blocked.
+        {
+            let f = arena.fight.as_mut().unwrap();
+            f.units[rog].cunning_strike_withdraw_ft = 15;
+            f.do_cunning_strike_withdraw(rog, &[(2, 2), (1, 2)]);
+            assert_eq!(f.units[rog].movement_used_ft, 5, "Withdraw must increment movement_used_ft");
+            let mut after = Vec::new();
+            f.push_rule28_candidates(rog, &mut after);
+            assert!(!after.iter().any(|a| matches!(a, Act::SteadyAim)), "Steady Aim must be blocked after Withdraw");
+        }
+        // Cunning Action Hide (Act::HideBonus) must use Naniya's +10 Stealth Expertise, never +0!
+        {
+            let f = arena.fight.as_mut().unwrap();
+            assert_eq!(f.units[rog].t.stealth_mod, 10, "rogue_l5 must have +10 Stealth Expertise");
+            f.units[rog].bonus = 1;
+            f.web_events = Some(Vec::new());
+            f.execute_action_inner(rog, &Act::HideBonus);
+            let hide_total = f.web_events.as_ref().unwrap().iter().find_map(|ev| match ev {
+                crate::web_events::WebEv::HideResult { actor, total, .. } if *actor == rog => Some(*total),
+                _ => None,
+            }).expect("HideResult emitted");
+            assert!(hide_total >= 11, "Cunning Action Hide total {hide_total} must include +10 Stealth (min 11)");
+        }
+    }
+
+    #[test]
+    fn neon_r37_ready_ally_attacks_triggers_on_spell_attack_when_target_visible() {
+        // Pillar at (4,2)..(4,4) blocks Guy (2,4) from seeing Ilyra (7,5),
+        // while Guy stands right next to Ghast 1 at (2,5) and watches Fire Bolt hit it.
+        let level = LevelInput {
+            encounter_id: "ready_spell".into(),
+            preset_id: "test".into(),
+            theme: "ossuary".into(),
+            map_name: "ready_spell".into(),
+            rows: vec![
+                "HHHHHHHHHH".into(),
+                "H........H".into(),
+                "H...H....H".into(),
+                "H...H....H".into(),
+                "H...H....H".into(),
+                "H........H".into(),
+                "HHHHHHHHHH".into(),
+            ],
+            scene: json!({}),
+            level_view: json!({}),
+            heroes: vec!["guy".into(), "ilyra".into()],
+            monsters: vec![("ghast-1".into(), "ghast".into(), "Ghast 1".into())],
+            suggested_placements: vec![
+                Placement { id: "guy".into(), x: 2, y: 4 },
+                Placement { id: "ilyra".into(), x: 7, y: 5 },
+                Placement { id: "ghast-1".into(), x: 2, y: 5 },
+            ],
+            custom_heroes: Vec::new(),
+        };
+        let mut arena = WebArena::new(level, 11, 0, "c".into(), "e".into()).unwrap();
+        arena.start().unwrap();
+        let f = arena.fight.as_mut().unwrap();
+        let guy = f.units.iter().position(|u| u.id == "guy").unwrap();
+        let ilyra = f.units.iter().position(|u| u.id == "ilyra").unwrap();
+        let ghast = f.units.iter().position(|u| u.id == "ghast-1").unwrap();
+        assert!(f.can_see(guy, ghast), "Guy sees adjacent Ghast");
+        assert!(f.can_see(ilyra, ghast), "Ilyra sees Ghast along row 5");
+        let gs = f.units[guy].t.attacks.iter().position(|a| a.name.contains("greatsword")).unwrap_or(0);
+        f.units[guy].action = 1;
+        f.units[guy].reaction = 1;
+        f.web_human_reactions = true;
+        f.do_ready(
+            guy,
+            crate::reactions::ReadyTriggerKind::AllyAttacks,
+            crate::reactions::ReadyPrepared::Attack { atk: gs, target: None },
+        );
+        // Ilyra casts Fire Bolt on Ghast 1 -> Guy's Ready: Ally attacks must trigger!
+        f.units[ilyra].action = 1;
+        let cast = crate::spells::Cast {
+            spell: SpellId::Firebolt,
+            at_level: 0,
+            free: false,
+            targets: vec![ghast],
+            multi: false,
+            point: Some(f.units[ghast].pos),
+            mm: None,
+            heightened_target: None,
+            dt: None,
+            cmd: None,
+            hex_ability: None,
+        };
+        f.execute_action_inner(ilyra, &Act::Spell(Box::new(cast)));
+        assert!(
+            matches!(
+                f.pending_decision.as_ref().map(|d| &d.kind),
+                Some(crate::reactions::PendingWindowKind::ReadyTrigger { readier, .. }) if *readier == guy
+            ),
+            "Guy's Ready: Ally attacks must open when Ilyra casts Fire Bolt at visible adjacent Ghast"
+        );
+    }
 }

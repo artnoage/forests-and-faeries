@@ -153,6 +153,10 @@ impl Fight {
         if path.len() >= 2 {
             let dest = *path.last().unwrap();
             self.move_to(src, dest);
+            if self.rule_version >= 37 {
+                // Moving via Withdraw counts as having moved this turn (blocks Steady Aim, SRD 5.2.1 p. 62).
+                self.units[src].movement_used_ft += ((path.len() - 1) as i32) * 5;
+            }
             for &p in &path[1..] {
                 self.units[src].trail.push(p);
             }
@@ -575,7 +579,7 @@ impl Fight {
                             && self.can_see(u, t_i)
                             && self.attack_target_allowed(u, t_i, def)
                         {
-                            out.push(Act::TwoWeaponAttack { atk: atk_i, target: t_i, nick: is_nick });
+                            out.push(Act::TwoWeaponAttack { atk: atk_i, target: t_i, nick: is_nick, strike: None });
                         }
                     }
                 }

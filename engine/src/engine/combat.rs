@@ -1610,7 +1610,15 @@ impl Fight {
     /// spent either way; a failure leaves an earlier hidden status as it was.
     pub(super) fn do_hide(&mut self, u: usize) {
         self.notes.hide_attempts += 1;
-        let modifier = self.units[u].t.nimble_escape.or(self.units[u].t.shadow_stealth).unwrap_or(0);
+        let modifier = if self.rule_version >= 37 {
+            self.units[u]
+                .t
+                .nimble_escape
+                .or(self.units[u].t.shadow_stealth)
+                .unwrap_or(self.units[u].t.stealth_mod)
+        } else {
+            self.units[u].t.nimble_escape.or(self.units[u].t.shadow_stealth).unwrap_or(0)
+        };
         let gt = self.gt();
         let unit = &self.units[u];
         let feared = unit.frightened_by.iter().any(|&(f, until, _)| gt < until && !self.units[f].dead() && self.can_see(u, f))

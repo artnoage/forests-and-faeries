@@ -655,7 +655,7 @@ pub(super) fn encode_cand(cx: &Ctx, a: usize, act: &Act, row: &mut [f32], tg: &m
             row[ai!("buff")] = 1.0;
             row[ai!("targets_self")] = 1.0;
         }
-        Act::TwoWeaponAttack { atk, target, nick } => {
+        Act::TwoWeaponAttack { atk, target, nick, .. } => {
             attack_id = cx.ids.attack[unit.tid as usize][*atk];
             if *nick {
                 row[ai!("no_cost")] = 1.0;

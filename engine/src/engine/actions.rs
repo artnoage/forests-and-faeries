@@ -82,8 +82,8 @@ pub enum Act {
     SteadyAim,
     /// Rule 28 Orc Adrenaline Rush (Bonus Action Dash + PB Temp HP).
     AdrenalineRush,
-    /// Rule 28 Light weapon extra attack (Bonus Action or Nick free once/turn).
-    TwoWeaponAttack { atk: usize, target: usize, nick: bool },
+    /// Rule 28 Light weapon extra attack (Bonus Action or Nick free once/turn), with optional Cunning Strike.
+    TwoWeaponAttack { atk: usize, target: usize, nick: bool, strike: Option<crate::rogue::CunningStrike> },
     /// Rule 28 Rogue L5 Cunning Strike attack (forgoes 1d6 Sneak Attack before rolling).
     CunningStrikeAttack { atk: usize, target: usize, strike: crate::rogue::CunningStrike },
     /// Rule 28 Rogue L5 Cunning Strike Withdraw (OA-free half-Speed move).
@@ -598,9 +598,15 @@ impl Fight {
             Act::DashBonus => "dash_bonus".into(),
             Act::SteadyAim => "steady_aim".into(),
             Act::AdrenalineRush => "adrenaline_rush".into(),
-            Act::TwoWeaponAttack { target, .. } => {
-                format!("two_weapon_attack:>{}", self.units[*target].id)
-            }
+            Act::TwoWeaponAttack { atk, target, strike, .. } => match strike {
+                Some(s) => format!(
+                    "two_weapon_cunning_strike:{}:{}>{}",
+                    s.key(),
+                    self.units[src].t.attacks[*atk].name,
+                    self.units[*target].id
+                ),
+                None => format!("two_weapon_attack:>{}", self.units[*target].id),
+            },
             Act::CunningStrikeAttack { atk, target, strike } => {
                 format!("cunning_strike:{}:{}>{}", strike.key(), self.units[src].t.attacks[*atk].name, self.units[*target].id)
             }

@@ -315,7 +315,7 @@ fn rule28_vex_slow_and_nick_masteries() {
     assert!(f.can_use_nick(r, ss_idx, dag_idx));
     let mut cands = Vec::new();
     f.push_rule28_candidates(r, &mut cands);
-    assert!(cands.iter().any(|a| matches!(a, Act::TwoWeaponAttack { atk, target, nick: true } if *atk == dag_idx && *target == s)));
+    assert!(cands.iter().any(|a| matches!(a, Act::TwoWeaponAttack { atk, target, nick: true, .. } if *atk == dag_idx && *target == s)));
 }
 
 

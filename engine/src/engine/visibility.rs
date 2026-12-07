@@ -967,6 +967,8 @@ impl Fight {
     }
 
     /// `movement.requires_squeeze(entity, x, y, map, battle)` (`rule_version >= 21`).
+    /// Squeezing only applies when terrain/walls/bounds block the normal footprint,
+    /// never because another creature occupies a square in open space (SRD 5.2.1 p. 181).
     #[cold]
     #[inline(never)]
     pub(crate) fn requires_squeeze(&self, u: usize, p: Pos) -> bool {
@@ -974,7 +976,8 @@ impl Fight {
         if self.rule_version < 37 || base <= 1 {
             return false;
         }
-        !self.passable_with_size(u, p, 0, base) && self.passable_with_size(u, p, 0, base - 1)
+        !self.footprint_terrain_clear_size(u, p, i32::from(base))
+            && self.passable_with_size(u, p, 0, base - 1)
     }
 
     /// `Map.passable(entity, x, y, battle, allow_squeeze = rule_version >= 21)`.
@@ -1022,7 +1025,14 @@ impl Fight {
     #[inline(never)]
     pub(crate) fn passable_ignoring_masked(&self, u: usize, p: Pos, masked: u32) -> bool {
         let base = self.units[u].t.token_size;
-        let sz = if self.rule_version >= 37 && base > 1 { base - 1 } else { base };
+        let sz = if self.rule_version >= 37
+            && base > 1
+            && !self.footprint_terrain_clear_size(u, p, i32::from(base))
+        {
+            base - 1
+        } else {
+            base
+        };
         self.passable_with_size(u, p, masked, sz)
     }
 
@@ -1079,7 +1089,7 @@ impl Fight {
         if self.rule_version < 37 || base <= 1 {
             return self.placeable_with_size(u, p, masked, base);
         }
-        let squeeze = !self.passable_with_size(u, p, masked, base)
+        let squeeze = !self.footprint_terrain_clear_size(u, p, i32::from(base))
             && self.passable_with_size(u, p, masked, base - 1);
         let sz = if squeeze { base - 1 } else { base };
         self.placeable_with_size(u, p, masked, sz)

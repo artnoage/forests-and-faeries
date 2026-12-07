@@ -315,7 +315,32 @@ impl WebArena {
                         f.shake_awake_candidates(actor, &mut non_spell);
                     }
                     if f.rule_version() >= 37 {
+                        let before_r28 = non_spell.len();
                         f.push_rule28_candidates(actor, &mut non_spell);
+                        if self.replay_version >= 40 && f.units[actor].t.cunning_strike {
+                            let mut extra_cs = Vec::new();
+                            for a in &non_spell[before_r28..] {
+                                if let Act::TwoWeaponAttack { atk, target, nick, strike: None } = *a {
+                                    if f.preview_sneak_attack_eligible(actor, target, atk) {
+                                        for strike in [
+                                            crate::rogue::CunningStrike::Trip,
+                                            crate::rogue::CunningStrike::Withdraw,
+                                            crate::rogue::CunningStrike::Poison,
+                                        ] {
+                                            if f.can_cunning_strike(actor, target, strike) {
+                                                extra_cs.push(Act::TwoWeaponAttack {
+                                                    atk,
+                                                    target,
+                                                    nick,
+                                                    strike: Some(strike),
+                                                });
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            non_spell.extend(extra_cs);
+                        }
                     }
                     if f.rule_version() >= 37 {
                         f.add_druid_actions(actor, &mut non_spell);
@@ -578,7 +603,7 @@ impl WebArena {
                         "None".into(),
                         "None".into(),
                     ),
-                    Act::TwoWeaponAttack { atk, target, .. } => {
+                    Act::TwoWeaponAttack { atk, target, strike, .. } => {
                         let def = &f.units[actor].t.attacks[*atk];
                         (
                             vec![*target],
@@ -589,7 +614,7 @@ impl WebArena {
                             None,
                             "None".into(),
                             "None".into(),
-                            "None".into(),
+                            strike.map_or_else(|| "None".into(), |s| s.key().into()),
                             py_bool_opt_str(Some(def.thrown)),
                             "None".into(),
                         )
@@ -915,15 +940,19 @@ impl WebArena {
             Act::DashBonus => label = "Dash (Cunning Action)".into(),
             Act::SteadyAim => label = "Steady Aim (Bonus: Advantage, Speed 0)".into(),
             Act::AdrenalineRush => label = "Adrenaline Rush (Bonus: Dash + Temp HP)".into(),
-            Act::TwoWeaponAttack { atk, nick, .. } => {
+            Act::TwoWeaponAttack { atk, nick, strike, .. } => {
                 let w = present_text::title_words(weapon);
                 let is_thrown = self.replay_version >= 40
                     && self.fight.as_ref().is_some_and(|f| f.units[actor].t.attacks.get(*atk).is_some_and(|a| a.thrown));
-                label = match (is_thrown, *nick) {
+                let base = match (is_thrown, *nick) {
                     (true, true) => format!("{w} (thrown, Nick)"),
                     (true, false) => format!("{w} (thrown, Off-Hand Bonus)"),
                     (false, true) => format!("{w} (Nick)"),
                     (false, false) => format!("{w} (Off-Hand Bonus)"),
+                };
+                label = match strike {
+                    Some(s) => format!("{base} — Cunning Strike: {} (-1d6)", s.label()),
+                    None => base,
                 };
             }
             Act::Grapple { target, .. } => {

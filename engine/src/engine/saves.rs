@@ -876,8 +876,8 @@ impl Fight {
             Act::DashBonus => self.do_dash_bonus(src),
             Act::SteadyAim => self.do_steady_aim(src),
             Act::AdrenalineRush => self.do_adrenaline_rush(src),
-            Act::TwoWeaponAttack { atk, target, nick } => {
-                self.do_attack_r28(src, *atk, *target, false, false, Some(*nick), None);
+            Act::TwoWeaponAttack { atk, target, nick, strike } => {
+                self.do_attack_r28(src, *atk, *target, false, false, Some(*nick), *strike);
                 self.note_noise(src);
             }
             Act::CunningStrikeAttack { atk, target, strike } => {
