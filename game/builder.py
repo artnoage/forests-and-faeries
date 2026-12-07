@@ -1298,6 +1298,8 @@ def builder_options() -> dict[str, Any]:
         'point_buy': {'budget': POINT_BUY_BUDGET, 'costs': {str(k): v for k, v in POINT_BUY_COSTS.items()}},
         'skills': [{'id': s, 'label': s.replace('_', ' ').title(), 'ability': SKILL_ABILITY[s]} for s in ALL_SKILLS],
         'models': list(ALLOWED_MODELS),
+        'model_locked': True,
+        'class_models': {cid: c['default_model'] for cid, c in CLASSES.items()},
         'classes': {
             cid: {
                 **{k: (list(v) if isinstance(v, tuple) else v) for k, v in c.items() if k != 'starting_equipment'},
@@ -1414,10 +1416,12 @@ def validate_and_derive(
     is_caster = class_id in CASTER_CLASSES
 
     raw_model = recipe.get('model_key')
-    model_key = cls['default_model'] if raw_model in (None, '') else raw_model
-    if not isinstance(model_key, str) or model_key not in ALLOWED_MODEL_IDS:
-        err('model_key', f'Unsupported appearance {model_key!r}.')
-        model_key = cls['default_model']
+    expected_model = cls['default_model']
+    if raw_model not in (None, ''):
+        if not isinstance(raw_model, str) or raw_model not in ALLOWED_MODEL_IDS:
+            err('model_key', f'Unsupported appearance {raw_model!r}.')
+    # Each class is tied to its dedicated 3D miniature and cannot be swapped.
+    model_key = expected_model
 
     # --- Species & Lineage ---
     species_id = recipe.get('species')

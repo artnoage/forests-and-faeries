@@ -20,7 +20,7 @@ PROP_FILES = ('props/sarcophagus.glb', 'props/brazier.glb', 'props/oak_tree.glb'
 TEXTURE_FILES = tuple(f'textures/mausoleum/{name}.webp' for name in (
     'floor_albedo', 'floor_normal', 'floor_orm', 'floor_slab_albedo', 'floor_slab_normal', 'floor_slab_orm',
     'wall_albedo', 'wall_normal', 'wall_orm', 'window_albedo'))
-PAGE_FILES = ('app.js', 'style.css', 'scene3d.js', 'story.js', 'sound.js', 'licenses.html', 'third-party-licenses.txt')
+PAGE_FILES = ('app.js', 'style.css', 'scene3d.js', 'story.js', 'sound.js', 'sandbox.js', 'licenses.html', 'third-party-licenses.txt')
 # Every static file the public release may contain besides index.html (served at /).
 PUBLIC_FILES = PAGE_FILES + MODEL_FILES + PROP_FILES + TEXTURE_FILES
 

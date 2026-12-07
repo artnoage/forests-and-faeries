@@ -346,7 +346,7 @@
   const LEGACY_PRESETS = new Set(['crypt/bone_patrol', 'crypt/ghoul_pack', 'crypt/haunting', 'crypt/wights_retinue', 'crypt/two_wights', 'crypt/whole_crypt', 'crypt/mummies_tomb', 'vault/goblin_raiders', 'vault/boss_guard', 'vault/warband', 'vault/three_bosses']);
 
   let startScreenOpen = true;
-  let startStep = 'mode';        // 'mode' | 'difficulty' | 'levels'
+  let startStep = 'mode';        // 'mode' | 'campaigns' | 'difficulty' | 'levels' | 'sandbox'
   let selectedDifficulty = 'Easy';
   let selectedHeroLevelFilter = 'all';  // 'all' | '1' | '2' | '3' | 'mixed'
   let launched = false;          // the start screen can be closed once a level was chosen
@@ -354,8 +354,12 @@
   let selectedTheme = 'auto';
   let themeManualOverride = false;
   // A fight started from a story (story.js): {story, chapter, encounter, preset, hero_level, seed, title}.
-  // Practice launches clear it; the result overlay and the Levels button follow it.
+  // Practice/Sandbox launches clear it; the result overlay and the Levels button follow it.
   let storyRun = null;
+  // A fight started from the Sandbox map editor (sandbox.js): {map, monster_control, monster_ai}.
+  let sandboxRun = null;
+  let savedHeroListeners = [];
+  let builderSaveCallback = null;
   let finishedSignal = null;
 
   let activeCamPreset = 'tactical', followCamEnabled = false;   // the camera stays where the player puts it; Follow is opt-in (ff-cam-follow)
@@ -2331,8 +2335,10 @@
     $('again-button').disabled = busy;
     if (!state) return;
     const inStory = !!storyRun && state.level?.encounter === storyRun.encounter && state.level?.id === storyRun.preset;
-    $('open-levels-btn').textContent = storyRun ? '✦ Story map' : '✦ Levels';
+    const inSandbox = !!sandboxRun && state.level?.encounter === 'sandbox';
+    $('open-levels-btn').textContent = inStory ? '✦ Story map' : inSandbox ? '✦ Sandbox' : '✦ Levels';
     $('map-name').textContent = inStory && storyRun.title ? `${storyRun.title} · ${state.map.name}`
+      : inSandbox ? `Sandbox · ${state.map.name}`
       : state.level && state.level.encounter_name !== state.map.name
         ? `${state.level.encounter_name} · ${state.map.name}` : state.map.name;
     const unit = activeUnit();
@@ -2353,13 +2359,18 @@
         win: 'Every roll is in the log. The story goes on.',
         loss: 'Try another plan: the log shows every roll. Retry the battle, or go back to the map.',
         draw: 'The fight ended without a winner. Retry the battle, or go back to the map.',
+      }[outcome] : inSandbox ? {
+        win: 'Victory on your custom battlefield! Replay it or head back to the Sandbox to tweak the map.',
+        loss: 'The party fell on your custom map. Tweak the layout or roster in the Sandbox, or try again.',
+        draw: 'The fight ended without a winner. Replay or edit your map in the Sandbox.',
       }[outcome] : {
         win: 'Every roll is in the log. Play the level again, or choose another.',
         loss: 'Try another plan: the log shows every roll.',
         draw: 'The fight ended without a winner.',
       }[outcome];
-      $('practice-result-actions').hidden = inStory;
+      $('practice-result-actions').hidden = inStory || inSandbox;
       $('story-result-actions').hidden = !inStory;
+      if ($('sandbox-result-actions')) $('sandbox-result-actions').hidden = !inSandbox;
       $('story-continue-button').hidden = outcome !== 'win';
       $('story-retry-button').hidden = outcome === 'win';
       const signal = `${state.encounter_id}:${state.revision}`;
@@ -3101,22 +3112,33 @@
   function renderStartScreen() {
     soundCues();
     $('start-screen').hidden = !startScreenOpen;
+    $('start-modal')?.classList.toggle('is-sandbox', startStep === 'sandbox');
     $('mode-step').hidden = startStep !== 'mode';
-    $('back-mode-btn').hidden = startStep !== 'difficulty';
+    if ($('campaigns-step')) $('campaigns-step').hidden = startStep !== 'campaigns';
+    if ($('sandbox-step')) $('sandbox-step').hidden = startStep !== 'sandbox';
+    $('back-mode-btn').hidden = !['campaigns', 'difficulty', 'sandbox'].includes(startStep);
     $('difficulty-step').hidden = startStep !== 'difficulty';
     $('levels-step').hidden = startStep !== 'levels';
     $('back-difficulty-btn').hidden = startStep !== 'levels';
     $('close-start-btn').hidden = !state || !launched;
     const diffList = levelsForDifficulty(selectedDifficulty);
     $('start-screen-title').textContent = startStep === 'mode'
-      ? 'How would you like to play?'
+      ? 'Forests and Faeries'
+      : startStep === 'campaigns'
+      ? 'Story Campaigns'
+      : startStep === 'sandbox'
+      ? 'Sandbox Map Studio'
       : startStep === 'difficulty'
-      ? 'Choose your difficulty'
+      ? 'Practice · Choose difficulty'
       : selectedDifficulty === 'Classic'
         ? 'Classic fights (ungraded)'
         : `${selectedDifficulty} levels`;
     $('start-screen-subtitle').textContent = startStep === 'mode'
-      ? 'Practice any graded fight on its own, or play a story: its fights on a world map, told between the battles.'
+      ? 'Choose a story campaign, jump into a graded practice battle, or build and play your own 3D encounters in the Sandbox.'
+      : startStep === 'campaigns'
+      ? 'Six handcrafted adventures with illustrated world maps, spoken story scenes, and connected battles.'
+      : startStep === 'sandbox'
+      ? 'Paint terrain, lighting, and 3D props, place SRD heroes and monsters, create custom characters, save your maps, and play them in 3D.'
       : startStep === 'difficulty'
       ? 'Pick a difficulty across 36 agent-graded fights — from quick skirmishes to levels none of our agents beat.'
       : selectedDifficulty === 'Unbeatable'
@@ -3353,7 +3375,21 @@
   function showModeStep() {
     startStep = 'mode';
     renderStartScreen();
-    $('mode-grid').querySelector('[data-mode]')?.focus();
+    window.FFSandbox?.refreshHomeBadge?.();
+    $('home-pillars')?.querySelector('[data-mode]')?.focus();
+  }
+
+  function showCampaignsStep() {
+    startStep = 'campaigns';
+    renderStartScreen();
+    $('mode-grid')?.querySelector('[data-story]')?.focus();
+  }
+
+  function showSandboxStep() {
+    startStep = 'sandbox';
+    startScreenOpen = true;
+    renderStartScreen();
+    window.FFSandbox?.onOpen?.();
   }
 
   function showDifficultyStep() {
@@ -3453,6 +3489,7 @@
       startScreenOpen = false;
       launched = true;
       storyRun = opts.story ? { ...opts.story } : null;
+      sandboxRun = null;
       activeCustomParty = opts.story ? null : (resolved.party ? [...resolved.party] : null);
       activeCustomHeroes = opts.story ? null : (resolved.custom_heroes ? resolved.custom_heroes.map(r => JSON.parse(JSON.stringify(r))) : null);
       await presentState(fresh, true, false);
@@ -3467,6 +3504,68 @@
       schedule();
     }
     return launchedOk;
+  }
+
+  async function launchSandboxLevel(payload) {
+    if (busy || !payload || !payload.map) return { ok: false, error: 'Invalid sandbox map.' };
+    clearTimer(); watching = false; paused = false;
+    viewer?.cancelPlayback?.(); viewer?.clearHoverPreview?.();
+    $('cursor-tooltip').hidden = true;
+    $('error-banner').hidden = true;
+    lastLogIds = [];
+    busy = true;
+    renderStartScreen(); renderControls();
+    try {
+      if (!state) state = await api('state');
+      const resolve = window.EmberScene?.resolveCastKey;
+      if (typeof resolve === 'function') {
+        const keys = new Set();
+        for (const h of payload.map.heroes || []) {
+          if (typeof h.id === 'string' && h.id.startsWith('custom:')) {
+            const c = payload.map.custom_heroes?.[Number(h.id.slice(7))];
+            const k = resolve({ base_id: c?.model_key || 'guy', content: c?.model_key || 'guy', team: 'heroes' });
+            if (k) keys.add(k);
+          } else {
+            const k = resolve({ content: h.id, base_id: String(h.id || '').replace(/_l[1-5]$/, ''), team: 'heroes' });
+            if (k) keys.add(k);
+          }
+        }
+        for (const m of payload.map.monsters || []) {
+          const k = resolve({ content: m.content, team: 'monsters' });
+          if (k) keys.add(k);
+        }
+        if (keys.size) window.EmberScene?.prepareAssets?.({ keys: [...keys] })?.catch?.(() => {});
+      }
+      const monsterControl = payload.monster_control === 'manual' ? 'manual' : 'ai';
+      const monsterAi = payload.monster_ai || monsterAiPref || 'tactical';
+      setMonsterAiPref(monsterAi);
+      const fresh = await api('sandbox/play', {
+        map: payload.map,
+        monster_control: monsterControl,
+        monster_ai: monsterAi,
+        quick_start: payload.quick_start !== false,
+        ...(Number.isInteger(payload.seed) ? { seed: payload.seed } : {}),
+      });
+      lastActionId = 0;
+      startScreenOpen = false;
+      launched = true;
+      storyRun = null;
+      sandboxRun = JSON.parse(JSON.stringify({ map: payload.map, monster_control: monsterControl, monster_ai: monsterAi, quick_start: payload.quick_start !== false }));
+      activeCustomParty = null;
+      activeCustomHeroes = null;
+      themeManualOverride = false;
+      selectedTheme = payload.map.theme || 'ossuary';
+      await presentState(fresh, true, false);
+      viewer?.setBiome?.(payload.map.theme || themeFor());
+      applyCameraPreset('tactical');
+      return { ok: true, state: fresh };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Could not launch Sandbox map.' };
+    } finally {
+      busy = false;
+      render();
+      schedule();
+    }
   }
   // A follow-up call in one launch sequence, with the CSRF token and revision of the state just returned.
   async function apiWith(previous, endpoint, body) {
@@ -3496,13 +3595,14 @@
     ability_method: 'abilities', base_abilities: 'abilities', l4_asi_mode: 'abilities', l4_asi: 'abilities',
     class_skills: 'class', species_skill: 'class', skilled_skills: 'class',
     primal_knowledge_skill: 'class', expertise: 'class', lore_skills: 'class',
-    scholar_skill: 'class', fighting_style: 'class', divine_order: 'class', primal_order: 'class', land_terrain: 'class', wild_shape_forms: 'class',
+    scholar_skill: 'class', fighting_style: 'class', hunters_prey: 'class', eldritch_invocations: 'class',
+    divine_order: 'class', primal_order: 'class', land_terrain: 'class', wild_shape_forms: 'class',
     metamagic: 'class', weapon_masteries: 'class',
     class_equip_choice: 'equipment', bg_equip_choice: 'equipment', purchases: 'equipment',
     equipped_armor: 'equipment', equipped_shield: 'equipment', equipped_weapons: 'equipment',
     class_cantrips: 'spells', class_prepared: 'spells', wizard_spellbook: 'spells', prior_spellbook: 'spells', evocation_savant: 'spells',
   };
-  const CASTER_SET = new Set(['cleric', 'wizard', 'sorcerer', 'bard', 'druid', 'paladin']);
+  const CASTER_SET = new Set(['cleric', 'wizard', 'sorcerer', 'bard', 'druid', 'paladin', 'warlock', 'ranger']);
   const ABIL_IDS = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   const PB_COSTS = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
 
@@ -3727,10 +3827,16 @@
       r.versatile_feat = null;
     }
 
-    // Class options
+    // Class options & fixed class-bound 3D model
+    r.model_key = cls.default_model || 'guy';
     const styles = r.class_id === 'paladin' && r.level >= 2 ? builderOptions.paladin_fighting_styles
+      : r.class_id === 'ranger' && r.level >= 2 ? builderOptions.ranger_fighting_styles
       : r.class_id === 'fighter' ? builderOptions.fighting_styles : null;
-    r.fighting_style = styles ? (styles[r.fighting_style] ? r.fighting_style : 'defense') : null;
+    const defaultStyle = r.class_id === 'ranger' ? 'archery' : 'defense';
+    r.fighting_style = styles ? (styles[r.fighting_style] ? r.fighting_style : defaultStyle) : null;
+    r.hunters_prey = (r.class_id === 'ranger' && r.level >= 3)
+      ? (builderOptions.hunters_prey_options?.[r.hunters_prey] ? r.hunters_prey : 'colossus_slayer')
+      : null;
     if (r.class_id === 'cleric') {
       const thauBlocked = r.species === 'tiefling' && feats.includes('magic_initiate_cleric');
       r.divine_order = (builderOptions.divine_orders[r.divine_order] && !(thauBlocked && r.divine_order === 'thaumaturge'))
@@ -3935,6 +4041,7 @@
     }
     const landInfoRec = (r.class_id === 'druid' && r.level >= 3) ? builderOptions.land_terrains?.[r.land_terrain || 'temperate'] : null;
     const alwaysPrep = new Set([
+      ...(cls.always_prepared_l1 || []),
       ...(r.level >= 2 ? (cls.always_prepared_l2 || []) : []),
       ...(r.level >= 3 ? (cls.always_prepared_l3 || []) : []),
       ...(r.level >= 5 ? (cls.always_prepared_l5 || []) : []),
@@ -3967,8 +4074,9 @@
     }
 
     const blessed = r.class_id === 'paladin' && r.fighting_style === 'blessed_warrior';
-    const needC0 = blessed ? 2 : cls.cantrip_counts[String(r.level)] + (r.class_id === 'cleric' && r.divine_order === 'thaumaturge' ? 1 : 0) + (r.class_id === 'druid' && r.primal_order === 'magician' ? 1 : 0);
-    r.class_cantrips = pickFrom(r.class_cantrips, spellsFor(blessed ? 'cleric' : r.class_id, 0), needC0, originUsed);
+    const druidic = r.class_id === 'ranger' && r.fighting_style === 'druidic_warrior';
+    const needC0 = (blessed || druidic) ? 2 : cls.cantrip_counts[String(r.level)] + (r.class_id === 'cleric' && r.divine_order === 'thaumaturge' ? 1 : 0) + (r.class_id === 'druid' && r.primal_order === 'magician' ? 1 : 0);
+    r.class_cantrips = pickFrom(r.class_cantrips, spellsFor(blessed ? 'cleric' : (druidic ? 'druid' : r.class_id), 0), needC0, originUsed);
 
     const maxSpLv = cls.spell_slots ? cls.spell_slots[String(r.level)].length - 1 : (r.level >= 5 ? 3 : (r.level >= 3 ? 2 : 1));
     const clsL1 = spellsFor(r.class_id, 1);
@@ -4165,6 +4273,7 @@
   function closeBuilder() {
     window.clearTimeout(builderState.timer);
     builderState.open = false;
+    builderSaveCallback = null;
     const dlg = $('builder-dialog');
     if (typeof dlg.close === 'function') { if (dlg.open) dlg.close(); }
     else dlg.removeAttribute('open');
@@ -4177,10 +4286,10 @@
     const isEdit = builderState.mode === 'edit';
     $('builder-eyebrow').textContent = isLvUp
       ? `LEVEL UP · LEVEL ${builderState.fromLevel} → LEVEL ${r.level} (SRD 5.2.1)`
-      : 'PRACTICE CHARACTER BUILDER · SRD 5.2.1 (FIGHTER & BARBARIAN 1–5 · CASTERS 1–3)';
+      : 'CHARACTER BUILDER · SRD 5.2.1 (ALL 12 CLASSES · LEVELS 1–5)';
     $('builder-title').textContent = isLvUp
       ? `Level Up ${r.name || 'Hero'} → Level ${r.level}`
-      : isEdit ? `Edit ${r.name || 'Hero'}` : 'Create a Practice Hero';
+      : isEdit ? `Edit ${r.name || 'Hero'}` : 'Create a Hero';
 
     const banner = $('builder-levelup-banner');
     if (isLvUp && builderState.prevPreview?.next_level_preview) {
@@ -4267,11 +4376,15 @@
           </button>`).join('')}</div>
         </div>
         <div class="builder-field">
-          <div class="builder-field-head"><span class="builder-label">3D Miniature & Portrait</span><span class="builder-hint">Choose any rigged Forests and Faeries figure</span></div>
-          <div class="builder-grid models">${builderOptions.models.map(m => `<button type="button" class="builder-card builder-model-card ${r.model_key === m.id ? 'is-selected' : ''}" data-set-model="${m.id}">
-            ${portrait({ team: 'heroes', base_id: m.id, name: m.label })}
-            <div><strong>${escape(m.id.charAt(0).toUpperCase() + m.id.slice(1))}</strong><small>${escape(m.label)}</small></div>
-          </button>`).join('')}</div>
+          <div class="builder-field-head"><span class="builder-label">3D Miniature & Portrait</span><span class="builder-hint">Tied to ${escape(cls.name)} — each class uses its own fixed 3D model</span></div>
+          ${(() => {
+            const fixedId = cls.default_model || 'guy';
+            const m = (builderOptions.models || []).find(item => item.id === fixedId) || { id: fixedId, label: cls.name };
+            return `<div class="builder-model-locked" data-locked-model="${escape(m.id)}">
+              ${portrait({ team: 'heroes', base_id: m.id, name: m.label })}
+              <div><strong>${escape(m.id.charAt(0).toUpperCase() + m.id.slice(1))}</strong><small>${escape(m.label)} · Locked to ${escape(cls.name)}</small></div>
+            </div>`;
+          })()}
         </div>
       </div>`;
       return;
@@ -4430,11 +4543,18 @@
     if (builderState.tab === 'class') {
       const blocks = [];
       const styles = r.class_id === 'paladin' && r.level >= 2 ? builderOptions.paladin_fighting_styles
+        : r.class_id === 'ranger' && r.level >= 2 ? builderOptions.ranger_fighting_styles
         : r.class_id === 'fighter' ? builderOptions.fighting_styles : null;
       if (styles) {
         blocks.push(`<div class="builder-field">
           <div class="builder-field-head"><span class="builder-label">Fighting Style</span></div>
           <div class="builder-grid two-col">${Object.values(styles).map(fs => `<button type="button" class="builder-card ${r.fighting_style === fs.id ? 'is-selected' : ''}" data-set-field="fighting_style" data-val="${fs.id}"><strong>${escape(fs.name)}</strong><small>${escape(fs.summary)}</small></button>`).join('')}</div>
+        </div>`);
+      }
+      if (r.class_id === 'ranger' && r.level >= 3 && builderOptions.hunters_prey_options) {
+        blocks.push(`<div class="builder-field">
+          <div class="builder-field-head"><span class="builder-label">Hunter's Prey (Level 3)</span></div>
+          <div class="builder-grid two-col">${Object.values(builderOptions.hunters_prey_options).map(hp => `<button type="button" class="builder-card ${r.hunters_prey === hp.id ? 'is-selected' : ''}" data-set-field="hunters_prey" data-val="${hp.id}"><strong>${escape(hp.name)}</strong><small>${escape(hp.summary)}</small></button>`).join('')}</div>
         </div>`);
       }
       if (r.class_id === 'cleric') {
@@ -4670,7 +4790,8 @@
 
     if (builderState.tab === 'spells' && isCaster) {
       const blessed = r.class_id === 'paladin' && r.fighting_style === 'blessed_warrior';
-      const needC0 = blessed ? 2 : cls.cantrip_counts[String(r.level)] + (r.class_id === 'cleric' && r.divine_order === 'thaumaturge' ? 1 : 0) + (r.class_id === 'druid' && r.primal_order === 'magician' ? 1 : 0);
+      const druidic = r.class_id === 'ranger' && r.fighting_style === 'druidic_warrior';
+      const needC0 = (blessed || druidic) ? 2 : cls.cantrip_counts[String(r.level)] + (r.class_id === 'cleric' && r.divine_order === 'thaumaturge' ? 1 : 0) + (r.class_id === 'druid' && r.primal_order === 'magician' ? 1 : 0);
       const needPrep = cls.prepared_counts[String(r.level)];
       const maxSpLv = cls.spell_slots ? cls.spell_slots[String(r.level)].length - 1 : (r.level >= 5 ? 3 : (r.level >= 3 ? 2 : 1));
       const originIds = new Set([
@@ -4682,6 +4803,7 @@
       ]);
       const landInfoUi = (r.class_id === 'druid' && r.level >= 3) ? builderOptions.land_terrains?.[r.land_terrain || 'temperate'] : null;
       const alwaysPrep = [
+        ...(cls.always_prepared_l1 || []),
         ...(r.level >= 2 ? (cls.always_prepared_l2 || []) : []),
         ...(r.level >= 3 ? (cls.always_prepared_l3 || []) : []),
         ...(r.level >= 5 ? (cls.always_prepared_l5 || []) : []),
@@ -4692,8 +4814,8 @@
       const blocks = [];
 
       if (needC0) blocks.push(`<div class="builder-field">
-        <div class="builder-field-head"><span class="builder-label">${escape(blessed ? 'Blessed Warrior' : cls.name)} Cantrips (${(r.class_cantrips || []).length}/${needC0})</span><span class="builder-hint">Cast with ${cls.casting_ability.toUpperCase()}</span></div>
-        <div class="builder-pill-row">${spellsFor(blessed ? 'cleric' : r.class_id, 0).map(s => {
+        <div class="builder-field-head"><span class="builder-label">${escape(blessed ? 'Blessed Warrior' : (druidic ? 'Druidic Warrior' : cls.name))} Cantrips (${(r.class_cantrips || []).length}/${needC0})</span><span class="builder-hint">Cast with ${cls.casting_ability.toUpperCase()}</span></div>
+        <div class="builder-pill-row">${spellsFor(blessed ? 'cleric' : (druidic ? 'druid' : r.class_id), 0).map(s => {
           const on = (r.class_cantrips || []).includes(s.id);
           const takenOrigin = originIds.has(s.id);
           return `<button type="button" class="builder-pill ${on ? 'is-selected' : ''} ${takenOrigin ? 'is-locked' : ''}" data-toggle-list="class_cantrips" data-val="${s.id}" data-max="${needC0}" ${takenOrigin ? 'disabled' : ''}>${escape(s.name)}${takenOrigin ? '<span class="builder-badge free">Origin</span>' : ''}${spellBadgesHtml(s)}</button>`;
@@ -4832,6 +4954,7 @@
     if (!res?.ok || !res.data?.summary) return;
     const clean = cleanRecipePayload(builderState.recipe);
     const summary = res.data.summary;
+    let savedId = builderState.editId;
     if (builderState.editId) {
       const idx = savedHeroes.findIndex(h => h.id === builderState.editId);
       if (idx >= 0) savedHeroes[idx] = { id: builderState.editId, recipe: clean, summary };
@@ -4842,10 +4965,11 @@
         return;
       }
       const id = `h_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      savedId = id;
       savedHeroes.push({ id, recipe: clean, summary });
       // Auto-include newly created hero in the Practice party if there is room (< 6)
       const lv = selectedStart ? levelByKey(selectedStart.encounter, selectedStart.preset) : null;
-      if (lv) {
+      if (lv && startStep !== 'sandbox') {
         const cur = [...effectivePartyBases(lv)];
         if (cur.length < 6) {
           cur.push(`saved:${id}`);
@@ -4854,8 +4978,12 @@
       }
     }
     persistSavedHeroes();
+    const cb = builderSaveCallback;
+    builderSaveCallback = null;
     closeBuilder();
     renderStartScreen();
+    savedHeroListeners.forEach(fn => { try { fn(savedHeroes, savedId); } catch {} });
+    if (typeof cb === 'function') { try { cb(savedId); } catch {} }
   }
 
   function deleteSavedHero(id) {
@@ -4866,6 +4994,7 @@
       customParty = next.length ? next : null;
     }
     renderStartScreen();
+    savedHeroListeners.forEach(fn => { try { fn(savedHeroes, null); } catch {} });
   }
 
   // --- How to play: the encounters part comes from the catalogue -----------------------
@@ -4905,6 +5034,13 @@
   });
   $('back-difficulty-btn').addEventListener('click', () => showDifficultyStep());
   $('back-mode-btn').addEventListener('click', () => showModeStep());
+  $('home-pillars')?.addEventListener('click', e => {
+    const card = e.target.closest('[data-mode]');
+    if (!card) return;
+    if (card.dataset.mode === 'campaigns') showCampaignsStep();
+    else if (card.dataset.mode === 'practice') showDifficultyStep();
+    else if (card.dataset.mode === 'sandbox') showSandboxStep();
+  });
   $('mode-grid').addEventListener('click', e => {
     if (e.target.closest('[data-mode="practice"]')) showDifficultyStep();
   });
@@ -5050,8 +5186,6 @@
       builderState.recipe = next;
       renderBuilder();
       scheduleBuilderPreview(true);
-    } else if (b.dataset.setModel) {
-      updateBuilderRecipe(r => { r.model_key = b.dataset.setModel; });
     } else if (b.dataset.setSpecies) {
       updateBuilderRecipe(r => { r.species = b.dataset.setSpecies; }, { reconcile: true });
     } else if (b.dataset.setBackground) {
@@ -5176,10 +5310,14 @@
   $('start-custom-place').addEventListener('click', () => launchSelectedLevel(false));
   $('open-levels-btn').addEventListener('click', () => {
     if (storyRun && window.FFStory?.showMap) window.FFStory.showMap(storyRun.story);
-    else openStartScreen();
+    else if (sandboxRun && state?.level?.encounter === 'sandbox') showSandboxStep();
+    else openStartScreen('mode');
   });
   $('close-start-btn').addEventListener('click', () => closeStartScreen());
-  $('result-levels-button').addEventListener('click', () => openStartScreen());
+  $('result-levels-button').addEventListener('click', () => openStartScreen('difficulty'));
+  $('sandbox-edit-button')?.addEventListener('click', () => showSandboxStep());
+  $('sandbox-home-button')?.addEventListener('click', () => openStartScreen('mode'));
+  $('sandbox-again-button')?.addEventListener('click', () => { if (sandboxRun) launchSandboxLevel(sandboxRun); });
 
   const overviewBtn = $('overview-toggle');
   if (overviewBtn) {
@@ -5555,6 +5693,10 @@
   $('end-button').addEventListener('click', () => { if (canAct()) request('end-turn', {}); });
   const newEncounter = () => {
     if (busy || !state?.level) return;
+    if (sandboxRun && state.level.encounter === 'sandbox') {
+      launchSandboxLevel(sandboxRun);
+      return;
+    }
     watching = false; paused = true; clearTimer(); selectedGroup = null; choices = []; inspectedId = null;
     request('new', {
       encounter: state.level.encounter, preset: state.level.id,
@@ -5694,7 +5836,7 @@
       if (e.key === 'Escape') {
         e.preventDefault();
         if (startStep === 'levels' && (!state || !launched)) showDifficultyStep();
-        else if (startStep === 'difficulty' && (!state || !launched)) showModeStep();
+        else if (['difficulty', 'campaigns', 'sandbox'].includes(startStep) && (!state || !launched)) showModeStep();
         else if (state && launched) closeStartScreen();
       }
       return;  // no game shortcuts behind the start screen
@@ -5758,6 +5900,8 @@
     getCatalogue: () => catalogue,
     selectDifficulty,
     showDifficultyStep,
+    showCampaignsStep,
+    showSandboxStep,
     showModeStep,
     selectStartLevel,
     setCustomParty: bases => { customParty = Array.isArray(bases) && bases.length ? [...bases] : null; renderStartScreen(); },
@@ -5765,25 +5909,43 @@
     openBuilder,
     closeBuilder,
     launchSelectedLevel,
+    launchSandboxLevel,
     getStoryRun: () => storyRun,
+    getSandboxRun: () => sandboxRun,
   };
 
-  // The story shell's view of the game (story.js; docs/STORY_MODE.md).
+  // The story & sandbox shells' view of the game.
   window.FFGame = {
     ready: () => catalogue.length > 0,
     level: (encounter, preset) => levelByKey(encounter, preset)?.preset || null,
     launchStory: run => launchSelectedLevel(true, { story: run }),
+    launchSandbox: payload => launchSandboxLevel(payload),
     retryStory: () => {
       if (!storyRun || busy) return false;
       return launchSelectedLevel(true, { story: storyRun });
     },
     storyRun: () => (storyRun ? { ...storyRun } : null),
+    sandboxRun: () => (sandboxRun ? JSON.parse(JSON.stringify(sandboxRun)) : null),
     battle: () => (state && launched && storyRun ? { ...storyRun, phase: state.phase,
       outcome: state.phase === 'finished' ? (state.winner === 'heroes' ? 'win' : state.winner === 'monsters' ? 'loss' : 'draw') : null } : null),
     isBusy: () => busy,
     getMonsterAi: () => monsterAiPref,
     setMonsterAi: v => setMonsterAiPref(v),
-    openStartScreen: (step = 'mode') => { if (step === 'mode') { clearTimer(); watching = false; startStep = 'mode'; startScreenOpen = true; renderStartScreen(); } else openStartScreen(step); },
+    getSavedHeroes: () => savedHeroes.map(h => JSON.parse(JSON.stringify(h))),
+    deleteSavedHero: id => deleteSavedHero(id),
+    onSavedHeroesChange: fn => { if (typeof fn === 'function') savedHeroListeners.push(fn); },
+    openBuilder: (opts, onSave) => { builderSaveCallback = typeof onSave === 'function' ? onSave : null; return openBuilder(opts); },
+    portrait: (unit, extra) => portrait(unit, extra),
+    themes: () => THEME_SWATCHES.filter(t => !t.id.startsWith('mausoleum')),
+    previewTheme: id => { if (id) viewer?.setBiome?.(id); },
+    csrfToken: () => state?.csrf_token || '',
+    ensureSession: async () => { if (!state) state = await api('state'); return state; },
+    openStartScreen: (step = 'mode') => {
+      if (step === 'mode') { clearTimer(); watching = false; startStep = 'mode'; startScreenOpen = true; renderStartScreen(); }
+      else if (step === 'campaigns') { clearTimer(); watching = false; showCampaignsStep(); }
+      else if (step === 'sandbox') { clearTimer(); watching = false; showSandboxStep(); }
+      else openStartScreen(step);
+    },
     closeStartScreen: () => closeStartScreen(),
   };
 

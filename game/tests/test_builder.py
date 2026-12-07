@@ -651,9 +651,10 @@ def test_api_builder_options_preview_security_and_story_rejection(ff_app):
     })
     assert new_resp.status_code == 200, new_resp.get_json()
     setup = new_resp.get_json()
+    # Custom Bard stays tied to the Bard 3D miniature ('vesper') even if another model_key is sent.
     tamsin = next(u for u in setup['units'] if u['id'] == 'custom_1')
     assert tamsin['name'] == 'Tamsin'
-    assert tamsin['base_id'] == 'guy'
+    assert tamsin['base_id'] == 'vesper'
     sheet_text = json.dumps(tamsin['sheet'])
     assert '2 uses' in sheet_text
     assert 'Arcana' in sheet_text and 'Persuasion' in sheet_text

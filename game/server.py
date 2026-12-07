@@ -140,7 +140,7 @@ def create_app():
     if ui != 'ff':
         raise RuntimeError("EMBER_UI must be 'ff'.")
 
-    from game import builder, catalogue
+    from game import builder, catalogue, sandbox
     from game.arena import FFArena
 
     app = Flask(__name__, static_folder=None)
@@ -218,6 +218,100 @@ def create_app():
     def encounters():
         return jsonify(encounters=catalogue.catalogue_view(include_private=private),
                        heroes=catalogue.practice_heroes())
+
+    @app.get('/api/sandbox/catalog')
+    def sandbox_catalog_endpoint():
+        return jsonify(sandbox.sandbox_catalog(include_private=private))
+
+    @app.post('/api/sandbox/validate')
+    def sandbox_validate_endpoint():
+        if request.mimetype != 'application/json':
+            return jsonify(error='A JSON request body is required.'), 400
+        try:
+            data = request.get_json(silent=True)
+        except RecursionError:
+            return jsonify(error='JSON body is too deeply nested.'), 400
+        if not isinstance(data, dict) or set(data) != {'map'}:
+            return jsonify(error='Request body must be a JSON object with a map field.'), 400
+        with store.lock:
+            key = request.cookies.get(COOKIE)
+            game = store.get(key) if key else None
+            if game is None:
+                return jsonify(error='This game has expired. A new one was started.', code='expired'), 410
+            token = request.headers.get('X-CSRF-Token', '')
+            try:
+                token_bytes = token.encode('utf-8')
+            except UnicodeEncodeError:
+                return jsonify(error='Invalid CSRF token.'), 403
+            if not secrets.compare_digest(token_bytes, game.csrf_token.encode('utf-8')):
+                return jsonify(error='Invalid CSRF token.'), 403
+        try:
+            level = sandbox.build_sandbox_level(data['map'], include_private=private)
+        except sandbox.SandboxError as err:
+            return jsonify(valid=False, error=str(err), errors=err.errors), 400
+        except (ValueError, TypeError) as err:
+            return jsonify(valid=False, error=str(err), errors=[{'field': 'map', 'message': str(err)}]), 400
+        return jsonify(valid=True, errors=[], stats={
+            'width': len(level.rows[0]),
+            'height': len(level.rows),
+            'heroes': len(level.preset['party']),
+            'monsters': len(level.preset['roster']),
+            'props': len(level.scene.get('props', [])),
+        })
+
+    @app.post('/api/sandbox/play')
+    def sandbox_play_endpoint():
+        if request.mimetype != 'application/json':
+            return jsonify(error='A JSON request body is required.'), 400
+        try:
+            data = request.get_json(silent=True)
+        except RecursionError:
+            return jsonify(error='JSON body is too deeply nested.'), 400
+        if not isinstance(data, dict):
+            return jsonify(error='JSON body must be an object.'), 400
+        allowed_play = {'map', 'monster_control', 'monster_ai', 'seed', 'quick_start'}
+        if set(data) - allowed_play or 'map' not in data:
+            return jsonify(error='Unexpected or missing request fields.'), 400
+        with store.lock:
+            key = request.cookies.get(COOKIE)
+            game = store.get(key) if key else None
+            if game is None:
+                return jsonify(error='This game has expired. A new one was started.', code='expired'), 410
+            token = request.headers.get('X-CSRF-Token', '')
+            try:
+                token_bytes = token.encode('utf-8')
+            except UnicodeEncodeError:
+                return jsonify(error='Invalid CSRF token.'), 403
+            if not secrets.compare_digest(token_bytes, game.csrf_token.encode('utf-8')):
+                return jsonify(error='Invalid CSRF token.'), 403
+            try:
+                seed = data.get('seed')
+                if 'seed' in data and (type(seed) is not int or not 0 <= seed <= 2**31 - 1):
+                    raise ValueError('seed must be an integer from 0 to 2147483647.')
+                monster_control = data.get('monster_control', 'ai')
+                if not isinstance(monster_control, str) or monster_control not in ('ai', 'manual'):
+                    raise ValueError('monster_control must be ai or manual.')
+                monster_ai = data.get('monster_ai', 'native')
+                if not isinstance(monster_ai, str) or monster_ai not in FFArena.VALID_MONSTER_AI:
+                    raise ValueError('monster_ai must be native, tactical, or tactical_preview.')
+                quick_start = data.get('quick_start', True)
+                if type(quick_start) is not bool:
+                    raise ValueError('quick_start must be a boolean.')
+                level = sandbox.build_sandbox_level(data['map'], include_private=private)
+                new_game = factory(level=level, seed=seed, revision=game.revision + 1,
+                                   csrf_token=game.csrf_token, monster_ai=monster_ai)
+                result = new_game.configure(level.suggested_placements(), monster_control, monster_ai=monster_ai)
+                if quick_start and result.get('setup', {}).get('can_start'):
+                    result = new_game.start()
+                store.put(key, client_address(), new_game)
+                return jsonify(wire(new_game, result))
+            except sandbox.SandboxError as err:
+                return jsonify(error=str(err), errors=err.errors), 400
+            except ValueError as err:
+                return jsonify(error=str(err)), 400
+            except Exception:
+                store.delete(key)
+                raise
 
     @app.get('/api/builder/options')
     def builder_options_endpoint():

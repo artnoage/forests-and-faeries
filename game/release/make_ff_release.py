@@ -135,7 +135,7 @@ PLACEHOLDER_HASHES = frozenset({
 TEXT_SUFFIXES = ('.html', '.js', '.css', '.txt', '.json', '.mjs', '.vtt')
 INLINE_HTML = re.compile(r'\sstyle\s*=|<script(?![^>]*\ssrc=)[^>]*>\s*\S|\son[a-z]+\s*=\s*["\']', re.I)
 INLINE_JS = re.compile(r'\bstyle\s*=\s*\\?["\'`]|setAttribute\(\s*["\']style["\']', re.I)
-ASSET_REF = re.compile(r'\./(style\.css|scene3d\.js|story\.js|sound\.js|app\.js)\?v=[A-Za-z0-9]+')
+ASSET_REF = re.compile(r'\./(style\.css|scene3d\.js|story\.js|sound\.js|sandbox\.js|app\.js)\?v=[A-Za-z0-9]+')
 
 
 def release_files():

@@ -129,7 +129,7 @@ pub(crate) struct CustomHeroMeta {
     pub doc: Arc<ContentDoc>,
 }
 
-const ALLOWED_CUSTOM_MODELS: &[&str] = &["guy", "mara", "elion", "curogana", "ilyra", "chruna", "vesper", "naniya", "iak", "sera", "kahiko", "cassian"];
+const ALLOWED_CUSTOM_MODELS: &[&str] = &["guy", "mara", "elion", "curogana", "ilyra", "chruna", "vesper", "naniya", "iak", "sera", "kahiko", "cassian", "rowan"];
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct LevelInput {

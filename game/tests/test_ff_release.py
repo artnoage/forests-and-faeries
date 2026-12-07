@@ -24,7 +24,7 @@ def test_the_build_is_exactly_the_allowlist(tmp_path):
     assert pack_word not in licenses.lower() and 'placeholder' not in licenses.lower()
     assert 'System Reference Document 5.2.1' in licenses and 'not affiliated' in licenses.lower()
     page = (dest / 'index.html').read_text(encoding='utf-8')
-    for asset in ('style.css', 'scene3d.js', 'app.js', 'story.js', 'sound.js'):
+    for asset in ('style.css', 'scene3d.js', 'app.js', 'story.js', 'sound.js', 'sandbox.js'):
         digest = release.sha256(dest / asset)[:12]
         assert f'./{asset}?v={digest}' in page, asset
     assert '?v=ff1' not in page and f'./style.css?v={release.sha256(dest / "style.css")[:12]}' in licenses

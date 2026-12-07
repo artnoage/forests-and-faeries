@@ -12,6 +12,7 @@
   <script src="./sound.js?v=ff1" defer></script>
   <script src="./app.js?v=ff1" defer></script>
   <script src="./story.js?v=ff1" defer></script>
+  <script src="./sandbox.js?v=ff1" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#command-area">Skip to the command deck</a>
@@ -518,17 +519,17 @@
 
     <div class="cursor-tooltip" id="cursor-tooltip" hidden></div>
 
-    <!-- START SCREEN: choose a mode (Practice or a story), then a difficulty and a level -->
+    <!-- START SCREEN: Home (Campaigns / Practice / Sandbox), Campaigns, Practice, and Sandbox Editor -->
     <div class="start-screen" id="start-screen" role="dialog" aria-modal="true" aria-labelledby="start-screen-title">
-      <div class="start-modal">
+      <div class="start-modal" id="start-modal">
         <div class="start-header">
           <div>
             <span class="eyebrow">FORESTS AND FAERIES · A TACTICAL TABLETOP</span>
-            <h1 id="start-screen-title">Choose your difficulty</h1>
-            <p class="start-subtitle" id="start-screen-subtitle">Pick a difficulty to browse its fights — from quick skirmishes to deadly vaults.</p>
+            <h1 id="start-screen-title">Forests and Faeries</h1>
+            <p class="start-subtitle" id="start-screen-subtitle">Choose a story campaign, jump into a graded practice battle, or build your own 3D encounters in the Sandbox.</p>
           </div>
           <div class="start-header-actions">
-            <button type="button" class="button quiet" id="back-mode-btn" hidden>← Modes</button>
+            <button type="button" class="button quiet" id="back-mode-btn" hidden>← Home</button>
             <button type="button" class="button quiet" id="back-difficulty-btn" hidden>← Difficulty</button>
             <button type="button" class="button quiet" id="close-start-btn" hidden>✕ Back to the game</button>
             <button type="button" class="button quiet sound-switch is-on" id="start-sound-btn" aria-pressed="true"><span class="sound-switch-ico" aria-hidden="true">🔊</span><span class="sound-switch-label">Sound: on</span><span class="sound-switch-track" aria-hidden="true"><i></i></span></button>
@@ -536,12 +537,45 @@
         </div>
 
         <section class="mode-step" id="mode-step" aria-label="Choose a mode">
-          <div class="mode-grid" id="mode-grid" role="group" aria-label="Game modes">
-            <button type="button" class="mode-card mode-practice" data-mode="practice">
-              <span class="eyebrow">PRACTICE</span>
-              <h2 class="mode-card-title">Practice</h2>
-              <p class="mode-card-desc">Any of the graded fights, one at a time: choose a difficulty, then a level.</p>
+          <div class="home-pillars" id="home-pillars" role="group" aria-label="Main modes">
+            <button type="button" class="pillar-card pillar-campaigns" data-mode="campaigns">
+              <div class="pillar-crest" aria-hidden="true">🗺</div>
+              <span class="eyebrow">STORY CAMPAIGNS</span>
+              <h2 class="pillar-title">Campaigns</h2>
+              <p class="pillar-desc">Six handcrafted adventures with illustrated world maps, spoken story scenes, and connected tactical battles.</p>
+              <div class="pillar-meta">
+                <span class="pillar-badge">6 Campaigns</span>
+                <span class="pillar-badge">46 Battles</span>
+              </div>
+              <span class="pillar-cta" id="home-campaigns-status">Explore campaigns →</span>
             </button>
+            <button type="button" class="pillar-card pillar-practice" data-mode="practice">
+              <div class="pillar-crest" aria-hidden="true">⚔</div>
+              <span class="eyebrow">GRADED SKIRMISHES</span>
+              <h2 class="pillar-title">Practice</h2>
+              <p class="pillar-desc">Jump into any single battle across four difficulty tiers, swap your party, pick monster AI strength, or test custom heroes.</p>
+              <div class="pillar-meta">
+                <span class="pillar-badge">47 Fights</span>
+                <span class="pillar-badge">Easy → Unbeatable</span>
+              </div>
+              <span class="pillar-cta">Browse skirmishes →</span>
+            </button>
+            <button type="button" class="pillar-card pillar-sandbox" data-mode="sandbox">
+              <div class="pillar-crest" aria-hidden="true">⚒</div>
+              <span class="eyebrow">MAP EDITOR &amp; HERO FORGE</span>
+              <h2 class="pillar-title">Sandbox</h2>
+              <p class="pillar-desc">Design your own 3D maps with walls, trees, lighting &amp; props, create SRD 5.2.1 heroes, place monsters, save and play.</p>
+              <div class="pillar-meta">
+                <span class="pillar-badge">36 SRD Monsters</span>
+                <span class="pillar-badge">12 Hero Classes</span>
+              </div>
+              <span class="pillar-cta" id="home-sandbox-status">Open map editor →</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="campaigns-step" id="campaigns-step" aria-label="Choose a campaign" hidden>
+          <div class="mode-grid" id="mode-grid" role="group" aria-label="Story campaigns">
             <button type="button" class="mode-card mode-story" data-story="claude">
               <span class="eyebrow">STORY</span>
               <h2 class="mode-card-title" data-story-title>Off the Map</h2>
@@ -580,6 +614,8 @@
             </button>
           </div>
         </section>
+
+        <section class="sandbox-step" id="sandbox-step" aria-label="Sandbox map editor" hidden></section>
 
         <section class="difficulty-step" id="difficulty-step" aria-label="Choose difficulty" hidden>
           <div class="difficulty-grid" id="difficulty-grid" role="group" aria-label="Difficulty tiers">
@@ -774,6 +810,11 @@
         <button class="button quiet" id="story-map-button">✦ Story map</button>
         <button class="button primary" id="story-retry-button">⚔ Retry the battle</button>
         <button class="button primary" id="story-continue-button">Continue the story →</button>
+      </div>
+      <div class="result-actions" id="sandbox-result-actions" hidden>
+        <button class="button quiet" id="sandbox-edit-button">✎ Edit in Sandbox</button>
+        <button class="button quiet" id="sandbox-home-button">✦ Home</button>
+        <button class="button primary" id="sandbox-again-button">⚔ Play map again</button>
       </div>
     </div>
 
