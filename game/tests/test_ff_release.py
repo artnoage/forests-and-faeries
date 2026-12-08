@@ -5,8 +5,9 @@ import struct
 
 import pytest
 
-from game.assets import PUBLIC_FILES, audio_files, story_files
+from game.assets import PUBLIC_FILES, UI_FILES, audio_files, story_files
 from game.release import make_ff_release as release
+from game.server import create_app
 from game.tools import asset_versions
 
 
@@ -17,21 +18,55 @@ def test_the_committed_page_passes_the_release_checks():
 def test_the_build_is_exactly_the_allowlist(tmp_path):
     dest = release.build(tmp_path / 'release')
     files = sorted(str(p.relative_to(dest)) for p in dest.rglob('*') if p.is_file())
-    expected = sorted({'index.html', 'RELEASE.json', *(n for n in PUBLIC_FILES if (release.STATIC / n).is_file()), *story_files(), *audio_files()})
+    expected = sorted({'index.html', 'RELEASE.json', *(n for n in PUBLIC_FILES if (release.STATIC / n).is_file()), *UI_FILES, *story_files(), *audio_files()})
     assert files == expected
     licenses = (dest / 'licenses.html').read_text(encoding='utf-8')
     pack_word = 'quater' + 'nius'
     assert pack_word not in licenses.lower() and 'placeholder' not in licenses.lower()
     assert 'System Reference Document 5.2.1' in licenses and 'not affiliated' in licenses.lower()
+    assert 'Almendra' in licenses and 'Ana Sanfelippo' in licenses and 'SIL Open Font License' in licenses
     page = (dest / 'index.html').read_text(encoding='utf-8')
-    for asset in ('style.css', 'scene3d.js', 'app.js', 'story.js', 'sound.js', 'sandbox.js'):
+    for asset in ('style.css', 'sandbox.css', 'scene3d.js', 'app.js', 'story.js', 'sound.js', 'sandbox.js'):
         digest = release.sha256(dest / asset)[:12]
         assert f'./{asset}?v={digest}' in page, asset
+    for ui_asset in ('ui/glade-full.webp', 'ui/glade-portrait.webp', 'ui/cover-off-the-map.webp', 'ui/cover-twentyfive-words.webp'):
+        digest = release.sha256(dest / ui_asset)[:12]
+        assert f'./{ui_asset}?v={digest}' in page, ui_asset
     assert '?v=ff1' not in page and f'./style.css?v={release.sha256(dest / "style.css")[:12]}' in licenses
     manifest = json.loads((dest / 'RELEASE.json').read_text())
     assert set(manifest['files']) == set(expected) - {'RELEASE.json'}
     with pytest.raises(SystemExit):
         release.build(dest)
+
+
+def test_ui_files_are_served_bundled_and_guarded(monkeypatch, static_copy):
+    monkeypatch.setenv('EMBER_UI', 'ff')
+    monkeypatch.delenv('FF_PRIVATE_ENCOUNTERS', raising=False)
+    client = create_app().test_client()
+    assert len(UI_FILES) == 20
+    for name in UI_FILES:
+        assert (release.STATIC / name).is_file(), name
+        resp = client.get('/' + name)
+        assert resp.status_code == 200, (name, resp.status_code)
+    assert client.get('/ui/not-present.webp').status_code == 404
+    assert client.get('/ui/../app.js').status_code == 404
+
+    bundle = json.loads((release.STATIC / 'ui' / 'maps.json').read_text(encoding='utf-8'))
+    assert bundle['version'] == 1
+    assert len(bundle['maps']) == 8
+    for entry in bundle['maps']:
+        assert entry['preview'] in UI_FILES, entry['id']
+        assert entry['story'] and entry['map']['rows']
+    assert len(bundle['busts']['order']) >= 50
+    assert 'tree0' in bundle['props']['order'] and 'brazier' in bundle['props']['order']
+
+    notices = (release.STATIC / 'third-party-licenses.txt').read_text(encoding='utf-8')
+    assert 'Almendra' in notices and 'Ana Sanfelippo' in notices and 'SIL OPEN FONT LICENSE Version 1.1' in notices
+
+    # Extra unlisted files in ui/ must be refused by release checks
+    (static_copy / 'ui' / 'stray.webp').write_bytes(b'RIFF0000WEBP')
+    problems = ' | '.join(release.check(static_copy))
+    assert 'ui/ may only hold' in problems
 
 
 @pytest.fixture

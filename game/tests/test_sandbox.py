@@ -66,17 +66,23 @@ def test_home_screen_splits_into_campaigns_practice_and_sandbox():
     html = (assets.STATIC / 'index.html').read_text(encoding='utf-8')
     for marker in (
         'id="home-pillars"',
+        'id="home-primary-cta"',
         'data-mode="campaigns"',
         'data-mode="practice"',
         'data-mode="sandbox"',
+        'data-mode="heroes"',
+        'data-mode="credits"',
         'id="campaigns-step"',
+        'id="credits-step"',
         'id="sandbox-step"',
         'id="sandbox-result-actions"',
+        'href="./sandbox.css?v=',
         'src="./sandbox.js?v=',
     ):
         assert marker in html, marker
     assert html.index('src="./story.js') < html.index('src="./sandbox.js')
     assert 'sandbox.js' in assets.PAGE_FILES
+    assert 'sandbox.css' in assets.PAGE_FILES
 
 
 def test_character_builder_locks_3d_model_per_class(ff_app):
@@ -469,3 +475,184 @@ def test_sandbox_lamps_illuminate_with_los_and_never_darken():
         # Campaign/Practice maps keep their exact raw map rows from disk (no lamp rewrite).
         raw_rows, _, _ = catalogue._load_map(level.encounter['map'], level.private)
         assert level.rows == raw_rows
+
+
+def test_sandbox_ready_maps_bundle_validates_and_plays(ff_app):
+    client = ff_app.test_client()
+    state = client.get('/api/state').get_json()
+    bundle = json.loads((assets.STATIC / 'ui' / 'maps.json').read_text(encoding='utf-8'))
+    assert len(bundle['maps']) == 8
+    for entry in bundle['maps']:
+        raw = entry['map']
+        payload = {
+            'name': raw['name'],
+            'theme': raw['theme'],
+            'rows': raw['rows'],
+            'scene': {
+                'wall_height': 1.15,
+                'props': raw.get('scene', {}).get('props', []),
+                'chasm': raw.get('scene', {}).get('chasm', []),
+            },
+            'heroes': raw['heroes'],
+            'custom_heroes': [],
+            'monsters': [{'content': m['content'], 'x': m['x'], 'y': m['y']} for m in raw['monsters']],
+        }
+        v = post(client, '/api/sandbox/validate', state, {'map': payload})
+        assert v.status_code == 200 and v.get_json()['valid'] is True, (entry['id'], v.get_json())
+        p = post(client, '/api/sandbox/play', state, {
+            'map': payload,
+            'monster_control': 'ai',
+            'monster_ai': 'tactical',
+            'seed': 11,
+            'quick_start': True,
+        })
+        assert p.status_code == 200, (entry['id'], p.get_json())
+        body = p.get_json()
+        assert body['level']['encounter'] == 'sandbox'
+        assert len(body['units']) == len(raw['heroes']) + len(raw['monsters'])
+
+
+def test_hostile_shared_links_are_rejected(ff_app):
+    import base64
+    import shutil
+    import subprocess
+    import zlib
+
+    client = ff_app.test_client()
+    state = client.get('/api/state').get_json()
+    cat = client.get('/api/sandbox/catalog').get_json()
+
+    # Server-side hostile payloads must be refused cleanly with 400
+    for hostile in (
+        small_map(theme='mausoleum'),
+        small_map(name='bad\nname'),
+        small_map(name='a\u202eb'),
+        small_map(heroes=[{'id': 'guy', 'x': 1.5, 'y': 2}]),
+        small_map(monsters=[{'content': 'not_a_monster', 'x': 5, 'y': 2}]),
+        small_map(scene={'wall_height': 1.1, 'props': [{'kind': 'evil_prop', 'x': 0, 'y': 0}], 'chasm': []}),
+    ):
+        resp = post(client, '/api/sandbox/validate', state, {'map': hostile})
+        assert resp.status_code == 400 or resp.get_json().get('valid') is False, hostile
+
+    # Client-side #map= decoder (sandbox.js decodeHashToMap / validateExternalMap)
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('node binary not available for JS shared-link harness')
+
+    def b64url(data: bytes) -> str:
+        return base64.urlsafe_b64encode(data).decode('ascii').rstrip('=')
+
+    def deflate_raw(data: bytes) -> bytes:
+        c = zlib.compressobj(level=9, wbits=-15)
+        return c.compress(data) + c.flush()
+
+    valid_spec = {
+        'version': 1,
+        'name': 'Shared Glade',
+        'theme': 'woodland',
+        'rows': ['HHHHHHHH', 'H......H', 'H......H', 'H......H', 'H......H', 'HHHHHHHH'],
+        'heroes': [{'id': 'guy', 'x': 1, 'y': 2}],
+        'monsters': [{'content': 'skeleton', 'x': 5, 'y': 2}],
+    }
+    valid_z1 = 'z1.' + b64url(deflate_raw(json.dumps(valid_spec).encode('utf-8')))
+    valid_p1 = 'p1.' + b64url(json.dumps(valid_spec).encode('utf-8'))
+    zip_bomb = 'z1.' + b64url(deflate_raw(b' ' * 120_000))
+
+    hostile_hashes = [
+        '',
+        'x1.' + b64url(b'{}'),
+        'z1.' + ('A' * 16500),
+        'z1.%%%not-base64%%%',
+        'z1.' + b64url(b'not valid deflate bytes'),
+        'p1.' + b64url(b'{invalid json'),
+        zip_bomb,
+        'p1.' + b64url(json.dumps([1, 2, 3]).encode()),
+        'p1.' + b64url(json.dumps({**valid_spec, 'version': 99}).encode()),
+        'p1.' + b64url(json.dumps({**valid_spec, 'theme': 'mausoleum'}).encode()),
+        'p1.' + b64url(json.dumps({**valid_spec, 'name': '\x00\u200b\n'}).encode()),
+        'p1.' + b64url(json.dumps({**valid_spec, 'rows': ['HHHH', 'H..H']}).encode()),
+        'p1.' + b64url(json.dumps({**valid_spec, 'rows': ['HHHHHHHH', 'H..X...H', 'H......H', 'H......H', 'H......H', 'HHHHHHHH']}).encode()),
+        'p1.' + b64url(json.dumps({**valid_spec, 'scene': {'props': [{'kind': 'rug', 'x': 0, 'y': 0}]}}).encode()),
+        'p1.' + b64url(json.dumps({**valid_spec, 'scene': {'props': [{'kind': 'brazier', 'x': 2, 'y': 2}]}}).encode()),
+        'p1.' + b64url(json.dumps({**valid_spec, 'heroes': [{'id': 'saved:custom1', 'x': 1, 'y': 2, 'recipe': {'name': 'Hax'}}]}).encode()),
+        'p1.' + b64url(json.dumps({**valid_spec, 'heroes': [{'id': 'guy', 'x': 1, 'y': 2}, {'id': 'guy_l2', 'x': 2, 'y': 2}]}).encode()),
+        'p1.' + b64url(json.dumps({**valid_spec, 'monsters': [{'content': 'ogre', 'x': 6, 'y': 2}]}).encode()),
+        'p1.' + b64url(json.dumps({**valid_spec, 'monsters': [{'content': 'unknown_beast', 'x': 5, 'y': 2}]}).encode()),
+    ]
+
+    harness = r"""
+const fs = require('fs');
+const vm = require('vm');
+const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+const noop = () => {};
+const fakeEl = () => ({
+  hidden: true, dataset: {}, className: '', textContent: '', value: '',
+  classList: { add: noop, remove: noop, toggle: noop, contains: () => false },
+  setAttribute: noop, appendChild: noop, append: noop, replaceChildren: noop,
+  addEventListener: noop, querySelector: () => null, querySelectorAll: () => [],
+  getBoundingClientRect: () => ({ width: 800, height: 600, left: 0, top: 0 }),
+  getContext: () => ({ clearRect: noop, drawImage: noop, setTransform: noop }),
+});
+const sandboxWin = {
+  matchMedia: () => ({ matches: false }),
+  location: { href: 'http://localhost/', pathname: '/', search: '', hash: '' },
+  history: { replaceState: noop },
+  localStorage: { getItem: () => null, setItem: noop },
+  addEventListener: noop,
+  removeEventListener: noop,
+  FFGame: { getSavedHeroes: () => [], onSavedHeroesChange: noop, ensureSession: async () => ({}) },
+};
+const ctx = vm.createContext({
+  window: sandboxWin,
+  document: {
+    documentElement: { dataset: { release: 'dev' } },
+    getElementById: () => fakeEl(),
+    createElement: () => fakeEl(),
+    createElementNS: () => fakeEl(),
+    createTextNode: (t) => ({ nodeValue: t }),
+    addEventListener: noop,
+    activeElement: null,
+  },
+  navigator: {},
+  Image: class { set src(_) { setTimeout(() => this.onerror && this.onerror(), 0); } },
+  fetch: async (url) => {
+    if (String(url).includes('/api/sandbox/catalog')) return { ok: true, json: async () => input.catalog };
+    return { ok: true, json: async () => ({ version: 1, maps: [], busts: null, props: null }) };
+  },
+  TextEncoder, TextDecoder, CompressionStream, DecompressionStream, Response, Uint8Array, URLSearchParams,
+  atob: (s) => Buffer.from(s, 'base64').toString('binary'),
+  btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
+  requestAnimationFrame: () => 0,
+  cancelAnimationFrame: noop,
+  setTimeout, clearTimeout,
+  performance: { now: () => Date.now() },
+});
+vm.runInContext(fs.readFileSync(input.sandboxJs, 'utf8'), ctx);
+(async () => {
+  const sb = sandboxWin.FFSandbox;
+  await sb.onOpen('gallery');
+  const out = {
+    valid_z1: await sb.decodeHashToMap(input.valid_z1),
+    valid_p1: await sb.decodeHashToMap(input.valid_p1),
+    hostile: [],
+  };
+  for (const h of input.hostile_hashes) {
+    out.hostile.push(await sb.decodeHashToMap(h));
+  }
+  process.stdout.write(JSON.stringify(out));
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+    payload = json.dumps({
+        'sandboxJs': str(assets.STATIC / 'sandbox.js'),
+        'catalog': cat,
+        'valid_z1': valid_z1,
+        'valid_p1': valid_p1,
+        'hostile_hashes': hostile_hashes,
+    })
+    proc = subprocess.run([node, '-e', harness], input=payload, text=True, capture_output=True, timeout=20)
+    assert proc.returncode == 0, proc.stderr
+    res = json.loads(proc.stdout)
+    assert res['valid_z1']['ok'] is True and res['valid_z1']['map']['name'] == 'Shared Glade'
+    assert res['valid_p1']['ok'] is True and res['valid_p1']['map']['theme'] == 'woodland'
+    for idx, r in enumerate(res['hostile']):
+        assert r['ok'] is False and r.get('error'), (idx, hostile_hashes[idx][:40], r)
