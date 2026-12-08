@@ -118,7 +118,7 @@ Prompt hash: the first 12 hex digits of the SHA-256 of the exact prompt (or narr
 | `media/voice/c11d.mp3` | OpenAI API | gpt-4o-mini-tts | voice marin | 2026-12-08 | `9a05182df433` | 0.0041 | `5c95684fabfe4a22` |
 | `media/voice/c11e.mp3` | OpenAI API | gpt-4o-mini-tts | voice marin | 2026-12-08 | `79f11a184488` | 0.0036 | `32f7ad4bc50a2b88` |
 | `media/voice/c11f.mp3` | OpenAI API | gpt-4o-mini-tts | voice marin | 2026-12-08 | `df19bbf5c47c` | 0.0019 | `16891b01a61b3a6a` |
-| `media/voice/c12a.mp3` | OpenAI API | gpt-4o-mini-tts | voice marin | 2026-12-08 | `6fb69c2548f6` | 0.0034 | `21b227c21a8cde38` |
+| `media/voice/c12a.mp3` | OpenAI API | gpt-4o-mini-tts | voice marin | 2026-12-08 | `bd0f27ce4df8` | 0.0038 | `44b8a1c367916e2a` |
 | `media/voice/c12b.mp3` | OpenAI API | gpt-4o-mini-tts | voice marin | 2026-12-08 | `358c9ab8a699` | 0.0034 | `7addaa94805031e3` |
 | `media/voice/c12c.mp3` | OpenAI API | gpt-4o-mini-tts | voice marin | 2026-12-08 | `2826e284c0b0` | 0.0042 | `41ca937aef36b05b` |
 | `media/voice/c12d.mp3` | OpenAI API | gpt-4o-mini-tts | voice marin | 2026-12-08 | `d962d3f4d04b` | 0.0043 | `31083478fb134001` |
@@ -703,7 +703,7 @@ Text sent: Then it was quiet, and they sat down in the snow with their backs aga
 
 Style: [NARRATOR] For this passage: Poisonously cosy. [NAMES]
 
-Text sent: It was the same hour, inside. Mother Ninepence was knitting. She looked like somebody's favourite grandmother, if you didn't look for long. Her husbands sat round the fire in their bandages. She never lets one go.
+Text sent: It was the same hour, inside. Mother Ninepence was knitting. She looked like somebody's favourite grandmother, if you didn't look for long. Her husbands sat round the fire in their bandages and their stitches. She never lets one go.
 
 ### `media/voice/c12b.mp3`
 

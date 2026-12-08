@@ -221,7 +221,7 @@
    "place": "The Snow Wood",
    "encounter": "fth_tracks",
    "preset": "f6_fresh_tracks",
-   "blurb": "One line of prints in new snow, and something very large that has been following them too.",
+   "blurb": "One line of prints in new snow, and two very large things following them too.",
    "node": [
     0.205,
     0.265
@@ -891,7 +891,7 @@
     {
      "title": "Chapter 12 · The Fourteenth Chair",
      "image": "media/stills/c12a.webp",
-     "text": "It was the same hour, inside. Mother Ninepence was knitting. She looked like somebody's favourite grandmother, if you didn't look for long. Her husbands sat round the fire in their bandages. She never lets one go.",
+     "text": "It was the same hour, inside. Mother Ninepence was knitting. She looked like somebody's favourite grandmother, if you didn't look for long. Her husbands sat round the fire in their bandages and their stitches. She never lets one go.",
      "audio": "media/voice/c12a.mp3",
      "motion": "zoom-in"
     },

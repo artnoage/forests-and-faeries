@@ -1856,11 +1856,12 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
     gap: 5px;
     padding: 0;
     cursor: pointer;
-    flex-shrink: 0;
+    flex: 0 1 auto;
+    min-width: 76px;
   }
   .mob-status-who i { width: 7px; height: 7px; border-radius: 50%; background: var(--hero); box-shadow: 0 0 6px var(--hero); flex-shrink: 0; }
   .mob-status-who.enemy i { background: var(--enemy); box-shadow: 0 0 6px var(--enemy); }
-  .mob-turn-name { font-weight: 800; color: var(--gold-bright); white-space: nowrap; }
+  .mob-turn-name { font-weight: 800; color: var(--gold-bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 2.2em; }
   .mob-hp { font-weight: 750; color: #8ff0d9; white-space: nowrap; }
   .mob-hp.is-low { color: #ffb272; }
   .mob-hp.is-down { color: #ff7a6b; }
@@ -2964,6 +2965,9 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
   pointer-events: auto;
 }
 .reaction-backdrop[hidden] { display: none; }
+/* A waiting reaction must not cover the title screen and its Continue button. */
+body.is-home-open .reaction-backdrop,
+body.is-home-open .reaction-prompt { display: none; }
 .reaction-prompt {
   position: fixed;
   left: 50%;
@@ -3065,6 +3069,11 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
   opacity: 0.85;
   margin-left: 4px;
 }
+/* Dark text on the gold buttons. */
+.reaction-prompt .react-opt-btn.primary .react-hint,
+.reaction-prompt .react-opt-btn.primary .ability-hotkey { color: #2b1c05; opacity: 1; }
+.reaction-prompt .react-opt-btn.primary .react-hint.blocks { color: #0f4a22; font-weight: 700; }
+.reaction-prompt .react-opt-btn.primary .react-hint.guards { color: #5a3200; font-weight: 700; }
 
 
 /* =========================================================================

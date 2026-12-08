@@ -2176,12 +2176,15 @@
         const slotHtml = !isEnemy && Array.isArray(res.pools)
           ? res.pools.filter(p => /slot|channel|focus|sorcery|bardic|wild shape|rage/i.test(String(p.label || ''))).slice(0, 3).map(shortPool).join('')
           : '';
+        // Three pools leave room for the first name only.
+        const crowded = !isEnemy && (slotHtml.match(/mob-slot/g) || []).length > 2;
+        const mobName = crowded ? String(unit.name).split(' ')[0] : unit.name;
         const hpRatio = unitHpRatio(unit);
         const hpCls = unit.alive === false ? 'is-down' : hpRatio <= 0.35 ? 'is-low' : '';
         const mobHpText = isMonsterHidden(unit)
           ? `<span class="mob-hp health-word ${monsterHealthClass(monsterHealthWord(unit))}">${escape(monsterHealthWord(unit))}</span>`
-          : `<span class="mob-hp ${hpCls}">${escape(unit.hp)}/${escape(unit.max_hp)} HP</span>`;
-        mobStrip.innerHTML = `<button type="button" class="mob-status-who ${isEnemy ? 'enemy' : ''}" data-mobile-party="1" aria-label="Open party status"><i></i><span class="mob-turn-name">${escape(unit.name)}</span>${mobHpText}</button>`
+          : `<span class="mob-hp ${hpCls}">${escape(unit.hp)}/${escape(unit.max_hp)}${crowded ? '' : ' HP'}</span>`;
+        mobStrip.innerHTML = `<button type="button" class="mob-status-who ${isEnemy ? 'enemy' : ''}" data-mobile-party="1" aria-label="Open party status"><i></i><span class="mob-turn-name">${escape(mobName)}</span>${mobHpText}</button>`
           + (isEnemy
             ? '<span class="mob-enemy-tag">Enemy turn</span>'
             : `<span class="mob-res-line">${orb('act', 'ACT', res.action, 'Action')}${orb('bon', 'BON', res.bonus_action, 'Bonus')}<span class="res-orb move-left">${escape(res.movement ?? '0')}ft</span>${slotHtml}</span>`);
@@ -2286,7 +2289,8 @@
 
   function renderActions() {
     if (state?.phase === 'setup') { $('hotbar-popbar').hidden = true; return; }
-    const groups = groupedActions();
+    // While a monster acts (a reaction prompt can wait in its turn) its actions are not the player's.
+    const groups = activeUnit()?.team === 'monsters' && !state?.can_act ? [] : groupedActions();
     const cats = [['all', 'All'], ['move', 'Move'], ['attack', 'Weapons'], ['spell', 'Spells'], ['feature', 'Features'], ['defense', 'Defense']];
     $('cat-tabs').innerHTML = cats.map(([id, lbl]) => `<button class="cat-tab ${activeCatFilter === id ? 'is-on' : ''}" data-cat-filter="${id}" aria-pressed="${activeCatFilter === id}">${lbl}</button>`).join('');
     const matchesFilter = g => {
@@ -2390,7 +2394,9 @@
   }
   function keepSelectedCardInView() {
     const bar = $('action-bar');
-    const card = bar.querySelector('.ability-card.selected');
+    // Move is selected for the player at the start of a turn and sits last: following it would
+    // hide the weapons and spells.
+    const card = bar.querySelector('.ability-card.selected:not(.kind-move)');
     if (!card) return;
     const b = bar.getBoundingClientRect(), c = card.getBoundingClientRect();
     if (c.left < b.left + 28) bar.scrollLeft -= (b.left + 28) - c.left;
@@ -2774,10 +2780,12 @@
       namePart,
     ].filter(Boolean);
     const master = new RegExp(parts.join('|'), 'gi');
-    let last = 0;
+    let last = 0, afterRoll = false;
+    // A roll often fills its line, so the text after it must not start with "; " or be a lone full stop.
+    const plain = part => frag.append(document.createTextNode(afterRoll ? part.replace(/^[;,]\s*/, ' ').replace(/^\.$/, '') : part));
     for (const m of text.matchAll(master)) {
       const idx = m.index ?? 0;
-      if (idx > last) frag.append(document.createTextNode(text.slice(last, idx)));
+      if (idx > last) plain(text.slice(last, idx));
       const raw = m[0];
       const g = m.groups || {};
       const span = document.createElement('span');
@@ -2801,9 +2809,10 @@
         span.textContent = raw;
       }
       frag.append(span);
+      afterRoll = Boolean(g.roll);
       last = idx + raw.length;
     }
-    if (last < text.length) frag.append(document.createTextNode(text.slice(last)));
+    if (last < text.length) plain(text.slice(last));
     return frag;
   }
 
