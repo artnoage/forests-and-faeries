@@ -32,6 +32,7 @@ UI_FILES = (
     'ui/cover-tall-country.webp',
     'ui/cover-her-own-colours.webp',
     'ui/cover-twentyfive-words.webp',
+    'ui/cover-fourteenth-chair.webp',
     'ui/busts.webp',
     'ui/props.webp',
     'ui/studio-bonewrights-pit.webp',

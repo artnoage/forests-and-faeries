@@ -43,7 +43,7 @@ def test_ui_files_are_served_bundled_and_guarded(monkeypatch, static_copy):
     monkeypatch.setenv('EMBER_UI', 'ff')
     monkeypatch.delenv('FF_PRIVATE_ENCOUNTERS', raising=False)
     client = create_app().test_client()
-    assert len(UI_FILES) == 20
+    assert len(UI_FILES) == 21
     for name in UI_FILES:
         assert (release.STATIC / name).is_file(), name
         resp = client.get('/' + name)

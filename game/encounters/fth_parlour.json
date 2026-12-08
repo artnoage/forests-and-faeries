@@ -1,0 +1,137 @@
+{
+ "id": "fth_parlour",
+ "name": "Mother Ninepence's Parlour",
+ "order": 71,
+ "map": "fth_ninepence",
+ "map_name": "Mother Ninepence's Parlour",
+ "theme": "reliquary",
+ "blurb": "A cosy room, with a fire, a pair of scales and too many armchairs.",
+ "presets": [
+  {
+   "id": "f12_the_fourteenth_chair",
+   "name": "The Fourteenth Chair",
+   "difficulty": "Medium",
+   "blurb": "Thirteen letters on one side of the scales, and Mother Ninepence on the other.",
+   "party": [
+    "sera_l5",
+    "cassian_l5",
+    "kahiko_l5",
+    "rogue_l5",
+    "vesper",
+    "curogana",
+    "elion"
+   ],
+   "roster": [
+    "green_hag",
+    "mummy",
+    "mummy",
+    "mummy",
+    "mummy",
+    "mummy",
+    "mummy",
+    "mummy",
+    "mummy"
+   ],
+   "names": {
+    "green_hag-1": "Mother Ninepence",
+    "mummy-1": "Husband 1",
+    "mummy-2": "Husband 2",
+    "mummy-3": "Husband 3",
+    "mummy-4": "Husband 4",
+    "mummy-5": "Husband 5",
+    "mummy-6": "Husband 6",
+    "mummy-7": "Husband 7",
+    "mummy-8": "Husband 8"
+   },
+   "placements": {
+    "sera_l5": [
+     8,
+     6
+    ],
+    "cassian_l5": [
+     10,
+     8
+    ],
+    "kahiko_l5": [
+     9,
+     6
+    ],
+    "rogue_l5": [
+     7,
+     7
+    ],
+    "vesper": [
+     9,
+     8
+    ],
+    "curogana": [
+     8,
+     8
+    ],
+    "elion": [
+     10,
+     7
+    ],
+    "green_hag-1": [
+     8,
+     1
+    ],
+    "mummy-1": [
+     5,
+     2
+    ],
+    "mummy-2": [
+     12,
+     2
+    ],
+    "mummy-3": [
+     6,
+     1
+    ],
+    "mummy-4": [
+     11,
+     1
+    ],
+    "mummy-5": [
+     7,
+     2
+    ],
+    "mummy-6": [
+     10,
+     2
+    ],
+    "mummy-7": [
+     2,
+     2
+    ],
+    "mummy-8": [
+     15,
+     2
+    ]
+   },
+   "story": "fourteenth",
+   "balance": {
+    "story_measure": {
+     "games": 700,
+     "native_hero_win_rate": 0.61,
+     "native_wins": 427,
+     "monster_wins": 273,
+     "no_winner_at_round_cap": 0,
+     "no_winner_both_sides_down": 0,
+     "errors": 0,
+     "mean_rounds": 6.43,
+     "max_round_seen": 29,
+     "mean_heroes_down": 4.38,
+     "monster_ai_hero_win_rate": {
+      "native": 0.61,
+      "tactical": 0.44,
+      "tactical_preview": 0.44
+     },
+     "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
+     "engine": "hub-public 9a7c692 (rule 37, chasm tile)",
+     "measured": "2026-12-08"
+    }
+   }
+  }
+ ]
+}

@@ -195,6 +195,30 @@ def test_twenty_five_words_is_ten_story_only_chapters():
     assert 'claude' not in shown.lower() and 'gemini' not in shown.lower()
 
 
+def test_the_fourteenth_chair_is_twelve_story_only_chapters_for_all_thirteen_heroes():
+    from game import catalogue
+    manifest = stories.load('fourteenth')
+    assert manifest is not None and manifest['title'] == 'The Fourteenth Chair' and len(manifest['chapters']) == 12
+    levels = catalogue.load(include_private=False)
+    chapters = [levels[(c['encounter'], c['preset'])].preset for c in manifest['chapters']]
+    for preset in chapters:
+        assert preset['story'] == 'fourteenth'
+        measure = preset['balance']['story_measure']
+        assert measure['games'] == 700 and measure['errors'] == 0
+        assert min(measure['monster_ai_hero_win_rate'].values()) >= 0.35
+    heroes = [{{'rogue': 'naniya', 'druid': 'iak'}.get(h.split('_l')[0], h.split('_l')[0]) for h in p['party']} for p in chapters]
+    everyone = set().union(*heroes)
+    assert len(everyone) == 13 and heroes[10] | heroes[11] == everyone
+    assert all(sum(h in party for party in heroes) >= 2 for h in everyone)
+    practice = {p['id'] for g in catalogue.catalogue_view() for p in g['presets']}
+    assert not any(c['preset'] in practice for c in manifest['chapters'])
+    # her name is the last thing the story gives away: not before the last chapter is won, and not in the map song
+    order = ['prologue'] + [c[k] for c in manifest['chapters'] for k in ('before', 'after')]
+    for scene in order[:-1]:
+        assert 'linnet' not in str(manifest['scenes'][scene]).lower(), scene
+    assert 'lyrics' not in manifest['songs']['map']
+
+
 def test_every_committed_story_manifest_passes():
     assert stories.check_all() == []
 

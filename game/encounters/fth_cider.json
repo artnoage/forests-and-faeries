@@ -1,0 +1,102 @@
+{
+ "id": "fth_cider",
+ "name": "The Cider Cellar",
+ "order": 62,
+ "map": "fth_cellar",
+ "map_name": "The Cider Cellar",
+ "theme": "catacombs",
+ "blurb": "The cellar of the Halfway House. The light stops at the first barrel.",
+ "presets": [
+  {
+   "id": "f3_what_was_in_the_cellar",
+   "name": "What Was in the Cellar",
+   "difficulty": "Easy",
+   "blurb": "Somebody has been at the cider. Several somebodies, in the dark.",
+   "party": [
+    "rogue_l3",
+    "druid_l3",
+    "kahiko"
+   ],
+   "roster": [
+    "kobold_warrior",
+    "kobold_warrior",
+    "kobold_warrior",
+    "kobold_warrior",
+    "kobold_warrior",
+    "kobold_warrior",
+    "kobold_warrior",
+    "kobold_warrior"
+   ],
+   "hero_level": 3,
+   "placements": {
+    "rogue_l3": [
+     3,
+     3
+    ],
+    "druid_l3": [
+     2,
+     5
+    ],
+    "kahiko": [
+     4,
+     5
+    ],
+    "kobold_warrior-1": [
+     9,
+     4
+    ],
+    "kobold_warrior-2": [
+     9,
+     5
+    ],
+    "kobold_warrior-3": [
+     10,
+     2
+    ],
+    "kobold_warrior-4": [
+     10,
+     7
+    ],
+    "kobold_warrior-5": [
+     9,
+     1
+    ],
+    "kobold_warrior-6": [
+     9,
+     8
+    ],
+    "kobold_warrior-7": [
+     12,
+     4
+    ],
+    "kobold_warrior-8": [
+     12,
+     5
+    ]
+   },
+   "story": "fourteenth",
+   "balance": {
+    "story_measure": {
+     "games": 700,
+     "native_hero_win_rate": 0.8071,
+     "native_wins": 565,
+     "monster_wins": 135,
+     "no_winner_at_round_cap": 0,
+     "no_winner_both_sides_down": 0,
+     "errors": 0,
+     "mean_rounds": 4.94,
+     "max_round_seen": 17,
+     "mean_heroes_down": 0.95,
+     "monster_ai_hero_win_rate": {
+      "native": 0.8071,
+      "tactical": 0.7,
+      "tactical_preview": 0.7
+     },
+     "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
+     "engine": "hub-public 9a7c692 (rule 37, chasm tile)",
+     "measured": "2026-12-08"
+    }
+   }
+  }
+ ]
+}

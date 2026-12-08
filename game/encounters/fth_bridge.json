@@ -1,0 +1,156 @@
+{
+ "id": "fth_bridge",
+ "name": "The Harrow Bridge",
+ "order": 68,
+ "map": "fth_bridge",
+ "map_name": "The Harrow Bridge",
+ "theme": "mausoleum_caves",
+ "blurb": "A long stone bridge with two ends.",
+ "presets": [
+  {
+   "id": "f9_the_road_that_night",
+   "name": "The Road That Night",
+   "difficulty": "Easy",
+   "blurb": "The same bridge, the same snow, the same dead. They come from both ends.",
+   "party": [
+    "guy",
+    "mara_l3",
+    "elion",
+    "chruna_l5",
+    "sera_l5"
+   ],
+   "roster": [
+    "wight",
+    "wight",
+    "wight",
+    "wight",
+    "skeleton",
+    "skeleton",
+    "skeleton",
+    "skeleton",
+    "skeleton",
+    "skeleton",
+    "skeleton",
+    "skeleton",
+    "skeleton",
+    "skeleton",
+    "skeleton",
+    "skeleton",
+    "skeleton"
+   ],
+   "placements": {
+    "guy": [
+     8,
+     4
+    ],
+    "mara_l3": [
+     11,
+     4
+    ],
+    "elion": [
+     9,
+     5
+    ],
+    "chruna_l5": [
+     11,
+     6
+    ],
+    "sera_l5": [
+     8,
+     6
+    ],
+    "wight-1": [
+     3,
+     5
+    ],
+    "wight-2": [
+     16,
+     5
+    ],
+    "wight-3": [
+     2,
+     5
+    ],
+    "wight-4": [
+     17,
+     5
+    ],
+    "skeleton-1": [
+     4,
+     4
+    ],
+    "skeleton-2": [
+     15,
+     4
+    ],
+    "skeleton-3": [
+     4,
+     6
+    ],
+    "skeleton-4": [
+     15,
+     6
+    ],
+    "skeleton-5": [
+     3,
+     4
+    ],
+    "skeleton-6": [
+     16,
+     4
+    ],
+    "skeleton-7": [
+     3,
+     6
+    ],
+    "skeleton-8": [
+     16,
+     6
+    ],
+    "skeleton-9": [
+     4,
+     3
+    ],
+    "skeleton-10": [
+     15,
+     3
+    ],
+    "skeleton-11": [
+     4,
+     7
+    ],
+    "skeleton-12": [
+     15,
+     7
+    ],
+    "skeleton-13": [
+     3,
+     3
+    ]
+   },
+   "story": "fourteenth",
+   "balance": {
+    "story_measure": {
+     "games": 700,
+     "native_hero_win_rate": 0.7957,
+     "native_wins": 557,
+     "monster_wins": 143,
+     "no_winner_at_round_cap": 0,
+     "no_winner_both_sides_down": 0,
+     "errors": 0,
+     "mean_rounds": 12.07,
+     "max_round_seen": 22,
+     "mean_heroes_down": 1.74,
+     "monster_ai_hero_win_rate": {
+      "native": 0.7957,
+      "tactical": 0.4243,
+      "tactical_preview": 0.4243
+     },
+     "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
+     "engine": "hub-public 9a7c692 (rule 37, chasm tile)",
+     "measured": "2026-12-08"
+    }
+   }
+  }
+ ]
+}

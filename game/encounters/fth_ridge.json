@@ -1,0 +1,107 @@
+{
+ "id": "fth_ridge",
+ "name": "The Singing Rocks",
+ "order": 63,
+ "map": "tall_ledges",
+ "map_name": "The Singing Rocks",
+ "theme": "mausoleum_caves",
+ "blurb": "The rocks above the inn.",
+ "presets": [
+  {
+   "id": "f4_the_verse_with_no_words",
+   "name": "The Verse with No Words",
+   "difficulty": "Medium",
+   "blurb": "Something on the rocks has picked up the tune where Vesper lost it.",
+   "party": [
+    "vesper",
+    "curogana",
+    "elion"
+   ],
+   "roster": [
+    "harpy",
+    "harpy",
+    "harpy",
+    "harpy",
+    "harpy",
+    "harpy",
+    "harpy",
+    "harpy",
+    "harpy"
+   ],
+   "hero_level": 3,
+   "placements": {
+    "vesper": [
+     2,
+     5
+    ],
+    "curogana": [
+     2,
+     6
+    ],
+    "elion": [
+     4,
+     5
+    ],
+    "harpy-1": [
+     11,
+     2
+    ],
+    "harpy-2": [
+     12,
+     5
+    ],
+    "harpy-3": [
+     11,
+     8
+    ],
+    "harpy-4": [
+     12,
+     1
+    ],
+    "harpy-5": [
+     13,
+     7
+    ],
+    "harpy-6": [
+     13,
+     3
+    ],
+    "harpy-7": [
+     10,
+     5
+    ],
+    "harpy-8": [
+     12,
+     8
+    ],
+    "harpy-9": [
+     13,
+     5
+    ]
+   },
+   "story": "fourteenth",
+   "balance": {
+    "story_measure": {
+     "games": 700,
+     "native_hero_win_rate": 0.69,
+     "native_wins": 483,
+     "monster_wins": 215,
+     "no_winner_at_round_cap": 0,
+     "no_winner_both_sides_down": 2,
+     "errors": 0,
+     "mean_rounds": 6.81,
+     "max_round_seen": 22,
+     "mean_heroes_down": 1.19,
+     "monster_ai_hero_win_rate": {
+      "native": 0.69,
+      "tactical": 0.6743,
+      "tactical_preview": 0.6743
+     },
+     "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
+     "engine": "hub-public 9a7c692 (rule 37, chasm tile)",
+     "measured": "2026-12-08"
+    }
+   }
+  }
+ ]
+}

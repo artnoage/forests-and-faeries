@@ -1,0 +1,27 @@
+{
+ "version": 1,
+ "map": {
+  "name": "fth_snow_wood",
+  "display_name": "The Snow Wood",
+  "rows": [
+   "HHHHHHHHHHHHHHHHHH",
+   "HddT....T...dTdddH",
+   "Hd.......T...ddddH",
+   "HT...T.......dTddH",
+   "H..........T..dddH",
+   "H..T.........dddDH",
+   "H............dddDH",
+   "H......T.....dddDH",
+   "HT........T..dTddH",
+   "H..T.........ddddH",
+   "Hdd...T......ddddH",
+   "HddT....T...dTdddH",
+   "HHHHHHHHHHHHHHHHHH"
+  ]
+ },
+ "scene": {
+  "theme": "woodland",
+  "wall_height": 0.95,
+  "props": []
+ }
+}

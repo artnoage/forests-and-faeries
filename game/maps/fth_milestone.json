@@ -1,0 +1,42 @@
+{
+ "version": 1,
+ "map": {
+  "name": "fth_milestone",
+  "display_name": "The Milestone",
+  "rows": [
+   "HHHHHHHHHHHHHHHH",
+   "HDDDTDDDDDDTDDDH",
+   "HDTDDDddddDDDDDH",
+   "HDDDDd....dDDTDH",
+   "HDDDd......dDDDH",
+   "HDDDd..HH..dDDDH",
+   "HDDDd......dDDDH",
+   "HDTDDd....dDDDDH",
+   "HDDDDDddddDDDTDH",
+   "HDDDTDDDDDDTDDDH",
+   "HHHHHHHHHHHHHHHH"
+  ]
+ },
+ "scene": {
+  "theme": "woodland",
+  "wall_height": 0.95,
+  "props": [
+   {
+    "kind": "pillar",
+    "x": 7,
+    "y": 5,
+    "width": 1,
+    "depth": 1,
+    "height": 1.0
+   },
+   {
+    "kind": "lantern_post",
+    "x": 8,
+    "y": 5,
+    "width": 1,
+    "depth": 1,
+    "height": 1.4
+   }
+  ]
+ }
+}

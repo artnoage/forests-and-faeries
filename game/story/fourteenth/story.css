@@ -1,0 +1,32 @@
+/* The Fourteenth Chair (Story mode, the winter mystery): night blue, snow and lantern gold over the shared story shell. */
+.story-layer[data-story="fourteenth"] {
+  background: radial-gradient(circle at 50% 18%, #1f2c40 0%, #0a0f18 72%);
+}
+.story-layer[data-story="fourteenth"] .story-head { border-bottom-color: rgba(240, 191, 98, 0.3); }
+.story-layer[data-story="fourteenth"] .story-head h1 { color: #f3ead6; letter-spacing: 0.03em; }
+.story-layer[data-story="fourteenth"] .story-head p { color: #b9c6d6; font-style: italic; }
+.story-layer[data-story="fourteenth"] .story-map { border: 2px solid #3a4c64; box-shadow: 0 22px 60px rgba(0, 0, 0, 0.75), inset 0 0 40px rgba(40, 60, 90, 0.35); background: #e8e2d2; }
+.story-layer[data-story="fourteenth"] .story-route polyline { stroke: rgba(150, 88, 20, 0.8); stroke-width: 3; stroke-dasharray: 2 9; }
+.story-layer[data-story="fourteenth"] .story-node { font-family: var(--font-display); background: #eee8da; border-color: #47404f; color: #2b2630; }
+.story-layer[data-story="fourteenth"] .story-node.is-open { background: #f0c46a; border-color: #8a5212; }
+.story-layer[data-story="fourteenth"] .story-node.is-done { background: #b8c8d8; border-color: #3a5068; }
+.story-layer[data-story="fourteenth"] .story-node.is-locked { background: #bcb6ae; border-color: #66606a; color: #4c4650; }
+.story-layer[data-story="fourteenth"] .story-node-label { color: #2b2630; text-shadow: 0 0 3px #f2ecdc, 0 0 6px #f2ecdc, 0 0 9px #f2ecdc; }
+.story-layer[data-story="fourteenth"] .story-marker { background: #8a5212; box-shadow: 0 0 10px rgba(255, 210, 130, 0.9); }
+.story-layer[data-story="fourteenth"] .story-panel {
+  background: linear-gradient(180deg, #f0eee8, #d6dae0); color: #2b2630; border: 1px solid #6e6474;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+}
+.story-layer[data-story="fourteenth"] .story-panel .eyebrow { color: #8a5212; }
+.story-layer[data-story="fourteenth"] .story-panel h2 { color: #2b2630; }
+.story-layer[data-story="fourteenth"] .story-place { color: #3f566e; }
+.story-layer[data-story="fourteenth"] .story-blurb { color: #3a3440; }
+.story-layer[data-story="fourteenth"] .story-party { color: #3c4a5c; }
+.story-layer[data-story="fourteenth"] .story-the-end { color: #8a5212; }
+.story-layer[data-story="fourteenth"] .story-panel-foot { border-top-color: rgba(71, 64, 79, 0.3); }
+.story-layer[data-story="fourteenth"] .story-panel .button.quiet { background: rgba(255, 252, 244, 0.55); color: #2b2630; border-color: rgba(71, 64, 79, 0.45); }
+.story-layer[data-story="fourteenth"] .story-panel .button.danger { color: #8a2b1b; }
+.story-layer[data-story="fourteenth"] .scene-caption { background: linear-gradient(180deg, rgba(14, 12, 20, 0) 0%, rgba(14, 12, 20, 0.74) 40%, rgba(10, 9, 14, 0.9) 100%); }
+.story-layer[data-story="fourteenth"] .scene-title { color: #f3ead6; letter-spacing: 0.04em; }
+.story-layer[data-story="fourteenth"] .scene-label { color: #f0bf62; }
+.story-layer[data-story="fourteenth"] .scene-text { color: #f6f1e8; font-size: clamp(16px, 1.8vw, 20px); }

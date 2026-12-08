@@ -1,0 +1,1020 @@
+{
+ "version": 1,
+ "id": "fourteenth",
+ "title": "The Fourteenth Chair",
+ "subtitle": "A shut inn, the first snow, and three nights to find out who is missing.",
+ "tagline": "Thirteen heroes, thirteen letters in their own handwriting, and a table laid for fourteen.",
+ "style": "story.css",
+ "map": {
+  "image": "media/map.webp",
+  "width": 1536,
+  "height": 1024,
+  "alt": "A winter map: a river, an inn on a hill with one lit window, a pine wood, a frozen mere and a high bridge over a gorge",
+  "route": [
+   [
+    0.345,
+    0.745
+   ],
+   [
+    0.42,
+    0.72
+   ],
+   [
+    0.5,
+    0.66
+   ],
+   [
+    0.48,
+    0.56
+   ],
+   [
+    0.465,
+    0.485
+   ],
+   [
+    0.535,
+    0.6
+   ],
+   [
+    0.58,
+    0.47
+   ],
+   [
+    0.525,
+    0.335
+   ],
+   [
+    0.61,
+    0.42
+   ],
+   [
+    0.69,
+    0.545
+   ],
+   [
+    0.56,
+    0.64
+   ],
+   [
+    0.4,
+    0.6
+   ],
+   [
+    0.26,
+    0.48
+   ],
+   [
+    0.23,
+    0.38
+   ],
+   [
+    0.205,
+    0.265
+   ],
+   [
+    0.17,
+    0.42
+   ],
+   [
+    0.18,
+    0.6
+   ],
+   [
+    0.262,
+    0.675
+   ],
+   [
+    0.4,
+    0.8
+   ],
+   [
+    0.6,
+    0.82
+   ],
+   [
+    0.79,
+    0.74
+   ],
+   [
+    0.72,
+    0.64
+   ],
+   [
+    0.64,
+    0.4
+   ],
+   [
+    0.65,
+    0.27
+   ],
+   [
+    0.78,
+    0.24
+   ],
+   [
+    0.775,
+    0.42
+   ],
+   [
+    0.85,
+    0.535
+   ],
+   [
+    0.9,
+    0.43
+   ],
+   [
+    0.895,
+    0.33
+   ]
+  ]
+ },
+ "prologue": "prologue",
+ "epilogue": "epilogue",
+ "ending_note": "The Halfway House is open again. Every chapter stays open too: play any of them again, and listen out for nobody.",
+ "songs": {
+  "map": {
+   "file": "media/music/somebody-carried-the-lantern-loop.mp3",
+   "title": "Somebody Carried the Lantern",
+   "loop": true
+  },
+  "ending": {
+   "file": "media/music/somebody-carried-the-lantern.mp3",
+   "title": "Somebody Carried the Lantern",
+   "lyrics": "media/music/somebody-carried-the-lantern.vtt"
+  }
+ },
+ "chapters": [
+  {
+   "id": "c1",
+   "title": "First Snow",
+   "place": "The Harrow Road",
+   "encounter": "fth_road",
+   "preset": "f1_first_snow",
+   "blurb": "Two strangers on a snowy road, with the same letter, and whatever it is the wolves are running from.",
+   "node": [
+    0.345,
+    0.745
+   ],
+   "before": "c1-before",
+   "after": "c1-after"
+  },
+  {
+   "id": "c2",
+   "title": "A Table for Fourteen",
+   "place": "The Halfway House",
+   "encounter": "fth_door",
+   "preset": "f2_a_table_for_fourteen",
+   "blurb": "Hot soup, no landlord, one plate too many, and a slow, polite knock at the door.",
+   "node": [
+    0.465,
+    0.485
+   ],
+   "before": "c2-before",
+   "after": "c2-after"
+  },
+  {
+   "id": "c3",
+   "title": "What Was in the Cellar",
+   "place": "The Cider Cellar",
+   "encounter": "fth_cider",
+   "preset": "f3_what_was_in_the_cellar",
+   "blurb": "Somebody has been at the cider. Several somebodies, in the dark.",
+   "node": [
+    0.535,
+    0.6
+   ],
+   "before": "c3-before",
+   "after": "c3-after"
+  },
+  {
+   "id": "c4",
+   "title": "The Verse with No Words",
+   "place": "The Singing Rocks",
+   "encounter": "fth_ridge",
+   "preset": "f4_the_verse_with_no_words",
+   "blurb": "Something on the rocks has picked up the tune where Vesper lost it.",
+   "node": [
+    0.525,
+    0.335
+   ],
+   "before": "c4-before",
+   "after": "c4-after"
+  },
+  {
+   "id": "c5",
+   "title": "A Devil's Arithmetic",
+   "place": "The Old Toll-House",
+   "encounter": "fth_tollhouse",
+   "preset": "f5_a_devils_arithmetic",
+   "blurb": "A tollbook that cannot lie, the armour that writes it, and one helper who is no help at all.",
+   "node": [
+    0.69,
+    0.545
+   ],
+   "before": "c5-before",
+   "after": "c5-after"
+  },
+  {
+   "id": "c6",
+   "title": "Fresh Tracks",
+   "place": "The Snow Wood",
+   "encounter": "fth_tracks",
+   "preset": "f6_fresh_tracks",
+   "blurb": "One line of prints in new snow, and something very large that has been following them too.",
+   "node": [
+    0.205,
+    0.265
+   ],
+   "before": "c6-before",
+   "after": "c6-after"
+  },
+  {
+   "id": "c7",
+   "title": "The Accusation",
+   "place": "The Milestone",
+   "encounter": "fth_milestone",
+   "preset": "f7_the_accusation",
+   "blurb": "Cassian in the snow without his cloak, Kahiko bringing it, and the dark standing up all round them.",
+   "node": [
+    0.262,
+    0.675
+   ],
+   "before": "c7-before",
+   "after": "c7-after"
+  },
+  {
+   "id": "c8",
+   "title": "Somebody Carried the Lantern",
+   "place": "The Mere",
+   "encounter": "fth_mere",
+   "preset": "f8_somebody_carried_the_lantern",
+   "blurb": "Lights on the ice, dancing. All but one.",
+   "node": [
+    0.79,
+    0.74
+   ],
+   "before": "c8-before",
+   "after": "c8-after"
+  },
+  {
+   "id": "c9",
+   "title": "The Road That Night",
+   "place": "The Harrow Bridge",
+   "encounter": "fth_bridge",
+   "preset": "f9_the_road_that_night",
+   "blurb": "The same bridge, the same snow, the same dead. They come from both ends.",
+   "node": [
+    0.78,
+    0.24
+   ],
+   "before": "c9-before",
+   "after": "c9-after"
+  },
+  {
+   "id": "c10",
+   "title": "The House of Small Things",
+   "place": "The House of Small Things",
+   "encounter": "fth_shelves",
+   "preset": "f10_the_house_of_small_things",
+   "blurb": "Shelves of names in jars, and the people who sold them, still looking.",
+   "node": [
+    0.775,
+    0.42
+   ],
+   "before": "c10-before",
+   "after": "c10-after"
+  },
+  {
+   "id": "c11",
+   "title": "Six at the Door",
+   "place": "The Little Door",
+   "encounter": "fth_gorge",
+   "preset": "f11_six_at_the_door",
+   "blurb": "Everything that ever owed Mother Ninepence is coming up the gorge. Guy has brought bread.",
+   "node": [
+    0.85,
+    0.535
+   ],
+   "before": "c11-before",
+   "after": "c11-after"
+  },
+  {
+   "id": "c12",
+   "title": "The Fourteenth Chair",
+   "place": "Mother Ninepence's Parlour",
+   "encounter": "fth_parlour",
+   "preset": "f12_the_fourteenth_chair",
+   "blurb": "Thirteen letters on one side of the scales, and Mother Ninepence on the other.",
+   "node": [
+    0.895,
+    0.33
+   ],
+   "before": "c12-before",
+   "after": "c12-after"
+  }
+ ],
+ "scenes": {
+  "prologue": {
+   "shots": [
+    {
+     "title": "The Fourteenth Chair",
+     "image": "media/stills/p1.webp",
+     "text": "We had thirteen letters between us, and they all said the same thing. Come to the Halfway House by the first snow. You will have three nights. Don't ask who wrote this. You did.",
+     "audio": "media/voice/p1.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/p2.webp",
+     "text": "And it was true. Thirteen people sat over thirteen breakfasts and looked at their own handwriting. Ilyra checked hers with a glass. Guy just said, that's me, that's how I do my Gs.",
+     "audio": "media/voice/p2.mp3",
+     "motion": "pan-right"
+    },
+    {
+     "image": "media/stills/p3.webp",
+     "text": "An old ferryman had brought them. He'd been given them a year ago and told to wait. Who by? they said. You, he said. You were in a bit of a state.",
+     "audio": "media/voice/p3.mp3",
+     "motion": "zoom-out"
+    },
+    {
+     "image": "media/stills/p4.webp",
+     "text": "A year ago, in the snow, all thirteen had crossed the Harrow Pass with a whole village behind them. They remembered the bridge. They remembered the next morning. In between there was a hole. So we went. You'd have gone too.",
+     "audio": "media/voice/p4.mp3",
+     "motion": "pan-left"
+    }
+   ],
+   "music": "media/music/snow.mp3",
+   "music_volume": 0.22
+  },
+  "c1-before": {
+   "shots": [
+    {
+     "title": "Chapter 1 · First Snow",
+     "image": "media/stills/c1a.webp",
+     "text": "Rowan came up the Harrow road from the forest, and Sera came up it from the river. They met at the milestone, at dusk, in the first snow, each with one hand near a weapon.",
+     "audio": "media/voice/c1a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c1b.webp",
+     "text": "They had crossed a mountain together, and neither could have told you the other's name. Sera had even sworn an oath that night, and couldn't remember who to. Then she got out her letter, and he got out his, and after that we went on together.",
+     "audio": "media/voice/c1b.mp3",
+     "motion": "pan-right"
+    },
+    {
+     "image": "media/stills/c1c.webp",
+     "text": "Then nine wolves came straight down the road, and ran past us on both sides as if we were a tree. Sera turned round to see what does that to a wolf.",
+     "audio": "media/voice/c1c.mp3",
+     "motion": "zoom-out"
+    }
+   ],
+   "music": "media/music/snow.mp3",
+   "music_volume": 0.22
+  },
+  "c1-after": {
+   "shots": [
+    {
+     "image": "media/stills/c1d.webp",
+     "text": "The Halfway House has been shut since the pass closed. But there was a lamp in the window. Who lit that? said Sera. Nobody, said Rowan. There's been nobody here for a year.",
+     "audio": "media/voice/c1d.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/hearth.mp3",
+   "music_volume": 0.2
+  },
+  "c2-before": {
+   "shots": [
+    {
+     "title": "Chapter 2 · A Table for Fourteen",
+     "image": "media/stills/c2a.webp",
+     "text": "By dark we were all in, stamping the snow off. There was no landlord. There was a fire, and a pot of soup, and a long table, laid. Nobody had cooked it. Guy tried a spoonful. Needs salt, he said. It did not need salt.",
+     "audio": "media/voice/c2a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c2b.webp",
+     "text": "Nine of them were old friends. Four were strangers: Rowan, Sera, a warlock called Cassian with very good manners, and Kahiko, who didn't speak. She wrote her name in the spilt salt.",
+     "audio": "media/voice/c2b.mp3",
+     "motion": "pan-right"
+    },
+    {
+     "image": "media/stills/c2c.webp",
+     "text": "Cassian counted the plates before he sat down. Then he looked as if he wished he hadn't. Fourteen, said Chruna, who counts everything. And there are thirteen of us. Cassian passed the bread.",
+     "audio": "media/voice/c2c.mp3",
+     "motion": "zoom-out"
+    },
+    {
+     "image": "media/stills/c2d.webp",
+     "text": "Then there was a knock at the door, slow and polite. The dead of the Harrow were standing in the snow, in a line, like people who'd been invited. Guy put down his spoon. I'll get it, he said.",
+     "audio": "media/voice/c2d.mp3",
+     "motion": "pan-left"
+    }
+   ],
+   "music": "media/music/hearth.mp3",
+   "music_volume": 0.2
+  },
+  "c2-after": {
+   "shots": [
+    {
+     "image": "media/stills/c2e.webp",
+     "text": "Afterwards Guy served the soup. He always fills one bowl too many, wherever he is, and he has never known why. He leaves it by the fire. Some mornings it's empty. He blames foxes.",
+     "audio": "media/voice/c2e.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/hearth.mp3",
+   "music_volume": 0.2
+  },
+  "c3-before": {
+   "shots": [
+    {
+     "title": "Chapter 3 · What Was in the Cellar",
+     "image": "media/stills/c3a.webp",
+     "text": "Naniya offered to fetch more wood. That's kind, said IAK. It wasn't. She wanted to see the cellar. Kahiko came too, without a sound. She carries a cord with a knot in it for every friend she's ever made, and she kept counting it, and starting again.",
+     "audio": "media/voice/c3a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c3b.webp",
+     "text": "There was a cellar. There was cider in the cellar, and there were kobolds in the cider. They'd been down there since September, and had come to think of it as theirs.",
+     "audio": "media/voice/c3b.mp3",
+     "motion": "pan-right"
+    }
+   ],
+   "music": "media/music/hearth.mp3",
+   "music_volume": 0.2
+  },
+  "c3-after": {
+   "shots": [
+    {
+     "image": "media/stills/c3c.webp",
+     "text": "Behind the last barrel was a row of pegs, and on the last peg hung a coat. It was small, and plain, and burnt at one cuff. And it was wet. There was still snow on the shoulders.",
+     "audio": "media/voice/c3c.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c3d.webp",
+     "text": "Nobody had been down there, said IAK. Naniya looked in the coat's pockets, and then in her own, and found a little brass key. She takes things, but she always gives them back. She had no idea whose it was.",
+     "audio": "media/voice/c3d.mp3",
+     "motion": "pan-right"
+    }
+   ],
+   "music": "media/music/snow.mp3",
+   "music_volume": 0.22
+  },
+  "c4-before": {
+   "shots": [
+    {
+     "title": "Chapter 4 · The Verse with No Words",
+     "image": "media/stills/c4a.webp",
+     "text": "Curogana went to light the other hearth. It was already warm. It often is, she said. I thought I was getting better at it.",
+     "audio": "media/voice/c4a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c4b.webp",
+     "text": "Then Vesper sang us his song about the crossing. The snow, the bridge, the long dark: three verses. Then the tune went on, and he didn't. There's a fourth, he said. I've got every note of it, and not one word.",
+     "audio": "media/voice/c4b.mp3",
+     "motion": "pan-right"
+    },
+    {
+     "image": "media/stills/c4c.webp",
+     "text": "Elion looked down at his prayer book. He prays for his friends every night, one to a line, with his thumb on the name. One line is a hole. He has worn it right through.",
+     "audio": "media/voice/c4c.mp3",
+     "motion": "zoom-out"
+    },
+    {
+     "image": "media/stills/c4d.webp",
+     "text": "And then, up on the rocks outside, something went on with the tune. It had a beautiful voice. Guy got up, smiling, and walked out in his socks, until Mara sat on him. Harpies, said Vesper, quite offended. On my song!",
+     "audio": "media/voice/c4d.mp3",
+     "motion": "pan-left"
+    }
+   ],
+   "music": "media/music/hearth.mp3",
+   "music_volume": 0.2
+  },
+  "c4-after": {
+   "shots": [
+    {
+     "image": "media/stills/c4e.webp",
+     "text": "Harpies only sing what they've heard. So somebody had stood out there and sung the fourth verse right through. Who'd do that? said Elion. Nobody, said Curogana. Look at the weather.",
+     "audio": "media/voice/c4e.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c4f.webp",
+     "text": "That was the first night. Chruna counts her people before she sleeps. It came out wrong, and she counted again, and went to bed cross. I said goodnight.",
+     "audio": "media/voice/c4f.mp3",
+     "motion": "pan-right"
+    }
+   ],
+   "music": "media/music/snow.mp3",
+   "music_volume": 0.22
+  },
+  "c5-before": {
+   "shots": [
+    {
+     "title": "Chapter 5 · A Devil's Arithmetic",
+     "image": "media/stills/c5a.webp",
+     "text": "In the morning Ilyra wanted facts. She has a notebook for them, and last winter somebody wrote in it, in a hand she doesn't know. Next to her best drawing of a goat it says, nice sheep. What annoys her is that she laughed.",
+     "audio": "media/voice/c5a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c5b.webp",
+     "text": "If you cross the Harrow Bridge, you go in the tollbook. The tollman died sixty years ago, but his armour never noticed, and it still writes everyone down. Ilyra and Mara went to look. Cassian came to help. He helped with every shelf but one.",
+     "audio": "media/voice/c5b.mp3",
+     "motion": "pan-right"
+    },
+    {
+     "image": "media/stills/c5c.webp",
+     "text": "That was when the armour got up. It blotted the page, and put down its pen, and called the rest of the office.",
+     "audio": "media/voice/c5c.mp3",
+     "motion": "zoom-out"
+    }
+   ],
+   "music": "media/music/hearth.mp3",
+   "music_volume": 0.2
+  },
+  "c5-after": {
+   "shots": [
+    {
+     "image": "media/stills/c5d.webp",
+     "text": "Ilyra found the page for last year's first snow. A village. Sixty goats. And at the bottom, armed escort, with lantern: fourteen. She read it out twice. Armour can't lie. It hasn't the imagination.",
+     "audio": "media/voice/c5d.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c5e.webp",
+     "text": "Mara was strapping on her shield, and stopped. Somebody had mended the strap, very neatly, with their left hand. Not her. Then she looked at Cassian. He hadn't asked what the book said.",
+     "audio": "media/voice/c5e.mp3",
+     "motion": "pan-right"
+    }
+   ],
+   "music": "media/music/snow.mp3",
+   "music_volume": 0.22
+  },
+  "c6-before": {
+   "shots": [
+    {
+     "title": "Chapter 6 · Fresh Tracks",
+     "image": "media/stills/c6a.webp",
+     "text": "When we got back, Rowan was standing in the yard. Three of you went out this morning, he said. Four of you came back. The fourth had turned round at the gate and gone off up the hill.",
+     "audio": "media/voice/c6a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c6b.webp",
+     "text": "He followed those prints all afternoon, with Chruna and IAK behind him. IAK talks to birds. The whole wood's saying hello to somebody, he said. It isn't me.",
+     "audio": "media/voice/c6b.mp3",
+     "motion": "pan-right"
+    },
+    {
+     "image": "media/stills/c6c.webp",
+     "text": "At dusk he knelt, and took his glove off, and put his hand in one of them. He stayed like that for a bit. Then he said, this is a minute old.",
+     "audio": "media/voice/c6c.mp3",
+     "motion": "zoom-out"
+    },
+    {
+     "image": "media/stills/c6d.webp",
+     "text": "He looked for the next one. There wasn't a next one. They came past Chruna, and past IAK, and they stopped right beside him, with the heels together. The way you'd stand if you were waiting for somebody.",
+     "audio": "media/voice/c6d.mp3",
+     "motion": "pan-left"
+    },
+    {
+     "image": "media/stills/c6e.webp",
+     "text": "Nobody breathed. Then, in the trees behind us, two very large things did.",
+     "audio": "media/voice/c6e.mp3",
+     "motion": "zoom-in"
+    }
+   ],
+   "music": "media/music/dread.mp3",
+   "music_volume": 0.2
+  },
+  "c6-after": {
+   "shots": [
+    {
+     "image": "media/stills/c6f.webp",
+     "text": "Afterwards he went over the ground with a torch. Two owlbears, he said, and whoever it was didn't run. They stood behind Chruna the whole time. Well, said Chruna. That's the best place.",
+     "audio": "media/voice/c6f.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c6g.webp",
+     "text": "Before we went down, Rowan took an apple out of his pocket and set it in the snow, where the last two prints had been. In case, he said. It was a very good apple.",
+     "audio": "media/voice/c6g.mp3",
+     "motion": "pan-right"
+    }
+   ],
+   "music": "media/music/home.mp3",
+   "music_volume": 0.22
+  },
+  "c7-before": {
+   "shots": [
+    {
+     "title": "Chapter 7 · The Accusation",
+     "image": "media/stills/c7a.webp",
+     "text": "That night it all went on the table. Fourteen plates. Fourteen in the book. The coat, the key, the tracks. Then Kahiko laid down her cord, and Chruna counted the knots. She only had to do it once.",
+     "audio": "media/voice/c7a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c7b.webp",
+     "text": "So there was one more, said Elion. Somebody we ate with, and crossed a mountain with. And we can't even miss them. But people don't forget like that by themselves, said Ilyra. Somebody gets paid.",
+     "audio": "media/voice/c7b.mp3",
+     "motion": "pan-right"
+    },
+    {
+     "image": "media/stills/c7c.webp",
+     "text": "You counted the plates, said Mara to Cassian, before you sat down. A warlock is a man who has made a bargain. What did you get for them? said Chruna. He opened his mouth, and the candle beside him froze. He shut it again.",
+     "audio": "media/voice/c7c.mp3",
+     "motion": "zoom-out"
+    },
+    {
+     "image": "media/stills/c7d.webp",
+     "text": "I said it wasn't him. I said it three times. Nobody was listening to anybody by then. Chruna opened the door, and he walked out into the snow. His cloak was still on its peg.",
+     "audio": "media/voice/c7d.mp3",
+     "motion": "pan-left"
+    },
+    {
+     "image": "media/stills/c7e.webp",
+     "text": "It went very quiet. Then Kahiko got up, and took down his cloak. She looked at every one of us, and she said the first word she had said since she came.",
+     "audio": "media/voice/c7e.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c7f.webp",
+     "speaker": "Kahiko",
+     "text": "Cold.",
+     "audio": "media/voice/c7f.mp3",
+     "motion": "pan-right"
+    },
+    {
+     "image": "media/stills/c7g.webp",
+     "text": "She caught up with him at the milestone. There was just enough light to see by, and neither of them had brought any. Then the shadows on the road stood up.",
+     "audio": "media/voice/c7g.mp3",
+     "motion": "zoom-out"
+    }
+   ],
+   "music": "media/music/dread.mp3",
+   "music_volume": 0.2
+  },
+  "c7-after": {
+   "shots": [
+    {
+     "image": "media/stills/c7h.webp",
+     "text": "My patron writes everything down, said Cassian, when he had his breath. I've seen the page. I'm not allowed to say what's on it. Kahiko held up ten fingers, and then four. He shut his eyes, and nodded. He looked like a man putting down a piano.",
+     "audio": "media/voice/c7h.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c7i.webp",
+     "text": "I never sold anyone, he said. But let them think it. If they're sad, they'll go to bed. If they're angry, they'll keep looking.",
+     "audio": "media/voice/c7i.mp3",
+     "motion": "pan-right"
+    }
+   ],
+   "music": "media/music/snow.mp3",
+   "music_volume": 0.22
+  },
+  "c8-before": {
+   "shots": [
+    {
+     "title": "Chapter 8 · Somebody Carried the Lantern",
+     "image": "media/stills/c8a.webp",
+     "text": "Up at the house, Naniya said, what if it wasn't him? Sera already had her boots on. She and Naniya and Vesper went out to fetch them. They were past the gate before they noticed that they had no light with them, and could see.",
+     "audio": "media/voice/c8a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c8b.webp",
+     "text": "There were lights out on the mere, bobbing about, like people searching. Cassian! Vesper shouted. They went a little further off. So did we. We were a long way out when the ice began to talk.",
+     "audio": "media/voice/c8b.mp3",
+     "motion": "pan-right"
+    },
+    {
+     "image": "media/stills/c8c.webp",
+     "text": "They all danced, except one. Look at that one, said Sera. It was standing quite still, between us and the black water. It was standing where a person would. Then the others stopped pretending.",
+     "audio": "media/voice/c8c.mp3",
+     "motion": "zoom-out"
+    }
+   ],
+   "music": "media/music/dread.mp3",
+   "music_volume": 0.2
+  },
+  "c8-after": {
+   "shots": [
+    {
+     "image": "media/stills/c8d.webp",
+     "text": "When the last of them went out, there was one light left. It was an old brass lantern, with a little door, and it was hanging in the air. Naniya got out her key. It fitted.",
+     "audio": "media/voice/c8d.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c8e.webp",
+     "text": "The flame stood right up. I think this is yours, said Naniya. I'm sorry I was so long. And she held out the key to nobody. And nobody took it.",
+     "audio": "media/voice/c8e.mp3",
+     "motion": "pan-right"
+    },
+    {
+     "image": "media/stills/c8f.webp",
+     "text": "You may have noticed that nobody has been very busy in this story. Nobody lit the lamp. Nobody laid the table. Nobody made that soup, and it did not need salt. That's me. Hello.",
+     "audio": "media/voice/c8f.mp3",
+     "motion": "zoom-out"
+    },
+    {
+     "image": "media/stills/c8g.webp",
+     "text": "I was never one of the heroes. I carried the lantern. I've walked beside them all year, first one and then another, and told every one of them my name. My name is    . There. That was it.",
+     "audio": "media/voice/c8g.mp3",
+     "motion": "pan-left"
+    }
+   ],
+   "music": "media/music/home.mp3",
+   "music_volume": 0.22
+  },
+  "c9-before": {
+   "shots": [
+    {
+     "title": "Chapter 9 · The Road That Night",
+     "image": "media/stills/c9a.webp",
+     "text": "They brought Cassian and Kahiko home. Chruna didn't say anything. She moved up on the bench. Then they asked me things, all at once, one swing for yes and two for no, until Ilyra said, just show us.",
+     "audio": "media/voice/c9a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c9b.webp",
+     "text": "So on the third night I took them up to the Harrow Bridge. It was snowing, the way it was then. Five of them walked out on it, to see if their feet remembered.",
+     "audio": "media/voice/c9b.mp3",
+     "motion": "pan-right"
+    },
+    {
+     "image": "media/stills/c9c.webp",
+     "text": "The dead remembered first. They came from the far end. Then they came from the near end. Guy had stopped smiling. We've done this, he said.",
+     "audio": "media/voice/c9c.mp3",
+     "motion": "zoom-out"
+    },
+    {
+     "image": "media/stills/c9d.webp",
+     "text": "And it all came back. The children in the middle. Elion down. Chruna swinging at things she couldn't see any more. There were too many. There had always been too many. We lost, said Mara.",
+     "audio": "media/voice/c9d.mp3",
+     "motion": "pan-left"
+    }
+   ],
+   "music": "media/music/dread.mp3",
+   "music_volume": 0.2
+  },
+  "c9-after": {
+   "shots": [
+    {
+     "image": "media/stills/c9e.webp",
+     "text": "This time they didn't. It went quiet, and the snow came down, and nobody cheered. Then Guy said, if we lost, why are we alive?",
+     "audio": "media/voice/c9e.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c9f.webp",
+     "text": "Because there was an old woman under the bridge, keeping out of the snow. No one up there dies tonight, she said. And I'll have your name, and nobody who knows you will know you. I'd like to say I thought about it. I'd said yes before she finished.",
+     "audio": "media/voice/c9f.mp3",
+     "motion": "pan-right"
+    },
+    {
+     "image": "media/stills/c9g.webp",
+     "text": "The forgetting came up the bridge like sleep. They had as long as it takes to write four lines. So they wrote them, all thirteen, to themselves, on their knees in the snow. I held the light.",
+     "audio": "media/voice/c9g.mp3",
+     "motion": "zoom-out"
+    },
+    {
+     "image": "media/stills/c9h.webp",
+     "text": "Sera put her hand on the stone, and remembered who she'd sworn to. I said I'd see her home, she said. Then Cassian, who may not tell but may nod, said, very carefully, would somebody please ask me if there's a door under this bridge?",
+     "audio": "media/voice/c9h.mp3",
+     "motion": "pan-left"
+    }
+   ],
+   "music": "media/music/home.mp3",
+   "music_volume": 0.22
+  },
+  "c10-before": {
+   "shots": [
+    {
+     "title": "Chapter 10 · The House of Small Things",
+     "image": "media/stills/c10a.webp",
+     "text": "There was a door. It's a small one, and the house behind it is much too big for the bridge. It's all shelves, and the shelves are all jars, and in every jar there's a name. If you stand still you can hear them, like moths.",
+     "audio": "media/voice/c10a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c10b.webp",
+     "text": "The people who sold them were there too. They had come to get their names back, and then they had forgotten what they came for. I'd have been one of them by morning.",
+     "audio": "media/voice/c10b.mp3",
+     "motion": "pan-right"
+    },
+    {
+     "image": "media/stills/c10c.webp",
+     "text": "Elion talked to them. He has a good voice for it. Most of them stopped, and listened, and sat down on the floor like tired children. The rest couldn't hear him any more.",
+     "audio": "media/voice/c10c.mp3",
+     "motion": "zoom-out"
+    }
+   ],
+   "music": "media/music/snow.mp3",
+   "music_volume": 0.22
+  },
+  "c10-after": {
+   "shots": [
+    {
+     "image": "media/stills/c10d.webp",
+     "text": "One of the quiet ones told him the price. A name weighs what the person weighs, she said. You pay in memories, dear ones, and one person never has enough. Does it have to be one person? said Elion. She had to think. No one had ever come with friends.",
+     "audio": "media/voice/c10d.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c10e.webp",
+     "text": "So they got out their letters, and turned them over. Something small, said Ilyra. Something you'd hate to lose. I said no. I said it thirteen times. I swung that lantern till it nearly went out. Yes, said Mara, we can see you. And she went on writing.",
+     "audio": "media/voice/c10e.mp3",
+     "motion": "pan-right"
+    }
+   ],
+   "music": "media/music/home.mp3",
+   "music_volume": 0.22
+  },
+  "c11-before": {
+   "shots": [
+    {
+     "title": "Chapter 11 · Six at the Door",
+     "image": "media/stills/c11a.webp",
+     "text": "An hour before midnight, Mother Ninepence opened a window and called, the way you'd call hens. And everything that had ever owed her came up the gorge.",
+     "audio": "media/voice/c11a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c11b.webp",
+     "text": "There were two brothers who had been tired of being small. There was a knight who'd asked for one more year, and got it, and got it, and got it. And the grey ones had only asked to be able to eat anything.",
+     "audio": "media/voice/c11b.mp3",
+     "motion": "pan-right"
+    },
+    {
+     "image": "media/stills/c11c.webp",
+     "text": "Somebody had to keep them out till it was done. Guy had brought a loaf. He cut it, and handed it round, and cut one too many. Then he looked at it. And then he held it out to me.",
+     "audio": "media/voice/c11c.mp3",
+     "motion": "zoom-out"
+    },
+    {
+     "image": "media/stills/c11d.webp",
+     "text": "The six who were staying gave us their letters to take in. Chruna gave hers to Cassian, and looked at the lantern. Bring her back, she said. He said he'd try. I didn't say try, said Chruna. And she shut the door, with herself on the outside of it.",
+     "audio": "media/voice/c11d.mp3",
+     "motion": "pan-left"
+    }
+   ],
+   "music": "media/music/dread.mp3",
+   "music_volume": 0.2
+  },
+  "c11-after": {
+   "shots": [
+    {
+     "image": "media/stills/c11e.webp",
+     "text": "They told me afterwards. They gave ground twice, and then there wasn't any more to give. Near the end Mara's shield went, all to pieces, except the strap. The strap held.",
+     "audio": "media/voice/c11e.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c11f.webp",
+     "text": "Then it was quiet, and they sat down in the snow with their backs against the door. Guy said, I hope she's nice.",
+     "audio": "media/voice/c11f.mp3",
+     "motion": "pan-right"
+    }
+   ],
+   "music": "media/music/home.mp3",
+   "music_volume": 0.22
+  },
+  "c12-before": {
+   "shots": [
+    {
+     "title": "Chapter 12 · The Fourteenth Chair",
+     "image": "media/stills/c12a.webp",
+     "text": "It was the same hour, inside. Mother Ninepence was knitting. She looked like somebody's favourite grandmother, if you didn't look for long. Her husbands sat round the fire in their bandages. She never lets one go.",
+     "audio": "media/voice/c12a.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c12b.webp",
+     "text": "She put my jar on the scales. It's a small jar, with something in it that went round and round, like a bird in a chimney. The pan went down with a thump. And Sera laid the letters on the other side, one at a time.",
+     "audio": "media/voice/c12b.mp3",
+     "motion": "pan-right"
+    },
+    {
+     "image": "media/stills/c12c.webp",
+     "text": "How Guy's mother's soup tasted. The name of Mara's first horse. How many steps it is, at Chruna's house, from the door to the fire. The last page of the first book Ilyra ever loved. One beetle. Rowan's short way home.",
+     "audio": "media/voice/c12c.mp3",
+     "motion": "zoom-out"
+    },
+    {
+     "image": "media/stills/c12d.webp",
+     "text": "A prayer Elion made up when he was five, about a goose. The first thing Curogana ever set fire to. The only joke of Vesper's that made his father laugh. Where Naniya hid the best thing she ever stole. What Sera's father used to shout across the river, to call her in to supper.",
+     "audio": "media/voice/c12d.mp3",
+     "motion": "pan-left"
+    },
+    {
+     "image": "media/stills/c12e.webp",
+     "text": "Kahiko gave a word. She hasn't many. And Cassian gave the last time anybody was glad to see him come in. He put it down as if it weighed nothing. And the scales came level.",
+     "audio": "media/voice/c12e.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c12f.webp",
+     "text": "Thirteen bits of paper, and me. They hung there, dead level. Then my side dipped, only a little. Madam, said Sera, take your thumb off that. Mother Ninepence sighed. Boys, she said. And her husbands got up.",
+     "audio": "media/voice/c12f.mp3",
+     "motion": "pan-right"
+    }
+   ],
+   "music": "media/music/dread.mp3",
+   "music_volume": 0.2
+  },
+  "c12-after": {
+   "shots": [
+    {
+     "image": "media/stills/c12g.webp",
+     "text": "The jar had rolled under a chair. It was a minute to midnight. Sera took off the lid, and put it to her ear, and listened. And then she said it, out loud.",
+     "audio": "media/voice/c12g.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/c12h.webp",
+     "speaker": "Sera",
+     "text": "Linnet.",
+     "audio": "media/voice/c12h.mp3",
+     "motion": "pan-right"
+    },
+    {
+     "image": "media/stills/c12i.webp",
+     "text": "Yes? I said. It was only habit. I always answer them. It has never made any difference. But Sera turned round. And she didn't look at the lantern.",
+     "audio": "media/voice/c12i.mp3",
+     "motion": "zoom-out"
+    },
+    {
+     "image": "media/stills/c12j.webp",
+     "speaker": "Sera",
+     "text": "There you are.",
+     "audio": "media/voice/c12j.mp3",
+     "motion": "pan-left"
+    }
+   ],
+   "music": "media/music/home.mp3",
+   "music_volume": 0.22
+  },
+  "epilogue": {
+   "shots": [
+    {
+     "image": "media/stills/e1.webp",
+     "text": "Sera saw me home. It's only down the hill, but she'd sworn to. She had hold of my sleeve the whole way.",
+     "audio": "media/voice/e1.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/e2.webp",
+     "text": "In the morning the fire was lit. Who did that? said Rowan, coming down in his socks. And twelve people told him.",
+     "audio": "media/voice/e2.mp3",
+     "motion": "pan-right"
+    },
+    {
+     "image": "media/stills/e3.webp",
+     "text": "We were snowed in for nine days. Guy can't remember how his mother's soup tasted, so everyone made him one, all wrong. IAK looked at every beetle in the house and said, was it you? Rowan went out for logs and got lost, for the first time in his life. He came back thrilled.",
+     "audio": "media/voice/e3.mp3",
+     "motion": "zoom-out"
+    },
+    {
+     "image": "media/stills/e4.webp",
+     "text": "Chruna never said sorry. She mended his cloak. Then one evening Cassian came in with the logs, and everybody looked up, and was glad. He just stood there. So we sent him out, and made him come in again.",
+     "audio": "media/voice/e4.mp3",
+     "motion": "pan-left"
+    },
+    {
+     "image": "media/stills/e5.webp",
+     "text": "And the fourth verse has its words again. They sang it at me, all of them, and I didn't know where to look. That's me, in the fourteenth chair. I know. You'd pictured somebody taller.",
+     "audio": "media/voice/e5.mp3",
+     "motion": "zoom-in"
+    },
+    {
+     "image": "media/stills/e6.webp",
+     "text": "At bedtime I said goodnight, the way I always have. It took ages. There are thirteen of them.",
+     "audio": "media/voice/e6.mp3",
+     "motion": "pan-right"
+    },
+    {
+     "image": "media/stills/e7.webp",
+     "text": "Then Chruna counted us. And then she counted us again, just for the pleasure of it. Fourteen.",
+     "audio": "media/voice/e7.mp3",
+     "motion": "zoom-out"
+    },
+    {
+     "title": "The Fourteenth Chair",
+     "image": "media/stills/e8.webp",
+     "text": "The end.",
+     "motion": "pan-left",
+     "duration": 6
+    }
+   ],
+   "music": "media/music/hearth.mp3",
+   "music_volume": 0.2
+  }
+ }
+}

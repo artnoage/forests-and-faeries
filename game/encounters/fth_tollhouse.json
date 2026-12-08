@@ -1,0 +1,91 @@
+{
+ "id": "fth_tollhouse",
+ "name": "The Old Toll-House",
+ "order": 64,
+ "map": "vault",
+ "map_name": "The Old Toll-House",
+ "theme": "reliquary",
+ "blurb": "Sixty years of tollbooks, and the armour that still keeps them.",
+ "presets": [
+  {
+   "id": "f5_a_devils_arithmetic",
+   "name": "A Devil's Arithmetic",
+   "difficulty": "Easy",
+   "blurb": "A tollbook that cannot lie, the armour that writes it, and one helper who is no help at all.",
+   "party": [
+    "ilyra_l3",
+    "cassian_l4",
+    "mara_l3"
+   ],
+   "roster": [
+    "animated_armor",
+    "animated_armor",
+    "animated_armor",
+    "animated_flying_sword",
+    "animated_flying_sword",
+    "animated_flying_sword"
+   ],
+   "placements": {
+    "ilyra_l3": [
+     1,
+     7
+    ],
+    "cassian_l4": [
+     2,
+     5
+    ],
+    "mara_l3": [
+     4,
+     6
+    ],
+    "animated_armor-1": [
+     12,
+     5
+    ],
+    "animated_armor-2": [
+     12,
+     7
+    ],
+    "animated_armor-3": [
+     11,
+     3
+    ],
+    "animated_flying_sword-1": [
+     9,
+     2
+    ],
+    "animated_flying_sword-2": [
+     11,
+     8
+    ],
+    "animated_flying_sword-3": [
+     9,
+     1
+    ]
+   },
+   "story": "fourteenth",
+   "balance": {
+    "story_measure": {
+     "games": 700,
+     "native_hero_win_rate": 0.8271,
+     "native_wins": 579,
+     "monster_wins": 121,
+     "no_winner_at_round_cap": 0,
+     "no_winner_both_sides_down": 0,
+     "errors": 0,
+     "mean_rounds": 6.27,
+     "max_round_seen": 17,
+     "mean_heroes_down": 0.9,
+     "monster_ai_hero_win_rate": {
+      "native": 0.8271,
+      "tactical": 0.6371,
+      "tactical_preview": 0.6371
+     },
+     "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
+     "engine": "hub-public 9a7c692 (rule 37, chasm tile)",
+     "measured": "2026-12-08"
+    }
+   }
+  }
+ ]
+}

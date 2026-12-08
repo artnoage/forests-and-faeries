@@ -1,0 +1,72 @@
+{
+ "id": "fth_milestone",
+ "name": "The Milestone",
+ "order": 66,
+ "map": "fth_milestone",
+ "map_name": "The Milestone",
+ "theme": "woodland",
+ "blurb": "One pool of light on a dark road.",
+ "presets": [
+  {
+   "id": "f7_the_accusation",
+   "name": "The Accusation",
+   "difficulty": "Medium",
+   "blurb": "Cassian in the snow without his cloak, Kahiko bringing it, and the dark standing up all round them.",
+   "party": [
+    "cassian_l4",
+    "kahiko_l4"
+   ],
+   "roster": [
+    "shadow",
+    "shadow",
+    "shadow"
+   ],
+   "hero_level": 4,
+   "placements": {
+    "cassian_l4": [
+     6,
+     5
+    ],
+    "kahiko_l4": [
+     9,
+     5
+    ],
+    "shadow-1": [
+     13,
+     5
+    ],
+    "shadow-2": [
+     2,
+     5
+    ],
+    "shadow-3": [
+     8,
+     9
+    ]
+   },
+   "story": "fourteenth",
+   "balance": {
+    "story_measure": {
+     "games": 700,
+     "native_hero_win_rate": 0.62,
+     "native_wins": 434,
+     "monster_wins": 266,
+     "no_winner_at_round_cap": 0,
+     "no_winner_both_sides_down": 0,
+     "errors": 0,
+     "mean_rounds": 5.26,
+     "max_round_seen": 12,
+     "mean_heroes_down": 1.22,
+     "monster_ai_hero_win_rate": {
+      "native": 0.62,
+      "tactical": 0.6643,
+      "tactical_preview": 0.6643
+     },
+     "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
+     "engine": "hub-public 9a7c692 (rule 37, chasm tile)",
+     "measured": "2026-12-08"
+    }
+   }
+  }
+ ]
+}

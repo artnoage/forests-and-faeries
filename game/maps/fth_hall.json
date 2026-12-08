@@ -1,0 +1,97 @@
+{
+ "version": 1,
+ "map": {
+  "name": "fth_hall",
+  "display_name": "The Halfway House",
+  "rows": [
+   "HHHHHHHHHHHHHHHHHH",
+   "H.........HH...ddH",
+   "H.........HH....dH",
+   "H..HHHHH..H.....dH",
+   "H................H",
+   "H................H",
+   "H..HHHHH..H.....dH",
+   "H.........HH....dH",
+   "H.........HH...ddH",
+   "HHHHHHHHHHHHHHHHHH"
+  ]
+ },
+ "scene": {
+  "theme": "forged_hall",
+  "wall_height": 1.2,
+  "props": [
+   {
+    "kind": "table",
+    "x": 3,
+    "y": 3,
+    "width": 5,
+    "depth": 1,
+    "height": 0.58
+   },
+   {
+    "kind": "table",
+    "x": 3,
+    "y": 6,
+    "width": 5,
+    "depth": 1,
+    "height": 0.58
+   },
+   {
+    "kind": "kiln",
+    "x": 0,
+    "y": 4,
+    "width": 1,
+    "depth": 2,
+    "height": 1.3
+   },
+   {
+    "kind": "brazier",
+    "x": 10,
+    "y": 3,
+    "width": 1,
+    "depth": 1,
+    "height": 0.9
+   },
+   {
+    "kind": "brazier",
+    "x": 10,
+    "y": 6,
+    "width": 1,
+    "depth": 1,
+    "height": 0.9
+   },
+   {
+    "kind": "barrel",
+    "x": 11,
+    "y": 1,
+    "width": 1,
+    "depth": 1,
+    "height": 0.6
+   },
+   {
+    "kind": "crate",
+    "x": 11,
+    "y": 8,
+    "width": 1,
+    "depth": 1,
+    "height": 0.6
+   },
+   {
+    "kind": "shelf",
+    "x": 3,
+    "y": 0,
+    "width": 3,
+    "depth": 1,
+    "height": 1.1
+   },
+   {
+    "kind": "shelf",
+    "x": 3,
+    "y": 9,
+    "width": 3,
+    "depth": 1,
+    "height": 1.1
+   }
+  ]
+ }
+}

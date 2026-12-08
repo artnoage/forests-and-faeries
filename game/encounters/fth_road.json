@@ -1,0 +1,72 @@
+{
+ "id": "fth_road",
+ "name": "The Harrow Road",
+ "order": 60,
+ "map": "fth_snow_wood",
+ "map_name": "The Harrow Road",
+ "theme": "woodland",
+ "blurb": "The road under the Harrow Pass, where it runs through the pines.",
+ "presets": [
+  {
+   "id": "f1_first_snow",
+   "name": "First Snow",
+   "difficulty": "Easy",
+   "blurb": "Two strangers on a snowy road, with the same letter, and whatever it is the wolves are running from.",
+   "party": [
+    "rowan_l4",
+    "sera_l4"
+   ],
+   "roster": [
+    "ghoul",
+    "ghoul",
+    "ghoul"
+   ],
+   "hero_level": 4,
+   "placements": {
+    "rowan_l4": [
+     2,
+     6
+    ],
+    "sera_l4": [
+     4,
+     6
+    ],
+    "ghoul-1": [
+     11,
+     5
+    ],
+    "ghoul-2": [
+     11,
+     7
+    ],
+    "ghoul-3": [
+     12,
+     6
+    ]
+   },
+   "story": "fourteenth",
+   "balance": {
+    "story_measure": {
+     "games": 700,
+     "native_hero_win_rate": 0.7329,
+     "native_wins": 513,
+     "monster_wins": 187,
+     "no_winner_at_round_cap": 0,
+     "no_winner_both_sides_down": 0,
+     "errors": 0,
+     "mean_rounds": 6.22,
+     "max_round_seen": 14,
+     "mean_heroes_down": 0.7,
+     "monster_ai_hero_win_rate": {
+      "native": 0.7329,
+      "tactical": 0.7457,
+      "tactical_preview": 0.7457
+     },
+     "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
+     "engine": "hub-public 9a7c692 (rule 37, chasm tile)",
+     "measured": "2026-12-08"
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,107 @@
+{
+ "id": "fth_door",
+ "name": "The Halfway House",
+ "order": 61,
+ "map": "fth_hall",
+ "map_name": "The Halfway House",
+ "theme": "forged_hall",
+ "blurb": "The great hall of a shut inn, and its one door.",
+ "presets": [
+  {
+   "id": "f2_a_table_for_fourteen",
+   "name": "A Table for Fourteen",
+   "difficulty": "Easy",
+   "blurb": "Hot soup, no landlord, one plate too many, and a slow, polite knock at the door.",
+   "party": [
+    "guy",
+    "mara_l3",
+    "cassian"
+   ],
+   "roster": [
+    "skeleton",
+    "skeleton",
+    "skeleton",
+    "skeleton",
+    "zombie",
+    "zombie",
+    "zombie",
+    "zombie",
+    "zombie"
+   ],
+   "hero_level": 3,
+   "placements": {
+    "guy": [
+     8,
+     4
+    ],
+    "mara_l3": [
+     8,
+     5
+    ],
+    "cassian": [
+     6,
+     5
+    ],
+    "skeleton-1": [
+     15,
+     3
+    ],
+    "skeleton-2": [
+     15,
+     6
+    ],
+    "skeleton-3": [
+     14,
+     2
+    ],
+    "skeleton-4": [
+     14,
+     7
+    ],
+    "zombie-1": [
+     12,
+     4
+    ],
+    "zombie-2": [
+     12,
+     5
+    ],
+    "zombie-3": [
+     13,
+     4
+    ],
+    "zombie-4": [
+     13,
+     5
+    ],
+    "zombie-5": [
+     14,
+     4
+    ]
+   },
+   "story": "fourteenth",
+   "balance": {
+    "story_measure": {
+     "games": 700,
+     "native_hero_win_rate": 0.77,
+     "native_wins": 539,
+     "monster_wins": 161,
+     "no_winner_at_round_cap": 0,
+     "no_winner_both_sides_down": 0,
+     "errors": 0,
+     "mean_rounds": 8.3,
+     "max_round_seen": 18,
+     "mean_heroes_down": 1.22,
+     "monster_ai_hero_win_rate": {
+      "native": 0.77,
+      "tactical": 0.6243,
+      "tactical_preview": 0.6243
+     },
+     "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
+     "engine": "hub-public 9a7c692 (rule 37, chasm tile)",
+     "measured": "2026-12-08"
+    }
+   }
+  }
+ ]
+}

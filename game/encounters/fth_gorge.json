@@ -1,0 +1,136 @@
+{
+ "id": "fth_gorge",
+ "name": "The Little Door",
+ "order": 70,
+ "map": "fth_gorge",
+ "map_name": "The Little Door",
+ "theme": "mausoleum_caves",
+ "blurb": "The path up the gorge, and the door at the end of it.",
+ "presets": [
+  {
+   "id": "f11_six_at_the_door",
+   "name": "Six at the Door",
+   "difficulty": "Medium",
+   "blurb": "Everything that ever owed Mother Ninepence is coming up the gorge. Guy has brought bread.",
+   "party": [
+    "guy",
+    "mara_l3",
+    "chruna_l5",
+    "ilyra_l3",
+    "druid_l5",
+    "rowan_l5"
+   ],
+   "roster": [
+    "ogre",
+    "ogre",
+    "wight",
+    "ghoul",
+    "ghoul",
+    "ghoul",
+    "ghoul",
+    "ghoul",
+    "ghoul",
+    "ghoul",
+    "ghoul",
+    "ghoul"
+   ],
+   "placements": {
+    "guy": [
+     5,
+     5
+    ],
+    "mara_l3": [
+     5,
+     6
+    ],
+    "chruna_l5": [
+     6,
+     5
+    ],
+    "ilyra_l3": [
+     2,
+     6
+    ],
+    "druid_l5": [
+     3,
+     5
+    ],
+    "rowan_l5": [
+     2,
+     5
+    ],
+    "ogre-1": [
+     15,
+     4
+    ],
+    "ogre-2": [
+     15,
+     7
+    ],
+    "wight-1": [
+     14,
+     6
+    ],
+    "ghoul-1": [
+     12,
+     4
+    ],
+    "ghoul-2": [
+     12,
+     7
+    ],
+    "ghoul-3": [
+     13,
+     3
+    ],
+    "ghoul-4": [
+     13,
+     8
+    ],
+    "ghoul-5": [
+     12,
+     3
+    ],
+    "ghoul-6": [
+     12,
+     8
+    ],
+    "ghoul-7": [
+     13,
+     2
+    ],
+    "ghoul-8": [
+     13,
+     9
+    ],
+    "ghoul-9": [
+     16,
+     6
+    ]
+   },
+   "story": "fourteenth",
+   "balance": {
+    "story_measure": {
+     "games": 700,
+     "native_hero_win_rate": 0.5243,
+     "native_wins": 367,
+     "monster_wins": 333,
+     "no_winner_at_round_cap": 0,
+     "no_winner_both_sides_down": 0,
+     "errors": 0,
+     "mean_rounds": 6.99,
+     "max_round_seen": 17,
+     "mean_heroes_down": 3.88,
+     "monster_ai_hero_win_rate": {
+      "native": 0.5243,
+      "tactical": 0.3871,
+      "tactical_preview": 0.3871
+     },
+     "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
+     "engine": "hub-public 9a7c692 (rule 37, chasm tile)",
+     "measured": "2026-12-08"
+    }
+   }
+  }
+ ]
+}
