@@ -348,7 +348,7 @@
   const LEGACY_PRESETS = new Set(['crypt/bone_patrol', 'crypt/ghoul_pack', 'crypt/haunting', 'crypt/wights_retinue', 'crypt/two_wights', 'crypt/whole_crypt', 'crypt/mummies_tomb', 'vault/goblin_raiders', 'vault/boss_guard', 'vault/warband', 'vault/three_bosses']);
 
   let startScreenOpen = true;
-  let startStep = 'mode';        // 'mode' | 'campaigns' | 'difficulty' | 'levels' | 'sandbox'
+  let startStep = 'mode';        // 'mode' | 'campaigns' | 'difficulty' | 'levels' | 'sandbox' | 'journey'
   let selectedDifficulty = 'Easy';
   let selectedHeroLevelFilter = 'all';  // 'all' | '1' | '2' | '3' | 'mixed'
   let launched = false;          // the start screen can be closed once a level was chosen
@@ -356,10 +356,19 @@
   let selectedTheme = 'auto';
   let themeManualOverride = false;
   // A fight started from a story (story.js): {story, chapter, encounter, preset, hero_level, seed, title}.
-  // Practice/Sandbox launches clear it; the result overlay and the Levels button follow it.
+  // Practice/Sandbox/Journey launches clear it; the result overlay and the Levels button follow it.
   let storyRun = null;
   // A fight started from the Sandbox map editor (sandbox.js): {map, monster_control, monster_ai}.
   let sandboxRun = null;
+  // A fight started from The Green Road (journey.js): {place, heroes, level, shrines, monster_ai, monster_control, title}.
+  let journeyRun = null;
+  let journeyLoadPromise = null;
+  let journeyWinPromise = null;
+  const JOURNEY_STORAGE_KEY = 'ff_green_road_v1';
+  const JOURNEY_LAST_SIG_KEY = 'ff_journey_last_sig';
+  const LAST_ADVENTURE_KEY = 'ff_last_adventure';
+  const JOURNEY_REGION_NAMES = ['Sunlit Shires', 'The Mistfens', 'Ember Crags', 'The Sunken Barrows', 'The Thornspire'];
+  const JOURNEY_HERO_IDS = new Set(['guy', 'elion', 'curogana', 'chruna', 'mara', 'ilyra', 'vesper', 'sera', 'kahiko', 'cassian', 'rowan', 'rogue', 'druid']);
   let savedHeroListeners = [];
   let builderSaveCallback = null;
   let finishedSignal = null;
@@ -555,6 +564,8 @@
     vesper: { resistances: ['poison'], immunities: [], vulnerabilities: [] },
     vesper_l1: { resistances: ['poison'], immunities: [], vulnerabilities: [] },
     vesper_l2: { resistances: ['poison'], immunities: [], vulnerabilities: [] },
+    vesper_l4: { resistances: ['poison'], immunities: [], vulnerabilities: [] },
+    vesper_l5: { resistances: ['poison'], immunities: [], vulnerabilities: [] },
     zombie: { resistances: [], immunities: ['poison'], vulnerabilities: [] },
   };
   const DAMAGE_TYPES = new Set(['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder']);
@@ -2406,10 +2417,12 @@
     if (!state) return;
     const inStory = !!storyRun && state.level?.encounter === storyRun.encounter && state.level?.id === storyRun.preset;
     const inSandbox = !!sandboxRun && state.level?.encounter === 'sandbox';
+    const inJourney = !!journeyRun && state.level?.encounter === `journey_${journeyRun.place}`;
     const openLevelsLbl = $('open-levels-btn')?.querySelector('.btn-label');
-    if (openLevelsLbl) openLevelsLbl.textContent = inStory ? 'Story map' : inSandbox ? 'Sandbox' : 'Levels';
+    if (openLevelsLbl) openLevelsLbl.textContent = inStory ? 'Story map' : inSandbox ? 'Sandbox' : inJourney ? 'Green Road' : 'Levels';
     $('map-name').textContent = inStory && storyRun.title ? `${storyRun.title} · ${state.map.name}`
       : inSandbox ? `Sandbox · ${state.map.name}`
+      : inJourney && journeyRun.title ? `${journeyRun.title} · ${state.map.name}`
       : state.level && state.level.encounter_name !== state.map.name
         ? `${state.level.encounter_name} · ${state.map.name}` : state.map.name;
     const unit = activeUnit();
@@ -2434,22 +2447,44 @@
         win: 'Victory on your custom battlefield! Replay it or head back to the Sandbox to tweak the map.',
         loss: 'The party fell on your custom map. Tweak the layout or roster in the Sandbox, or try again.',
         draw: 'The fight ended without a winner. Replay or edit your map in the Sandbox.',
+      }[outcome] : inJourney ? {
+        win: 'The road ahead opens. Return to the Green Road to claim your camp.',
+        loss: 'The party fell on the road. Try again, or regroup at camp to pick another fork.',
+        draw: 'The fight ended without a winner. Try again, or regroup at camp.',
       }[outcome] : {
         win: 'Every roll is in the log. Play the level again, or choose another.',
         loss: 'Try another plan: the log shows every roll.',
         draw: 'The fight ended without a winner.',
       }[outcome];
-      $('practice-result-actions').hidden = inStory || inSandbox;
+      $('practice-result-actions').hidden = inStory || inSandbox || inJourney;
       $('story-result-actions').hidden = !inStory;
       if ($('sandbox-result-actions')) $('sandbox-result-actions').hidden = !inSandbox;
+      if ($('journey-result-actions')) $('journey-result-actions').hidden = !inJourney;
       $('story-continue-button').hidden = outcome !== 'win';
       $('story-retry-button').hidden = outcome === 'win';
+      if ($('journey-continue-button')) $('journey-continue-button').hidden = outcome !== 'win';
+      if ($('journey-retry-button')) $('journey-retry-button').hidden = outcome === 'win';
+      if ($('journey-camp-button')) $('journey-camp-button').hidden = outcome === 'win';
       const signal = `${state.encounter_id}:${state.revision}`;
       if (finishedSignal !== signal) {
         finishedSignal = signal;
         window.FFSound?.finish(outcome);
+        if (inJourney && outcome === 'win') {
+          let prevSig = null;
+          try { prevSig = window.sessionStorage.getItem(JOURNEY_LAST_SIG_KEY); } catch {}
+          if (prevSig !== signal) {
+            try { window.sessionStorage.setItem(JOURNEY_LAST_SIG_KEY, signal); } catch {}
+            const placeId = journeyRun.place;
+            journeyWinPromise = loadJourneyModule()
+              .then(() => window.FFJourney?.ensureLoaded?.())
+              .then(() => window.FFJourney?.recordVictory?.(placeId, signal))
+              .catch(() => {});
+          }
+        }
         document.dispatchEvent(new CustomEvent('ff:finished', { detail: {
-          outcome, encounter: state.level?.encounter, preset: state.level?.id, story: inStory ? { ...storyRun } : null,
+          outcome, encounter: state.level?.encounter, preset: state.level?.id,
+          story: inStory ? { ...storyRun } : null,
+          journey: inJourney ? { ...journeyRun } : null,
         } }));
       }
     }
@@ -2854,6 +2889,14 @@
           const run = storyRun;
           storyRun = null;
           if (run) window.FFStory?.expired?.(run);
+          const jrun = journeyRun;
+          journeyRun = null;
+          if (jrun) {
+            $('error-banner').hidden = true;
+            showJourneyStep({ fromBattle: true, expired: true });
+            paused = false;
+            return;
+          }
         }
         showNotice(message);
         paused = false;
@@ -3191,18 +3234,67 @@
   const gradedCount = () => DIFFICULTIES.filter(d => d.id !== 'Classic').reduce((n, d) => n + levelsForDifficulty(d.id).length, 0);
   const isMetaskepsisPath = () => window.location.pathname.startsWith('/forests-and-faeries/');
 
+  // Lightweight hardened reader of Green Road save so Title Screen Continue knows a running walk without loading journey.js.
+  function readJourneyHomeSummary() {
+    if (window.FFJourney?.summary) return window.FFJourney.summary();
+    try {
+      const raw = window.localStorage.getItem(JOURNEY_STORAGE_KEY);
+      if (!raw || raw.length > 32768) return null;
+      const d = JSON.parse(raw);
+      if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+      if (!Array.isArray(d.party) || d.party.length !== 4) return null;
+      const seen = new Set();
+      for (const h of d.party) {
+        if (typeof h !== 'string' || !JOURNEY_HERO_IDS.has(h) || seen.has(h)) return null;
+        seen.add(h);
+      }
+      const cleared = (d.cleared && typeof d.cleared === 'object' && !Array.isArray(d.cleared))
+        ? Object.keys(d.cleared).filter(k => d.cleared[k] === true).length : 0;
+      const land = Number.isInteger(d.activeLand) && d.activeLand >= 0 && d.activeLand < JOURNEY_REGION_NAMES.length
+        ? d.activeLand : 0;
+      const lvl = Number.isInteger(d.level) && d.level >= 1 && d.level <= 5 ? d.level : 1;
+      return {
+        level: lvl,
+        regionName: JOURNEY_REGION_NAMES[land],
+        cleared: Math.min(25, cleared),
+        total: 25,
+        finished: Boolean(d.finished && d.cleared?.n5_4 === true),
+        party: d.party.slice(),
+        choices: (d.choices && typeof d.choices === 'object' && !Array.isArray(d.choices)) ? d.choices : {},
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function lastAdventureMode() {
+    try { return window.localStorage.getItem(LAST_ADVENTURE_KEY) || ''; } catch { return ''; }
+  }
+  function setLastAdventureMode(mode) {
+    try { window.localStorage.setItem(LAST_ADVENTURE_KEY, mode); } catch {}
+  }
+
   function syncHomePrimaryCta() {
     const titleEl = $('home-cta-title');
     const detailEl = $('home-cta-detail');
     const campMeta = $('home-campaigns-status');
+    const journeyMeta = $('home-journey-status');
     const heroMeta = $('home-heroes-status');
     if (!titleEl || !detailEl) return;
 
     const storySum = window.FFStory?.summary?.() || null;
+    const journeySum = readJourneyHomeSummary();
     if (campMeta) {
       campMeta.textContent = storySum && storySum.startedCount
         ? `${storySum.startedCount} of ${storySum.items.length} started`
         : 'Illustrated tales';
+    }
+    if (journeyMeta) {
+      journeyMeta.textContent = journeySum
+        ? (journeySum.finished
+            ? `Completed · ${journeySum.cleared}/${journeySum.total}`
+            : `Lv ${journeySum.level} · ${journeySum.regionName} · ${journeySum.cleared}/${journeySum.total}`)
+        : 'Five lands, Level 1 to 5';
     }
     if (heroMeta) {
       const hc = savedHeroes.length;
@@ -3214,6 +3306,16 @@
       titleEl.textContent = 'Continue';
       const activeName = state.level?.name || currentLevel()?.preset?.name || 'Resume battle';
       detailEl.textContent = `${activeName} · Round ${state.round || 1}`;
+      detailEl.hidden = false;
+      $('home-primary-cta')?.classList.add('is-returning');
+      return;
+    }
+    const preferJourney = Boolean(journeySum) && (!storySum?.current || lastAdventureMode() === 'journey');
+    if (preferJourney) {
+      titleEl.textContent = 'Continue';
+      detailEl.textContent = journeySum.finished
+        ? `The Green Road · Completed`
+        : `The Green Road · Lv ${journeySum.level} · ${journeySum.regionName}`;
       detailEl.hidden = false;
       $('home-primary-cta')?.classList.add('is-returning');
       return;
@@ -3241,6 +3343,7 @@
     screen.dataset.step = startStep;
     document.body.classList.toggle('is-home-open', startScreenOpen);
     $('start-modal')?.classList.toggle('is-sandbox', startStep === 'sandbox');
+    $('start-modal')?.classList.toggle('is-journey', startStep === 'journey');
 
     const onTitle = startScreenOpen && startStep === 'mode';
     const showMeta = onTitle && isMetaskepsisPath();
@@ -3250,6 +3353,7 @@
     if ($('campaigns-step')) $('campaigns-step').hidden = startStep !== 'campaigns';
     if ($('credits-step')) $('credits-step').hidden = startStep !== 'credits';
     if ($('sandbox-step')) $('sandbox-step').hidden = startStep !== 'sandbox';
+    if ($('journey-step')) $('journey-step').hidden = startStep !== 'journey';
     const isPractice = startStep === 'difficulty' || startStep === 'levels';
     if ($('practice-shell')) $('practice-shell').hidden = !isPractice;
     $('back-mode-btn').hidden = startStep !== 'difficulty';
@@ -3586,8 +3690,35 @@
     moteRaf = window.requestAnimationFrame(tick);
   }
 
+  function loadJourneyModule() {
+    if (window.FFJourney) return Promise.resolve(window.FFJourney);
+    if (journeyLoadPromise) return journeyLoadPromise;
+    const ver = encodeURIComponent(document.documentElement?.dataset?.release || 'ff1');
+    journeyLoadPromise = new Promise((resolve, reject) => {
+      if (!document.querySelector('link[data-journey-css]')) {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = `./journey.css?v=${ver}`;
+        link.dataset.journeyCss = '1';
+        document.head.appendChild(link);
+      }
+      const script = document.createElement('script');
+      script.src = `./journey.js?v=${ver}`;
+      script.defer = true;
+      script.onload = () => (window.FFJourney ? resolve(window.FFJourney) : reject(new Error('Green Road script failed to initialize.')));
+      script.onerror = () => reject(new Error('Could not load The Green Road.'));
+      document.head.appendChild(script);
+    }).catch(err => {
+      journeyLoadPromise = null;
+      throw err;
+    });
+    return journeyLoadPromise;
+  }
+
   function showModeStep() {
     window.FFSandbox?.onClose?.();
+    window.FFJourney?.onClose?.();
+    if ($('error-banner')) $('error-banner').hidden = true;
     startStep = 'mode';
     startScreenOpen = true;
     renderStartScreen();
@@ -3597,6 +3728,7 @@
 
   function showCampaignsStep() {
     window.FFSandbox?.onClose?.();
+    window.FFJourney?.onClose?.();
     startStep = 'campaigns';
     startScreenOpen = true;
     window.FFStory?.refreshCards?.();
@@ -3606,6 +3738,7 @@
 
   function showCreditsStep() {
     window.FFSandbox?.onClose?.();
+    window.FFJourney?.onClose?.();
     startStep = 'credits';
     startScreenOpen = true;
     renderStartScreen();
@@ -3613,14 +3746,34 @@
   }
 
   function showSandboxStep(viewMode) {
+    window.FFJourney?.onClose?.();
     startStep = 'sandbox';
     startScreenOpen = true;
     renderStartScreen();
     window.FFSandbox?.onOpen?.(viewMode);
   }
 
+  async function showJourneyStep(opts = {}) {
+    window.FFSandbox?.onClose?.();
+    if ($('error-banner')) $('error-banner').hidden = true;
+    clearTimer(); watching = false;
+    startStep = 'journey';
+    startScreenOpen = true;
+    renderStartScreen();
+    try {
+      const mod = await loadJourneyModule();
+      if (startStep === 'journey' && startScreenOpen) {
+        await mod.onOpen(opts);
+      }
+    } catch (err) {
+      showError(err?.message || 'Could not load The Green Road.');
+      showModeStep();
+    }
+  }
+
   function showDifficultyStep() {
     window.FFSandbox?.onClose?.();
+    window.FFJourney?.onClose?.();
     startStep = 'difficulty';
     startScreenOpen = true;
     renderStartScreen();
@@ -3654,6 +3807,7 @@
   function closeStartScreen() {
     if (!startScreenOpen || !state) return;
     window.FFSandbox?.onClose?.();
+    window.FFJourney?.onClose?.();
     startScreenOpen = false;
     renderStartScreen();
     cameraCues();
@@ -3718,6 +3872,7 @@
       launched = true;
       storyRun = opts.story ? { ...opts.story } : null;
       sandboxRun = null;
+      journeyRun = null;
       activeCustomParty = opts.story ? null : (resolved.party ? [...resolved.party] : null);
       activeCustomHeroes = opts.story ? null : (resolved.custom_heroes ? resolved.custom_heroes.map(r => JSON.parse(JSON.stringify(r))) : null);
       await presentState(fresh, true, false);
@@ -3779,6 +3934,7 @@
       startScreenOpen = false;
       launched = true;
       storyRun = null;
+      journeyRun = null;
       sandboxRun = JSON.parse(JSON.stringify({ map: payload.map, monster_control: monsterControl, monster_ai: monsterAi, quick_start: payload.quick_start !== false }));
       activeCustomParty = null;
       activeCustomHeroes = null;
@@ -3796,6 +3952,97 @@
       schedule();
     }
   }
+  async function launchJourneyLevel(payload) {
+    if (busy || !payload || !payload.place) return { ok: false, error: 'Invalid Green Road encounter.' };
+    clearTimer(); watching = false; paused = false;
+    viewer?.cancelPlayback?.(); viewer?.clearHoverPreview?.();
+    $('cursor-tooltip').hidden = true;
+    $('error-banner').hidden = true;
+    lastLogIds = [];
+    busy = true;
+    renderStartScreen(); renderControls();
+    try {
+      if (!state) state = await api('state');
+      const monsterControl = payload.monster_control === 'manual' ? 'manual' : 'ai';
+      const monsterAi = payload.monster_ai || monsterAiPref || 'tactical';
+      setMonsterAiPref(monsterAi);
+      const reqBody = {
+        place: payload.place,
+        heroes: payload.heroes,
+        level: payload.level,
+        shrines: payload.shrines || {},
+        monster_control: monsterControl,
+        monster_ai: monsterAi,
+        quick_start: payload.quick_start !== false,
+        ...(Number.isInteger(payload.seed) ? { seed: payload.seed } : {}),
+      };
+      let fresh;
+      try {
+        fresh = await api('journey/play', reqBody);
+      } catch (err) {
+        if (err && err.status === 410) {
+          state = await api('state');
+          fresh = await api('journey/play', reqBody);
+        } else {
+          throw err;
+        }
+      }
+      const resolve = window.EmberScene?.resolveCastKey;
+      if (typeof resolve === 'function' && Array.isArray(fresh?.units)) {
+        const keys = [...new Set(fresh.units.map(u => resolve(u)).filter(Boolean))];
+        if (keys.length) window.EmberScene?.prepareAssets?.({ keys })?.catch?.(() => {});
+      }
+      lastActionId = 0;
+      window.FFJourney?.onClose?.();
+      startScreenOpen = false;
+      launched = true;
+      storyRun = null;
+      sandboxRun = null;
+      journeyRun = {
+        place: payload.place,
+        heroes: payload.heroes.slice(),
+        level: payload.level,
+        shrines: Object.assign({}, payload.shrines || {}),
+        monster_control: monsterControl,
+        monster_ai: monsterAi,
+        quick_start: payload.quick_start !== false,
+        title: payload.title || fresh.level?.name || payload.place,
+      };
+      activeCustomParty = null;
+      activeCustomHeroes = null;
+      themeManualOverride = false;
+      selectedTheme = fresh.level?.theme || 'auto';
+      await presentState(fresh, true, false);
+      viewer?.setBiome?.(fresh.level?.theme || themeFor());
+      applyCameraPreset('tactical');
+      return { ok: true, state: fresh };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Could not launch Green Road battle.' };
+    } finally {
+      busy = false;
+      render();
+      schedule();
+    }
+  }
+
+  function reconstructJourneyRunFromState() {
+    const enc = state?.level?.encounter;
+    if (typeof enc !== 'string' || !enc.startsWith('journey_')) return;
+    const place = enc.slice('journey_'.length);
+    const saved = readJourneyHomeSummary();
+    if (!saved || !Array.isArray(saved.party) || saved.party.length !== 4) return;
+    journeyRun = {
+      place,
+      heroes: saved.party.slice(),
+      level: state.level?.hero_level || saved.level || 1,
+      shrines: Object.assign({}, saved.choices || {}),
+      monster_control: state.setup?.monster_control || 'ai',
+      monster_ai: state.setup?.monster_ai || monsterAiPref || 'tactical',
+      quick_start: true,
+      title: state.level?.name || place,
+    };
+  }
+
   // A follow-up call in one launch sequence, with the CSRF token and revision of the state just returned.
   async function apiWith(previous, endpoint, body) {
     const saved = state;
@@ -5298,20 +5545,33 @@
   $('home-primary-cta')?.addEventListener('click', () => {
     const activeBattle = Boolean(state && launched && state.phase && state.phase !== 'finished');
     if (activeBattle) { closeStartScreen(); return; }
-    const cur = window.FFStory?.summary?.()?.current;
-    if (cur && window.FFStory?.enter) { window.FFStory.enter(cur.id); return; }
+    const storyCur = window.FFStory?.summary?.()?.current;
+    const journeySum = readJourneyHomeSummary();
+    if (journeySum && (!storyCur || lastAdventureMode() === 'journey')) {
+      showJourneyStep({ resume: true });
+      return;
+    }
+    if (storyCur && window.FFStory?.enter) { window.FFStory.enter(storyCur.id); return; }
     showCampaignsStep();
   });
   $('home-pillars')?.addEventListener('click', e => {
     const card = e.target.closest('[data-mode]');
     if (!card) return;
     if (card.dataset.mode === 'campaigns') showCampaignsStep();
+    else if (card.dataset.mode === 'journey') showJourneyStep();
     else if (card.dataset.mode === 'practice') showDifficultyStep();
     else if (card.dataset.mode === 'sandbox') showSandboxStep('gallery');
     else if (card.dataset.mode === 'heroes') openBuilder({ mode: 'create' });
     else if (card.dataset.mode === 'credits') showCreditsStep();
   });
-  document.addEventListener('ff:story-progress', () => { if (startScreenOpen) syncHomePrimaryCta(); });
+  document.addEventListener('ff:story-progress', () => {
+    if (window.FFStory?.summary?.()?.current) setLastAdventureMode('story');
+    if (startScreenOpen) syncHomePrimaryCta();
+  });
+  document.addEventListener('ff:journey-progress', () => {
+    setLastAdventureMode('journey');
+    if (startScreenOpen) syncHomePrimaryCta();
+  });
   $('mode-grid').addEventListener('click', e => {
     if (e.target.closest('[data-mode="practice"]')) showDifficultyStep();
   });
@@ -5581,6 +5841,7 @@
   $('open-levels-btn').addEventListener('click', () => {
     if (storyRun && window.FFStory?.showMap) window.FFStory.showMap(storyRun.story);
     else if (sandboxRun && state?.level?.encounter === 'sandbox') showSandboxStep();
+    else if (journeyRun && state?.level?.encounter === `journey_${journeyRun.place}`) showJourneyStep({ fromBattle: true, quiet: true });
     else openStartScreen('mode');
   });
   $('close-start-btn').addEventListener('click', () => closeStartScreen());
@@ -5588,6 +5849,18 @@
   $('sandbox-edit-button')?.addEventListener('click', () => showSandboxStep('editor'));
   $('sandbox-home-button')?.addEventListener('click', () => showSandboxStep('gallery'));
   $('sandbox-again-button')?.addEventListener('click', () => { if (sandboxRun) launchSandboxLevel(sandboxRun); });
+  $('journey-continue-button')?.addEventListener('click', async () => {
+    if (journeyWinPromise) { try { await journeyWinPromise; } catch {} journeyWinPromise = null; }
+    journeyRun = null;
+    showJourneyStep({ fromBattle: true });
+  });
+  $('journey-retry-button')?.addEventListener('click', () => {
+    if (journeyRun) launchJourneyLevel({ ...journeyRun, monster_ai: monsterAiPref });
+  });
+  $('journey-camp-button')?.addEventListener('click', () => {
+    journeyRun = null;
+    showJourneyStep({ fromBattle: true, regroup: true });
+  });
 
   const overviewBtn = $('overview-toggle');
   if (overviewBtn) {
@@ -5953,6 +6226,10 @@
       launchSandboxLevel(sandboxRun);
       return;
     }
+    if (journeyRun && state.level.encounter === `journey_${journeyRun.place}`) {
+      launchJourneyLevel({ ...journeyRun, monster_ai: monsterAiPref });
+      return;
+    }
     watching = false; paused = true; clearTimer(); selectedGroup = null; choices = []; inspectedId = null;
     request('new', {
       encounter: state.level.encounter, preset: state.level.id,
@@ -6104,6 +6381,9 @@
         if (startStep === 'sandbox') {
           if (window.FFSandbox?.handleEscape?.()) return;
           showModeStep();
+        } else if (startStep === 'journey') {
+          if (window.FFJourney?.handleEscape?.()) return;
+          showModeStep();
         } else if (startStep === 'levels') {
           showDifficultyStep();
         } else if (['difficulty', 'campaigns', 'credits'].includes(startStep)) {
@@ -6181,6 +6461,7 @@
     showDifficultyStep,
     showCampaignsStep,
     showSandboxStep,
+    showJourneyStep,
     showModeStep,
     selectStartLevel,
     setCustomParty: bases => { customParty = Array.isArray(bases) && bases.length ? [...bases] : null; renderStartScreen(); },
@@ -6189,16 +6470,19 @@
     closeBuilder,
     launchSelectedLevel,
     launchSandboxLevel,
+    launchJourneyLevel,
     getStoryRun: () => storyRun,
     getSandboxRun: () => sandboxRun,
+    getJourneyRun: () => journeyRun,
   };
 
-  // The story & sandbox shells' view of the game.
+  // The story, sandbox & journey shells' view of the game.
   window.FFGame = {
     ready: () => catalogue.length > 0,
     level: (encounter, preset) => levelByKey(encounter, preset)?.preset || null,
     launchStory: run => launchSelectedLevel(true, { story: run }),
     launchSandbox: payload => launchSandboxLevel(payload),
+    launchJourney: payload => launchJourneyLevel(payload),
     retryStory: () => {
       if (!storyRun || busy) return false;
       return launchSelectedLevel(true, { story: storyRun });
@@ -6226,6 +6510,7 @@
       else if (step === 'campaigns') { clearTimer(); watching = false; showCampaignsStep(); }
       else if (step === 'credits') { clearTimer(); watching = false; showCreditsStep(); }
       else if (step === 'sandbox') { clearTimer(); watching = false; showSandboxStep('gallery'); }
+      else if (step === 'journey') { clearTimer(); watching = false; showJourneyStep(); }
       else openStartScreen(step);
     },
     closeStartScreen: () => closeStartScreen(),
@@ -6286,7 +6571,10 @@
     diceArena.redraw();
     if (!startupClosed) await request('state');
     // A returning player (cookie) with a game in progress can go back to it.
-    if (state && state.phase !== 'setup') launched = true;
+    if (state && state.phase !== 'setup') {
+      launched = true;
+      reconstructJourneyRunFromState();
+    }
     render();
     if (window.location.hash && window.location.hash.startsWith('#map=')) {
       showSandboxStep('shared');

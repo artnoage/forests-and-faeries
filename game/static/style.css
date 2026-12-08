@@ -2774,7 +2774,7 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
 @keyframes ctaGlint { 0% { transform: translateX(-140%) skewX(-22deg); opacity: 0; } 20% { opacity: 0.65; } 80% { opacity: 0.55; } 100% { transform: translateX(260%) skewX(-22deg); opacity: 0; } }
 
 .home-shell { position: relative; z-index: 2; min-height: 100dvh; display: flex; flex-direction: column; }
-.home-shell.is-sandbox { height: 100dvh; overflow: hidden; }
+.home-shell.is-sandbox, .home-shell.is-journey { height: 100dvh; overflow: hidden; }
 
 .top-chrome {
   position: fixed; top: max(16px, env(safe-area-inset-top, 16px)); left: clamp(18px, 4.4vw, 68px);

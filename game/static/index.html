@@ -703,6 +703,13 @@
                     <svg class="ico ico-row" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
                   </span>
                 </button>
+                <button type="button" class="menu-row" data-mode="journey">
+                  <span class="row-label">The Green Road</span>
+                  <span class="row-right">
+                    <span class="row-meta" id="home-journey-status">Five lands, Level 1 to 5</span>
+                    <svg class="ico ico-row" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
+                  </span>
+                </button>
                 <button type="button" class="menu-row" data-mode="practice">
                   <span class="row-label">Practice</span>
                   <span class="row-right">
@@ -1113,6 +1120,9 @@
         <!-- VIEW: SANDBOX (Craftsman's Table Gallery, Editor & Shared Link Arrival; mounted by sandbox.js) -->
         <section class="sandbox-step" id="sandbox-step" aria-label="Sandbox map studio" hidden></section>
 
+        <!-- VIEW: THE GREEN ROAD (Overworld campaign; lazily loaded when opened) -->
+        <section class="journey-step" id="journey-step" aria-label="The Green Road" hidden></section>
+
         <!-- BOTTOM METASKEPSIS BANNER (shown ONLY when path starts with /forests-and-faeries/ and on title screen) -->
         <footer class="promo-banner" id="promo-banner" aria-label="More from Metaskepsis" data-metaskepsis-only hidden>
           <span class="promo-label">
@@ -1298,6 +1308,11 @@
         <button class="button primary" id="sandbox-again-button">Play again</button>
         <button class="button quiet" id="sandbox-edit-button">Back to the map</button>
         <button class="button quiet" id="sandbox-home-button">Gallery</button>
+      </div>
+      <div class="result-actions" id="journey-result-actions" hidden>
+        <button class="button quiet" id="journey-camp-button"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-map"></use></svg><span>Regroup at camp</span></button>
+        <button class="button primary" id="journey-retry-button"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-swords"></use></svg><span>Try again</span></button>
+        <button class="button primary" id="journey-continue-button">Return to the Green Road →</button>
       </div>
     </div>
 

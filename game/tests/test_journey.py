@@ -227,3 +227,38 @@ def test_journey_api_csrf_session_content_type_and_size_guards(ff_app):
     huge = client.post('/api/journey/play', data='{"place":"' + ('a' * 20000) + '"}',
                        content_type='application/json', headers={'X-CSRF-Token': state['csrf_token']})
     assert huge.status_code == 413
+
+
+def test_journey_hero_levelup_texts_match_srd_sheets_and_assets_served(ff_app):
+    road = journey.road_view()
+    assert len(road['heroes']) == 13
+    for hero in road['heroes']:
+        assert hero['name'] and hero['class_label'] and hero['summary']
+        prev_doc = None
+        for lv_entry in hero['levels']:
+            doc = sandbox._read_srd_doc(lv_entry['sheet_id'])
+            assert lv_entry['max_hp'] == int(doc['max_hp'])
+            assert lv_entry['ac'] == int(doc['ac'])
+            assert lv_entry['speed'] == int(doc.get('speed', 30))
+            if prev_doc is not None:
+                delta_hp = int(doc['max_hp']) - int(prev_doc['max_hp'])
+                assert f'+{delta_hp} HP' in lv_entry['gain'], (hero['id'], lv_entry)
+                if int(doc['ac']) > int(prev_doc['ac']):
+                    assert f'AC {int(doc["ac"])}' in lv_entry['gain'], (hero['id'], lv_entry)
+            prev_doc = doc
+
+    client = ff_app.test_client()
+    jfiles = assets.journey_files()
+    assert 'journey/layout.json' in jfiles
+    assert 'journey/land1-ground.webp' in jfiles
+    assert 'journey/land5-restored-fg.webp' in jfiles
+    for rel in jfiles:
+        resp = client.get('/' + rel)
+        assert resp.status_code == 200, (rel, resp.status_code)
+    assert client.get('/journey.js').status_code == 200
+    assert client.get('/journey.css').status_code == 200
+    assert client.get('/journey/nonexistent.webp').status_code == 404
+    assert client.get('/journey/../app.js').status_code == 404
+    # Index page stays lazy: does not load journey.js or journey.css upfront
+    html = client.get('/').get_data(as_text=True)
+    assert 'journey.js' not in html and 'journey.css' not in html

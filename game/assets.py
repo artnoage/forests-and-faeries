@@ -20,7 +20,7 @@ PROP_FILES = ('props/sarcophagus.glb', 'props/brazier.glb', 'props/oak_tree.glb'
 TEXTURE_FILES = tuple(f'textures/mausoleum/{name}.webp' for name in (
     'floor_albedo', 'floor_normal', 'floor_orm', 'floor_slab_albedo', 'floor_slab_normal', 'floor_slab_orm',
     'wall_albedo', 'wall_normal', 'wall_orm', 'window_albedo'))
-PAGE_FILES = ('app.js', 'style.css', 'sandbox.css', 'scene3d.js', 'story.js', 'sound.js', 'sandbox.js', 'licenses.html', 'third-party-licenses.txt')
+PAGE_FILES = ('app.js', 'style.css', 'sandbox.css', 'journey.css', 'scene3d.js', 'story.js', 'sound.js', 'sandbox.js', 'journey.js', 'licenses.html', 'third-party-licenses.txt')
 # UI paintings, miniature sprite atlases, and Sandbox ready-made worlds (served at /ui/...).
 UI_FILES = (
     'ui/glade-full.webp',
@@ -126,3 +126,29 @@ def audio_files():
         return ()
     return tuple('audio/' + p.relative_to(AUDIO_ROOT).as_posix() for p in sorted(AUDIO_ROOT.rglob('*'))
                  if p.is_file() and audio_path(p.relative_to(AUDIO_ROOT).as_posix()) is not None)
+
+
+# The Green Road ("Journey") overworld art & layout (game/static/journey/, served at /journey/...).
+JOURNEY_ROOT = STATIC / 'journey'
+JOURNEY_TYPES = {'.webp': 'image/webp', '.json': 'application/json'}
+JOURNEY_FILE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,63}\.(webp|json)$')
+
+
+def journey_path(name):
+    """The file behind a public journey path (no ``journey/`` prefix), or None."""
+    parts = str(name).split('/')
+    if len(parts) != 1 or not JOURNEY_FILE.match(parts[0]):
+        return None
+    base = JOURNEY_ROOT.resolve()
+    path = (JOURNEY_ROOT / parts[0]).resolve()
+    if path.parent != base or not path.is_file():
+        return None
+    return path
+
+
+def journey_files():
+    """Every public journey asset, as release paths ``journey/<name>``, sorted."""
+    if not JOURNEY_ROOT.is_dir():
+        return ()
+    return tuple('journey/' + p.name for p in sorted(JOURNEY_ROOT.iterdir())
+                 if p.is_file() and journey_path(p.name) is not None)

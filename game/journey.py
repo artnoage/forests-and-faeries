@@ -205,27 +205,219 @@ def hero_sheet_id(base_id: str, level: int) -> str:
     return catalogue._hero_sheet(f'{base_id}_l{level}')['content']
 
 
+_SKIP_LEVEL_FEATURES = frozenset({
+    'martial_archetype', 'ability_score_improvement', 'primal_path', 'arcane_tradition',
+    'divine_domain', 'bard_college', 'sorcerous_origin', 'sacred_oath', 'monastic_tradition',
+    'otherworldly_patron', 'ranger_archetype', 'roguish_archetype', 'druid_circle',
+    'channel_divinity_turn_undead', 'draconic_spells', 'fiend_spells', 'circle_of_the_land_spells',
+    'bardic_inspiration_improvement', 'fighting_style', 'hunters_prey',
+})
+_FEATURE_LABELS = {
+    'action_surge': 'Action Surge',
+    'improved_critical': 'Improved Critical',
+    'remarkable_athlete': 'Remarkable Athlete',
+    'tactical_shift': 'Tactical Shift',
+    'second_wind': 'Second Wind',
+    'channel_divinity': 'Channel Divinity',
+    'divine_spark': 'Divine Spark',
+    'disciple_of_life': 'Disciple of Life',
+    'preserve_life': 'Preserve Life',
+    'sear_undead': 'Sear Undead',
+    'font_of_magic': 'Font of Magic',
+    'metamagic': 'Metamagic',
+    'draconic_resilience': 'Draconic Resilience',
+    'sorcerous_restoration': 'Sorcerous Restoration',
+    'reckless_attack': 'Reckless Attack',
+    'danger_sense': 'Danger Sense',
+    'primal_knowledge': 'Primal Knowledge',
+    'frenzy': 'Frenzy',
+    'fast_movement': 'Fast Movement',
+    'jack_of_all_trades': 'Jack of All Trades',
+    'cutting_words': 'Cutting Words',
+    'font_of_inspiration': 'Font of Inspiration',
+    'bardic_inspiration': 'Bardic Inspiration',
+    'evocation_savant': 'Evocation Savant',
+    'potent_cantrip': 'Potent Cantrip',
+    'memorize_spell': 'Memorize Spell',
+    'paladins_smite': "Paladin's Smite",
+    'oath_of_devotion': 'Oath of Devotion',
+    'divine_sense': 'Divine Sense',
+    'sacred_weapon': 'Sacred Weapon',
+    'faithful_steed': 'Faithful Steed',
+    'lay_on_hands': 'Lay on Hands',
+    'defense': 'Defense (+1 AC)',
+    'monks_focus': "Monk's Focus",
+    'flurry_of_blows': 'Flurry of Blows',
+    'patient_defense': 'Patient Defense',
+    'step_of_the_wind': 'Step of the Wind',
+    'unarmored_movement': 'Unarmored Movement',
+    'uncanny_metabolism': 'Uncanny Metabolism',
+    'warrior_of_the_open_hand': 'Open Hand',
+    'open_hand_technique': 'Open Hand Technique',
+    'deflect_attacks': 'Deflect Attacks',
+    'slow_fall': 'Slow Fall',
+    'stunning_strike': 'Stunning Strike',
+    'martial_arts': 'Martial Arts',
+    'magical_cunning': 'Magical Cunning',
+    'agonizing_blast': 'Agonizing Blast',
+    'repelling_blast': 'Repelling Blast',
+    'dark_ones_blessing': "Dark One's Blessing",
+    'fiendish_vigor': 'Fiendish Vigor',
+    'devils_sight': "Devil's Sight",
+    'deft_explorer': 'Deft Explorer',
+    'archery': 'Archery (+2 ranged)',
+    'colossus_slayer': 'Colossus Slayer',
+    'hunters_lore': "Hunter's Lore",
+    'cunning_action': 'Cunning Action',
+    'steady_aim': 'Steady Aim',
+    'fast_hands': 'Fast Hands',
+    'second_story_work': 'Second-Story Work',
+    'cunning_strike': 'Cunning Strike',
+    'uncanny_dodge': 'Uncanny Dodge',
+    'sneak_attack': 'Sneak Attack',
+    'wild_shape': 'Wild Shape',
+    'wild_companion': 'Wild Companion',
+    'lands_aid': "Land's Aid",
+    'wild_resurgence': 'Wild Resurgence',
+    'sorcery_points': 'Sorcery Points',
+}
+
+
+def _feature_label(fid: str) -> str:
+    if fid in _FEATURE_LABELS:
+        return _FEATURE_LABELS[fid]
+    return ' '.join(w if w in ('of', 'the', 'on', 'in') else w.capitalize() for w in fid.replace('_', ' ').split())
+
+
+def _slot_map(sc: dict[str, Any]) -> dict[int, int]:
+    raw = sc.get('slots')
+    if isinstance(raw, dict):
+        return {int(k): int(v or 0) for k, v in raw.items() if str(k).isdigit()}
+    if isinstance(raw, list):
+        return {i: int(v or 0) for i, v in enumerate(raw)}
+    return {}
+
+
+def _hero_l1_summary(doc: dict[str, Any]) -> str:
+    """Short L1 role line derived strictly from the hero's sheet weapons/spells."""
+    all_attacks = [a for a in (doc.get('attacks') or []) if isinstance(a, dict) and a.get('name')]
+    attacks = [a for a in all_attacks if a.get('name') != 'unarmed_attack']
+    sc = doc.get('spellcasting') or {}
+    spells = [s['name'] for s in (sc.get('spell_info') or []) if isinstance(s, dict) and int(s.get('level', 0)) >= 1]
+    parts: list[str] = []
+    if attacks:
+        parts.append(_feature_label(attacks[0]['name']))
+    elif all_attacks:
+        parts.append('Unarmed Strike')
+        if any(isinstance(f, dict) and f.get('id') == 'martial_arts' for f in (doc.get('features') or [])):
+            parts.append('Martial Arts')
+    if spells:
+        parts.append(', '.join(spells[:2]))
+    return ' · '.join(parts) if parts else f"AC {int(doc.get('ac') or 10)}"
+
+
+def _describe_level_up(prev: dict[str, Any], cur: dict[str, Any]) -> str:
+    """Derive exact level-up gain summary from two consecutive SRD hero sheet JSONs."""
+    parts: list[str] = []
+    hp_delta = int(cur.get('max_hp') or 10) - int(prev.get('max_hp') or 10)
+    if hp_delta > 0:
+        parts.append(f'+{hp_delta} HP')
+    if int(cur.get('ac') or 10) != int(prev.get('ac') or 10):
+        parts.append(f'AC {int(cur["ac"])}')
+    if int(cur.get('speed') or 30) > int(prev.get('speed') or 30):
+        parts.append(f'Speed {int(cur["speed"])} ft')
+    if int(cur.get('proficiency_bonus') or 2) > int(prev.get('proficiency_bonus') or 2):
+        parts.append(f'Prof. +{int(cur["proficiency_bonus"])}')
+
+    ab_p, ab_c = prev.get('abilities') or {}, cur.get('abilities') or {}
+    ab_inc = [f'+{int(ab_c[k]) - int(ab_p[k])} {k.upper()}'
+              for k in ('str', 'dex', 'con', 'int', 'wis', 'cha')
+              if int(ab_c.get(k) or 0) > int(ab_p.get(k) or 0)]
+    if ab_inc:
+        parts.append('ASI (' + ', '.join(ab_inc) + ')')
+
+    fp = {f['id']: f for f in (prev.get('features') or []) if isinstance(f, dict) and 'id' in f}
+    fc = {f['id']: f for f in (cur.get('features') or []) if isinstance(f, dict) and 'id' in f}
+    for fid, fobj in fc.items():
+        if fid in _SKIP_LEVEL_FEATURES or fid.endswith('_subclass'):
+            continue
+        if fid not in fp:
+            lbl = _feature_label(fid)
+            if fid == 'extra_attack' and fobj.get('attacks'):
+                lbl = f'Extra Attack ({fobj["attacks"]})'
+            elif fobj.get('dice'):
+                lbl = f'{lbl} {fobj["dice"]}'
+            elif fobj.get('die'):
+                lbl = f'{lbl} ({fobj["die"]})'
+            parts.append(lbl)
+        else:
+            pf = fp[fid]
+            if fobj.get('dice') and fobj.get('dice') != pf.get('dice'):
+                parts.append(f'{_feature_label(fid)} {fobj["dice"]}')
+            elif fobj.get('die') and fobj.get('die') != pf.get('die') and fid in ('bardic_inspiration', 'martial_arts'):
+                parts.append(f'{_feature_label(fid)} {fobj["die"]}')
+            elif isinstance(fobj.get('uses'), int) and isinstance(pf.get('uses'), int) and fobj['uses'] > pf['uses']:
+                parts.append(f'{_feature_label(fid)} ({fobj["uses"]}/rest)')
+            elif isinstance(fobj.get('pool'), int) and isinstance(pf.get('pool'), int) and fobj['pool'] > pf['pool']:
+                unit = 'HP' if fid == 'lay_on_hands' else 'pts'
+                parts.append(f'{_feature_label(fid)} ({fobj["pool"]} {unit})')
+
+    sp_p = prev.get('spellcasting') or {}
+    sp_c = cur.get('spellcasting') or {}
+    sl_p, sl_c = _slot_map(sp_p), _slot_map(sp_c)
+    new_tiers = [k for k, v in sl_c.items() if k > 0 and v > 0 and sl_p.get(k, 0) == 0]
+    info_p = {s['id'] for s in (sp_p.get('spell_info') or []) if isinstance(s, dict) and 'id' in s}
+    new_spells = [s for s in (sp_c.get('spell_info') or []) if isinstance(s, dict) and s.get('id') not in info_p]
+    if new_tiers:
+        hi = max(new_tiers)
+        hi_names = [s['name'] for s in new_spells if int(s.get('level', 0)) == hi]
+        if hi_names:
+            shown = ', '.join(hi_names[:2]) + (f' +{len(hi_names) - 2}' if len(hi_names) > 2 else '')
+            parts.append(f'Level {hi} Spells ({shown})')
+        else:
+            parts.append(f'Level {hi} Spell Slots')
+    elif new_spells:
+        lvl_names = [s['name'] for s in new_spells if int(s.get('level', 0)) >= 1]
+        if lvl_names:
+            shown = ', '.join(lvl_names[:2])
+            parts.append(f'Spells: {shown}')
+
+    rp, rc = sp_p.get('resources') or {}, sp_c.get('resources') or {}
+    for rk, rv in rc.items():
+        if rk in ('holy_water', 'diamond', 'material'):
+            continue
+        if isinstance(rv, int) and rv > int(rp.get(rk, 0) or 0) and rk not in fp and rk not in fc:
+            parts.append(f'{_feature_label(rk)} ({rv})')
+    return ' · '.join(parts)
+
+
+@lru_cache(maxsize=1)
 def _hero_roster_view() -> list[dict[str, Any]]:
     out = []
     for base_id, class_label, figure in JOURNEY_HERO_SPECS:
         levels = []
         display_name = None
+        docs: dict[int, dict[str, Any]] = {}
         for lvl in range(MIN_LEVEL, MAX_LEVEL + 1):
             sid = hero_sheet_id(base_id, lvl)
             info = catalogue._hero_sheet(sid)
             doc = sandbox._read_srd_doc(sid)
+            docs[lvl] = doc
             display_name = display_name or info['name']
             levels.append({
                 'level': lvl,
                 'sheet_id': sid,
                 'max_hp': int(doc.get('max_hp') or 10),
                 'ac': int(doc.get('ac') or 10),
+                'speed': int(doc.get('speed') or 30),
+                'gain': '' if lvl == MIN_LEVEL else _describe_level_up(docs[lvl - 1], doc),
             })
         out.append({
             'id': base_id,
             'name': display_name or base_id.title(),
             'class_label': class_label,
             'figure': figure,
+            'summary': _hero_l1_summary(docs[MIN_LEVEL]),
             'levels': levels,
         })
     return out
@@ -277,11 +469,22 @@ def road_view() -> dict[str, Any]:
             }
         places_out.append(entry)
 
+    regions_out = []
+    for reg in data['regions']:
+        rid = reg['id']
+        reg_places = [p for p in data['places'] if p['land'] == rid]
+        start_node = reg.get('start_node') or (reg_places[0]['id'] if reg_places else '')
+        boss_node = reg.get('boss_node') or next((p['id'] for p in reg_places if p['kind'] == 'boss'), start_node)
+        r_copy = deepcopy(reg)
+        r_copy['start_node'] = start_node
+        r_copy['boss_node'] = boss_node
+        regions_out.append(r_copy)
+
     return {
         'version': data['raw']['version'],
         'title': data['raw']['title'],
         'heroes': _hero_roster_view(),
-        'regions': deepcopy(data['regions']),
+        'regions': regions_out,
         'shrines': deepcopy(data['shrines']),
         'places': places_out,
         'edges': deepcopy(data['edges']),

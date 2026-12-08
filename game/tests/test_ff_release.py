@@ -5,7 +5,7 @@ import struct
 
 import pytest
 
-from game.assets import PUBLIC_FILES, UI_FILES, audio_files, story_files
+from game.assets import PUBLIC_FILES, UI_FILES, audio_files, journey_files, story_files
 from game.release import make_ff_release as release
 from game.server import create_app
 from game.tools import asset_versions
@@ -18,7 +18,7 @@ def test_the_committed_page_passes_the_release_checks():
 def test_the_build_is_exactly_the_allowlist(tmp_path):
     dest = release.build(tmp_path / 'release')
     files = sorted(str(p.relative_to(dest)) for p in dest.rglob('*') if p.is_file())
-    expected = sorted({'index.html', 'RELEASE.json', *(n for n in PUBLIC_FILES if (release.STATIC / n).is_file()), *UI_FILES, *story_files(), *audio_files()})
+    expected = sorted({'index.html', 'RELEASE.json', *(n for n in PUBLIC_FILES if (release.STATIC / n).is_file()), *UI_FILES, *story_files(), *audio_files(), *journey_files()})
     assert files == expected
     licenses = (dest / 'licenses.html').read_text(encoding='utf-8')
     pack_word = 'quater' + 'nius'
@@ -29,6 +29,8 @@ def test_the_build_is_exactly_the_allowlist(tmp_path):
     for asset in ('style.css', 'sandbox.css', 'scene3d.js', 'app.js', 'story.js', 'sound.js', 'sandbox.js'):
         digest = release.sha256(dest / asset)[:12]
         assert f'./{asset}?v={digest}' in page, asset
+    # The Green Road is lazy-loaded only when opened, never statically linked in index.html
+    assert 'journey.js' not in page and 'journey.css' not in page
     for ui_asset in ('ui/glade-full.webp', 'ui/glade-portrait.webp', 'ui/cover-off-the-map.webp', 'ui/cover-twentyfive-words.webp'):
         digest = release.sha256(dest / ui_asset)[:12]
         assert f'./{ui_asset}?v={digest}' in page, ui_asset
@@ -63,10 +65,12 @@ def test_ui_files_are_served_bundled_and_guarded(monkeypatch, static_copy):
     notices = (release.STATIC / 'third-party-licenses.txt').read_text(encoding='utf-8')
     assert 'Almendra' in notices and 'Ana Sanfelippo' in notices and 'SIL OPEN FONT LICENSE Version 1.1' in notices
 
-    # Extra unlisted files in ui/ must be refused by release checks
+    # Extra unlisted files in ui/ and journey/ must be refused by release checks
     (static_copy / 'ui' / 'stray.webp').write_bytes(b'RIFF0000WEBP')
+    (static_copy / 'journey' / 'stray.webp').write_bytes(b'RIFF0000WEBP')
     problems = ' | '.join(release.check(static_copy))
     assert 'ui/ may only hold' in problems
+    assert 'journey/ may only hold' in problems
 
 
 @pytest.fixture
