@@ -399,6 +399,9 @@
     if (m) return { base: 'Preserve Life', noun: 'Healing', value: m[1] };
     m = label.match(/^Lay on Hands \((.+)\)$/);
     if (m) return { base: 'Lay on Hands', noun: 'Healing', value: m[1] };
+    if (action?.kind === 'sacred_weapon_attack') {
+      return { base: label, noun: 'Cost', value: isSacredWeaponCD(action) ? 'Channel Divinity' : '' };
+    }
     if (action?.spell === 'find_steed') {
       return { base: 'Find Steed', noun: 'Creature type', value: label.replace(/^Find Steed · /, '') };
     }
@@ -438,7 +441,8 @@
     return variants.includes(remembered) ? remembered : variants[0];
   }
   function variantText(noun, value) {
-    if (value === '') return noun === 'Use' ? 'Melee' : 'Standard';
+    if (value === '') return noun === 'Use' ? 'Melee' : noun === 'Cost' ? 'Normal attack' : 'Standard';
+    if (noun === 'Cost') return value;
     if (noun === 'Exchange') {
       return value.replace(/^create level (\d+) spell slot \((\d+) sorcery points\)$/i, 'Create a level $1 slot ($2 points)')
         .replace(/^convert level (\d+) spell slot to sorcery points$/i, 'Level $1 slot → points');
@@ -489,7 +493,32 @@
     }
     return true;
   }
-  const actions = () => Array.isArray(state?.actions) ? state.actions : [];
+  const isSacredWeaponCD = a => a?.kind === 'sacred_weapon_attack' && /channel divinity/i.test(String(a.cost || ''));
+  const isEnemyHealAction = (a, actor) => {
+    if (!a || !actor) return false;
+    const allyHeal = a.kind === 'lay_on_hands' || a.kind === 'steed_heal'
+      || a.spell === 'cure_wounds' || a.spell === 'healing_word'
+      || (a.kind === 'divine_spark' && (a.option === 'heal' || a.mode === 'heal'));
+    if (!allyHeal) return false;
+    const ids = Array.isArray(a.target_ids) && a.target_ids.length ? a.target_ids : (a.target_id != null ? [a.target_id] : []);
+    return ids.length > 0 && ids.some(id => {
+      const u = (state?.units || []).find(unit => unit.id === id);
+      return u && u.team !== actor.team;
+    });
+  };
+  const actions = () => {
+    if (!Array.isArray(state?.actions)) return [];
+    const actor = activeUnit();
+    const list = state.actions.filter(a => !isEnemyHealAction(a, actor));
+    if (!list.some(a => a.kind === 'sacred_weapon_attack')) return list;
+    // When Sacred Weapon is already active, keep the normal attack ahead of the Channel Divinity re-imbue.
+    return [...list].sort((a, b) => {
+      if (a.kind === 'sacred_weapon_attack' && b.kind === 'sacred_weapon_attack') {
+        return Number(isSacredWeaponCD(a)) - Number(isSacredWeaponCD(b));
+      }
+      return 0;
+    });
+  };
   const displayRound = () => (Number(state?.round) || 0) + 1;
 
   const GENERIC_DEFENSE = new Set(['dash', 'disengage', 'dodge', 'hide', 'ready', 'help', 'first_aid', 'shake_awake']);
@@ -623,7 +652,7 @@
   const isSplit = list => list.some(a => a.allocation);
   const isRayContinuation = () => actions().some(a => a.ray_number > 1);
   const HEAL_SPELLS = new Set(['healing_word', 'cure_wounds']);
-  const HEAL_KINDS = new Set(['second_wind', 'preserve_life']);
+  const HEAL_KINDS = new Set(['second_wind', 'preserve_life', 'lay_on_hands', 'steed_heal']);
   const isHealAction = a => Boolean(a) && (
     HEAL_SPELLS.has(a.spell)
     || HEAL_KINDS.has(a.kind)
@@ -2000,7 +2029,9 @@
         const on = landsAidSel.dmg.has(u.id);
         return `<button class="option-chip${on ? ' selected' : ''}" data-la-dmg="${escape(u.id)}" aria-pressed="${on}">${escape(u.name)}</button>`;
       }).join('');
-      const healRow = `<button class="option-chip${landsAidSel.heal === '' ? ' selected' : ''}" data-la-heal="" aria-pressed="${landsAidSel.heal === ''}">None</button>` + su.map(u => {
+      const actorTeam = activeUnit()?.team;
+      const healUnits = su.filter(u => !actorTeam || u.team === actorTeam);
+      const healRow = `<button class="option-chip${landsAidSel.heal === '' ? ' selected' : ''}" data-la-heal="" aria-pressed="${landsAidSel.heal === ''}">None</button>` + healUnits.map(u => {
         const on = landsAidSel.heal === u.id;
         return `<button class="option-chip${on ? ' selected' : ''}" data-la-heal="${escape(u.id)}" aria-pressed="${on}">${escape(u.name)} (${u.hp}/${u.max_hp})</button>`;
       }).join('');
@@ -6091,7 +6122,8 @@
     const lv = e.target.closest('[data-level]'), op = e.target.closest('[data-option]'), vr = e.target.closest('[data-variant]');
     const inc = e.target.closest('[data-alloc-inc]'), dec = e.target.closest('[data-alloc-dec]'), undo = e.target.closest('[data-alloc-undo]'), cf = e.target.closest('[data-alloc-confirm]');
     if (vr) {
-      selectedVariant = vr.dataset.variant; variantMemory.set(selectedGroup, selectedVariant);
+      selectedVariant = vr.dataset.variant;
+      if (selectedVariant !== 'Channel Divinity') variantMemory.set(selectedGroup, selectedVariant);
       allocation = new Map(); allocationOrder = []; landsAidSel = null; armed = null; preview = null; viewer?.clearHoverPreview?.(); render();
     } else if (lv) { selectedLevel = lv.dataset.level; allocation = new Map(); allocationOrder = []; armed = null; render(); }
     else if (op) { selectedOption = op.dataset.option; allocation = new Map(); allocationOrder = []; armed = null; render(); }
