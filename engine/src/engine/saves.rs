@@ -255,6 +255,7 @@ impl Fight {
     pub fn can_move_incapacitated(&self, u: usize) -> bool {
         let unit = &self.units[u];
         self.rule_version >= 37 && unit.conscious() && unit.incapacitated() && !unit.has(St::Paralyzed)
+            && !unit.druid_state.as_deref().is_some_and(|ds| ds.sleep_stage > 0)
             && !unit.is_grappled() && unit.riding.is_none() && !self.is_turned(u) && !self.is_lured(u)
             && !self.has_effect(u, EffKey::Commanded) && self.speed_of(u) > 0
     }
@@ -290,7 +291,8 @@ impl Fight {
     pub fn finish_if_needed(&mut self) -> bool {
         let mut teams = [false; 2];
         for u in &self.units {
-            if u.conscious() {
+            let active = if self.rule_version >= 37 { u.in_fight() } else { u.conscious() };
+            if active {
                 teams[u.team as usize] = true;
             }
         }
@@ -350,7 +352,8 @@ impl Fight {
     pub(super) fn battle_ends(&self) -> bool {
         let mut teams = [false; 2];
         for &u in &self.order {
-            if self.units[u].conscious() {
+            let active = if self.rule_version >= 37 { self.units[u].in_fight() } else { self.units[u].conscious() };
+            if active {
                 teams[self.units[u].team as usize] = true;
             }
         }
@@ -964,8 +967,10 @@ impl Fight {
         // the end of `Battle.commit`: Incapacitated breaks Concentration immediately
         // (SRD 5.2.1 pp. 363, 369), then pooled Concentration saves (rule 26),
         // then conditions whose source dropped or lapsed end.
-        if self.rule_version >= 37 { self.check_incapacitated_concentration_breaks(); }
-        self.flush_pending_concentration();
+        if self.pending_decision.is_none() {
+            if self.rule_version >= 37 { self.check_incapacitated_concentration_breaks(); }
+            self.flush_pending_concentration();
+        }
         if self.rule_version >= 37 && self.pending_decision.is_none() {
             let is_reaction = matches!(
                 act,

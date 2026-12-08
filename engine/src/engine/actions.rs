@@ -332,6 +332,11 @@ impl Fight {
                 if self.rule_version >= 37 && self.has_effect(i, EffKey::Commanded) {
                     st.push("commanded".to_string());
                 }
+                if self.rule_version >= 37
+                    && u.druid_state.as_deref().is_some_and(|ds| ds.sleep_stage > 0)
+                {
+                    st.push("sleep".to_string());
+                }
                 st.sort();
                 let mut bst = Vec::new();
                 if u.dodge {

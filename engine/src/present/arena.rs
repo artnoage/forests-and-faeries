@@ -1811,6 +1811,9 @@ impl WebArena {
                         || (was_turned && !f.is_turned(mover))
                         || f.units[mover].is_grappled()
                 };
+                if stop {
+                    self.fight.as_mut().unwrap().settle_stopped_mover(mover, &moves[..index]);
+                }
                 if self.fight.as_ref().unwrap().units[reactor].champion_movement > 0 {
                     let remaining = if stop {
                         Vec::new()
@@ -1896,6 +1899,7 @@ impl WebArena {
                 if ready_stopped {
                     {
                         let f = self.fight.as_mut().unwrap();
+                        f.settle_stopped_mover(mover, &moves[..=step_idx]);
                         if f.units[mover].unconscious() {
                             f.units[mover].movement = 0;
                         }
@@ -2117,6 +2121,7 @@ impl WebArena {
                 return;
             }
             if stop {
+                self.fight.as_mut().unwrap().settle_stopped_mover(mover, &moves[..index]);
                 moves.truncate(index);
                 break;
             }

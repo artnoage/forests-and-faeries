@@ -1333,8 +1333,10 @@ impl Fight {
                 self.dismiss_effect(u, prior);
             }
             self.r29_clear_concentration(u);
-            let obj = self.new_obj(c.spell, crate::effects::ObjKind::Spell, u, c.targets.clone(), true);
-            self.concentration_on(u, obj);
+            if c.spell != Sleep {
+                let obj = self.new_obj(c.spell, crate::effects::ObjKind::Spell, u, c.targets.clone(), true);
+                self.concentration_on(u, obj);
+            }
         }
         let dc = self.units[u].t.caster.as_ref().map_or(13, |sp| sp.dc);
         let _atk = self.units[u].t.caster.as_ref().map_or(5, |sp| sp.spell_attack);
@@ -1505,6 +1507,7 @@ impl Fight {
             Sleep => {
                 let center = c.point.unwrap_or(self.units[u].pos);
                 let targets = self.sleep_2024_area_targets(u, center);
+                let mut any_failed = false;
                 for t in targets {
                     if immune_to_sleep_2024_for_rule(&self.units[t].t, self.rule_version) {
                         if self.web_replay_version >= 40 {
@@ -1523,6 +1526,11 @@ impl Fight {
                             save_info, immune: false, afflicted: !passed, effect: "Incapacitated" });
                     }
                     if !passed {
+                        if !any_failed {
+                            any_failed = true;
+                            let obj = self.new_obj(Sleep, crate::effects::ObjKind::Spell, u, Vec::new(), true);
+                            self.concentration_on(u, obj);
+                        }
                         if !self.units[t].has(St::Incapacitated) {
                             self.units[t].statuses.push(St::Incapacitated);
                         }

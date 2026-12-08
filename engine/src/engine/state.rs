@@ -482,6 +482,11 @@ impl Unit {
     pub fn conscious(&self) -> bool {
         !self.dead() && !self.unconscious()
     }
+    /// Still active in combat: not dead, and either conscious or has HP > 0 (e.g. magically asleep).
+    #[inline]
+    pub fn in_fight(&self) -> bool {
+        !self.dead() && (self.conscious() || self.hp > 0)
+    }
     #[inline]
     pub fn prone(&self) -> bool {
         self.has(St::Prone)

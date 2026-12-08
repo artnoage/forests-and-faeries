@@ -2,7 +2,7 @@
 
 use crate::content::{Ability, ContentPool, Dmg, SpellId, TemplateRef};
 use crate::effects::{EffKey, ObjKind};
-use crate::engine::{Act, Fight, CURRENT_RULE_VERSION};
+use crate::engine::{Act, Fight, St, CURRENT_RULE_VERSION};
 use crate::map::Grid;
 use crate::reactions::ReactionPref;
 use crate::rule37::HuntersPrey;
@@ -888,4 +888,205 @@ fn playtest_r37_sacred_weapon_and_shillelagh_oa_options_and_radiant_blind_attack
     let opts_d = fd.oa_options_for_reactor(0, 1);
     let qs_oa = opts_d.iter().find(|o| o.id == format!("oa_atk:{qs}")).expect("quarterstaff OA");
     assert!(qs_oa.detail.contains("+7") && qs_oa.detail.contains("1d10+4 force"), "Shillelagh OA detail: {}", qs_oa.detail);
+}
+
+#[test]
+fn playtest_r37_sleep_does_not_end_battle_and_ai_kills_sleeper() {
+    let rows = [
+        "HHHHHHHHHH",
+        "H........H",
+        "H........H",
+        "H........H",
+        "H........H",
+        "HHHHHHHHHH",
+    ];
+    // 1. Sleeping monster at HP > 0 does NOT end battle; sleeping hero at HP > 0 does NOT end battle.
+    let mut f = fight_on(&rows, &["guy", "owlbear-1"], &[(2, 2), (6, 2)], 7);
+    f.units[1].add_status(St::Incapacitated);
+    f.units[1].add_status(St::Prone);
+    f.units[1].add_status(St::Unconscious);
+    f.druid_state_mut(1).sleep_stage = 2;
+    assert!(!f.units[1].conscious() && f.units[1].hp > 0 && f.units[1].in_fight());
+    assert!(!f.finish_if_needed(), "battle must not end when last monster is magically asleep at HP > 0");
+
+    // Hero side too: hero asleep at HP > 0 is not defeated.
+    let mut fh = fight_on(&rows, &["guy", "owlbear-1"], &[(2, 2), (6, 2)], 7);
+    fh.units[0].add_status(St::Unconscious);
+    fh.druid_state_mut(0).sleep_stage = 2;
+    assert!(!fh.finish_if_needed(), "battle must not end when last hero is magically asleep at HP > 0");
+
+    // 2. Native AI walks up and attacks the sleeping Owlbear instead of stalling.
+    let obs = f.observe_enemies(0);
+    assert!(obs.enemies.iter().any(|&(e, _, _)| e == 1), "native AI must observe sleeping enemy at HP > 0");
+    let mut f_nat = f.clone();
+    f_nat.max_rounds = 15;
+    let mut steps = 0;
+    while !f_nat.finish_if_needed() && steps < 200 {
+        let (actor, ready) = f_nat.open_turn_step();
+        if ready {
+            for _ in 0..8 {
+                let Some(act) = f_nat.move_for(actor) else { break };
+                f_nat.execute_action_inner(actor, &act);
+                if f_nat.finish_if_needed() { break; }
+            }
+        }
+        if !f_nat.finished {
+            f_nat.end_and_next_turn();
+        }
+        steps += 1;
+    }
+    assert!(f_nat.finished && f_nat.units[1].hp < f_nat.units[1].t.max_hp, "native AI must wake/fight sleeping owlbear");
+
+    // 3. Tactical AI walks up and attacks the sleeping Owlbear instead of stalling.
+    let mut f_tact = f.clone();
+    f_tact.units[0].action = 1;
+    f_tact.units[0].movement = 30;
+    let mut cands = f_tact.available_moves(0);
+    cands.push(Act::EndTurn);
+    let idx = crate::tactical_ai::choose(&f_tact, 0, &cands, crate::tactical_ai::TacticalProfile::Standard, 1);
+    assert!(
+        matches!(&cands[idx], Act::Move(p) if p.last().is_some_and(|&(x, _)| x > 2)),
+        "tactical AI must advance toward sleeping owlbear, got {:?}",
+        cands[idx]
+    );
+}
+
+#[test]
+fn playtest_r37_turned_oa_stop_never_stacks_on_occupied_square() {
+    let rows = [
+        "HHHHHHHHHH",
+        "H........H",
+        "H........H",
+        "H........H",
+        "H........H",
+        "H........H",
+        "H........H",
+        "H........H",
+        "H........H",
+        "H........H",
+        "HHHHHHHHHH",
+    ];
+    // Chruna (10-ft Halberd) at (3, 6), Skeleton 3 at (1, 8), Turned Skeleton 7 fleeing (1,6)->(1,9).
+    let path = vec![(1, 6), (1, 7), (1, 8), (1, 9)];
+    let mut ran_stop = false;
+    for seed in 1u64..40 {
+        let mut fc = fight_on(&rows, &["chruna_l5", "skeleton-3", "skeleton-7"], &[(3, 6), (1, 8), (1, 6)], seed);
+        fc.units[0].reaction = 1;
+        fc.units[0].reckless = true;
+        fc.units[2].movement = 30;
+        fc.units[2].hp = 30;
+        fc.units[2].turned_by.push((0, 9999, true));
+        fc.units[2].add_status(St::Frightened);
+        fc.units[2].add_status(St::Incapacitated);
+        fc.execute_action_inner(2, &Act::Move(path.clone()));
+        if !fc.is_turned(2) && !fc.units[2].dead() {
+            ran_stop = true;
+            assert_eq!(fc.units[1].pos, (1, 8), "Skeleton 3 stays on (1, 8)");
+            assert_ne!(fc.units[2].pos, (1, 8), "Skeleton 7 must never stop stacked on Skeleton 3's square (1, 8)");
+            assert_eq!(fc.units[2].pos, (1, 7), "Skeleton 7 settles back on last unoccupied square (1, 7)");
+            break;
+        }
+    }
+    assert!(ran_stop, "expected at least one seed where Chruna's OA hit and broke Turn Undead");
+}
+
+#[test]
+fn playtest_r37_cutting_words_blocked_against_vanished_invisible_attacker() {
+    let rows = [
+        "HHHHHHHHHH",
+        "H........H",
+        "H........H",
+        "H........H",
+        "HHHHHHHHHH",
+    ];
+    // Try across seeds until the invisible wisp hits Vesper within Cutting Words range (total in [AC, AC+8)).
+    let mut saw_hit = false;
+    for seed in 1u64..60 {
+        let mut fc = fight_on(&rows, &["vesper_l5", "will_o_wisp-1"], &[(2, 2), (3, 2)], seed);
+        fc.web_human_reactions = true;
+        fc.units[0].reaction_pref = ReactionPref::Ask;
+        fc.units[0].reaction = 1;
+        fc.units[0].bardic_inspiration_count = 3;
+        fc.units[1].bonus = 1;
+        fc.units[1].action = 1;
+        fc.execute_action_inner(1, &Act::NpcVanish);
+        assert!(fc.units[1].invisible() && !fc.can_see(0, 1));
+        fc.execute_action_inner(1, &Act::Attack { atk: 0, target: 0, reaction: false });
+        if let Some(pd) = &fc.pending_decision {
+            assert_ne!(
+                pd.window_key, "cutting_words_attack",
+                "seed {seed}: Cutting Words must NOT prompt on an unseen invisible attacker's attack roll"
+            );
+        }
+        if fc.units[0].hp < fc.units[0].t.max_hp || fc.pending_decision.as_ref().is_some_and(|d| d.window_key == "cutting_words_damage") {
+            saw_hit = true;
+            assert!(!fc.units[1].invisible(), "Vanish must still end immediately after the attack roll");
+            break;
+        }
+    }
+    assert!(saw_hit, "expected at least one hit from Will-o'-Wisp Shock");
+}
+
+#[test]
+fn playtest_r37_steed_inherits_owner_reaction_pref_and_prompts_on_oa() {
+    let rows = [
+        "HHHHHHHHHH",
+        "H........H",
+        "H........H",
+        "H........H",
+        "HHHHHHHHHH",
+    ];
+    let mut f = fight_on(&rows, &["sera_l5", "zombie-1"], &[(2, 2), (5, 2)], 5);
+    f.web_human_reactions = true;
+    f.units[0].reaction_pref = ReactionPref::Ask;
+    f.units[0].action = 1;
+    f.do_find_steed(0, crate::steed::SteedType::Celestial, (3, 1), 2, true);
+    assert_eq!(f.units.len(), 3, "Find Steed must spawn the steed");
+    let steed = 2;
+    assert_eq!(f.units[steed].reaction_pref, ReactionPref::Ask, "Steed must inherit owner's Ask reaction_pref");
+    assert_eq!(f.effective_reaction_pref(steed), ReactionPref::Ask);
+
+    // Turned Zombie 1 leaves the Steed's reach -> must open OA prompt instead of auto-attacking and waking it!
+    f.units[1].turned_by.push((0, 9999, true));
+    f.units[1].movement = 20;
+    f.execute_action_inner(1, &Act::Move(vec![(5, 2), (6, 2), (7, 2)]));
+    let pd = f.pending_decision.as_ref().expect("Steed OA must prompt in Ask mode");
+    assert_eq!(pd.window_key, "oa");
+    assert_eq!(pd.actor, steed);
+    assert!(f.is_turned(1), "Zombie must still be Turned while OA prompt awaits player's choice");
+}
+
+#[test]
+fn playtest_r37_hellish_rebuke_does_not_roll_concentration_before_prompt() {
+    let rows = [
+        "HHHHHHHHHH",
+        "H........H",
+        "H........H",
+        "H........H",
+        "HHHHHHHHHH",
+    ];
+    let mut prompted = false;
+    for seed in 1u64..40 {
+        let mut fc = fight_on(&rows, &["cassian_l5", "zombie-1"], &[(2, 2), (3, 2)], seed);
+        fc.web_human_reactions = true;
+        fc.web_events = Some(Vec::new());
+        fc.web_replay_version = 40;
+        fc.units[0].reaction_pref = ReactionPref::Ask;
+        fc.units[0].reaction = 1;
+        let hex_obj = fc.new_obj(SpellId::Hex, ObjKind::Spell, 0, vec![1], true);
+        fc.concentration_on(0, hex_obj);
+        fc.units[1].action = 1;
+        fc.execute_action_inner(1, &Act::Attack { atk: 0, target: 0, reaction: false });
+        if fc.pending_decision.as_ref().is_some_and(|d| d.window_key == "hellish_rebuke") {
+            prompted = true;
+            let evs = fc.take_web_events();
+            assert!(
+                !evs.iter().any(|e| matches!(e, WebEv::ConcentrationSave { .. })),
+                "seed {seed}: Concentration save must NOT be rolled/emitted while Hellish Rebuke prompt is still pending: {evs:?}"
+            );
+            assert!(!fc.pending_concentration.is_empty(), "pooled concentration damage must stay queued until after Hellish Rebuke");
+            break;
+        }
+    }
+    assert!(prompted, "expected Zombie Slam hit to open Hellish Rebuke prompt");
 }

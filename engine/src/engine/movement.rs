@@ -501,10 +501,40 @@ impl Fight {
         }
         self.note_noise(reactor);
         // the opportunity attack's own `Battle.commit`
-        if self.rule_version >= 37 { self.check_incapacitated_concentration_breaks(); }
-        self.flush_pending_concentration();
+        if self.pending_decision.is_none() {
+            if self.rule_version >= 37 { self.check_incapacitated_concentration_breaks(); }
+            self.flush_pending_concentration();
+        }
         if self.rule_version >= 37 { self.check_wild_shape_incapacitated_reverts(); }
         self.expire_timed_conditions();
+    }
+
+    /// If `mover` stopped mid-path (e.g. an OA broke Turn Undead, grappled, or knocked prone)
+    /// while transiently passing through another living creature's space (SRD 5.2.1 p. 14:
+    /// "You can't willingly end a move in a space occupied by another creature"), step back
+    /// to the last unoccupied placeable square along `prefix`.
+    pub(crate) fn settle_stopped_mover(&mut self, mover: usize, prefix: &[Pos]) {
+        if self.rule_version < 37 || self.units[mover].dead() {
+            return;
+        }
+        let cur = self.units[mover].pos;
+        let stacked = self.unit_cells(mover).into_iter().any(|cell| {
+            self.units.iter().enumerate().any(|(i, other)| {
+                i != mover
+                    && !other.dead()
+                    && other.riding != Some(mover)
+                    && self.units[mover].riding != Some(i)
+                    && self.unit_occupies(i, cell)
+            })
+        });
+        if stacked || !self.placeable(mover, cur) {
+            for &back in prefix.iter().rev().skip(1) {
+                if self.placeable(mover, back) {
+                    self.move_to(mover, back);
+                    return;
+                }
+            }
+        }
     }
 
     /// `MoveAction.check_opportunity_attacks`.
@@ -535,12 +565,19 @@ impl Fight {
                 }
             }
             if !self.units[mover].conscious() {
+                self.settle_stopped_mover(mover, &moves[..index]);
                 return original;
             }
             if self.units[mover].prone() && (!was_prone || !self.creature_space_rules) {
+                self.settle_stopped_mover(mover, &moves[..index]);
                 return original;
             }
             if was_turned && !self.is_turned(mover) {
+                self.settle_stopped_mover(mover, &moves[..index]);
+                return original;
+            }
+            if self.rule_version >= 37 && self.units[mover].is_grappled() {
+                self.settle_stopped_mover(mover, &moves[..index]);
                 return original;
             }
         }
@@ -564,6 +601,7 @@ impl Fight {
                 self.commit_move_prefix(mover, moves[cursor..index].to_vec(), true);
                 cursor = index - 1;
             }
+            let was_turned = self.rule_version >= 37 && self.is_turned(mover);
             let pref = self.effective_reaction_pref(reactor);
             if pref == crate::reactions::ReactionPref::Never {
                 continue;
@@ -624,7 +662,12 @@ impl Fight {
                     return;
                 }
             }
-            if !self.units[mover].conscious() || self.units[mover].prone() || self.units[mover].is_grappled() {
+            if !self.units[mover].conscious()
+                || self.units[mover].prone()
+                || self.units[mover].is_grappled()
+                || (was_turned && !self.is_turned(mover))
+            {
+                self.settle_stopped_mover(mover, &moves[..index.min(moves.len())]);
                 return;
             }
         }

@@ -1325,7 +1325,8 @@ impl Fight {
                     || (was_turned && !self.is_turned(mover))
                     || self.units[mover].is_grappled();
                 if stopped {
-                    // Mover stays at provoking square; remaining reactors are skipped and never asked!
+                    self.settle_stopped_mover(mover, &path[..step_index.min(path.len())]);
+                    // Mover stays at last legal square; remaining reactors are skipped and never asked!
                     return Ok(!is_decline);
                 }
                 if self.pending_decision.is_some() {

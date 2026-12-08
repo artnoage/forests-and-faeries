@@ -119,6 +119,7 @@ impl Fight {
         let mut unit = Unit::from_template(id, pos, tid, TemplateRef::from_arc(Arc::new(template)), self.grid.cells());
         unit.team = self.units[caster].team;
         unit.initiative = self.units[caster].initiative;
+        unit.reaction_pref = self.units[caster].reaction_pref;
         unit.steed = Some(SteedState {
             owner: caster, kind, level, bonus_used: false, dismissed: false, controlled_turn: None,
         });

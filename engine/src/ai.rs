@@ -182,7 +182,8 @@ impl Fight {
             }
             // no target and `action.target` None: the square is not part of
             // the key (blind variants of one weapon keep their build order)
-            Act::BlindAttack { atk, .. } => {
+            Act::BlindAttack { atk, .. } | Act::SacredBlindAttack { atk, .. } => {
+                k.kind = "attack";
                 let def = &self.units[src].t.attacks[*atk];
                 k.weapon = def.name;
                 k.thrown = def.thrown;
@@ -322,7 +323,8 @@ impl Fight {
                 if o == u || !self.can_see(u, o) {
                     continue;
                 }
-                if !self.units[o].conscious() || !self.opposing(u, o) {
+                let active = if self.rule_version >= 37 { self.units[o].in_fight() } else { self.units[o].conscious() };
+                if !active || !self.opposing(u, o) {
                     continue;
                 }
                 let opos = self.units[o].pos;
@@ -347,7 +349,8 @@ impl Fight {
                 if enemies.iter().any(|(e, _, _)| *e == k) {
                     continue;
                 }
-                let gone = self.units[k].dead() || (!self.units[k].conscious() && self.can_see(u, k));
+                let active = if self.rule_version >= 37 { self.units[k].in_fight() } else { self.units[k].conscious() };
+                let gone = self.units[k].dead() || (!active && self.can_see(u, k));
                 if gone || self.sees_lit_square(u, last_loc) {
                     drop_known.push(k);
                     drop_inv.push(last_loc);
@@ -388,7 +391,7 @@ impl Fight {
                 let mut heard_now: Vec<(usize, Pos)> = Vec::new();
                 for &(enemy, pos) in &entries[..n_heard] {
                     if enemies.iter().any(|(e, _, _)| *e == enemy)
-                        || !self.units[enemy].conscious()
+                        || !self.units[enemy].in_fight()
                         || !self.opposing(u, enemy)
                     {
                         continue;
@@ -532,7 +535,8 @@ impl Fight {
             if o == u || !self.can_see(u, o) {
                 continue;
             }
-            if !self.units[o].conscious() || !self.opposing(u, o) {
+            let active = if self.rule_version >= 37 { self.units[o].in_fight() } else { self.units[o].conscious() };
+            if !active || !self.opposing(u, o) {
                 continue;
             }
             let opos = self.units[o].pos;
@@ -600,6 +604,9 @@ impl Fight {
                 seen.push(square);
                 if self.can_blind_attack_from_unit(u, square, def.range_max) {
                     out.push(Act::BlindAttack { atk: ai, square, heard });
+                    if self.rule_version >= 37 {
+                        self.r34_sacred_blind_attack_candidates(u, ai, square, out);
+                    }
                 }
             }
         }
@@ -1520,6 +1527,7 @@ impl Fight {
                 },
                 Act::StunningStrikeChoice => 2.5,
                 Act::BlindAttack { atk, heard, .. } => self.ai_blind_value(u, *atk, *heard),
+                Act::SacredBlindAttack { atk, .. } => self.ai_blind_value(u, *atk, true),
                 Act::Move(path) if pursuit && !path.last().is_some_and(|p| closes_distance(*p)) => SKIP_NATIVE,
                 Act::Move(path) if self.rule_version >= 37 && pursuit && path.last().is_some_and(|p| self.units[u].trail.contains(p)) => SKIP_NATIVE,
                 Act::Move(path) => {
@@ -1679,7 +1687,7 @@ impl Fight {
                     let enemies: Vec<usize> = self
                         .opponents_of(u)
                         .into_iter()
-                        .filter(|&e| self.units[e].conscious())
+                        .filter(|&e| if self.rule_version >= 37 { self.units[e].in_fight() } else { self.units[e].conscious() })
                         .collect();
                     if enemies.is_empty() {
                         -1.0

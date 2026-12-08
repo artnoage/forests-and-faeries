@@ -617,7 +617,9 @@ impl Fight {
             if self.web_events.is_some() {
                 atk_roll_fmt = Some(crate::web_events::fmt_d20_roll(dv, mode, mod_val, bless) + &reasons);
             }
-            self.resolve_trigger(src, HookEv::AttackResolved);
+            if self.rule_version < 37 {
+                self.resolve_trigger(src, HookEv::AttackResolved);
+            }
             // the target's attack-roll reactions (`npc_reactions`: Redirect
             // Attack): the roll stands, the target may change
             if let Some(ally) = self.redirect_window(src, tgt, face, total, true, self.units[src].pos) {
@@ -685,6 +687,9 @@ impl Fight {
                     }
                     crate::reactions::CuttingWordsOutcome::None => {}
                 }
+            }
+            if self.rule_version >= 37 {
+                self.resolve_trigger(src, HookEv::AttackResolved);
             }
             if blind_occupant == Some(tgt) {
                 blind_roll_fmt = atk_roll_fmt.clone();

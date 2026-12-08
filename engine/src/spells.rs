@@ -811,7 +811,9 @@ impl Fight {
         self.last_attack_target = Some(t);
         self.r37_note_attacked(caster, t);
         let ac = self.attack_ac(Some(caster), origin, t);
-        self.resolve_trigger(caster, HookEv::AttackResolved);
+        if self.rule_version < 37 {
+            self.resolve_trigger(caster, HookEv::AttackResolved);
+        }
         let items = self.resolve_trigger(t, HookEv::AfterAttackRollTarget);
         let nat20 = face == 20 && mode != RollMode::Disadvantage || (mode == RollMode::Disadvantage && face == 20);
         let nat1 = face == 1;
@@ -862,6 +864,9 @@ impl Fight {
                 }
                 crate::reactions::CuttingWordsOutcome::None => {}
             }
+        }
+        if self.rule_version >= 37 {
+            self.resolve_trigger(caster, HookEv::AttackResolved);
         }
         self.describe_attack_cover(&mut atk_fmt, t, ac, shield_cast.is_some());
         if let Some((slot_level, total, ac)) = shield_cast {

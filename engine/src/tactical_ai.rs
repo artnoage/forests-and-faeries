@@ -1932,7 +1932,7 @@ impl<'a> View<'a> {
     fn min_enemy_dist(&self, pos: Pos) -> i32 {
         self.known_enemies
             .iter()
-            .filter(|&&e| self.f.units[e].hp > 0 && self.f.units[e].conscious())
+            .filter(|&&e| self.f.units[e].hp > 0 && (self.f.units[e].conscious() || self.all_enemies_cc))
             .map(|&e| self.f.dist_at(self.actor, pos, e))
             .min()
             .unwrap_or(99)
@@ -2040,7 +2040,7 @@ impl<'a> View<'a> {
         let mut has_standing_known = false;
         for &e in &self.known_enemies {
             let eu = &self.f.units[e];
-            if eu.hp > 0 && eu.conscious() && (self.all_enemies_cc || !is_soft_cc(self.f, e)) {
+            if eu.hp > 0 && (eu.conscious() || self.all_enemies_cc) && (self.all_enemies_cc || !is_soft_cc(self.f, e)) {
                 has_standing_known = true;
                 let loe = self.f.grid.line_of_effect(pos, eu.pos);
                 if loe {
@@ -2062,7 +2062,7 @@ impl<'a> View<'a> {
         // If NOT (e.g. just Dashed to go around a wall), never reward staying out of LOE!
         let has_loe_from_start = self.known_enemies.iter().any(|&e| {
             let eu = &self.f.units[e];
-            eu.hp > 0 && eu.conscious() && (self.all_enemies_cc || !is_soft_cc(self.f, e)) && self.f.grid.line_of_effect(u.pos, eu.pos)
+            eu.hp > 0 && (eu.conscious() || self.all_enemies_cc) && (self.all_enemies_cc || !is_soft_cc(self.f, e)) && self.f.grid.line_of_effect(u.pos, eu.pos)
         });
         if ranged_threats > 0 {
             if !can_act && has_loe_from_start && full_blocked_ranged == ranged_threats {
@@ -2741,7 +2741,7 @@ impl<'a> View<'a> {
                 let range_sq = (self.preferred_range_ft / 5).max(1);
                 let any_loe_now = self.known_enemies.iter().any(|&e| {
                     let eu = &self.f.units[e];
-                    eu.hp > 0 && eu.conscious() && self.f.grid.line_of_effect(u.pos, eu.pos)
+                    eu.hp > 0 && (eu.conscious() || self.all_enemies_cc) && self.f.grid.line_of_effect(u.pos, eu.pos)
                 });
                 let offense_thresh = if self.has_active_hazards { 0.40 } else { 2.0 };
                 let no_action_now = self.best_now_action < offense_thresh && !self.reachable_offense_exists;
