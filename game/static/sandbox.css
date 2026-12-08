@@ -1,0 +1,2311 @@
+/* Forests and Faeries — Sandbox Craftsman's Table
+ * Shares colour & typography tokens with style.css. Scoped to #sandbox-step.
+ * Strict CSP: zero inline styles, zero external URLs. */
+
+.sandbox-step {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--wood-ink);
+  color: var(--vellum);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.sandbox-step *,
+.sandbox-step *::before,
+.sandbox-step *::after {
+  box-sizing: border-box;
+}
+
+.sandbox-step button,
+.sandbox-step input,
+.sandbox-step select {
+  font-family: inherit;
+  color: inherit;
+}
+
+.sandbox-step :is(button, a, input, select, [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--gold-sun);
+  outline-offset: 2px;
+}
+
+.sandbox-step .ico {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.sandbox-step .ico-sm {
+  width: 16px;
+  height: 16px;
+}
+
+.sandbox-step .ico-xs {
+  width: 13px;
+  height: 13px;
+}
+
+/* ==========================================================================
+   ATMOSPHERIC BACKDROP (faint glade behind gallery & shared arrival view)
+   ========================================================================== */
+
+.sandbox-step .table-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.sandbox-step .table-backdrop-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.40) saturate(0.82) blur(3px);
+  transform: scale(1.04);
+}
+
+.sandbox-step .table-backdrop-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 76% 62% at 54% 26%, rgba(16, 30, 22, 0.44) 0%, rgba(7, 14, 10, 0.86) 78%),
+    linear-gradient(180deg, rgba(7, 14, 10, 0.60) 0%, rgba(6, 12, 9, 0.88) 100%);
+}
+
+.sandbox-step[data-mode="editor"] .table-backdrop {
+  display: none;
+}
+
+/* ==========================================================================
+   SHARED BUTTONS & CHROME
+   ========================================================================== */
+
+.sandbox-step .bar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 13px;
+  border-radius: 7px;
+  background: rgba(247, 239, 224, 0.06);
+  border: 1px solid var(--hairline);
+  color: var(--vellum);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.sandbox-step .bar-btn:hover {
+  background: rgba(243, 208, 120, 0.14);
+  border-color: var(--gold-sun);
+  color: var(--gold-bright);
+}
+
+.sandbox-step .bar-btn[aria-pressed="true"] {
+  background: rgba(243, 208, 120, 0.20);
+  border-color: var(--gold-sun);
+  color: var(--gold-bright);
+}
+
+.sandbox-step .bar-btn-icon {
+  width: 40px;
+  padding: 0;
+}
+
+.sandbox-step .gold-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 7px;
+  border: 1px solid #fbe3a1;
+  background: linear-gradient(108deg, #f6d784 0%, #dfa94a 58%, #ca8d30 100%);
+  color: var(--ink-dark);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 250, 232, 0.62);
+  transition: transform 0.16s var(--ease-out), filter 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sandbox-step .gold-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(235, 190, 96, 0.32), inset 0 1px 0 rgba(255, 252, 238, 0.8);
+}
+
+.sandbox-step .gold-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.sandbox-step .gold-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.sandbox-step .gold-btn-play {
+  min-height: 40px;
+  padding: 0 16px;
+}
+
+.sandbox-step .play-label-short {
+  display: none;
+}
+
+.sandbox-step .ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 15px;
+  border-radius: 7px;
+  border: 1px solid var(--hairline);
+  background: rgba(247, 239, 224, 0.05);
+  color: var(--vellum);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.sandbox-step .ghost-btn:hover {
+  background: rgba(243, 208, 120, 0.13);
+  border-color: var(--gold-sun);
+  color: var(--gold-bright);
+}
+
+.sandbox-step .sb-icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--vellum-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.sandbox-step .sb-icon-btn:hover {
+  background: rgba(247, 239, 224, 0.08);
+  border-color: var(--hairline);
+  color: var(--vellum);
+}
+
+.sandbox-step .wm-mini {
+  width: 168px;
+  height: auto;
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 2px 6px rgba(4, 10, 6, 0.85));
+}
+
+.sandbox-step .wm-glyph-mini {
+  fill: url(#wm-gold-fill);
+  stroke: #241504;
+  stroke-width: 16;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+}
+
+/* ==========================================================================
+   VIEW 1: DIORAMA GALLERY
+   Complete 3D boards (never cropped), theme-matched dark backgrounds,
+   one gold button per screen (only hovered/focused card turns gold!),
+   plus blueprint "Start from nothing" card & "Your maps".
+   ========================================================================== */
+
+.sandbox-step .gallery-view {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: clamp(18px, 2.6vh, 28px) clamp(18px, 4vw, 52px) 44px;
+}
+
+.sandbox-step .gallery-inner {
+  width: min(1320px, 100%);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.sandbox-step .gallery-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.sandbox-step .gallery-head-left {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.sandbox-step .brand-heading-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sandbox-step .gallery-head-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.sandbox-step .gallery-head-tagline {
+  margin: 0;
+  font-size: 14px;
+  color: var(--vellum-soft);
+}
+
+.sandbox-step .shared-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--danger-bg);
+  border: 1px solid rgba(228, 116, 98, 0.45);
+  color: #ffdcd6;
+  font-size: 13.5px;
+}
+
+.sandbox-step .gallery-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sandbox-step .gallery-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sandbox-step .gallery-section-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--vellum);
+}
+
+.sandbox-step .gallery-section-note {
+  font-size: 12.5px;
+  color: var(--vellum-muted);
+}
+
+.sandbox-step .diorama-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.sandbox-step .diorama-card {
+  --card-bg: #0c120f;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--card-bg);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.48), inset 0 0 0 1px rgba(247, 239, 224, 0.10);
+  transition: transform 0.24s var(--ease-out), box-shadow 0.24s var(--ease-out);
+}
+
+.sandbox-step .diorama-card[data-theme="woodland"] { --card-bg: #08150e; }
+.sandbox-step .diorama-card[data-theme="catacombs"] { --card-bg: #0c110f; }
+.sandbox-step .diorama-card[data-theme="crucible"] { --card-bg: #150a09; }
+.sandbox-step .diorama-card[data-theme="sanctum"] { --card-bg: #0a0915; }
+.sandbox-step .diorama-card[data-theme="caverns"] { --card-bg: #08121a; }
+.sandbox-step .diorama-card[data-theme="reliquary"] { --card-bg: #0c0d16; }
+.sandbox-step .diorama-card[data-theme="forged_hall"] { --card-bg: #0d1114; }
+.sandbox-step .diorama-card[data-theme="ossuary"] { --card-bg: #0c1013; }
+
+.sandbox-step .diorama-card:hover,
+.sandbox-step .diorama-card:focus-within {
+  transform: translateY(-4px);
+  box-shadow: 0 22px 44px rgba(0, 0, 0, 0.64), inset 0 0 0 1px rgba(243, 208, 120, 0.36);
+}
+
+.sandbox-step .diorama-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: var(--card-bg);
+  padding: 24px 10px 6px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sandbox-step .diorama-img,
+.sandbox-step .diorama-thumb-canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.sandbox-step .diorama-img {
+  transition: transform 0.55s var(--ease-out);
+}
+
+.sandbox-step .diorama-card:hover .diorama-img {
+  transform: scale(1.03);
+}
+
+.sandbox-step .diorama-stage-fade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 68%, var(--card-bg) 100%);
+  pointer-events: none;
+}
+
+.sandbox-step .diorama-badges {
+  position: absolute;
+  top: 9px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.sandbox-step .diorama-theme-tag,
+.sandbox-step .diorama-size-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--vellum-muted);
+}
+
+.sandbox-step .diorama-theme-tag {
+  color: var(--gold-leaf);
+}
+
+.sandbox-step .diorama-body {
+  padding: 6px 16px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1 1 auto;
+  background: var(--card-bg);
+}
+
+.sandbox-step .diorama-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.18;
+  color: var(--vellum);
+}
+
+.sandbox-step .diorama-story {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.44;
+  color: var(--vellum-soft);
+  flex: 1 1 auto;
+}
+
+.sandbox-step .diorama-actions {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* Quiet by default; ONLY hovered/focused card turns its Play button gold! */
+.sandbox-step .diorama-play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 7px;
+  border: 1px solid rgba(243, 208, 120, 0.34);
+  background: rgba(243, 208, 120, 0.10);
+  color: var(--gold-bright);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.sandbox-step .diorama-card:hover .diorama-play-btn,
+.sandbox-step .diorama-card:focus-within .diorama-play-btn {
+  border-color: #fbe3a1;
+  background: linear-gradient(108deg, #f6d784 0%, #dfa94a 58%, #ca8d30 100%);
+  color: var(--ink-dark);
+  box-shadow: 0 6px 18px rgba(235, 190, 96, 0.28), inset 0 1px 0 rgba(255, 250, 232, 0.65);
+}
+
+.sandbox-step .diorama-remix-btn {
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+/* Blueprint "Start from nothing" card inside the gallery grid */
+.sandbox-step .blueprint-card {
+  --card-bg: #0c171b;
+  background: linear-gradient(180deg, rgba(16, 33, 40, 0.92) 0%, rgba(10, 22, 26, 0.98) 100%);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.48), inset 0 0 0 1px rgba(154, 202, 214, 0.22);
+}
+
+.sandbox-step .blueprint-stage {
+  background-color: #0e1e24;
+  background-image:
+    linear-gradient(rgba(154, 208, 224, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(154, 208, 224, 0.08) 1px, transparent 1px),
+    linear-gradient(rgba(154, 208, 224, 0.16) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(154, 208, 224, 0.16) 1px, transparent 1px);
+  background-size: 18px 18px, 18px 18px, 90px 90px, 90px 90px;
+  color: #b7e2ec;
+}
+
+.sandbox-step .blueprint-emblem {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 1px dashed rgba(183, 226, 236, 0.42);
+  background: rgba(11, 24, 29, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gold-sun);
+  transition: transform 0.35s var(--ease-out), border-color 0.2s ease;
+}
+
+.sandbox-step .blueprint-emblem .ico {
+  width: 40px;
+  height: 40px;
+}
+
+.sandbox-step .blueprint-card:hover .blueprint-emblem {
+  transform: scale(1.07);
+  border-color: var(--gold-sun);
+}
+
+.sandbox-step .blueprint-body {
+  background: transparent;
+}
+
+.sandbox-step .blueprint-btn {
+  width: 100%;
+  margin-top: 10px;
+}
+
+/* Your maps grid */
+.sandbox-step .your-maps-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.sandbox-step .your-maps-empty {
+  grid-column: 1 / -1;
+  padding: 18px 20px;
+  border-radius: 10px;
+  border: 1px dashed rgba(247, 239, 224, 0.18);
+  background: rgba(11, 20, 15, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  color: var(--vellum-soft);
+}
+
+.sandbox-step .saved-map-meta {
+  font-size: 12px;
+  color: var(--vellum-muted);
+}
+
+.sandbox-step .saved-map-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.sandbox-step .saved-map-actions .diorama-play-btn,
+.sandbox-step .saved-map-actions .diorama-remix-btn {
+  flex: 1 1 auto;
+}
+
+/* ==========================================================================
+   VIEW 2: CRAFTSMAN'S TABLE EDITOR
+   ========================================================================== */
+
+.sandbox-step .editor-view {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--wood-ink);
+  overflow: hidden;
+}
+
+.sandbox-step .editor-bar {
+  flex: 0 0 54px;
+  height: 54px;
+  padding: 0 12px;
+  background: rgba(10, 19, 14, 0.96);
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  z-index: 30;
+}
+
+.sandbox-step .editor-bar-left,
+.sandbox-step .editor-bar-center,
+.sandbox-step .editor-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sandbox-step .editor-bar-left {
+  flex: 1 1 220px;
+}
+
+.sandbox-step .editor-bar-center,
+.sandbox-step .editor-bar-right {
+  flex: 0 0 auto;
+}
+
+.sandbox-step .title-field-wrap {
+  min-width: 140px;
+  max-width: 320px;
+  flex: 1 1 180px;
+}
+
+.sandbox-step .map-name-input {
+  width: 100%;
+  min-height: 38px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--vellum);
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.sandbox-step .map-name-input:hover {
+  background: rgba(247, 239, 224, 0.05);
+  border-color: var(--hairline);
+}
+
+.sandbox-step .map-name-input:focus {
+  background: rgba(18, 33, 25, 0.92);
+  border-color: var(--gold-sun);
+}
+
+.sandbox-step .autosave-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--vellum-muted);
+  white-space: nowrap;
+}
+
+.sandbox-step .autosave-pill.is-saving {
+  color: var(--gold-sun);
+}
+
+.sandbox-step .readiness-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: rgba(135, 203, 164, 0.12);
+  border: 1px solid rgba(135, 203, 164, 0.34);
+  color: var(--sage);
+}
+
+.sandbox-step .readiness-pill.is-needs {
+  background: rgba(243, 208, 120, 0.12);
+  border-color: rgba(243, 208, 120, 0.38);
+  color: var(--gold-sun);
+}
+
+.sandbox-step .readiness-pill.diff-hard {
+  background: rgba(232, 148, 88, 0.14);
+  border-color: rgba(232, 148, 88, 0.42);
+  color: #f7c399;
+}
+
+.sandbox-step .readiness-pill.diff-deadly {
+  background: rgba(228, 116, 98, 0.16);
+  border-color: rgba(228, 116, 98, 0.46);
+  color: #ffc5bc;
+}
+
+/* Overflow menu ("More": Import/Export JSON, 3D, Link, Shortcuts) */
+.sandbox-step .bar-more-wrap {
+  position: relative;
+  display: block;
+}
+
+.sandbox-step .bar-more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 214px;
+  padding: 6px;
+  border-radius: 10px;
+  background: rgba(11, 21, 16, 0.98);
+  border: 1px solid var(--hairline-gold);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 50;
+}
+
+.sandbox-step .bar-more-menu[hidden] {
+  display: none;
+}
+
+.sandbox-step .more-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--vellum);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sandbox-step .more-menu-item:hover,
+.sandbox-step .more-menu-item:focus-visible {
+  background: rgba(243, 208, 120, 0.15);
+  color: var(--gold-bright);
+}
+
+.sandbox-step .more-menu-divider {
+  height: 1px;
+  background: var(--hairline);
+  margin: 4px 6px;
+}
+
+.sandbox-step .more-menu-mobile-only {
+  display: none;
+}
+
+/* Main workspace */
+.sandbox-step .editor-workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  position: relative;
+}
+
+/* Slim Left Tool Rail */
+.sandbox-step .tool-rail {
+  flex: 0 0 66px;
+  width: 66px;
+  padding: 10px 5px;
+  background: #0b1510;
+  border-right: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  z-index: 20;
+}
+
+.sandbox-step .rail-btn {
+  position: relative;
+  width: 54px;
+  min-height: 50px;
+  padding: 6px 2px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--vellum-soft);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.sandbox-step .rail-btn:hover:not(:disabled) {
+  background: rgba(247, 239, 224, 0.07);
+  color: var(--vellum);
+}
+
+.sandbox-step .rail-btn.is-active {
+  background: rgba(243, 208, 120, 0.14);
+  border-color: rgba(243, 208, 120, 0.42);
+  color: var(--gold-bright);
+}
+
+.sandbox-step .rail-btn.is-active::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--gold-sun);
+}
+
+.sandbox-step .rail-btn:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+
+.sandbox-step .rail-divider {
+  width: 30px;
+  height: 1px;
+  background: var(--hairline);
+  margin: 6px 0;
+}
+
+/* Single Context Drawer */
+.sandbox-step .tool-drawer {
+  flex: 0 0 304px;
+  width: 304px;
+  background: rgba(13, 24, 18, 0.96);
+  border-right: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  z-index: 18;
+}
+
+.sandbox-step .tool-drawer.is-collapsed {
+  display: none;
+}
+
+.sandbox-step .drawer-sheet-handle,
+.sandbox-step .recent-strip {
+  display: none;
+}
+
+.sandbox-step .drawer-head {
+  padding: 12px 12px 10px 16px;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sandbox-step .drawer-eyebrow {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold-leaf);
+}
+
+.sandbox-step .drawer-title {
+  margin: 1px 0 0;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--vellum);
+  line-height: 1.15;
+}
+
+.sandbox-step .drawer-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 12px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(243, 208, 120, 0.25) transparent;
+}
+
+.sandbox-step .drawer-sublabel {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--vellum-muted);
+  margin-bottom: -4px;
+}
+
+.sandbox-step .drawer-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--vellum-muted);
+}
+
+/* 8 Painted Theme Swatches inside Paint Drawer */
+.sandbox-step .theme-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sandbox-step .theme-swatch-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 3px 5px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline);
+  background: rgba(247, 239, 224, 0.03);
+  color: var(--vellum-soft);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.sandbox-step .theme-swatch-btn:hover {
+  border-color: var(--hairline-gold);
+  color: var(--vellum);
+}
+
+.sandbox-step .theme-swatch-btn.is-selected {
+  border-color: var(--gold-sun);
+  background: rgba(243, 208, 120, 0.14);
+  color: var(--gold-bright);
+}
+
+.sandbox-step .theme-swatch-canvas {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 5px;
+  display: block;
+}
+
+/* Brush Size Selector */
+.sandbox-step .brush-size-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sandbox-step .brush-size-pills {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  background: rgba(7, 14, 10, 0.72);
+  border: 1px solid var(--hairline);
+}
+
+.sandbox-step .brush-size-btn {
+  min-width: 40px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--vellum-soft);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sandbox-step .brush-size-btn.is-active {
+  background: rgba(243, 208, 120, 0.22);
+  color: var(--gold-bright);
+}
+
+/* Paint Tiles */
+.sandbox-step .tile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sandbox-step .craft-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-height: 64px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--hairline);
+  background: rgba(247, 239, 224, 0.04);
+  color: var(--vellum);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sandbox-step .craft-tile:hover {
+  background: rgba(247, 239, 224, 0.08);
+  border-color: rgba(243, 208, 120, 0.35);
+}
+
+.sandbox-step .craft-tile.is-selected {
+  background: rgba(243, 208, 120, 0.14);
+  border-color: var(--gold-sun);
+  box-shadow: inset 0 0 0 1px rgba(243, 208, 120, 0.24);
+}
+
+.sandbox-step .tile-top-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sandbox-step .tile-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  flex-shrink: 0;
+}
+
+.sandbox-step .tile-swatch.sw-floor { background: linear-gradient(135deg, #7e7461 0%, #5b5344 100%); }
+.sandbox-step .tile-swatch.sw-dim { background: linear-gradient(135deg, #4b5059 0%, #2b3038 100%); }
+.sandbox-step .tile-swatch.sw-dark { background: radial-gradient(circle at 30% 30%, #1d2430 0%, #06090e 85%); }
+.sandbox-step .tile-swatch.sw-wall { background: linear-gradient(180deg, #8b7d66 0%, #554b3c 60%, #2d271e 100%); }
+.sandbox-step .tile-swatch.sw-tree { background: radial-gradient(circle at 38% 35%, #69a94b 0%, #315e28 70%, #193116 100%); }
+.sandbox-step .tile-swatch.sw-chasm { background: radial-gradient(circle at 50% 50%, #0a1019 0%, #192434 75%, #4a5a6a 100%); }
+
+.sandbox-step .craft-tile-name {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--vellum);
+  line-height: 1.2;
+}
+
+.sandbox-step .craft-tile-sub {
+  font-size: 10.5px;
+  color: var(--vellum-muted);
+  line-height: 1.25;
+}
+
+.sandbox-step .light-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gold-sun);
+  box-shadow: 0 0 8px rgba(243, 208, 120, 0.9);
+  flex-shrink: 0;
+}
+
+.sandbox-step .drawer-actions-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+
+.sandbox-step .drawer-mini-btn {
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--hairline);
+  background: rgba(247, 239, 224, 0.04);
+  color: var(--vellum-soft);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sandbox-step .drawer-mini-btn:hover {
+  background: rgba(243, 208, 120, 0.12);
+  border-color: var(--hairline-gold);
+  color: var(--gold-bright);
+}
+
+/* Battle options (Monster AI & control) inside Paint drawer */
+.sandbox-step .battle-opts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.sandbox-step .battle-opt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sandbox-step .battle-opt-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--vellum-muted);
+}
+
+.sandbox-step .battle-opt-select {
+  min-height: 32px;
+  padding: 2px 7px;
+  border-radius: 7px;
+  border: 1px solid var(--hairline);
+  background: rgba(7, 14, 10, 0.82);
+  color: var(--vellum);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Board Size Stepper */
+.sandbox-step .size-stepper-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.sandbox-step .stepper-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 5px 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline);
+  background: rgba(7, 14, 10, 0.72);
+}
+
+.sandbox-step .stepper-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--vellum-muted);
+}
+
+.sandbox-step .stepper-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sandbox-step .stepper-val {
+  min-width: 22px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--vellum);
+  font-variant-numeric: tabular-nums;
+}
+
+.sandbox-step .stepper-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline);
+  background: rgba(247, 239, 224, 0.05);
+  color: var(--vellum);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.sandbox-step .stepper-btn:hover:not(:disabled) {
+  border-color: var(--hairline-gold);
+  background: rgba(243, 208, 120, 0.16);
+  color: var(--gold-bright);
+}
+
+.sandbox-step .stepper-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* Custom Hero Builder CTA & mini actions */
+.sandbox-step .drawer-forge-btn {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px dashed rgba(98, 204, 182, 0.45);
+  background: rgba(98, 204, 182, 0.08);
+  color: #b8f5e8;
+  font-size: 12.5px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sandbox-step .drawer-forge-btn:hover {
+  background: rgba(98, 204, 182, 0.16);
+  border-color: var(--hero-teal);
+  color: #e2fff8;
+}
+
+.sandbox-step .custom-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.sandbox-step .custom-hero-mini {
+  flex: 1 1 0;
+  min-height: 24px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  border: 1px solid var(--hairline);
+  background: rgba(247, 239, 224, 0.04);
+  color: var(--vellum-soft);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sandbox-step .custom-hero-mini:hover {
+  border-color: var(--hairline-gold);
+  color: var(--gold-bright);
+}
+
+/* Search & Category Chips */
+.sandbox-step .search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.sandbox-step .search-box .ico {
+  position: absolute;
+  left: 10px;
+  width: 15px;
+  height: 15px;
+  color: var(--vellum-muted);
+  pointer-events: none;
+}
+
+.sandbox-step .search-input {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px 6px 32px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline);
+  background: rgba(7, 14, 10, 0.72);
+  color: var(--vellum);
+  font-size: 13px;
+}
+
+.sandbox-step .search-input::placeholder {
+  color: var(--vellum-muted);
+}
+
+.sandbox-step .cat-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.sandbox-step .cat-pill {
+  min-height: 28px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  background: rgba(247, 239, 224, 0.04);
+  color: var(--vellum-soft);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sandbox-step .cat-pill.is-active {
+  background: rgba(243, 208, 120, 0.16);
+  border-color: var(--gold-sun);
+  color: var(--gold-bright);
+}
+
+/* 2-PER-ROW REAL BUST & PROP PORTRAIT TILES */
+.sandbox-step .portrait-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.sandbox-step .portrait-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--hairline);
+  background: rgba(10, 19, 14, 0.90);
+  color: var(--vellum);
+  text-align: left;
+  padding: 0;
+  cursor: grab;
+  transition: border-color 0.16s ease, transform 0.16s var(--ease-out), box-shadow 0.16s ease;
+}
+
+.sandbox-step .portrait-card:active {
+  cursor: grabbing;
+}
+
+.sandbox-step .portrait-card:hover {
+  border-color: rgba(243, 208, 120, 0.44);
+  transform: translateY(-2px);
+}
+
+.sandbox-step .portrait-card.is-selected {
+  border-color: var(--gold-sun);
+  box-shadow: 0 0 0 1px rgba(243, 208, 120, 0.35), 0 8px 18px rgba(0, 0, 0, 0.42);
+}
+
+.sandbox-step .portrait-card.is-placed {
+  border-color: rgba(98, 204, 182, 0.52);
+}
+
+.sandbox-step .bust-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 0.94;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 62%, rgba(243, 208, 120, 0.12) 0%, rgba(9, 16, 12, 0.95) 74%);
+}
+
+.sandbox-step .bust-stage.stage-hero { background: radial-gradient(circle at 50% 62%, rgba(98, 204, 182, 0.22) 0%, rgba(10, 22, 19, 0.96) 76%); }
+.sandbox-step .bust-stage.stage-undead { background: radial-gradient(circle at 50% 62%, rgba(183, 148, 246, 0.20) 0%, rgba(17, 13, 26, 0.96) 76%); }
+.sandbox-step .bust-stage.stage-beasts { background: radial-gradient(circle at 50% 62%, rgba(164, 192, 92, 0.20) 0%, rgba(17, 22, 11, 0.96) 76%); }
+.sandbox-step .bust-stage.stage-goblinoids { background: radial-gradient(circle at 50% 62%, rgba(232, 138, 86, 0.22) 0%, rgba(24, 14, 10, 0.96) 76%); }
+.sandbox-step .bust-stage.stage-fey { background: radial-gradient(circle at 50% 62%, rgba(135, 203, 164, 0.22) 0%, rgba(11, 24, 17, 0.96) 76%); }
+.sandbox-step .bust-stage.stage-constructs { background: radial-gradient(circle at 50% 62%, rgba(152, 180, 206, 0.20) 0%, rgba(14, 19, 25, 0.96) 76%); }
+.sandbox-step .bust-stage.stage-monsters { background: radial-gradient(circle at 50% 62%, rgba(228, 116, 98, 0.22) 0%, rgba(24, 12, 13, 0.96) 76%); }
+
+.sandbox-step .bust-stage.stage-prop {
+  aspect-ratio: 1 / 0.86;
+  align-items: center;
+  background: radial-gradient(circle at 50% 56%, rgba(243, 208, 120, 0.16) 0%, rgba(11, 18, 14, 0.96) 78%);
+}
+
+.sandbox-step .bust-stage.stage-prop-lit {
+  aspect-ratio: 1 / 0.86;
+  align-items: center;
+  background: radial-gradient(circle at 50% 54%, rgba(255, 192, 92, 0.28) 0%, rgba(20, 15, 10, 0.96) 76%);
+}
+
+.sandbox-step .prop-sprite-canvas {
+  width: 88%;
+  height: 88%;
+  display: block;
+}
+
+.sandbox-step .bust-canvas {
+  width: 94%;
+  height: 94%;
+  display: block;
+}
+
+.sandbox-step .bust-fallback {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 24px;
+  color: var(--vellum-soft);
+}
+
+.sandbox-step .bust-badge-tl {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(8, 16, 12, 0.84);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--vellum-soft);
+}
+
+.sandbox-step .bust-badge-tl.is-large {
+  color: var(--gold-sun);
+  border: 1px solid rgba(243, 208, 120, 0.42);
+}
+
+.sandbox-step .bust-badge-tl.is-placed {
+  color: var(--hero-teal);
+  border: 1px solid rgba(98, 204, 182, 0.42);
+}
+
+.sandbox-step .bust-badge-tr {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 3px 5px;
+  border-radius: 4px;
+  background: rgba(8, 16, 12, 0.84);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.sandbox-step .portrait-foot {
+  padding: 7px 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: rgba(11, 20, 15, 0.96);
+}
+
+.sandbox-step .portrait-name {
+  font-size: 11.8px;
+  font-weight: 700;
+  color: var(--vellum);
+  line-height: 1.22;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.sandbox-step .portrait-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--vellum-muted);
+}
+
+.sandbox-step .fly-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: #9ed9ee;
+  font-weight: 600;
+}
+
+.sandbox-step .tough-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+}
+
+.sandbox-step .tough-pip {
+  width: 5.5px;
+  height: 5.5px;
+  transform: rotate(45deg);
+  border-radius: 1px;
+  background: rgba(247, 239, 224, 0.16);
+}
+
+.sandbox-step .tough-pip.is-on { background: var(--gold-sun); }
+.sandbox-step .tough-mark.tier-3 .tough-pip.is-on { background: #f09d54; }
+.sandbox-step .tough-mark.tier-4 .tough-pip.is-on { background: var(--danger); }
+
+.sandbox-step .hero-level-select {
+  min-height: 24px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--hairline);
+  background: rgba(7, 14, 10, 0.82);
+  color: var(--vellum);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   BOARD STAGE (One Painted World)
+   ========================================================================== */
+
+.sandbox-step .board-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: radial-gradient(ellipse 72% 68% at 50% 48%, #121e17 0%, #08100c 72%, #050a07 100%);
+}
+
+.sandbox-step .board-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.sandbox-step .board-canvas:focus-visible {
+  outline: 2px solid var(--gold-sun);
+  outline-offset: -3px;
+}
+
+.sandbox-step .board-canvas.cursor-pan { cursor: grab; }
+.sandbox-step .board-canvas.cursor-panning { cursor: grabbing; }
+.sandbox-step .board-canvas.cursor-move { cursor: grab; }
+.sandbox-step .board-canvas.cursor-ew { cursor: ew-resize; }
+.sandbox-step .board-canvas.cursor-ns { cursor: ns-resize; }
+.sandbox-step .board-canvas.cursor-nwse { cursor: nwse-resize; }
+
+/* Selection action bubble */
+.sandbox-step .selection-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: 62px;
+  transform: translateX(-50%);
+  z-index: 22;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px 5px 12px;
+  border-radius: 999px;
+  background: rgba(12, 23, 17, 0.94);
+  border: 1px solid var(--gold-sun);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.60);
+  max-width: calc(100% - 20px);
+}
+
+.sandbox-step .selection-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--gold-bright);
+  padding-right: 6px;
+  border-right: 1px solid var(--hairline);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 130px;
+}
+
+.sandbox-step .sel-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(247, 239, 224, 0.06);
+  color: var(--vellum);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sandbox-step .sel-btn:hover {
+  background: rgba(243, 208, 120, 0.18);
+  color: var(--gold-bright);
+}
+
+.sandbox-step .sel-btn-danger:hover {
+  background: rgba(228, 116, 98, 0.22);
+  color: #ffd3cc;
+}
+
+.sandbox-step .sel-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--vellum-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* Bottom HUD */
+.sandbox-step .board-hud-bottom {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.sandbox-step .board-coords {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(8, 16, 12, 0.80);
+  border: 1px solid var(--hairline);
+  backdrop-filter: blur(6px);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--vellum-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sandbox-step .board-hint-line {
+  margin: 0 0 0 auto;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(8, 16, 12, 0.72);
+  font-size: 11.5px;
+  color: var(--vellum-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sandbox-step .hint-mobile {
+  display: none;
+}
+
+.sandbox-step .board-zoom-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(8, 16, 12, 0.84);
+  border: 1px solid var(--hairline);
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+  flex-shrink: 0;
+}
+
+.sandbox-step .zoom-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--vellum);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.sandbox-step .zoom-btn:hover {
+  background: rgba(243, 208, 120, 0.16);
+  color: var(--gold-bright);
+}
+
+.sandbox-step .zoom-btn-rotate {
+  display: none;
+}
+
+.sandbox-step .zoom-btn-rotate.is-rotated {
+  color: var(--gold-sun);
+}
+
+/* Floating craft toast */
+.sandbox-step .craft-toast {
+  position: absolute;
+  bottom: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  padding: 8px 15px;
+  border-radius: 999px;
+  background: rgba(14, 27, 20, 0.94);
+  border: 1px solid var(--gold-sun);
+  color: var(--gold-bright);
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.56);
+  white-space: nowrap;
+  max-width: calc(100% - 28px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 3D Preview Overlay (hosts real EmberScene.createViewer WebGL canvas) */
+.sandbox-step .preview-3d {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  background: radial-gradient(ellipse at 50% 42%, #132019 0%, #070d0a 86%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.sandbox-step .preview-3d-frame {
+  width: min(1040px, 100%);
+  height: min(680px, 100%);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #080f0b;
+  border: 1px solid var(--hairline-gold);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+}
+
+.sandbox-step .preview-3d-host {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 240px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #070c09;
+  overflow: hidden;
+}
+
+.sandbox-step .preview-3d-host canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sandbox-step .preview-3d-caption {
+  padding: 11px 16px;
+  border-top: 1px solid var(--hairline);
+  background: rgba(11, 20, 15, 0.96);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sandbox-step .preview-3d-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sandbox-step .preview-3d-badge {
+  padding: 3px 9px;
+  border-radius: 4px;
+  background: rgba(243, 208, 120, 0.15);
+  border: 1px solid var(--hairline-gold);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold-sun);
+}
+
+.sandbox-step .preview-3d-note {
+  font-size: 12.5px;
+  color: var(--vellum-soft);
+}
+
+.sandbox-step .preview-3d-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ==========================================================================
+   VIEW 3: SHARED LINK ARRIVAL VIEW (#map=...)
+   ========================================================================== */
+
+.sandbox-step .shared-view {
+  position: relative;
+  z-index: 5;
+  height: 100%;
+  overflow-y: auto;
+  padding: 28px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sandbox-step .shared-card {
+  width: min(760px, 100%);
+  padding: 24px;
+  border-radius: 14px;
+  background: rgba(13, 24, 18, 0.92);
+  border: 1px solid var(--hairline-gold);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.68);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sandbox-step .shared-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.sandbox-step .shared-preview-wrap {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #070d0a;
+  border: 1px solid var(--hairline);
+}
+
+.sandbox-step .shared-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.sandbox-step .shared-meta {
+  margin: 0;
+  font-size: 14px;
+  color: var(--vellum-soft);
+}
+
+.sandbox-step .shared-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* ==========================================================================
+   DIALOGS (Shortcuts & Craft Guide)
+   ========================================================================== */
+
+.sandbox-step .sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(5, 10, 7, 0.78);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.sandbox-step .sheet-panel {
+  width: min(540px, 100%);
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  padding: 22px 24px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #13221a 0%, #0b140f 100%);
+  border: 1px solid var(--hairline-gold);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.75);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sandbox-step .sheet-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.sandbox-step .sheet-title {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 700;
+  color: var(--vellum);
+}
+
+.sandbox-step .sheet-close {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  background: rgba(8, 16, 12, 0.72);
+  color: var(--vellum);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sandbox-step .shortcuts-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sandbox-step .shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 13px;
+  color: var(--vellum-soft);
+}
+
+.sandbox-step .shortcut-row:last-child {
+  border-bottom: 0;
+}
+
+.sandbox-step kbd {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(247, 239, 224, 0.09);
+  border: 1px solid rgba(247, 239, 224, 0.22);
+  color: var(--gold-bright);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   RESPONSIVE BREAKPOINTS
+   1920x1080, 1280x800, 390x844 (phone portrait), 844x390 (phone landscape)
+   ========================================================================== */
+
+@media (max-width: 1080px) {
+  .sandbox-step .diorama-grid,
+  .sandbox-step .your-maps-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sandbox-step .editor-bar-center {
+    display: none;
+  }
+}
+
+/* PHONE PORTRAIT (390x844) */
+@media (max-width: 720px) {
+  .sandbox-step .gallery-view {
+    padding: 16px 16px 32px;
+  }
+
+  .sandbox-step .diorama-grid,
+  .sandbox-step .your-maps-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .sandbox-step .editor-bar {
+    flex: 0 0 50px;
+    height: 50px;
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .sandbox-step .editor-bar .bar-btn-label,
+  .sandbox-step .editor-bar .bar-desktop-only {
+    display: none;
+  }
+
+  .sandbox-step .more-menu-mobile-only {
+    display: flex;
+  }
+
+  .sandbox-step .editor-bar .bar-btn {
+    width: 38px;
+    min-height: 42px;
+    padding: 0;
+  }
+
+  .sandbox-step .title-field-wrap {
+    min-width: 0;
+    max-width: none;
+    flex: 1 1 150px;
+  }
+
+  .sandbox-step .map-name-input {
+    font-size: 15px;
+    padding: 4px 6px;
+  }
+
+  .sandbox-step .play-label-full {
+    display: none;
+  }
+
+  .sandbox-step .play-label-short {
+    display: inline;
+  }
+
+  .sandbox-step .gold-btn-play {
+    min-height: 38px;
+    padding: 0 13px;
+    font-size: 13px;
+  }
+
+  .sandbox-step .editor-workspace {
+    flex-direction: column;
+  }
+
+  .sandbox-step .board-stage {
+    order: 1;
+    flex: 1 1 auto;
+  }
+
+  .sandbox-step .tool-rail {
+    order: 3;
+    flex: 0 0 60px;
+    width: 100%;
+    height: 60px;
+    padding: 4px 6px max(4px, env(safe-area-inset-bottom, 4px));
+    border-right: 0;
+    border-top: 1px solid var(--hairline);
+    flex-direction: row;
+    justify-content: space-around;
+    gap: 2px;
+  }
+
+  .sandbox-step .rail-btn {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 44px;
+    min-height: 48px;
+    padding: 4px 2px;
+    font-size: 10px;
+  }
+
+  .sandbox-step .rail-btn.is-active::before {
+    left: 10px;
+    right: 10px;
+    top: -4px;
+    bottom: auto;
+    width: auto;
+    height: 2.5px;
+    border-radius: 0 0 3px 3px;
+  }
+
+  .sandbox-step .rail-divider {
+    width: 1px;
+    height: 26px;
+    margin: 0 2px;
+  }
+
+  .sandbox-step .tool-drawer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 60px;
+    width: 100%;
+    max-height: 44dvh;
+    border-right: 0;
+    border-top: 1px solid var(--hairline-gold);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.65);
+    z-index: 28;
+    transform: translateY(calc(100% + 72px));
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.2s var(--ease-out), opacity 0.16s ease;
+  }
+
+  .sandbox-step .tool-drawer.is-open,
+  .sandbox-step .tool-drawer.is-compact {
+    display: flex;
+    transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .sandbox-step .tool-drawer.is-compact {
+    max-height: none;
+    border-radius: 12px 12px 0 0;
+    background: #0c1711;
+    box-shadow: 0 -10px 26px rgba(0, 0, 0, 0.58);
+  }
+
+  .sandbox-step .tool-drawer.is-compact ~ .board-stage .board-hud-bottom {
+    bottom: 66px;
+  }
+
+  .sandbox-step .tool-drawer.is-compact ~ .board-stage .selection-bubble {
+    bottom: 112px;
+  }
+
+  .sandbox-step .tool-drawer.is-compact .drawer-sheet-handle,
+  .sandbox-step .tool-drawer.is-compact .drawer-head,
+  .sandbox-step .tool-drawer.is-compact .drawer-body {
+    display: none;
+  }
+
+  .sandbox-step .tool-drawer.is-compact .recent-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+  }
+
+  .sandbox-step .recent-pills {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .sandbox-step .recent-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sandbox-step .recent-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid var(--hairline);
+    background: rgba(247, 239, 224, 0.05);
+    color: var(--vellum-soft);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+  }
+
+  .sandbox-step .recent-pill.is-active {
+    border-color: var(--gold-sun);
+    background: rgba(243, 208, 120, 0.16);
+    color: var(--gold-bright);
+  }
+
+  .sandbox-step .recent-expand-btn {
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--hairline-gold);
+    background: rgba(243, 208, 120, 0.10);
+    color: var(--gold-sun);
+    font-size: 12px;
+    font-weight: 700;
+    flex-shrink: 0;
+    cursor: pointer;
+  }
+
+  .sandbox-step .drawer-sheet-handle {
+    display: flex;
+    justify-content: center;
+    padding: 8px 0 2px;
+  }
+
+  .sandbox-step .drawer-sheet-handle span {
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(247, 239, 224, 0.24);
+  }
+
+  .sandbox-step .drawer-head {
+    padding: 4px 12px 8px 16px;
+  }
+
+  .sandbox-step .board-hud-bottom {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    flex-wrap: wrap;
+    row-gap: 6px;
+    column-gap: 8px;
+  }
+
+  .sandbox-step .board-hint-line {
+    order: -1;
+    flex: 1 0 100%;
+    margin: 0;
+    text-align: center;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    font-size: 11px;
+    padding: 4px 10px;
+  }
+
+  .sandbox-step .board-coords {
+    min-height: 32px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+
+  .sandbox-step .hint-desktop {
+    display: none;
+  }
+
+  .sandbox-step .hint-mobile {
+    display: inline;
+  }
+
+  .sandbox-step .zoom-btn-rotate {
+    display: inline-flex;
+  }
+
+  .sandbox-step .selection-bubble {
+    bottom: 58px;
+  }
+
+  .sandbox-step .preview-3d {
+    padding: 8px;
+  }
+}
+
+/* PHONE LANDSCAPE (844x390) */
+@media (max-height: 500px) and (orientation: landscape) {
+  .sandbox-step .gallery-view {
+    padding: 12px 18px 24px;
+  }
+
+  .sandbox-step .gallery-head {
+    padding-bottom: 10px;
+  }
+
+  .sandbox-step .diorama-grid,
+  .sandbox-step .your-maps-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .sandbox-step .editor-bar {
+    flex: 0 0 44px;
+    height: 44px;
+  }
+
+  .sandbox-step .editor-bar-center,
+  .sandbox-step #sb-btn-shortcuts,
+  .sandbox-step .editor-bar .bar-btn-label {
+    display: none;
+  }
+
+  .sandbox-step .more-menu-mobile-only {
+    display: flex;
+  }
+
+  .sandbox-step .tool-rail {
+    flex: 0 0 54px;
+    width: 54px;
+    padding: 4px 3px;
+    gap: 2px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .sandbox-step .tool-rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sandbox-step .rail-btn {
+    width: 46px;
+    min-height: 38px;
+    padding: 3px 2px;
+    gap: 2px;
+    font-size: 9px;
+  }
+
+  .sandbox-step .rail-btn .ico {
+    width: 16px;
+    height: 16px;
+  }
+
+  .sandbox-step .rail-divider {
+    margin: 2px 0;
+  }
+
+  .sandbox-step .tool-drawer {
+    flex: 0 0 256px;
+    width: 256px;
+  }
+
+  .sandbox-step .play-label-full {
+    display: none;
+  }
+
+  .sandbox-step .play-label-short {
+    display: inline;
+  }
+
+  .sandbox-step .hint-desktop {
+    display: none;
+  }
+
+  .sandbox-step .hint-mobile {
+    display: inline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sandbox-step *,
+  .sandbox-step *::before,
+  .sandbox-step *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
