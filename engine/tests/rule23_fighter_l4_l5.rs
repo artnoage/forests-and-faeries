@@ -602,7 +602,7 @@ fn rule23_tactical_shift_full_hp_prone_difficult_terrain_and_oa() {
 }
 
 #[test]
-fn rule23_vs_rule22_shipped_fights_and_observations_unchanged() {
+fn shipped_fights_and_observations_are_deterministic() {
     let rows = vec![
         "HHHHHHHHHH".to_string(),
         "H........H".to_string(),
@@ -634,21 +634,23 @@ fn rule23_vs_rule22_shipped_fights_and_observations_unchanged() {
 
     let obj = Objective { standing_weight: 0.5, health: true };
     for seed in [1u64, 7, 42] {
-        // Check initial v1..v5 observation digests are deterministic at rule 17 and current rule.
-        let e17 = Env::new(make(17, seed), [Controller::External, Controller::Native], true);
-        let ecur = Env::new(make(CURRENT_RULE_VERSION, seed), [Controller::External, Controller::Native], true);
-        for fv in [Version::V1, Version::V2, Version::V3, Version::V4, Version::V5] {
-            let _ = Obs::of_version(&e17, None, (0, 0), &obj, fv).unwrap().digest();
-            let _ = Obs::of_version(&ecur, None, (0, 0), &obj, fv).unwrap().digest();
+        for rv in [17, CURRENT_RULE_VERSION] {
+            // The same seed gives the same observations and the same fight.
+            let env = || Env::new(make(rv, seed), [Controller::External, Controller::Native], true);
+            let (a, b) = (env(), env());
+            for fv in [Version::V1, Version::V2, Version::V3, Version::V4, Version::V5] {
+                let digest = |e: &Env| Obs::of_version(e, None, (0, 0), &obj, fv).unwrap().digest();
+                assert_eq!(digest(&a), digest(&b), "observation mismatch for {fv:?}, rule {rv}, seed {seed}");
+            }
+            let run = || {
+                let mut f = make(rv, seed);
+                f.run();
+                f
+            };
+            let (a, b) = (run(), run());
+            assert!(a.winner.is_some() || a.round >= 15);
+            assert_eq!((a.digest(), a.winner), (b.digest(), b.winner), "rule {rv}, seed {seed}");
         }
-        let mut f17 = make(17, seed);
-        let mut fcur = make(CURRENT_RULE_VERSION, seed);
-        f17.start();
-        fcur.start();
-        f17.run();
-        fcur.run();
-        assert!(f17.winner.is_some() || f17.round >= 15);
-        assert!(fcur.winner.is_some() || fcur.round >= 15);
     }
 }
 
@@ -737,31 +739,4 @@ fn rule23_shipped_champion_crit_stand_preserved_and_tactical_shift_excluded() {
         !env5.fight.external_decision(0, false, 1).legal.iter().any(|a| matches!(a, Act::Stand)),
         "Prone L5 Fighter with Tactical Shift and 0 ordinary movement must NOT be offered Stand"
     );
-}
-
-#[test]
-fn rule23_archived_fixtures_intact_and_fail_closed() {
-    use std::path::Path;
-    use ember_rs::replay::{check_stats, replay_file, Outcome};
-    use ember_rs::tape::Tape;
-
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures").join("r23");
-    let mut files: Vec<_> = std::fs::read_dir(&dir)
-        .expect("fixtures/r23/ directory")
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
-        .collect();
-    files.sort();
-    assert!(files.len() >= 2, "expected >= 2 archived rule-23 Fighter L5 fixtures, got {}", files.len());
-    let pool = ContentPool::global();
-    for f in &files {
-        let name = f.file_name().unwrap().to_string_lossy().into_owned();
-        let tape = Tape::load(f).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(tape.header.version, 23, "{name}: expected rule version 23");
-        check_stats(&tape.header, pool).unwrap_or_else(|e| panic!("{name}: {e}"));
-        match replay_file(f) {
-            Ok(Outcome::Setup(msg)) => assert!(msg.contains("08fd73e"), "{name}: expected archived reader hint, got {msg}"),
-            _ => panic!("{name}: expected retired-version Setup error"),
-        }
-    }
 }

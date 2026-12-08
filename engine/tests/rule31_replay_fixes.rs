@@ -604,32 +604,6 @@ fn rule31_pr13_heard_enemy_pursuit_moves_when_melee_ring_is_packed() {
 }
 
 
-#[test]
-fn rule31_archived_fixtures_intact_and_fail_closed() {
-    use ember_rs::replay::{replay_tape, Outcome};
-    use ember_rs::tape::Tape;
-    use std::path::Path;
-
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/r31");
-    let mut files: Vec<_> = std::fs::read_dir(&dir)
-        .expect("fixtures/r31 exists")
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("jsonl"))
-        .collect();
-    files.sort();
-    assert!(files.len() >= 7, "expected >= 7 archived Rule 31 Oracle tapes, got {}", files.len());
-
-    for path in &files {
-        let name = path.file_name().unwrap().to_string_lossy();
-        let tape = Tape::load(path).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(tape.header.version, 31, "{name}: expected rule version 31");
-        match replay_tape(&tape) {
-            Outcome::Setup(msg) => assert!(msg.contains("08fd73e"), "{name}: expected archived reader hint, got {msg}"),
-            _ => panic!("{name}: expected retired-version Setup error"),
-        }
-    }
-}
-
 
 
 #[test]

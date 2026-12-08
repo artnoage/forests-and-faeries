@@ -546,32 +546,6 @@ fn rule30_web_heightened_spell_exposes_ally_and_hides_unseen_creature() {
 }
 
 
-#[test]
-fn rule30_archived_fixtures_intact_and_fail_closed() {
-    use ember_rs::replay::{replay_tape, Outcome};
-    use ember_rs::tape::Tape;
-    use std::path::Path;
-
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/r30");
-    let mut files: Vec<_> = std::fs::read_dir(&dir)
-        .expect("fixtures/r30 exists")
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("jsonl"))
-        .collect();
-    files.sort();
-    assert!(files.len() >= 6, "expected >= 6 archived Rule 30 Oracle tapes, got {}", files.len());
-
-    for path in &files {
-        let name = path.file_name().unwrap().to_string_lossy();
-        let tape = Tape::load(path).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(tape.header.version, 30, "{name}: expected rule version 30");
-        match replay_tape(&tape) {
-            Outcome::Setup(msg) => assert!(msg.contains("08fd73e"), "{name}: expected archived reader hint, got {msg}"),
-            _ => panic!("{name}: expected retired-version Setup error"),
-        }
-    }
-}
-
 
 #[test]
 fn rule30_r10_invisibility_ends_on_non_spell_damage_divine_spark() {

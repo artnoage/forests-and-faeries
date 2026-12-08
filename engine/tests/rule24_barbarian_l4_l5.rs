@@ -741,30 +741,3 @@ fn rule24_web_replay_25_vs_26_custom_barbarian_sheet_and_hud() {
     assert!(rage26_live.contains("+2 Strength attack damage"), "replay 26 live must use new Rage text: {rage26_live}");
     assert_eq!(live26["resources"]["movement"], 40, "HUD movement must start at 40 ft");
 }
-
-#[test]
-fn rule24_archived_fixtures_intact_and_fail_closed() {
-    use std::path::Path;
-    use ember_rs::replay::{check_stats, replay_file, Outcome};
-    use ember_rs::tape::Tape;
-
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures").join("r24");
-    let mut files: Vec<_> = std::fs::read_dir(&dir)
-        .expect("fixtures/r24/ directory")
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
-        .collect();
-    files.sort();
-    assert!(files.len() >= 3, "expected >= 3 archived rule-24 Barbarian L5 fixtures, got {}", files.len());
-    let pool = ContentPool::global();
-    for f in &files {
-        let name = f.file_name().unwrap().to_string_lossy().into_owned();
-        let tape = Tape::load(f).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(tape.header.version, 24, "{name}: expected rule version 24");
-        check_stats(&tape.header, pool).unwrap_or_else(|e| panic!("{name}: {e}"));
-        match replay_file(f) {
-            Ok(Outcome::Setup(msg)) => assert!(msg.contains("08fd73e"), "{name}: expected archived reader hint, got {msg}"),
-            _ => panic!("{name}: expected retired-version Setup error"),
-        }
-    }
-}

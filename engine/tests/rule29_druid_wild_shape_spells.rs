@@ -1,7 +1,7 @@
 //! Rule 29 integration tests: Druid (Circle of the Land) L1-L5, 2024 Wild Shape,
 //! 6 SRD 5.2.1 Medium Beasts (Wolf, Panther, Boar, Giant Badger, Black Bear, Ape),
 //! 12 curated Rule 29 spells, Claude's Rule 27 Turn Undead concentration-loss UI fix,
-//! and replay of all `engine/fixtures/r29/*.jsonl` bidirectional Oracle tapes.
+//! (the Oracle tapes are in `rule37_fixtures.rs`).
 
 use std::sync::Arc;
 
@@ -258,27 +258,6 @@ fn rule29_curated_spells_core_mechanics() {
     // Shocking Grasp hit blocks Opportunity Attacks
     f.druid_state_mut(gob).cant_opportunity_attack = true;
     assert!(f.cant_opportunity_attack(gob));
-}
-
-#[test]
-fn rule29_archived_fixtures_intact_and_fail_closed() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/r29");
-    let mut files: Vec<_> = std::fs::read_dir(&dir)
-        .expect("fixtures/r29 dir")
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("jsonl"))
-        .collect();
-    files.sort();
-    assert!(files.len() >= 6, "expected >= 6 archived r29 fixtures, got {}", files.len());
-    for path in files {
-        let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        let tape = ember_rs::tape::Tape::load(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(tape.header.version, 29, "{name}: expected rule_version 29");
-        match ember_rs::replay::replay_tape(&tape) {
-            ember_rs::replay::Outcome::Setup(msg) => assert!(msg.contains("08fd73e"), "{name}: expected archived reader hint, got {msg}"),
-            _ => panic!("{name}: expected retired-version Setup error"),
-        }
-    }
 }
 
 

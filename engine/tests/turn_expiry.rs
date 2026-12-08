@@ -1,14 +1,26 @@
 //! Turn Undead expiry at round r+10 and score-independence invariant.
 //! (Historical rule-3 192-step trace retired in Consolidation Phase 2 to archived reader 08fd73e.)
 
-use ember_rs::content::ContentPool;
-use ember_rs::engine::{Fight, St, CURRENT_RULE_VERSION};
+use ember_rs::content::{ContentPool, SpellId};
+use ember_rs::engine::{Act, Fight, St, CURRENT_RULE_VERSION};
 use ember_rs::env::{Controller, Env};
 use ember_rs::map::Grid;
 use ember_rs::tape::Placement;
 use ember_rs::trace::Trace;
 
 const EXT: Controller = Controller::External;
+
+/// The native score of Elion's best Command on the ghast (unit 1).
+fn command_score(f: &Fight) -> f64 {
+    let mut f = f.clone();
+    f.units[0].action = 1;
+    let d = f.external_decision(0, true, 0);
+    let raw = d.native_raw.expect("scores");
+    d.legal.iter().zip(raw)
+        .filter(|(a, _)| matches!(a, Act::Spell(c) if c.spell == SpellId::Command && c.targets == [1]))
+        .map(|(_, s)| s)
+        .fold(f64::MIN, f64::max)
+}
 
 #[test]
 fn retired_rule_3_fails_closed_and_lapsed_turn_expires_at_round_11() {
@@ -36,8 +48,12 @@ fn retired_rule_3_fails_closed_and_lapsed_turn_expires_at_round_11() {
     f.round = 10;
     f.expire_timed_conditions();
     assert!(f.is_turned(1) && f.is_turned(2));
+    // Scoring changes nothing, and the AI only values Command on a creature that can act.
+    assert!(command_score(&f) < 0.0, "Command on a Turned ghast is pointless: {}", command_score(&f));
+    assert!(f.is_turned(1) && f.is_turned(2));
     f.round = 11;
     f.expire_timed_conditions();
+    assert!(command_score(&f) > 0.0, "Command on the ghast counts again: {}", command_score(&f));
     assert!(!f.is_turned(1) && !f.units[1].has(St::Incapacitated));
     assert!(!f.is_turned(2) && !f.units[2].has(St::Incapacitated));
 }

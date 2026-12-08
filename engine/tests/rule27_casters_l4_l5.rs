@@ -331,31 +331,6 @@ fn rule27_seven_l3_spells_core_mechanics() {
 }
 
 
-#[test]
-fn rule27_archived_fixtures_intact_and_fail_closed() {
-    use ember_rs::replay::{check_stats, replay_file, Outcome};
-    use ember_rs::tape::Tape;
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/r27");
-    let mut files: Vec<_> = std::fs::read_dir(&dir)
-        .expect("fixtures/r27/ directory")
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
-        .collect();
-    files.sort();
-    assert!(files.len() >= 6, "expected >= 6 archived rule-27 caster fixtures, got {}", files.len());
-    let pool = ContentPool::global();
-    for f in &files {
-        let name = f.file_name().unwrap().to_string_lossy().into_owned();
-        let tape = Tape::load(f).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(tape.header.version, 27, "{name}: expected rule version 27");
-        check_stats(&tape.header, pool).unwrap_or_else(|e| panic!("{name}: {e}"));
-        match replay_file(f) {
-            Ok(Outcome::Setup(msg)) => assert!(msg.contains("08fd73e"), "{name}: expected archived reader hint, got {msg}"),
-            _ => panic!("{name}: expected retired-version Setup error"),
-        }
-    }
-}
-
 
 #[test]
 fn rule27_review_e1_e2_m1_m2_hypnotic_pattern_and_shake_awake() {

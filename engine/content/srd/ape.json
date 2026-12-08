@@ -127,5 +127,6 @@
   "loadout": null,
   "classes": {},
   "spellcasting": null,
-  "min_rule_version": 37
+  "min_rule_version": 37,
+  "srd_page": "p. 344"
 }

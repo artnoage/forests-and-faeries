@@ -317,25 +317,3 @@ fn rule28_vex_slow_and_nick_masteries() {
     f.push_rule28_candidates(r, &mut cands);
     assert!(cands.iter().any(|a| matches!(a, Act::TwoWeaponAttack { atk, target, nick: true, .. } if *atk == dag_idx && *target == s)));
 }
-
-
-#[test]
-fn rule28_archived_fixtures_intact_and_fail_closed() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/r28");
-    let mut files: Vec<_> = std::fs::read_dir(&dir)
-        .expect("fixtures/r28 dir")
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("jsonl"))
-        .collect();
-    files.sort();
-    assert!(files.len() >= 5, "expected >= 5 archived r28 fixtures, got {}", files.len());
-    for path in files {
-        let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        let tape = ember_rs::tape::Tape::load(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(tape.header.version, 28, "{name}: expected rule_version 28");
-        match ember_rs::replay::replay_tape(&tape) {
-            ember_rs::replay::Outcome::Setup(msg) => assert!(msg.contains("08fd73e"), "{name}: expected archived reader hint, got {msg}"),
-            _ => panic!("{name}: expected retired-version Setup error"),
-        }
-    }
-}

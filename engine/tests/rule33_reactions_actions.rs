@@ -248,25 +248,3 @@ fn rule33_five_word_command_and_rule34_paladin_attack_continuation_contract() {
     assert_eq!(cont.rolled_weapon_damage, 9);
     assert!(cont.defender_reactions_done);
 }
-
-
-#[test]
-fn rule33_archived_fixtures_intact_and_fail_closed() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/r33");
-    let mut tapes: Vec<_> = std::fs::read_dir(&dir)
-        .expect("fixtures/r33 exists")
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("jsonl"))
-        .collect();
-    tapes.sort();
-    assert_eq!(tapes.len(), 8, "expected 8 archived Rule 33 Oracle tapes in fixtures/r33");
-    for path in tapes {
-        let tape = ember_rs::tape::Tape::load(&path).expect("valid tape");
-        assert_eq!(tape.header.version, 33);
-        match ember_rs::replay::replay_tape(&tape) {
-            ember_rs::replay::Outcome::Setup(msg) => assert!(msg.contains("08fd73e"), "expected archived reader hint, got {msg}"),
-            _ => panic!("archived Rule 33 tape {} must fail closed", path.display()),
-        }
-    }
-}

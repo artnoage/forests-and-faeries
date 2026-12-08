@@ -109,12 +109,12 @@ pub struct GameResult {
     pub score: f32,
 }
 
-/// Play game `k` of `entry` under seed base `base`, both teams native.
+/// Play game `k` of `entry` under seed base `base`, both teams native, at the current rules.
 pub fn play(entry: &Arc<Entry>, base: u64, k: u64, max_rounds: i32, pool: &'static ContentPool) -> Result<GameResult, String> {
     let (layout_seed, dice_seed) = game_seeds(base, &entry.id, k);
     let spec = EpisodeSpec { encounter: entry.id.clone(), map_seed: 0, layout_seed, dice_seed, offset_x: 0, offset_y: 0 };
     let cfg = EnvConfig { scores: false, health: true, max_rounds, standing_weight: 0.5, max_steps: u64::MAX };
-    let game = Game::new(entry, &spec, [Controller::Native; 2], &[], &cfg, pool)?;
+    let game = Game::with_rule_version(entry, &spec, [Controller::Native; 2], &[], &cfg, pool, crate::engine::CURRENT_RULE_VERSION)?;
     debug_assert!(game.done());
     let o = game.env.outcome();
     let f = &game.env.fight;
