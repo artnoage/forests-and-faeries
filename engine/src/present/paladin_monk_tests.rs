@@ -224,9 +224,58 @@ fn charmed_monk_and_unseen_enemies() {
     f.units[b].hidden_stealth = Some(40);
     game.cache_revision = None;
     game.build_candidates();
-    for what in ["martial_arts_unarmed", "flurry_of_blows"] {
+    // Direct target-by-id attacks must never be offered against a charmer or a hidden enemy.
+    for what in ["martial_arts_unarmed:>", "flurry_of_blows:>"] {
         assert!(offered(&game, monk, what).is_empty(), "{what}");
     }
+    // Blind square attacks (e.g. targeting an adjacent dark/unseen square) ARE offered on empty/hidden squares!
+    assert!(!offered(&game, monk, "martial_arts_unarmed:@3,5").is_empty());
+    assert!(!offered(&game, monk, "flurry_of_blows:@3,5").is_empty());
+}
+
+#[test]
+fn blind_nick_monk_and_sacred_weapon_radiant_are_offered_and_executable() {
+    // 1. Monk blind Flurry of Blows hits/misses an unseen enemy without leaking occupancy.
+    let (mut game, monk) = web("kahiko_l5", (4, 4), &[("ogre-1", "ogre", (5, 4))], 7);
+    let f = game.fight.as_mut().unwrap();
+    let ogre = f.units.iter().position(|u| u.id == "ogre-1").unwrap();
+    f.units[ogre].add_status(St::Invisible);
+    game.cache_revision = None;
+    game.build_candidates();
+    let flurry_id = offered(&game, monk, "flurry_of_blows:@5,4").remove(0);
+    game.perform(&flurry_id).unwrap();
+    while pending(&game).is_some() { answer(&mut game, "decline"); }
+    let f = game.fight.as_ref().unwrap();
+    assert_eq!((f.units[monk].bonus, f.r35_focus_remaining(monk)), (0, 4));
+
+    // 2. Rogue blind Light attack unlocks blind Nick attack on an invisible adjacent enemy.
+    let (mut game, rogue) = web("rogue_l5", (4, 4), &[("ogre-1", "ogre", (5, 4))], 7);
+    let f = game.fight.as_mut().unwrap();
+    let ogre = f.units.iter().position(|u| u.id == "ogre-1").unwrap();
+    f.units[ogre].add_status(St::Invisible);
+    game.cache_revision = None;
+    game.build_candidates();
+    let ss_id = offered(&game, rogue, "attack:shortsword:@5,4").remove(0);
+    game.perform(&ss_id).unwrap();
+    game.build_candidates();
+    let nick_id = offered(&game, rogue, "two_weapon_attack:dagger:nick:@5,4").remove(0);
+    game.perform(&nick_id).unwrap();
+    assert!(game.fight.as_ref().unwrap().units[rogue].nick_used);
+
+    // 3. Paladin Sacred Weapon offers imbue/Radiant on blind attacks against an invisible enemy.
+    let (mut game, sera) = web("sera_l5", (4, 4), &[("will_o_wisp-1", "will_o_wisp", (5, 4))], 7);
+    let f = game.fight.as_mut().unwrap();
+    let wisp = f.units.iter().position(|u| u.id == "will_o_wisp-1").unwrap();
+    f.units[wisp].add_status(St::Invisible);
+    game.cache_revision = None;
+    game.build_candidates();
+    let sw_id = offered(&game, sera, "sacred_weapon_attack:longsword:0:imbue_radiant:@5,4").remove(0);
+    game.perform(&sw_id).unwrap();
+    while pending(&game).is_some() { answer(&mut game, "decline"); }
+    let f = game.fight.as_ref().unwrap();
+    let ls = f.units[sera].t.attacks.iter().position(|a| a.name == "longsword").unwrap();
+    let w = f.r34_default_weapon_handle(sera, ls).unwrap();
+    assert!(f.r34_sacred_weapon_active(sera, w), "Sacred Weapon imbue must activate on blind attack");
 }
 
 #[test]

@@ -564,11 +564,18 @@ impl Fight {
             .units
             .iter()
             .enumerate()
-            .filter(|(_, u)| !u.dead() && (u.pos.0 - center.0).abs().max((u.pos.1 - center.1).abs()) <= 1)
+            .filter(|&(i, u)| {
+                !u.dead()
+                    && if self.rule_version >= 37 {
+                        self.dist_to_square(i, center) <= 1
+                    } else {
+                        (u.pos.0 - center.0).abs().max((u.pos.1 - center.1).abs()) <= 1
+                    }
+            })
             .map(|(i, _)| i)
             .collect();
         for t in targets {
-            let (passed, save, info) = self.r29_web_save(t, Ability::Dex, cl.dc);
+            let (passed, save, info) = self.r29_web_save_from(Some(center), None, t, Ability::Dex, cl.dc);
             let (dmg, faces) = self.r29_roll_faces(src, "spells.call_lightning", dice, false);
             let amt = if passed { dmg / 2 } else { dmg };
             let roll = self.r29_roll_text(dice, &faces, passed, amt);
@@ -861,7 +868,23 @@ impl Fight {
     }
 
     fn r29_web_save(&mut self, target: usize, ability: Ability, dc: i32) -> (bool, SaveOutcome, Option<String>) {
-        let (total, roll) = self.save_with_dc(target, ability, dc, false, 0, true, false, false);
+        self.r29_web_save_from(None, None, target, ability, dc)
+    }
+
+    fn r29_web_save_from(
+        &mut self,
+        origin: Option<Pos>,
+        ignore: Option<usize>,
+        target: usize,
+        ability: Ability,
+        dc: i32,
+    ) -> (bool, SaveOutcome, Option<String>) {
+        let cover = if self.rule_version >= 37 {
+            origin.map_or(0, |o| self.point_save_cover_ignoring(o, target, ability, ignore))
+        } else {
+            0
+        };
+        let (total, roll) = self.save_with_dc(target, ability, dc, false, cover, true, false, false);
         let passed = total >= dc;
         let rolled = self.web_replay_version < 40 || !self.auto_fails_save(target, ability);
         let info = (self.web_replay_version >= 40).then(|| fmt_save_info(ability, rolled.then_some(roll.as_str()), dc));
@@ -1152,7 +1175,21 @@ impl Fight {
                         if self.occ[self.grid.index(dest.0, dest.1)].is_some() {
                             continue;
                         }
-                        if self.clear_sight(my_pos, dest) && !self.in_fog_cloud(dest) {
+                        let can_see_dest = if self.rule_version >= 37 {
+                            let blinded = self.units[u].has(St::Blinded);
+                            let in_fog = self.in_fog_cloud(dest) || self.in_fog_cloud(my_pos);
+                            let blindsight_ok = self.units[u].t.blindsight > 0
+                                && self.square_distance(my_pos, dest) * 5 <= self.units[u].t.blindsight
+                                && self.clear_sight(my_pos, dest);
+                            if blinded || in_fog {
+                                blindsight_ok
+                            } else {
+                                self.sees_lit_square(u, dest)
+                            }
+                        } else {
+                            self.clear_sight(my_pos, dest) && !self.in_fog_cloud(dest)
+                        };
+                        if can_see_dest {
                             out.push(mk(Vec::new(), Some(dest)));
                         }
                     }
@@ -1347,13 +1384,27 @@ impl Fight {
                     let cold_n = (c.at_level + 1).max(2);
                     let mut affected: Vec<usize> = vec![t];
                     for (i, x) in self.units.iter().enumerate() {
-                        if i != t && !x.dead() && (x.pos.0 - center.0).abs().max((x.pos.1 - center.1).abs()) <= 1 {
-                            affected.push(i);
+                        if i != t && !x.dead() {
+                            let in_burst = if self.rule_version >= 37 {
+                                self.dist(t, i) <= 1
+                            } else {
+                                (x.pos.0 - center.0).abs().max((x.pos.1 - center.1).abs()) <= 1
+                            };
+                            if in_burst {
+                                affected.push(i);
+                            }
                         }
                     }
+                    let target_cells: Vec<Pos> = self.unit_cells(t).collect();
                     for a in affected {
                         if self.units[a].dead() { continue; }
-                        let (passed, save, info) = self.r29_web_save(a, Ability::Dex, dc);
+                        let burst_origin = if a == t {
+                            None
+                        } else {
+                            let apos = self.units[a].pos;
+                            target_cells.iter().copied().min_by_key(|&c| (c.0 - apos.0).abs().max((c.1 - apos.1).abs()))
+                        };
+                        let (passed, save, info) = self.r29_web_save_from(burst_origin, Some(t), a, Ability::Dex, dc);
                         let (damage, roll) = if passed { (None, None) } else {
                             let (cold, roll) = self.r29_roll_dice(u, "spells.ice_knife", Dice::new(cold_n, 6, 0), false);
                             (Some((cold, Dmg::Cold)), roll)
@@ -1425,12 +1476,19 @@ impl Fight {
                     .units
                     .iter()
                     .enumerate()
-                    .filter(|(_, x)| !x.dead() && (x.pos.0 - center.0).abs().max((x.pos.1 - center.1).abs()) <= 1)
+                    .filter(|&(i, x)| {
+                        !x.dead()
+                            && if self.rule_version >= 37 {
+                                self.dist_to_square(i, center) <= 1
+                            } else {
+                                (x.pos.0 - center.0).abs().max((x.pos.1 - center.1).abs()) <= 1
+                            }
+                    })
                     .map(|(i, _)| i)
                     .collect();
                 for t in targets {
                     let (dmg, faces) = self.r29_roll_faces(u, "spells.call_lightning", dice, false);
-                    let (passed, save, info) = self.r29_web_save(t, Ability::Dex, dc);
+                    let (passed, save, info) = self.r29_web_save_from(Some(center), None, t, Ability::Dex, dc);
                     let amt = if passed { dmg / 2 } else { dmg };
                     let roll = self.r29_roll_text(dice, &faces, passed, amt);
                     self.r29_report_attack(u, t, "call_lightning", true, false, Some((amt, Dmg::Lightning)),

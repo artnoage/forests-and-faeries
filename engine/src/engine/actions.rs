@@ -84,6 +84,8 @@ pub enum Act {
     AdrenalineRush,
     /// Rule 28 Light weapon extra attack (Bonus Action or Nick free once/turn), with optional Cunning Strike.
     TwoWeaponAttack { atk: usize, target: usize, nick: bool, strike: Option<crate::rogue::CunningStrike> },
+    /// Blind Light-weapon extra attack (Bonus Action or Nick) targeting an unseen square.
+    BlindTwoWeaponAttack { atk: usize, square: Pos, nick: bool },
     /// Rule 28 Rogue L5 Cunning Strike attack (forgoes 1d6 Sneak Attack before rolling).
     CunningStrikeAttack { atk: usize, target: usize, strike: crate::rogue::CunningStrike },
     /// Rule 28 Rogue L5 Cunning Strike Withdraw (OA-free half-Speed move).
@@ -124,6 +126,11 @@ pub enum Act {
         target: usize,
         choice: crate::rule34::SacredAttack,
     },
+    SacredBlindAttack {
+        atk: usize,
+        square: Pos,
+        choice: crate::rule34::SacredAttack,
+    },
     DismissSacredWeapon,
     FindSteed { kind: crate::steed::SteedType, pos: Pos, level: i32, free: bool },
     MountSteed { steed: usize },
@@ -137,7 +144,9 @@ pub enum Act {
     SteedFeyStep { destination: Pos },
     /// Rule 35 Monk Bonus Actions (SRD 5.2.1 pp. 49–52).
     MartialArtsUnarmed { target: usize },
+    BlindMartialArtsUnarmed { square: Pos },
     FlurryOfBlows { target: usize },
+    BlindFlurryOfBlows { square: Pos },
     /// Grapple or Shove with the Bonus Unarmed Strike, or with the first strike
     /// of a Flurry of Blows (players only).
     MonkUnarmedOption { target: usize, option: crate::reactions::UnarmedOption, flurry: bool },
@@ -250,7 +259,7 @@ impl Act {
             Act::DashBonus => "dash_bonus",
             Act::SteadyAim => "steady_aim",
             Act::AdrenalineRush => "adrenaline_rush",
-            Act::TwoWeaponAttack { .. } => "two_weapon_attack",
+            Act::TwoWeaponAttack { .. } | Act::BlindTwoWeaponAttack { .. } => "two_weapon_attack",
             Act::CunningStrikeAttack { .. } => "cunning_strike",
             Act::CunningStrikeWithdraw(_) => "cunning_strike_withdraw",
             Act::FirstAidBonus { .. } => "first_aid",
@@ -268,7 +277,7 @@ impl Act {
             Act::Ready { .. } => "ready",
             Act::LayOnHands { .. } => "lay_on_hands",
             Act::DivineSense => "divine_sense",
-            Act::SacredWeaponAttack { .. } => "sacred_weapon_attack",
+            Act::SacredWeaponAttack { .. } | Act::SacredBlindAttack { .. } => "sacred_weapon_attack",
             Act::DismissSacredWeapon => "dismiss_sacred_weapon",
             Act::MagicWeapon { .. } | Act::FindSteed { .. } => "spell",
             Act::MountSteed { .. } => "mount_steed",
@@ -280,8 +289,8 @@ impl Act {
             Act::SteedHeal { .. } => "steed_heal",
             Act::SteedGlare { .. } => "steed_glare",
             Act::SteedFeyStep { .. } => "steed_fey_step",
-            Act::MartialArtsUnarmed { .. } => "martial_arts_unarmed",
-            Act::FlurryOfBlows { .. } => "flurry_of_blows",
+            Act::MartialArtsUnarmed { .. } | Act::BlindMartialArtsUnarmed { .. } => "martial_arts_unarmed",
+            Act::FlurryOfBlows { .. } | Act::BlindFlurryOfBlows { .. } => "flurry_of_blows",
             Act::MonkUnarmedOption { .. } => "monk_unarmed_option",
             Act::PatientDefenseDisengage => "patient_defense_disengage",
             Act::PatientDefenseDodge => "patient_defense_dodge",
@@ -367,7 +376,11 @@ impl Fight {
                             let mut changed = false;
                             if let Some(ds) = u.druid_state.as_deref() {
                                 if ds.shillelagh { fx.push("shillelagh:1".to_string()); changed = true; }
-                                if ds.produce_flame { fx.push("produce_flame:1".to_string()); changed = true; }
+                                if ds.produce_flame {
+                                    fx.push("produce_flame:1".to_string());
+                                    fx.push("light_override:1".to_string());
+                                    changed = true;
+                                }
                                 if ds.longstrider {
                                     fx.push("longstrider:1".to_string());
                                     fx.push("speed_override:1".to_string());
@@ -634,7 +647,9 @@ impl Fight {
             Act::SteedHeal { target } | Act::SteedGlare { target } => format!("{}:>{}", act.kind(), self.units[*target].id),
             Act::SteedFeyStep { destination } => format!("steed_fey_step:@{},{}", destination.0, destination.1),
             Act::MartialArtsUnarmed { target } => format!("martial_arts_unarmed:>{}", self.units[*target].id),
+            Act::BlindMartialArtsUnarmed { square: (x, y) } => format!("martial_arts_unarmed:@{x},{y}"),
             Act::FlurryOfBlows { target } => format!("flurry_of_blows:>{}", self.units[*target].id),
+            Act::BlindFlurryOfBlows { square: (x, y) } => format!("flurry_of_blows:@{x},{y}"),
             Act::MonkUnarmedOption { target, option, flurry } => format!("{}:{}:>{}",
                 if *flurry { "flurry_of_blows" } else { "martial_arts_unarmed" }, option.key(), self.units[*target].id),
             Act::PatientDefenseDisengage => "patient_defense:disengage".to_string(),
@@ -670,6 +685,15 @@ impl Fight {
             Act::SacredWeaponAttack { atk, target, choice } => {
                 let name = self.units[src].t.attacks[*atk].name;
                 format!("sacred_weapon_attack:{name}:{}:{}:>{}", choice.weapon.copy, choice.key(), self.units[*target].id)
+            }
+            Act::SacredBlindAttack { atk, square: (x, y), choice } => {
+                let name = self.units[src].t.attacks[*atk].name;
+                format!("sacred_weapon_attack:{name}:{}:{}:@{x},{y}", choice.weapon.copy, choice.key())
+            }
+            Act::BlindTwoWeaponAttack { atk, square: (x, y), nick } => {
+                let name = self.units[src].t.attacks[*atk].name;
+                let suffix = if *nick { ":nick" } else { "" };
+                format!("two_weapon_attack:{name}{suffix}:@{x},{y}")
             }
             Act::LayOnHands { target, heal, cure_poison } => {
                 format!("lay_on_hands:>{}:{}:{}", self.units[*target].id, heal, cure_poison)

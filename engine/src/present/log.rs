@@ -2177,7 +2177,14 @@ impl WebArena {
         let descriptor = self.describe_candidate(src, act, exhale_aim, blind_hit_target);
         let mut draws = self.drain_record_draws();
         if self.replay_version >= 19
-            && ((matches!(act, Act::BlindAttack { .. }) && blind_hit_target.is_none())
+            && ((matches!(
+                act,
+                Act::BlindAttack { .. }
+                    | Act::BlindTwoWeaponAttack { .. }
+                    | Act::BlindMartialArtsUnarmed { .. }
+                    | Act::BlindFlurryOfBlows { .. }
+                    | Act::SacredBlindAttack { .. }
+            ) && blind_hit_target.is_none())
                 || self.concealed_from_heroes(src))
         {
             draws.clear();

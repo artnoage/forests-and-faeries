@@ -1493,7 +1493,7 @@ impl WebArena {
             Act::TurnUndead if !was_hidden => self.push_log(&format!("{who} uses Turn Undead."), "spell", round),
             Act::DivineSpark { .. } if !was_hidden => self.push_log(&format!("{who} uses Divine Spark."), "spell", round),
             Act::PreserveLife(_) if !was_hidden => self.push_log(&format!("{who} uses Preserve Life."), "spell", round),
-            Act::SacredWeaponAttack { choice, .. } if !was_hidden && choice.activate => {
+            Act::SacredWeaponAttack { choice, .. } | Act::SacredBlindAttack { choice, .. } if !was_hidden && choice.activate => {
                 self.push_log(&format!("{who} imbues their weapon with Sacred Weapon."), "spell", round);
             }
             Act::DismissSacredWeapon if !was_hidden => {
@@ -1741,7 +1741,8 @@ impl WebArena {
                     }
                     let oa_before = self.presentation_snapshot();
                     let oa_first_effect = self.effect_counter;
-                    let oa_act_opt: Option<Act> = if let Some(rest) = rep.strip_prefix("oa_atk:") {
+                    let oa_is_radiant = rep.starts_with("oa_atk_radiant:");
+                    let oa_act_opt: Option<Act> = if let Some(rest) = rep.strip_prefix("oa_atk_radiant:").or_else(|| rep.strip_prefix("oa_atk:")) {
                         rest.parse::<usize>().ok().map(|atk| Act::Attack { atk, target: mover, reaction: true })
                     } else if rep == "oa_grapple" {
                         Some(Act::Grapple { target: mover, reaction: true })
@@ -1764,7 +1765,7 @@ impl WebArena {
                             let f = self.fight.as_mut().unwrap();
                             f.interactive_champion = interactive.then_some(reactor);
                             match oa {
-                                Act::Attack { atk, target, .. } => f.execute_oa_attack(reactor, atk, target),
+                                Act::Attack { atk, target, .. } => f.execute_oa_attack_ex(reactor, atk, target, oa_is_radiant),
                                 Act::Grapple { target, .. } => f.do_grapple(reactor, target, true),
                                 Act::Shove { target, push, .. } => f.do_shove(reactor, target, push, true),
                                 _ => {}
@@ -2013,7 +2014,8 @@ impl WebArena {
                     }
                     let oa_before = self.presentation_snapshot();
                     let oa_first_effect = self.effect_counter;
-                    let oa_act_opt: Option<Act> = if let Some(rest) = rep.strip_prefix("oa_atk:") {
+                    let oa_is_radiant = rep.starts_with("oa_atk_radiant:");
+                    let oa_act_opt: Option<Act> = if let Some(rest) = rep.strip_prefix("oa_atk_radiant:").or_else(|| rep.strip_prefix("oa_atk:")) {
                         rest.parse::<usize>().ok().map(|atk| Act::Attack { atk, target: mover, reaction: true })
                     } else if rep == "oa_grapple" {
                         Some(Act::Grapple { target: mover, reaction: true })
@@ -2036,7 +2038,7 @@ impl WebArena {
                             let f = self.fight.as_mut().unwrap();
                             f.interactive_champion = interactive.then_some(reactor);
                             match oa {
-                                Act::Attack { atk, target, .. } => f.execute_oa_attack(reactor, atk, target),
+                                Act::Attack { atk, target, .. } => f.execute_oa_attack_ex(reactor, atk, target, oa_is_radiant),
                                 Act::Grapple { target, .. } => f.do_grapple(reactor, target, true),
                                 Act::Shove { target, push, .. } => f.do_shove(reactor, target, push, true),
                                 _ => {}

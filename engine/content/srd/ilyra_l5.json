@@ -5,7 +5,7 @@
  "licence": "CC-BY-4.0",
  "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
  "provenance": {
-  "natural20_commit": "bab3a36da70d5738e8d90a2cb5a75837a2d80674",
+  "natural20_commit": "1c78a5f816d7b8a5ac45f2f32fb03ef53befe982",
   "exporter": "validation/export_content.py",
   "files": {
    "scenarios/general/campaign/characters/ilyra_l5.yml": "07988d9a749284f7f1bc44cc62355103ba372f8b006fbbcbe6692a6cb52e679c",

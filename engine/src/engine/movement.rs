@@ -481,9 +481,24 @@ impl Fight {
 
     /// Execute a single opportunity attack (shared between `Fight::check_opportunity_attacks` and `WebArena::execute_move_with_oas`).
     pub(crate) fn execute_oa_attack(&mut self, reactor: usize, atk: usize, target: usize) {
+        self.execute_oa_attack_ex(reactor, atk, target, false);
+    }
+
+    pub(crate) fn execute_oa_attack_ex(&mut self, reactor: usize, atk: usize, target: usize, radiant: bool) {
         // the opportunity attack's commit closes the reactor's Cleave window
         self.lapse_cleave(reactor);
-        self.do_attack(reactor, atk, target, true);
+        let sacred = if radiant && self.rule_version >= 37 {
+            self.r34_default_weapon_handle(reactor, atk)
+                .filter(|&w| self.r34_sacred_weapon_active(reactor, w))
+                .map(|weapon| crate::rule34::SacredAttack { weapon, activate: false, radiant: true })
+        } else {
+            None
+        };
+        if let Some(choice) = sacred {
+            self.do_attack_inner(reactor, atk, target, true, false, None, None, None, Some(choice), None);
+        } else {
+            self.do_attack(reactor, atk, target, true);
+        }
         self.note_noise(reactor);
         // the opportunity attack's own `Battle.commit`
         if self.rule_version >= 37 { self.check_incapacitated_concentration_breaks(); }
@@ -555,7 +570,11 @@ impl Fight {
             }
             if let Some(rep) = self.take_replayed_reply(reactor, "oa") {
                 if rep != "decline" {
-                    if let Some(rest) = rep.strip_prefix("oa_atk:") {
+                    if let Some(rest) = rep.strip_prefix("oa_atk_radiant:") {
+                        if let Ok(atk) = rest.parse::<usize>() {
+                            self.execute_oa_attack_ex(reactor, atk, mover, true);
+                        }
+                    } else if let Some(rest) = rep.strip_prefix("oa_atk:") {
                         if let Ok(atk) = rest.parse::<usize>() {
                             self.execute_oa_attack(reactor, atk, mover);
                         }

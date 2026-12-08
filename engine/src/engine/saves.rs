@@ -905,6 +905,14 @@ impl Fight {
                     self.do_attack_inner(src, *atk, *target, false, false, None, None, None, Some(*choice), None);
                 }
             }
+            Act::SacredBlindAttack { atk, square, choice } => {
+                self.do_sacred_blind_attack(src, *atk, *square, *choice);
+                self.note_noise(src);
+            }
+            Act::BlindTwoWeaponAttack { atk, square, nick } => {
+                self.do_blind_two_weapon_attack(src, *atk, *square, *nick);
+                self.note_noise(src);
+            }
             Act::DismissSacredWeapon => self.r34_end_sacred_weapon(src),
             Act::FindSteed { kind, pos, level, free } => self.do_find_steed(src, *kind, *pos, *level, *free),
             Act::MountSteed { steed } => self.r34_mount_steed(src, *steed),
@@ -912,7 +920,15 @@ impl Fight {
             Act::MoveSteed { .. } | Act::SteedDash | Act::SteedDisengage | Act::SteedDodge => self.r34_command_steed(src, act),
             Act::SteedHeal { .. } | Act::SteedGlare { .. } | Act::SteedFeyStep { .. } => self.r34_steed_bonus(src, act),
             Act::MartialArtsUnarmed { target } => self.r35_do_martial_arts_unarmed(src, *target),
+            Act::BlindMartialArtsUnarmed { square } => {
+                self.r35_do_blind_martial_arts_unarmed(src, *square);
+                self.note_noise(src);
+            }
             Act::FlurryOfBlows { target } => self.r35_do_flurry_of_blows(src, *target),
+            Act::BlindFlurryOfBlows { square } => {
+                self.r35_do_blind_flurry_of_blows(src, *square);
+                self.note_noise(src);
+            }
             Act::MonkUnarmedOption { target, option, flurry } => self.r35_do_unarmed_option(src, *target, *option, *flurry),
             Act::PatientDefenseDisengage => self.r35_do_patient_defense(src, false),
             Act::PatientDefenseDodge => self.r35_do_patient_defense(src, true),

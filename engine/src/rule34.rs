@@ -258,6 +258,60 @@ impl Fight {
         }
     }
 
+    pub(crate) fn r34_sacred_blind_attack_candidates(
+        &self, source: usize, atk: usize, square: crate::map::Pos, out: &mut Vec<Act>,
+    ) {
+        if self.rule_version < 37 || !self.units[source].t.sacred_weapon {
+            return;
+        }
+        let def = &self.units[source].t.attacks[atk];
+        let Some(gear) = def.item else { return; };
+        let weapon = WeaponHandle { gear, copy: 0 };
+        if self.r34_can_imbue_weapon(source, atk) {
+            for radiant in [false, true] {
+                out.push(Act::SacredBlindAttack {
+                    atk, square, choice: SacredAttack { weapon, activate: true, radiant },
+                });
+            }
+        }
+        if self.r34_sacred_weapon_active(source, weapon) {
+            out.push(Act::SacredBlindAttack {
+                atk, square, choice: SacredAttack { weapon, activate: false, radiant: true },
+            });
+            if def.thrown && self.r34_default_weapon_handle(source, atk) != Some(weapon) {
+                out.push(Act::SacredBlindAttack {
+                    atk, square, choice: SacredAttack { weapon, activate: false, radiant: false },
+                });
+            }
+        }
+    }
+
+    pub(crate) fn r34_activate_or_validate_sacred_weapon_blind(
+        &mut self, source: usize, atk: usize, choice: SacredAttack,
+    ) -> bool {
+        if self.rule_version < 37 || !self.can_attack(source, atk)
+            || !self.units[source].conscious()
+            || self.units[source].incapacitated()
+        {
+            return false;
+        }
+        let def = &self.units[source].t.attacks[atk];
+        if def.item != Some(choice.weapon.gear) || choice.weapon.copy != 0 {
+            return false;
+        }
+        if choice.activate {
+            if !self.r34_can_imbue_weapon(source, atk) {
+                return false;
+            }
+            self.units[source].cd -= 1;
+            let until = self.gt() + 600;
+            self.r34_weapon_state(source).sacred = Some(WeaponImbuement { weapon: choice.weapon, until });
+        } else if !self.r34_sacred_weapon_active(source, choice.weapon) {
+            return false;
+        }
+        true
+    }
+
     pub(crate) fn r34_activate_or_validate_sacred_weapon(
         &mut self, source: usize, atk: usize, target: usize, choice: SacredAttack,
     ) -> bool {

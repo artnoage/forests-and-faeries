@@ -132,6 +132,19 @@ impl Fight {
         let mut base = self.grid.light_level(pos);
         if self.rule_version >= 37 && base < 2 {
             base = base.max(self.r34_sacred_weapon_light(pos));
+            // SRD 5.2.1 p. 156: Produce Flame sheds Bright Light 20 ft (4 sq), Dim Light +20 ft (8 sq).
+            for source in 0..self.units.len() {
+                if !self.units[source].dead() && self.druid_state(source).is_some_and(|s| s.produce_flame) {
+                    for origin in self.unit_cells(source) {
+                        let d = self.square_distance(origin, pos);
+                        if d <= 8 && self.clear_effect(origin, pos) {
+                            base = base.max(if d <= 4 { 2 } else { 1 });
+                            if base == 2 { break; }
+                        }
+                    }
+                    if base == 2 { break; }
+                }
+            }
         }
         if self.rule_version >= 37 && base < 2 && (0..self.units.len()).any(|unit| {
             !self.units[unit].dead() && self.has_effect(unit, EffKey::ShiningSmite)
@@ -845,11 +858,17 @@ impl Fight {
     }
 
     pub(crate) fn known_point_cover(&self, origin: Pos, target: usize, hidden: u32) -> i32 {
+        self.known_point_cover_ignoring(origin, target, hidden, None)
+    }
+
+    pub(crate) fn known_point_cover_ignoring(&self, origin: Pos, target: usize, hidden: u32, ignore: Option<usize>) -> i32 {
         if self.rule_version < 17 { return 0; }
         let pos = self.units[target].pos;
         let exclude_self = self.rule_version >= 37;
         let (walls, creatures) = self.grid.cover_rays(origin, pos, |p| {
-            self.token_at(p).is_some_and(|u| hidden & (1 << u) == 0 && (!exclude_self || u != target))
+            self.token_at(p).is_some_and(|u| {
+                hidden & (1 << u) == 0 && (!exclude_self || (u != target && Some(u) != ignore))
+            })
         });
         if self.rule_version >= 37 && !self.clear_effect(origin, pos) {
             return 0;
@@ -896,6 +915,10 @@ impl Fight {
 
     pub(crate) fn point_save_cover(&self, origin: Pos, target: usize, ability: Ability) -> i32 {
         if ability == Ability::Dex { self.known_point_cover(origin, target, 0) } else { 0 }
+    }
+
+    pub(crate) fn point_save_cover_ignoring(&self, origin: Pos, target: usize, ability: Ability, ignore: Option<usize>) -> i32 {
+        if ability == Ability::Dex { self.known_point_cover_ignoring(origin, target, 0, ignore) } else { 0 }
     }
 
     pub(crate) fn clear_effect(&self, a: Pos, b: Pos) -> bool {

@@ -217,6 +217,9 @@ impl WebArena {
                                     }
                                     if f.can_blind_attack_from_unit(actor, sq, def.range_max) {
                                         non_spell.push(Act::BlindAttack { atk: ai, square: sq, heard: false });
+                                        if self.replay_version >= 40 && f.rule_version >= 37 {
+                                            f.r34_sacred_blind_attack_candidates(actor, ai, sq, &mut non_spell);
+                                        }
                                     }
                                 }
                             }
@@ -297,6 +300,41 @@ impl WebArena {
                     non_spell.push(Act::DivineSense);
                 }
                 f.r35_monk_candidates(actor, &mut non_spell);
+                if self.replay_version >= 40
+                    && f.rule_version >= 37
+                    && f.units[actor].t.monk_level > 0
+                    && f.units[actor].conscious()
+                    && !f.units[actor].incapacitated()
+                    && f.units[actor].bonus > 0
+                    && f.r35_unarmed_attack_index(actor).is_some()
+                {
+                    let can_ma = f.r35_martial_arts_active(actor);
+                    let can_flurry = f.units[actor].t.flurry_of_blows && f.r35_focus_remaining(actor) >= 1;
+                    if can_ma || can_flurry {
+                        let here = f.units[actor].pos;
+                        let span = i32::from(f.effective_token_size(actor)) - 1;
+                        let x0 = (here.0 - 1).max(0);
+                        let x1 = (here.0 + span + 1).min(self.grid.w - 1);
+                        let y0 = (here.1 - 1).max(0);
+                        let y1 = (here.1 + span + 1).min(self.grid.h - 1);
+                        for y in y0..=y1 {
+                            for x in x0..=x1 {
+                                let sq = (x, y);
+                                if visible_conscious_squares.contains(&sq) {
+                                    continue;
+                                }
+                                if f.can_blind_attack_from_unit(actor, sq, 5) {
+                                    if can_ma {
+                                        non_spell.push(Act::BlindMartialArtsUnarmed { square: sq });
+                                    }
+                                    if can_flurry {
+                                        non_spell.push(Act::BlindFlurryOfBlows { square: sq });
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 f.r36_push_hex_transfer_candidates(actor, &mut non_spell);
                 f.r37_push_move_hm_candidates(actor, &mut non_spell);
                 f.r37_push_horde_breaker_candidates(actor, &mut non_spell);
@@ -349,6 +387,47 @@ impl WebArena {
                                 }
                             }
                             non_spell.extend(extra_cs);
+                        }
+                        if self.replay_version >= 40 {
+                            if let Some(first_atk) = f.units[actor].two_weapon_atk {
+                                if !f.units[actor].light_extra_attack_used {
+                                    let first_def = f.units[actor].t.attacks.get(first_atk);
+                                    let here = f.units[actor].pos;
+                                    let span = i32::from(f.effective_token_size(actor)) - 1;
+                                    let mut blind_tw = Vec::new();
+                                    for (atk_i, def) in f.units[actor].t.attacks.iter().enumerate() {
+                                        if !def.light || !f.attack_available(actor, atk_i) || def.save_attack.is_some() || def.no_damage {
+                                            continue;
+                                        }
+                                        if let Some(d1) = first_def {
+                                            if d1.name == def.name && !f.has_second_weapon_copy(actor, def) {
+                                                continue;
+                                            }
+                                        }
+                                        let is_nick = f.can_use_nick(actor, first_atk, atk_i);
+                                        if !is_nick && f.units[actor].bonus <= 0 {
+                                            continue;
+                                        }
+                                        let reach_sq = (def.range_max / 5).max(1);
+                                        let x0 = (here.0 - reach_sq).max(0);
+                                        let x1 = (here.0 + span + reach_sq).min(self.grid.w - 1);
+                                        let y0 = (here.1 - reach_sq).max(0);
+                                        let y1 = (here.1 + span + reach_sq).min(self.grid.h - 1);
+                                        for y in y0..=y1 {
+                                            for x in x0..=x1 {
+                                                let sq = (x, y);
+                                                if visible_conscious_squares.contains(&sq) {
+                                                    continue;
+                                                }
+                                                if f.can_blind_attack_from_unit(actor, sq, def.range_max) {
+                                                    blind_tw.push(Act::BlindTwoWeaponAttack { atk: atk_i, square: sq, nick: is_nick });
+                                                }
+                                            }
+                                        }
+                                    }
+                                    non_spell.extend(blind_tw);
+                                }
+                            }
                         }
                     }
                     if f.rule_version() >= 37 {
@@ -492,6 +571,10 @@ impl WebArena {
                         vec![*target], vec![f.units[*target].id.clone()], None, "unarmed_attack", None, None,
                         "None".into(), "None".into(), "None".into(), "None".into(), "None".into(),
                     ),
+                    Act::BlindMartialArtsUnarmed { square } | Act::BlindFlurryOfBlows { square } => (
+                        Vec::new(), vec![format!("~{:02},{:02}", square.0, square.1)], None, "unarmed_attack", None, None,
+                        "None".into(), "None".into(), "None".into(), "None".into(), "None".into(),
+                    ),
                     Act::MonkUnarmedOption { target, option, flurry } => (
                         vec![*target], vec![f.units[*target].id.clone()], None, "unarmed_attack", None, None, "None".into(),
                         "None".into(), format!("{}{}", option.key(), if *flurry { "_flurry" } else { "" }), "None".into(), "None".into(),
@@ -524,6 +607,14 @@ impl WebArena {
                         let def = &f.units[actor].t.attacks[*atk];
                         (
                             vec![*target], vec![f.units[*target].id.clone()], None, def.name, None, None,
+                            "None".into(), "None".into(), choice.key().into(), py_bool_opt_str(Some(def.thrown)),
+                            choice.weapon.copy.to_string(),
+                        )
+                    }
+                    Act::SacredBlindAttack { atk, square, choice } => {
+                        let def = &f.units[actor].t.attacks[*atk];
+                        (
+                            Vec::new(), vec![format!("~{:02},{:02}", square.0, square.1)], None, def.name, None, None,
                             "None".into(), "None".into(), choice.key().into(), py_bool_opt_str(Some(def.thrown)),
                             choice.weapon.copy.to_string(),
                         )
@@ -650,6 +741,22 @@ impl WebArena {
                             "None".into(),
                             "None".into(),
                             strike.map_or_else(|| "None".into(), |s| s.key().into()),
+                            py_bool_opt_str(Some(def.thrown)),
+                            "None".into(),
+                        )
+                    }
+                    Act::BlindTwoWeaponAttack { atk, square, .. } => {
+                        let def = &f.units[actor].t.attacks[*atk];
+                        (
+                            Vec::new(),
+                            vec![format!("~{:02},{:02}", square.0, square.1)],
+                            None,
+                            def.name,
+                            None,
+                            None,
+                            "None".into(),
+                            "None".into(),
+                            "None".into(),
                             py_bool_opt_str(Some(def.thrown)),
                             "None".into(),
                         )
@@ -996,6 +1103,17 @@ impl WebArena {
                     None => base,
                 };
             }
+            Act::BlindTwoWeaponAttack { atk, nick, .. } => {
+                let w = present_text::title_words(weapon);
+                let is_thrown = self.replay_version >= 40
+                    && self.fight.as_ref().is_some_and(|f| f.units[actor].t.attacks.get(*atk).is_some_and(|a| a.thrown));
+                label = match (is_thrown, *nick) {
+                    (true, true) => format!("{w} (thrown, Nick)"),
+                    (true, false) => format!("{w} (thrown, Off-Hand Bonus)"),
+                    (false, true) => format!("{w} (Nick)"),
+                    (false, false) => format!("{w} (Off-Hand Bonus)"),
+                };
+            }
             Act::Grapple { target, .. } => {
                 let t = self.unit_display_name(*target);
                 label = format!("Grapple ({t})");
@@ -1004,7 +1122,7 @@ impl WebArena {
                 let t = self.unit_display_name(*target);
                 label = if *push { format!("Shove: Push 5 ft ({t})") } else { format!("Shove: Knock Prone ({t})") };
             }
-            Act::MartialArtsUnarmed { .. } => label = "Bonus Unarmed Strike".into(),
+            Act::MartialArtsUnarmed { .. } | Act::BlindMartialArtsUnarmed { .. } => label = "Bonus Unarmed Strike".into(),
             Act::MonkUnarmedOption { option, flurry, .. } => {
                 label = if *flurry { format!("Flurry of Blows: {}, then strike", option.label()) }
                     else { format!("Bonus Unarmed Strike: {}", option.label()) };
@@ -1092,7 +1210,7 @@ impl WebArena {
                 let name = self.fight.as_ref().unwrap().r34_weapon_label(*holder, *weapon);
                 label = format!("Magic Weapon · {}", present_text::title_words(&name));
             }
-            Act::SacredWeaponAttack { choice, .. } => {
+            Act::SacredWeaponAttack { choice, .. } | Act::SacredBlindAttack { choice, .. } => {
                 let how = if choice.radiant { "Radiant" } else { "Weapon damage" };
                 label = format!("Sacred Weapon · {} · {how}", present_text::title_words(weapon));
             }
@@ -1227,7 +1345,7 @@ impl WebArena {
             "divine_sense" => "bonus action · Channel Divinity".to_string(),
             "dash_bonus" | "steady_aim" | "adrenaline_rush" | "hex_transfer" | "move_hunters_mark" | "revert_wild_shape" => "bonus action".to_string(),
             "wild_shape" => "bonus action · 1 Wild Shape".to_string(),
-            "two_weapon_attack" if matches!(&cand.act, Act::TwoWeaponAttack { nick: false, .. }) => "bonus action".to_string(),
+            "two_weapon_attack" if matches!(&cand.act, Act::TwoWeaponAttack { nick: false, .. } | Act::BlindTwoWeaponAttack { nick: false, .. }) => "bonus action".to_string(),
             "two_weapon_attack" => "part of the Attack action".to_string(),
             "first_aid" if matches!(&cand.act, Act::FirstAidBonus { .. }) => "bonus action".to_string(),
             "dismiss_sacred_weapon" => "free".to_string(),
@@ -1238,7 +1356,7 @@ impl WebArena {
                 "steed’s bonus action · once per Long Rest".into(),
             "steed_heal" | "steed_glare" | "steed_fey_step" => "bonus action · once per Long Rest".into(),
             "sacred_weapon_attack" => {
-                if matches!(&cand.act, Act::SacredWeaponAttack { choice, .. } if choice.activate) {
+                if matches!(&cand.act, Act::SacredWeaponAttack { choice, .. } | Act::SacredBlindAttack { choice, .. } if choice.activate) {
                     "attack · Channel Divinity".to_string()
                 } else {
                     "attack".to_string()
@@ -1295,9 +1413,16 @@ impl WebArena {
             let names: Vec<&str> = targets.iter().map(|&t| self.unit_display_name(t)).collect();
             description.push_str(" → ");
             description.push_str(&names.join(", "));
-        } else if let Act::BlindAttack { square, .. } = &cand.act {
+        } else if let Some(square) = match &cand.act {
+            Act::BlindAttack { square, .. }
+            | Act::BlindTwoWeaponAttack { square, .. }
+            | Act::BlindMartialArtsUnarmed { square }
+            | Act::BlindFlurryOfBlows { square }
+            | Act::SacredBlindAttack { square, .. } => Some(*square),
+            _ => None,
+        } {
             if self.replay_version >= 19 {
-                description.push_str(&format!(" → {} (Disadvantage — unseen target)", cell_label(*square)));
+                description.push_str(&format!(" → {} (Disadvantage — unseen target)", cell_label(square)));
             }
         } else if let Some((px, py)) = point {
             if category == "spell" {
@@ -1318,7 +1443,10 @@ impl WebArena {
         }
 
         let is_thrown = match &cand.act {
-            Act::Attack { atk, .. } | Act::BlindAttack { atk, .. } => self.fight.as_ref().unwrap().units[actor].t.attacks[*atk].thrown,
+            Act::Attack { atk, .. }
+            | Act::BlindAttack { atk, .. }
+            | Act::BlindTwoWeaponAttack { atk, .. }
+            | Act::SacredBlindAttack { atk, .. } => self.fight.as_ref().unwrap().units[actor].t.attacks[*atk].thrown,
             _ => false,
         };
         let mut option_str = if option_parts.is_empty() { None } else { Some(option_parts.join(" · ")) };
@@ -1328,12 +1456,24 @@ impl WebArena {
         }
 
         let aim = match &cand.act {
-            Act::BlindAttack { square, .. } if self.replay_version >= 19 => Some(*square),
+            Act::BlindAttack { square, .. }
+            | Act::BlindTwoWeaponAttack { square, .. }
+            | Act::BlindMartialArtsUnarmed { square }
+            | Act::BlindFlurryOfBlows { square }
+            | Act::SacredBlindAttack { square, .. } if self.replay_version >= 19 => Some(*square),
             Act::Move(_) | Act::MoveSteed { .. } | Act::DismountSteed { .. }
                 | Act::SteedFeyStep { .. } => dest,
             _ => point,
         };
-        let is_square_attack = self.replay_version >= 19 && matches!(&cand.act, Act::BlindAttack { .. });
+        let is_square_attack = self.replay_version >= 19
+            && matches!(
+                &cand.act,
+                Act::BlindAttack { .. }
+                    | Act::BlindTwoWeaponAttack { .. }
+                    | Act::BlindMartialArtsUnarmed { .. }
+                    | Act::BlindFlurryOfBlows { .. }
+                    | Act::SacredBlindAttack { .. }
+            );
         let mut view = Map::new();
         view.insert("id".into(), json!(format!("r{}-{index}", self.revision)));
         view.insert("kind".into(), json!(kind));
@@ -1503,10 +1643,12 @@ impl WebArena {
                 Act::SpiritualWeaponAttack { target } => Some(f.force_attack_origin(actor, *target, f.active_force(actor))),
                 Act::Spell(c) => match c.spell {
                     SpellId::AcidSplash => c.point,
+                    SpellId::Fireball if self.replay_version >= 40 => c.point,
                     SpellId::SpiritualWeapon => c.targets.first().map(|&t| f.force_attack_origin(actor, t, None)),
                     SpellId::BurningHands | SpellId::GuidingBolt | SpellId::RayOfFrost | SpellId::Firebolt
                     | SpellId::SorcerousBurst | SpellId::ScorchingRay | SpellId::ChromaticOrb
                     | SpellId::StarryWisp | SpellId::PoisonSpray => Some(here),
+                    SpellId::LightningBolt if self.replay_version >= 40 => Some(here),
                     SpellId::RayOfSickness if self.replay_version >= 40 => Some(here),
                     _ => None,
                 },
@@ -1521,8 +1663,8 @@ impl WebArena {
                 for id in aimed.chain(affected) {
                     if let Some(t) = f.units.iter().position(|unit| unit.id == id) {
                         let area = matches!(&cand.act, Act::DragonsBreathExhale)
-                            || matches!(&cand.act, Act::Spell(c) if matches!(c.spell, SpellId::AcidSplash | SpellId::BurningHands));
-                        let from_actor = !area && (matches!(&cand.act, Act::Attack { .. } | Act::Cleave { .. } | Act::DragonsBreathExhale) || matches!(&cand.act, Act::Spell(c) if !matches!(c.spell, SpellId::AcidSplash | SpellId::SpiritualWeapon)));
+                            || matches!(&cand.act, Act::Spell(c) if matches!(c.spell, SpellId::AcidSplash | SpellId::BurningHands | SpellId::Fireball | SpellId::LightningBolt));
+                        let from_actor = !area && (matches!(&cand.act, Act::Attack { .. } | Act::Cleave { .. } | Act::DragonsBreathExhale) || matches!(&cand.act, Act::Spell(c) if !matches!(c.spell, SpellId::AcidSplash | SpellId::Fireball | SpellId::SpiritualWeapon)));
                         let bonus = if area {
                             f.known_point_cover(origin, t, hidden)
                         } else if self.replay_version >= 40 && from_actor {

@@ -672,3 +672,220 @@ fn chasm_blocks_spawning_teleporting_summoning_and_lets_flyers_cross_to_floor() 
     assert!(paths.iter().any(|p| p.last() == Some(&(6, 1)) && p.iter().any(|&c| f_fly.grid.is_chasm(c.0, c.1))));
     assert!(!paths.iter().any(|p| p.last().is_some_and(|&c| f_fly.grid.is_chasm(c.0, c.1))));
 }
+
+#[test]
+fn playtest_r37_fireball_cover_from_point_of_origin_and_intervening_creatures() {
+    // Caster at (1, 2) casts Fireball centered at (8, 2).
+    // Ally at (4, 2) stands between caster and origin -> must NOT grant cover to targets at (8, 2) or (9, 2).
+    // Target A at (8, 2) stands ON the origin -> 0 cover.
+    // Target B at (9, 2) is adjacent to origin -> 0 cover.
+    // Target C at (10, 2) has Target B standing strictly between origin (8, 2) and (10, 2) -> +2 Half Cover!
+    let rows = [
+        "HHHHHHHHHHHH",
+        "H..........H",
+        "H..........H",
+        "H..........H",
+        "HHHHHHHHHHHH",
+    ];
+    let f = fight_on(
+        &rows,
+        &["cassian_l5", "guy", "skeleton-1", "skeleton-2", "skeleton-3"],
+        &[(1, 2), (4, 2), (8, 2), (9, 2), (10, 2)],
+        1,
+    );
+    assert_eq!(f.point_save_cover((8, 2), 2, Ability::Dex), 0, "creature on origin gets 0 cover");
+    assert_eq!(f.point_save_cover((8, 2), 3, Ability::Dex), 0, "adjacent creature gets 0 cover");
+    assert_eq!(f.point_save_cover((8, 2), 4, Ability::Dex), 2, "creature behind another from origin gets +2 Half Cover");
+    // Contrast with caster-origin cover (what the old Fireball bug used):
+    assert_eq!(f.point_save_cover((1, 2), 2, Ability::Dex), 2, "ally at (4,2) would falsely cover (8,2) if measured from caster");
+    // Now actually cast Fireball centered at (8, 2) and verify save_info on target at (8, 2) has base DEX mod (not +2).
+    let mut f2 = f.clone();
+    f2.web_events = Some(Vec::new());
+    f2.web_replay_version = 40;
+    f2.units[0].action = 1;
+    let cast = Cast {
+        spell: SpellId::Fireball, at_level: 3, free: false, targets: Vec::new(), multi: false,
+        point: Some((8, 2)), mm: None, heightened_target: None, dt: None, cmd: None, hex_ability: None,
+    };
+    f2.execute_action_inner(0, &Act::Spell(Box::new(cast)));
+    let evs = f2.take_web_events();
+    let save_for = |tgt: usize| -> String {
+        evs.iter().find_map(|e| match e {
+            crate::web_events::WebEv::AttackOutcome { tgt: Some(t), save_info: Some(s), .. } if *t == tgt => Some(s.clone()),
+            _ => None,
+        }).expect("save_info for fireball target")
+    };
+    let s2 = save_for(2);
+    let s4 = save_for(4);
+    assert!(s2.contains("+ 3 ="), "skeleton at origin (DEX +3) must roll +3, got: {s2}");
+    assert!(s4.contains("+ 5 ="), "skeleton behind another from origin (DEX +3 + 2 cover) must roll +5, got: {s4}");
+}
+
+#[test]
+fn playtest_r37_push_never_moves_incorporeal_creature_into_wall() {
+    let rows = [
+        "HHHHHHHHHH",
+        "H........H",
+        "H........H",
+        "H........H",
+        "HHHHHHHHHH",
+    ];
+    let f = fight_on(&rows, &["cassian_l5", "will_o_wisp-1"], &[(2, 2), (1, 2)], 7);
+    assert!(f.incorporeal(1), "Will-o'-Wisp is incorporeal");
+    assert_eq!(f.push_square_dist(1, (2, 2), &[], 10), (1, 2), "push west must stop before border wall (0,2)");
+    // Diagonal push toward corner wall (0, 0) from (2, 2) with wisp at (1, 1)
+    let f2 = fight_on(&rows, &["cassian_l5", "will_o_wisp-1"], &[(2, 2), (1, 1)], 7);
+    assert_eq!(f2.push_square_dist(1, (2, 2), &[], 10), (1, 1), "diagonal push must stop before corner wall (0,0)");
+    // Open-floor push still moves the wisp normally
+    let f3 = fight_on(&rows, &["cassian_l5", "will_o_wisp-1"], &[(2, 2), (3, 2)], 7);
+    assert_eq!(f3.push_square_dist(1, (2, 2), &[], 10), (5, 2), "push east over open floor moves 10 ft");
+}
+
+#[test]
+fn playtest_r37_ice_knife_burst_hits_adjacent_large_creature() {
+    let rows = [
+        "HHHHHHHHHHHH",
+        "H..........H",
+        "H..........H",
+        "H..........H",
+        "H..........H",
+        "H..........H",
+        "HHHHHHHHHHHH",
+    ];
+    // Ogre 1 at (6,1)..(7,2) and Ogre 2 at (6,3)..(7,4): footprints are directly adjacent (5 ft),
+    // while anchors (6,1) and (6,3) are 2 squares (10 ft) apart!
+    let mut f = fight_on(&rows, &["druid_l5", "ogre-1", "ogre-2"], &[(2, 3), (6, 1), (6, 3)], 11);
+    f.web_events = Some(Vec::new());
+    f.web_replay_version = 40;
+    f.units[0].action = 1;
+    let cast = Cast {
+        spell: SpellId::IceKnife, at_level: 1, free: false, targets: vec![2], multi: false,
+        point: None, mm: None, heightened_target: None, dt: None, cmd: None, hex_ability: None,
+    };
+    f.execute_action_inner(0, &Act::Spell(Box::new(cast)));
+    let evs = f.take_web_events();
+    let burst_targets: Vec<usize> = evs.iter().filter_map(|e| match e {
+        crate::web_events::WebEv::AttackOutcome { tgt: Some(tgt), save: Some(_), .. } => Some(*tgt),
+        _ => None,
+    }).collect();
+    assert!(burst_targets.contains(&2), "primary target Ogre 2 must save: {burst_targets:?}");
+    assert!(burst_targets.contains(&1), "adjacent Large Ogre 1 must also save: {burst_targets:?}");
+}
+
+#[test]
+fn playtest_r37_nick_survives_extra_attack_and_blind_attacks_unlock_nick() {
+    let rows = [
+        "HHHHHHHHHH",
+        "H........H",
+        "H........H",
+        "H........H",
+        "HHHHHHHHHH",
+    ];
+    // Rowan L5 has Extra Attack + Shortsword (Light) + Scimitar (Light, Nick).
+    let mut f = fight_on(&rows, &["rowan_l5", "ogre-1"], &[(2, 2), (3, 2)], 5);
+    let ss = f.units[0].t.attacks.iter().position(|a| a.name == "shortsword").expect("shortsword");
+    let scim = f.units[0].t.attacks.iter().position(|a| a.name == "scimitar").expect("scimitar");
+    f.units[0].action = 1;
+    f.units[0].bonus = 1;
+    // Attack 1 with Shortsword -> Extra Attack remaining = 1, two_weapon_atk = Some(ss)
+    f.execute_action_inner(0, &Act::Attack { atk: ss, target: 1, reaction: false });
+    assert_eq!(f.units[0].extra_attacks_remaining, 1);
+    assert_eq!(f.units[0].two_weapon_atk, Some(ss));
+    // Attack 2 (Extra Attack) with Shortsword -> two_weapon_atk MUST stay set so Nick is NOT dropped!
+    f.execute_action_inner(0, &Act::Attack { atk: ss, target: 1, reaction: false });
+    assert_eq!(f.units[0].extra_attacks_remaining, 0);
+    assert_eq!(f.units[0].two_weapon_atk, Some(ss), "second Light attack must not drop Nick");
+    let mut acts = Vec::new();
+    f.push_rule28_candidates(0, &mut acts);
+    assert!(
+        acts.iter().any(|a| matches!(a, Act::TwoWeaponAttack { atk, target: 1, nick: true, .. } if *atk == scim)),
+        "Scimitar (Nick) must still be available after two normal Shortsword attacks: {acts:?}"
+    );
+
+    // Blind attack on an empty square with Light weapon also unlocks two_weapon_atk.
+    let mut f_blind = fight_on(&rows, &["rowan_l5", "ogre-1"], &[(2, 2), (3, 2)], 9);
+    f_blind.units[0].action = 1;
+    f_blind.execute_action_inner(0, &Act::BlindAttack { atk: ss, square: (2, 1), heard: false });
+    assert_eq!(f_blind.units[0].two_weapon_atk, Some(ss), "blind Light attack must unlock Nick");
+    let mut acts2 = Vec::new();
+    f_blind.push_rule28_candidates(0, &mut acts2);
+    assert!(acts2.iter().any(|a| matches!(a, Act::TwoWeaponAttack { atk, nick: true, .. } if *atk == scim)));
+}
+
+#[test]
+fn playtest_r37_misty_step_rejects_unseen_darkness_and_produce_flame_lights_darkness() {
+    let rows = [
+        "HHHHHHHHHH",
+        "H..DDDDDDH",
+        "H..DDDDDDH",
+        "H..DDDDDDH",
+        "HHHHHHHHHH",
+    ];
+    // Cassian L3 is human (no Darkvision): cannot Misty Step into darkness (3..8).
+    let mut f = fight_on(&rows, &["cassian", "skeleton-1"], &[(1, 2), (7, 2)], 3);
+    assert_eq!(f.units[0].t.darkvision, 0, "Cassian L3 has no Darkvision");
+    let mut misty = Vec::new();
+    f.human_spell_candidates(0, &mut misty);
+    assert!(
+        !misty.iter().any(|a| matches!(a, Act::Spell(c) if c.spell == SpellId::MistyStep && c.point.is_some_and(|p| p.0 >= 3))),
+        "Misty Step must not offer unseen darkness squares"
+    );
+    assert!(
+        misty.iter().any(|a| matches!(a, Act::Spell(c) if c.spell == SpellId::MistyStep && c.point == Some((2, 2)))),
+        "Misty Step still offers lit squares"
+    );
+
+    // Produce Flame illuminates 20 ft bright / +20 ft dim in darkness.
+    let mut fd = fight_on(&rows, &["druid_l5", "skeleton-1"], &[(2, 2), (7, 2)], 3);
+    assert_eq!(fd.effective_light_level((5, 2)), 0, "dark before Produce Flame");
+    fd.units[0].bonus = 1;
+    let cast = Cast {
+        spell: SpellId::ProduceFlame, at_level: 0, free: false, targets: vec![0], multi: false,
+        point: None, mm: None, heightened_target: None, dt: None, cmd: None, hex_ability: None,
+    };
+    fd.execute_action_inner(0, &Act::Spell(Box::new(cast)));
+    assert_eq!(fd.effective_light_level((6, 2)), 2, "20 ft bright light from Produce Flame");
+    assert_eq!(fd.effective_light_level((8, 2)), 1, "30 ft dim light from Produce Flame");
+}
+
+#[test]
+fn playtest_r37_sacred_weapon_and_shillelagh_oa_options_and_radiant_blind_attack() {
+    let rows = [
+        "HHHHHHHHHH",
+        "H........H",
+        "H........H",
+        "H........H",
+        "HHHHHHHHHH",
+    ];
+    // 1. Sacred Weapon: OA prompt shows boosted +hit AND offers Radiant option; executing Radiant OA deals Radiant!
+    let mut fp = fight_on(&rows, &["sera_l5", "will_o_wisp-1"], &[(2, 2), (3, 2)], 13);
+    let ls = fp.units[0].t.attacks.iter().position(|a| a.name == "longsword").expect("longsword");
+    let base_hit = fp.units[0].t.attacks[ls].to_hit;
+    let weapon = fp.r34_default_weapon_handle(0, ls).expect("handle");
+    fp.units[0].action = 1;
+    fp.execute_action_inner(0, &Act::SacredWeaponAttack {
+        atk: ls,
+        target: 1,
+        choice: crate::rule34::SacredAttack { weapon, activate: true, radiant: true },
+    });
+    assert!(fp.r34_sacred_weapon_active(0, weapon));
+    let expected_hit = base_hit + fp.r34_sacred_weapon_attack_bonus(0, weapon);
+    let opts = fp.oa_options_for_reactor(0, 1);
+    let normal_oa = opts.iter().find(|o| o.id == format!("oa_atk:{ls}")).expect("normal OA");
+    let radiant_oa = opts.iter().find(|o| o.id == format!("oa_atk_radiant:{ls}")).expect("radiant OA");
+    assert!(normal_oa.detail.contains(&format!("+{expected_hit}")), "OA must show Sacred bonus: {}", normal_oa.detail);
+    assert!(radiant_oa.detail.contains("radiant"), "Radiant OA detail: {}", radiant_oa.detail);
+
+    // 2. Shillelagh: OA prompt shows boosted spell_mod to-hit, d10 (L5), and force damage!
+    let mut fd = fight_on(&rows, &["druid_l5", "ogre-1"], &[(2, 2), (3, 2)], 13);
+    let qs = fd.units[0].t.attacks.iter().position(|a| a.name == "quarterstaff").expect("quarterstaff");
+    fd.units[0].bonus = 1;
+    let cast = Cast {
+        spell: SpellId::Shillelagh, at_level: 0, free: false, targets: vec![0], multi: false,
+        point: None, mm: None, heightened_target: None, dt: None, cmd: None, hex_ability: None,
+    };
+    fd.execute_action_inner(0, &Act::Spell(Box::new(cast)));
+    let opts_d = fd.oa_options_for_reactor(0, 1);
+    let qs_oa = opts_d.iter().find(|o| o.id == format!("oa_atk:{qs}")).expect("quarterstaff OA");
+    assert!(qs_oa.detail.contains("+7") && qs_oa.detail.contains("1d10+4 force"), "Shillelagh OA detail: {}", qs_oa.detail);
+}

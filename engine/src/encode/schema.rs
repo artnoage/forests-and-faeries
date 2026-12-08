@@ -661,7 +661,9 @@ pub fn act_kind_index(a: &Act) -> usize {
         Act::Attack { .. }
         | Act::BlindAttack { .. }
         | Act::MartialArtsUnarmed { .. }
+        | Act::BlindMartialArtsUnarmed { .. }
         | Act::FlurryOfBlows { .. }
+        | Act::BlindFlurryOfBlows { .. }
         | Act::MonkUnarmedOption { .. }
         | Act::DeflectAttacksRedirect { .. }
         | Act::OpenHandChoice { .. }
@@ -678,7 +680,7 @@ pub fn act_kind_index(a: &Act) -> usize {
         | Act::HexTransfer { .. }
         | Act::MoveHuntersMark { .. }
         | Act::EnsnaringStrike { .. } => 7,
-        Act::TurnUndead | Act::DivineSense | Act::SacredWeaponAttack { .. } | Act::DismissSacredWeapon => 8,
+        Act::TurnUndead | Act::DivineSense | Act::SacredWeaponAttack { .. } | Act::SacredBlindAttack { .. } | Act::DismissSacredWeapon => 8,
         Act::DivineSpark { .. } | Act::SteedHeal { .. } | Act::SteedGlare { .. } => 9,
         Act::SteedFeyStep { .. } => 0,
         // Old observation schemas encode both targeted healing pools in the
@@ -712,7 +714,7 @@ pub fn act_kind_index(a: &Act) -> usize {
         Act::DashBonus | Act::StepOfTheWindDash | Act::StepOfTheWindDisengageDash => 36,
         Act::SteadyAim => 37,
         Act::AdrenalineRush => 38,
-        Act::TwoWeaponAttack { .. } => 39,
+        Act::TwoWeaponAttack { .. } | Act::BlindTwoWeaponAttack { .. } => 39,
         Act::CunningStrikeAttack { .. } => 40,
         Act::CunningStrikeWithdraw(_) => 41,
         Act::FirstAidBonus { .. } => 42,

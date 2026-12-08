@@ -2062,7 +2062,8 @@ impl Fight {
             | Act::RevertWildShape
             | Act::LandsAid { .. }
             | Act::LayOnHands { .. } | Act::DivineSense
-            | Act::SacredWeaponAttack { .. } | Act::DismissSacredWeapon | Act::MagicWeapon { .. } | Act::FindSteed { .. }
+            | Act::SacredWeaponAttack { .. } | Act::SacredBlindAttack { .. } | Act::DismissSacredWeapon | Act::MagicWeapon { .. } | Act::FindSteed { .. }
+            | Act::BlindTwoWeaponAttack { .. } | Act::BlindMartialArtsUnarmed { .. } | Act::BlindFlurryOfBlows { .. }
             | Act::MountSteed { .. } | Act::DismountSteed { .. } | Act::MoveSteed { .. }
             | Act::SteedDash | Act::SteedDisengage | Act::SteedDodge
             | Act::SteedHeal { .. } | Act::SteedGlare { .. } | Act::SteedFeyStep { .. }

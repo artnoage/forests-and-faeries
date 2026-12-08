@@ -161,6 +161,12 @@ struct View<'a> {
     best_now_action: f64,
     /// Whether any currently reachable `Act::Move` unlocks an offense >= 2.5.
     reachable_offense_exists: bool,
+    /// Whether any legal move from `u.pos` (or adjacent step when movement is 0) is productive.
+    has_productive_move: bool,
+    /// Whether any active terrain hazard (e.g. Spike Growth, Entangle) affects this actor.
+    has_active_hazards: bool,
+    /// Whether this actor has a melee attack competitive with its ranged attack (no futile Disengage loops).
+    has_competitive_melee: bool,
     /// Whether any known enemy threatens `actor` in melee with a reaction available.
     threatened_by_oa: bool,
     /// Fog-of-war-honest shortest walkable steps to any standing unmasked enemy's square (u16::MAX if unreachable).
@@ -281,6 +287,18 @@ impl<'a> View<'a> {
         }
 
         let (role, preferred_range_ft) = classify_role(f, actor);
+        let has_competitive_melee = {
+            let un = &f.units[actor];
+            let m_best = un.t.attacks.iter().enumerate()
+                .filter(|&(ai, a)| !a.ranged && !a.no_damage && a.save_attack.is_none() && f.attack_available(actor, ai))
+                .map(|(_, a)| dice_mean(a.damage))
+                .fold(0.0f64, f64::max);
+            let r_best = un.t.attacks.iter().enumerate()
+                .filter(|&(ai, a)| a.ranged && !a.no_damage && a.target_if.is_empty() && f.attack_available(actor, ai))
+                .map(|(_, a)| dice_mean(a.damage))
+                .fold(0.0f64, f64::max);
+            m_best >= 4.0 && (r_best <= 0.0 || m_best >= r_best * 0.70)
+        };
 
         let threatened_by_oa = visible_enemies.iter().any(|&e| {
             let eu = &f.units[e];
@@ -291,7 +309,48 @@ impl<'a> View<'a> {
                 && eu.t.melee_ft.is_some_and(|r| r > 0 && f.dist(actor, e) * 5 <= r)
         });
 
-        // Fog-of-war-honest walkable BFS distance fields seeded ONLY from unmasked standing enemies.
+        // General terrain-hazard extra step cost for ground units (None when no active hazards -> zero overhead).
+        let hazard_extra: Option<Vec<u8>> = if !f.units[actor].t.fly {
+            let mut extra: Option<Vec<u8>> = None;
+            let pierce_mult = f.damage_multiplier_est(actor, Dmg::Piercing);
+            let spike_step = if pierce_mult > 0.0 {
+                ((5.0 * pierce_mult) / 1.5).round().clamp(1.0, 6.0) as u8
+            } else {
+                0
+            };
+            for obj in &f.objs {
+                if obj.ended {
+                    continue;
+                }
+                match &obj.kind {
+                    ObjKind::SpikeGrowth { squares, .. } if spike_step > 0 && !squares.is_empty() => {
+                        let buf = extra.get_or_insert_with(|| vec![0u8; f.grid.cells()]);
+                        for &(sx, sy) in squares {
+                            if f.grid.in_bounds(sx, sy) {
+                                let idx = f.grid.index(sx, sy);
+                                buf[idx] = buf[idx].saturating_add(spike_step);
+                            }
+                        }
+                    }
+                    ObjKind::Entangle { squares, .. } if !squares.is_empty() => {
+                        let buf = extra.get_or_insert_with(|| vec![0u8; f.grid.cells()]);
+                        for &(sx, sy) in squares {
+                            if f.grid.in_bounds(sx, sy) {
+                                let idx = f.grid.index(sx, sy);
+                                buf[idx] = buf[idx].saturating_add(2);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            extra
+        } else {
+            None
+        };
+        let has_active_hazards = hazard_extra.is_some();
+
+        // Fog-of-war-honest walkable distance fields seeded ONLY from unmasked standing enemies.
         let active_seeds: Vec<usize> = known_enemies
             .iter()
             .copied()
@@ -302,12 +361,12 @@ impl<'a> View<'a> {
         } else {
             active_seeds
         };
-        let walk_dist_any = bfs_walk_dist_to_units(f, &fallback_seeds);
+        let walk_dist_any = bfs_walk_dist_to_units_weighted(f, &fallback_seeds, hazard_extra.as_deref());
         let focus_seeds: Vec<usize> = match primary_focus {
             Some(e) => vec![e],
             None => fallback_seeds,
         };
-        let walk_dist_focus = bfs_walk_dist_to_units(f, &focus_seeds);
+        let walk_dist_focus = bfs_walk_dist_to_units_weighted(f, &focus_seeds, hazard_extra.as_deref());
 
         let mut view = Self {
             f,
@@ -329,6 +388,9 @@ impl<'a> View<'a> {
             best_now_offense: 0.0,
             best_now_action: 0.0,
             reachable_offense_exists: false,
+            has_productive_move: true,
+            has_active_hazards,
+            has_competitive_melee,
             threatened_by_oa,
             walk_dist_any,
             walk_dist_focus,
@@ -1939,14 +2001,17 @@ impl<'a> View<'a> {
         let mut q = 0.0;
 
         if !u.t.fly && self.f.is_entangle_square(pos) {
-            q -= 3.5;
+            q -= 2.0;
         }
         if !u.t.fly {
-            for obj in &self.f.objs {
-                if !obj.ended {
-                    if let ObjKind::SpikeGrowth { squares, .. } = &obj.kind {
-                        if squares.contains(&pos) {
-                            q -= 6.5;
+            let pierce_mult = self.f.damage_multiplier_est(self.actor, Dmg::Piercing);
+            if pierce_mult > 0.0 {
+                for obj in &self.f.objs {
+                    if !obj.ended {
+                        if let ObjKind::SpikeGrowth { squares, .. } = &obj.kind {
+                            if squares.contains(&pos) {
+                                q -= 2.0 * pierce_mult;
+                            }
                         }
                     }
                 }
@@ -2104,12 +2169,24 @@ impl<'a> View<'a> {
 
         let mut spike_pen = 0.0;
         if !u.t.fly {
-            for obj in &self.f.objs {
-                if !obj.ended {
-                    if let ObjKind::SpikeGrowth { squares, .. } = &obj.kind {
-                        let entered = path[1..].iter().filter(|p| squares.contains(p)).count();
-                        spike_pen += entered as f64 * 5.0;
+            let pierce_mult = self.f.damage_multiplier_est(self.actor, Dmg::Piercing);
+            if pierce_mult > 0.0 {
+                let mut entered = 0usize;
+                for obj in &self.f.objs {
+                    if !obj.ended {
+                        if let ObjKind::SpikeGrowth { squares, .. } = &obj.kind {
+                            entered += path[1..].iter().filter(|p| squares.contains(p)).count();
+                        }
                     }
+                }
+                if entered > 0 {
+                    let spike_dmg = entered as f64 * 5.0 * pierce_mult;
+                    let ehp = (u.hp + u.temp_hp).max(1) as f64;
+                    spike_pen = if spike_dmg >= ehp * 0.85 {
+                        spike_dmg * 1.5
+                    } else {
+                        spike_dmg * 0.32
+                    };
                 }
             }
         }
@@ -2303,6 +2380,10 @@ impl<'a> View<'a> {
                 let dmg = u.t.attacks.get(*atk).map_or(5.0, |a| dice_mean(a.damage));
                 conf * dmg - 1.5
             }
+            Act::BlindTwoWeaponAttack { .. }
+            | Act::BlindMartialArtsUnarmed { .. }
+            | Act::BlindFlurryOfBlows { .. }
+            | Act::SacredBlindAttack { .. } => -20.0, // players only
 
             Act::Spell(c) => self.score_spell(c),
 
@@ -2647,14 +2728,23 @@ impl<'a> View<'a> {
             }
 
             Act::Dash => {
+                if !self.has_productive_move {
+                    return -10.0;
+                }
                 let w_any = self.walk_dist_any_at(u.pos);
                 let avail_sq = u.available_movement() / 5;
+                // Around active terrain hazards, spend base movement first before Dashing so we
+                // never burn Dash on movement we won't safely use.
+                if self.has_active_hazards && avail_sq > 0 {
+                    return -4.0;
+                }
                 let range_sq = (self.preferred_range_ft / 5).max(1);
                 let any_loe_now = self.known_enemies.iter().any(|&e| {
                     let eu = &self.f.units[e];
                     eu.hp > 0 && eu.conscious() && self.f.grid.line_of_effect(u.pos, eu.pos)
                 });
-                let no_action_now = self.best_now_action < 2.0 && !self.reachable_offense_exists;
+                let offense_thresh = if self.has_active_hazards { 0.40 } else { 2.0 };
+                let no_action_now = self.best_now_action < offense_thresh && !self.reachable_offense_exists;
                 if no_action_now && !self.known_enemies.is_empty() && (w_any > avail_sq + range_sq || !any_loe_now) {
                     13.5
                 } else if no_action_now && !self.known_enemies.is_empty() && avail_sq == 0 && w_any > range_sq {
@@ -2664,15 +2754,34 @@ impl<'a> View<'a> {
                 }
             }
             Act::Disengage => {
-                // Never Disengage-loop as the last standing ally, nor over real attacks/cantrips!
-                let squishy_backline = matches!(self.role, Role::Caster | Role::Ranged) && self.f.armor_class(self.actor) <= 16;
+                // Never Disengage-loop as the last standing ally, with competitive melee weapons,
+                // nor over real attacks/cantrips!
+                let squishy_backline = matches!(self.role, Role::Caster | Role::Ranged)
+                    && !self.has_competitive_melee
+                    && self.f.armor_class(self.actor) <= 16;
+                let protect_conc = u.concentration.is_some()
+                    && self.current_concentration_value() >= 8.0
+                    && u.hp * 2 < self.f.max_hp_of(self.actor);
+                let can_escape = {
+                    let max_adj_spd = self.visible_enemies.iter().copied()
+                        .filter(|&e| self.f.units[e].conscious() && self.f.dist(self.actor, e) <= 1)
+                        .map(|e| self.f.speed_of(e))
+                        .max()
+                        .unwrap_or(30);
+                    let ally_screens = self.allies.iter().any(|&a| {
+                        a != self.actor && self.f.units[a].conscious()
+                            && self.visible_enemies.iter().any(|&e| self.f.dist(self.actor, e) <= 1 && self.f.dist(a, e) <= 1)
+                    });
+                    u.available_movement() > max_adj_spd || ally_screens || protect_conc
+                };
                 if self.standing_allies >= 2
                     && self.threatened_by_oa
-                    && u.available_movement() >= 10
+                    && u.available_movement() >= 15
                     && squishy_backline
-                    && self.best_now_action < 4.0
+                    && can_escape
+                    && (protect_conc || self.best_now_action < 2.0)
                 {
-                    4.5
+                    3.5
                 } else {
                     -8.0
                 }
@@ -2832,6 +2941,7 @@ pub fn choose_with_weights(
     // Pass 2: score all Move rows and detect whether any reachable square unlocks an attack.
     let can_act = f.units[actor].action > 0 || f.units[actor].extra_attacks_remaining > 0;
     let mut reachable_offense = false;
+    let mut best_move_score = f64::NEG_INFINITY;
     for (i, a) in rows.iter().enumerate() {
         if let Act::Move(path) = a {
             if can_act && !reachable_offense {
@@ -2842,13 +2952,55 @@ pub fn choose_with_weights(
                 }
             }
             let s = view.score_move(path, true);
-            scores[i] = if s.is_finite() { s } else { -1e6 };
+            let s = if s.is_finite() { s } else { -1e6 };
+            if s > best_move_score {
+                best_move_score = s;
+            }
+            scores[i] = s;
         } else if let Act::MoveSteed { path } = a {
             let s = view.score_move(path, true);
-            scores[i] = if s.is_finite() { s } else { -1e6 };
+            let s = if s.is_finite() { s } else { -1e6 };
+            if s > best_move_score {
+                best_move_score = s;
+            }
+            scores[i] = s;
         }
     }
     view.reachable_offense_exists = reachable_offense;
+    view.has_productive_move = if f.units[actor].available_movement() >= 5 {
+        best_move_score > 0.15
+    } else if f.speed_of(actor) >= 5 && !f.units[actor].is_grappled() {
+        // Movement already spent: only Dash if an adjacent placeable step actually makes progress
+        // without walking into a lethal hazard.
+        let here = f.units[actor].pos;
+        let cur_w = view.walk_dist_any_at(here);
+        let u = &f.units[actor];
+        let ehp = (u.hp + u.temp_hp).max(1) as f64;
+        let pierce_mult = if u.t.fly { 0.0 } else { f.damage_multiplier_est(actor, Dmg::Piercing) };
+        let mut ok = false;
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                if dx == 0 && dy == 0 { continue; }
+                let nb = (here.0 + dx, here.1 + dy);
+                if !f.grid.in_bounds(nb.0, nb.1) || !f.placeable(actor, nb) || !f.step_clears_corner(actor, here, nb) {
+                    continue;
+                }
+                if view.walk_dist_any_at(nb) < cur_w {
+                    let spike_hit = pierce_mult > 0.0 && f.objs.iter().any(|o| {
+                        !o.ended && matches!(&o.kind, ObjKind::SpikeGrowth { squares, .. } if squares.contains(&nb))
+                    });
+                    if !spike_hit || 5.0 * pierce_mult < ehp * 0.75 {
+                        ok = true;
+                        break;
+                    }
+                }
+            }
+            if ok { break; }
+        }
+        ok
+    } else {
+        false
+    };
 
     // Pass 3: score deferred mobility/defensive actions with exact `best_now_action` and `reachable_offense_exists`.
     for (i, a) in rows.iter().enumerate() {
@@ -3101,33 +3253,64 @@ fn classify_role(f: &Fight, u: usize) -> (Role, i32) {
     (Role::Melee, 5)
 }
 
-/// Fog-of-war-honest multi-source BFS over static terrain walls (`f.grid.neighbours`),
-/// seeded ONLY from unmasked enemy unit positions (`seeds`).
-fn bfs_walk_dist_to_units(f: &Fight, seeds: &[usize]) -> Vec<u16> {
+/// Fog-of-war-honest multi-source shortest distance over static terrain walls (`f.grid.neighbours`),
+/// optionally weighted by active terrain hazards (`extra_cost`), seeded ONLY from unmasked enemy squares.
+fn bfs_walk_dist_to_units_weighted(f: &Fight, seeds: &[usize], extra_cost: Option<&[u8]>) -> Vec<u16> {
     let cells = f.grid.cells();
     let mut dist = vec![u16::MAX; cells];
     if seeds.is_empty() {
         return dist;
     }
-    let mut q = VecDeque::with_capacity(cells.min(128));
+    let Some(extra) = extra_cost else {
+        let mut q = VecDeque::with_capacity(cells.min(128));
+        for &e in seeds {
+            for p in f.unit_cells(e) {
+                if f.grid.in_bounds(p.0, p.1) {
+                    let idx = f.grid.index(p.0, p.1);
+                    if dist[idx] == u16::MAX {
+                        dist[idx] = 0;
+                        q.push_back(idx);
+                    }
+                }
+            }
+        }
+        while let Some(cur) = q.pop_front() {
+            let nd = dist[cur].saturating_add(1);
+            for nb in f.grid.neighbours(cur) {
+                let j = nb.i as usize;
+                if dist[j] == u16::MAX {
+                    dist[j] = nd;
+                    q.push_back(j);
+                }
+            }
+        }
+        return dist;
+    };
+
+    let mut heap = std::collections::BinaryHeap::with_capacity(cells.min(128));
     for &e in seeds {
         for p in f.unit_cells(e) {
             if f.grid.in_bounds(p.0, p.1) {
                 let idx = f.grid.index(p.0, p.1);
-                if dist[idx] == u16::MAX {
+                if dist[idx] > 0 {
                     dist[idx] = 0;
-                    q.push_back(idx);
+                    heap.push(std::cmp::Reverse((0u16, idx)));
                 }
             }
         }
     }
-    while let Some(cur) = q.pop_front() {
-        let nd = dist[cur].saturating_add(1);
+    while let Some(std::cmp::Reverse((d, cur))) = heap.pop() {
+        if d > dist[cur] {
+            continue;
+        }
+        // Moving from `j` into `cur` incurs `1 + extra[cur]` (cost of entering `cur`).
+        let step = 1u16.saturating_add(u16::from(extra[cur]));
+        let nd = d.saturating_add(step);
         for nb in f.grid.neighbours(cur) {
             let j = nb.i as usize;
-            if dist[j] == u16::MAX {
+            if nd < dist[j] {
                 dist[j] = nd;
-                q.push_back(j);
+                heap.push(std::cmp::Reverse((nd, j)));
             }
         }
     }
@@ -3415,5 +3598,95 @@ mod tests {
         assert!(score(&f) > 0.0);
         f.units[1].trail = vec![(13, 2), (14, 2)];
         assert!(score(&f) < 0.0);
+    }
+
+    #[test]
+    fn tactical_ai_does_not_freeze_at_spike_growth_and_throws_javelins() {
+        // 1. Ogre with Javelins behind Spike Growth: throws Javelin instead of Dashing without moving!
+        let mut f = room(&[("druid_l5", 2, 2), ("ogre-1", 10, 2)], 1);
+        let mut sqs = Vec::new();
+        for x in 4..=8 {
+            for y in 1..=3 {
+                sqs.push((x, y));
+            }
+        }
+        f.new_obj(SpellId::SpikeGrowth, ObjKind::SpikeGrowth { squares: sqs.clone(), expires_at: 600 }, 0, Vec::new(), true);
+        let pick_ogre = picks(&f, 1, TacticalProfile::Standard);
+        assert!(
+            matches!(pick_ogre, Act::Attack { target: 0, .. }),
+            "Ogre behind Spike Growth must throw Javelin instead of freezing/Dashing, got {pick_ogre:?}"
+        );
+
+        // 2. Ghoul when a safe detour exists around Spike Growth: walks AROUND instead of freezing or wading through!
+        let tall_rows = [
+            "HHHHHHHHHHHHHH",
+            "H............H",
+            "H............H",
+            "H............H",
+            "H............H",
+            "H............H",
+            "HHHHHHHHHHHHHH",
+        ];
+        let grid = Arc::new(Grid::from_rows(&tall_rows).unwrap());
+        let mut f_detour = Fight::on_map(
+            ContentPool::global(),
+            grid,
+            &["druid_l5".into(), "ghoul-1".into()],
+            &[Placement { id: "druid_l5".into(), x: 2, y: 2 }, Placement { id: "ghoul-1".into(), x: 9, y: 2 }],
+            30,
+            Trace::free(5),
+        ).unwrap();
+        f_detour.set_rule_version(crate::engine::CURRENT_RULE_VERSION);
+        f_detour.start();
+        f_detour.order = vec![0, 1];
+        f_detour.turn_idx = 1;
+        (f_detour.units[1].action, f_detour.units[1].bonus, f_detour.units[1].movement) = (1, 1, 30);
+        let detour_spikes: Vec<Pos> = (5..=7).flat_map(|x| (1..=3).map(move |y| (x, y))).collect();
+        f_detour.new_obj(SpellId::SpikeGrowth, ObjKind::SpikeGrowth { squares: detour_spikes.clone(), expires_at: 600 }, 0, Vec::new(), true);
+        // Supply full reachable destinations (as WebArena / BatchEnv do) so the detour path is present.
+        let mut d_detour = f_detour.external_decision(1, false, 0);
+        for p in crate::batch::destinations(&f_detour, 1, f_detour.units[1].team, &d_detour.legal) {
+            d_detour.legal.push(Act::Move(p));
+        }
+        let chosen_detour = &d_detour.legal[choose(&f_detour, 1, &d_detour.legal, TacticalProfile::Standard, 3)];
+        match chosen_detour {
+            Act::Move(path) => {
+                assert!(path.last().unwrap().0 < 9, "Ghoul should advance toward druid: {path:?}");
+                assert!(
+                    !path[1..].iter().any(|p| detour_spikes.contains(p)),
+                    "Ghoul should walk around Spike Growth when a clear detour exists: {path:?}"
+                );
+            }
+            other => panic!("Expected Move around Spike Growth, got {other:?}"),
+        }
+
+        // 3. Healthy Ghoul behind a wall-to-wall 3-square Spike Growth (survivable crossing, no detour, no ranged):
+        // moves through instead of Dashing in place!
+        let mut fg = room(&[("druid_l5", 2, 2), ("ghoul-1", 8, 2)], 1);
+        let choke_spikes: Vec<Pos> = (4..=6).flat_map(|x| (1..=3).map(move |y| (x, y))).collect();
+        fg.new_obj(SpellId::SpikeGrowth, ObjKind::SpikeGrowth { squares: choke_spikes, expires_at: 600 }, 0, Vec::new(), true);
+        let pick_ghoul = picks(&fg, 1, TacticalProfile::Standard);
+        assert!(
+            matches!(pick_ghoul, Act::Move(ref p) if p.last().unwrap().0 < 8),
+            "Healthy ghoul should move across survivable Spike Growth chokepoint, got {pick_ghoul:?}"
+        );
+
+        // 4. Low-HP ghoul that would die crossing spikes must NOT waste its Action on Dash without moving!
+        let mut flow = room(&[("druid_l5", 2, 2), ("ghoul-1", 9, 2)], 1);
+        flow.units[1].hp = 4;
+        flow.new_obj(SpellId::SpikeGrowth, ObjKind::SpikeGrowth { squares: sqs, expires_at: 600 }, 0, Vec::new(), true);
+        let pick_low = picks(&flow, 1, TacticalProfile::Standard);
+        assert_ne!(pick_low, Act::Dash, "Near-dead ghoul refusing to cross spikes must not waste Action on Dash");
+    }
+
+    #[test]
+    fn tactical_ai_skeleton_in_melee_fights_with_shortsword_instead_of_disengage_loop() {
+        // Two skeletons (so standing_allies >= 2), one adjacent to Mara: must attack with Shortsword, not Disengage-flee!
+        let f = room(&[("mara_l4", 5, 2), ("skeleton-1", 6, 2), ("skeleton-2", 12, 2)], 1);
+        let picked = picks(&f, 1, TacticalProfile::Standard);
+        assert!(
+            matches!(picked, Act::Attack { target: 0, .. }),
+            "Skeleton in melee with Shortsword must fight instead of Disengage-looping, got {picked:?}"
+        );
     }
 }

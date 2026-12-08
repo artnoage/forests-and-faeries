@@ -1142,20 +1142,63 @@ impl Fight {
                 continue;
             }
             if (self.dist(reactor, mover) * 5) <= def.range_max && self.can_see(reactor, mover) {
-                let dmg_desc = if def.damage.sides == 0 {
+                let (mut to_hit, mut dmg, _) = self.attack_numbers_ex(reactor, atk_i, false);
+                let is_shillelagh = self.rule_version >= 37
+                    && self.has_shillelagh(reactor)
+                    && def.melee_type
+                    && matches!(def.name, "club" | "quarterstaff" | "Club" | "Quarterstaff");
+                // Monk Martial Arts (DEX + MA die) on Unarmed Strike / Monk weapons
+                if self.rule_version >= 37 && self.r35_martial_arts_active(reactor)
+                    && (def.name == "unarmed_attack" || self.r35_is_monk_attack(reactor, atk_i))
+                {
+                    let dex = crate::content::ability_mod(unit.t.abil[1]);
+                    let str_m = unit.str_mod();
+                    if dex > str_m {
+                        to_hit += dex - str_m;
+                        dmg.modifier += dex - str_m;
+                    }
+                    let ma = i32::from(unit.t.martial_arts_die);
+                    if ma > dmg.sides {
+                        dmg.count = 1;
+                        dmg.sides = ma;
+                    }
+                }
+                let dmg_desc = if dmg.sides == 0 {
                     // SRD 5.2.1 p. 190: Unarmed Strike deals 1 + STR modifier (no die).
-                    let flat = (def.damage.count + def.damage.modifier).max(0);
+                    let flat = (dmg.count + dmg.modifier).max(0);
                     format!("{flat} bludgeoning")
+                } else if is_shillelagh {
+                    format!("{}d{}{:+} force", dmg.count, dmg.sides, dmg.modifier)
                 } else {
-                    format!("{}d{}{:+}", def.damage.count, def.damage.sides, def.damage.modifier)
+                    format!("{}d{}{:+}", dmg.count, dmg.sides, dmg.modifier)
                 };
                 opts.push(ReactionOption {
                     id: format!("oa_atk:{atk_i}"),
                     label: format!("{} (Opportunity Attack)", crate::present_text::title_words(def.name)),
-                    detail: format!("Melee attack (+{}, {dmg_desc})", def.to_hit),
+                    detail: format!("Melee attack ({to_hit:+}, {dmg_desc})"),
                     blocks_attack: None,
                     kind: "oa_attack".into(),
                 });
+                // SRD 5.2.1 p. 222 Sacred Weapon: each time you hit with the imbued weapon,
+                // you may deal Radiant damage instead of its normal type (including OAs).
+                if self.rule_version >= 37
+                    && self.r34_default_weapon_handle(reactor, atk_i)
+                        .is_some_and(|w| self.r34_sacred_weapon_active(reactor, w))
+                {
+                    let rad_dmg = if dmg.sides == 0 {
+                        let flat = (dmg.count + dmg.modifier).max(0);
+                        format!("{flat} radiant")
+                    } else {
+                        format!("{}d{}{:+} radiant", dmg.count, dmg.sides, dmg.modifier)
+                    };
+                    opts.push(ReactionOption {
+                        id: format!("oa_atk_radiant:{atk_i}"),
+                        label: format!("{} · Radiant (Opportunity Attack)", crate::present_text::title_words(def.name)),
+                        detail: format!("Melee attack ({to_hit:+}, {rad_dmg})"),
+                        blocks_attack: None,
+                        kind: "oa_attack".into(),
+                    });
+                }
             }
         }
         // SRD 5.2.1 pp. 185, 190: Unarmed Strike OA also allows Grapple and Shove (Prone / Push)
@@ -1260,7 +1303,11 @@ impl Fight {
                 let was_prone = self.units[mover].prone();
                 let was_turned = self.rule_version >= 37 && self.is_turned(mover);
                 if !is_decline {
-                    if let Some(rest) = choice_id.strip_prefix("oa_atk:") {
+                    if let Some(rest) = choice_id.strip_prefix("oa_atk_radiant:") {
+                        if let Ok(atk) = rest.parse::<usize>() {
+                            self.execute_oa_attack_ex(reactor, atk, mover, true);
+                        }
+                    } else if let Some(rest) = choice_id.strip_prefix("oa_atk:") {
                         if let Ok(atk) = rest.parse::<usize>() {
                             self.execute_oa_attack(reactor, atk, mover);
                         }

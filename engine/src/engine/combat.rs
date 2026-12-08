@@ -49,7 +49,7 @@ impl Fight {
     /// Emit `WebEv::BlindMiss` from one shared function for both empty-square
     /// misses and missed attacks against an unseen occupant, guaranteeing the
     /// same weapon display name without leaking occupancy or roll details.
-    pub(super) fn emit_blind_miss(&mut self, src: usize, atk: usize, square: Pos, atk_roll_fmt: Option<String>) {
+    pub(crate) fn emit_blind_miss(&mut self, src: usize, atk: usize, square: Pos, atk_roll_fmt: Option<String>) {
         if self.web_events.is_none() {
             return;
         }
@@ -423,7 +423,7 @@ impl Fight {
         self.do_attack_inner(src, atk, tgt, reaction, false, None, None, None, None, monk_flag);
     }
 
-    pub(super) fn do_attack_inner(
+    pub(crate) fn do_attack_inner(
         &mut self,
         src: usize,
         atk: usize,
@@ -809,13 +809,9 @@ impl Fight {
             } else {
                 self.spend_attack(src, atk, reaction, cleave, sacred.map(|choice| choice.weapon));
                 if self.rule_version >= 37 && !reaction && !cleave {
-                    self.units[src].two_weapon_atk = if self.rule_version >= 37 {
-                        (self.units[src].two_weapon && def.light && !self.units[src].light_extra_attack_used).then_some(atk)
-                    } else if def.light {
-                        Some(atk)
-                    } else {
-                        self.units[src].two_weapon_atk
-                    };
+                    if def.light && !self.units[src].light_extra_attack_used {
+                        self.units[src].two_weapon_atk = Some(atk);
+                    }
                 }
             }
             if let Some(m) = graze {
@@ -1302,13 +1298,9 @@ impl Fight {
         } else {
             self.spend_attack(src, atk, reaction, cleave, sacred.map(|choice| choice.weapon));
             if self.rule_version >= 37 && !reaction && !cleave {
-                self.units[src].two_weapon_atk = if self.rule_version >= 37 {
-                    (self.units[src].two_weapon && def.light && !self.units[src].light_extra_attack_used).then_some(atk)
-                } else if def.light {
-                    Some(atk)
-                } else {
-                    self.units[src].two_weapon_atk
-                };
+                if def.light && !self.units[src].light_extra_attack_used {
+                    self.units[src].two_weapon_atk = Some(atk);
+                }
             }
         }
         if self.rule_version >= 37 {
@@ -1586,6 +1578,96 @@ impl Fight {
         self.emit_blind_miss(src, atk, square, blind_fmt);
         self.note_attack_roll(src, None, def, false);
         self.consume_attack(src, atk, false, None);
+        if self.rule_version >= 37 && def.light && !self.units[src].light_extra_attack_used {
+            self.units[src].two_weapon_atk = Some(atk);
+        }
+    }
+
+    pub(crate) fn do_blind_two_weapon_attack(&mut self, src: usize, atk: usize, square: Pos, nick: bool) {
+        self.notes.blind_attacks += 1;
+        let occupant = (0..self.units.len())
+            .find(|&o| o != src && self.unit_occupies(o, square) && !self.units[o].dead() && !self.can_see(src, o));
+        if let Some(o) = occupant {
+            self.do_attack_inner(src, atk, o, false, false, Some(o), Some(nick), None, None, None);
+            return;
+        }
+        let t = self.units[src].t.clone();
+        let def = &t.attacks[atk];
+        if self.web_human_blind_attack {
+            if self.units[src].sap.is_some() {
+                self.units[src].sap = None;
+                self.notes.sap_spent += 1;
+            }
+            self.consume_vicious_mockery(src);
+        }
+        let (_face, dv) = self.roll_d20_raw(src, "attack", RollMode::Disadvantage);
+        let blind_fmt = if self.web_events.is_some() {
+            let (to_hit, _, _) = self.attack_numbers_ex(src, atk, !t.two_weapon_fighting);
+            Some(crate::web_events::fmt_d20_roll(dv, RollMode::Disadvantage, to_hit, None))
+        } else {
+            None
+        };
+        if self.web_human_blind_attack {
+            self.resolve_trigger(src, HookEv::AttackResolved);
+        }
+        self.emit_blind_miss(src, atk, square, blind_fmt);
+        self.note_attack_roll(src, None, def, false);
+        if def.thrown {
+            if let Some(weapon) = self.r34_default_weapon_handle(src, atk) {
+                self.r34_throw_weapon(src, weapon);
+            }
+        }
+        let u = &mut self.units[src];
+        if nick {
+            u.nick_used = true;
+        } else {
+            u.bonus = (u.bonus - 1).max(0);
+        }
+        u.two_weapon = false;
+        u.two_weapon_atk = None;
+        u.light_extra_attack_used = true;
+        u.break_stealth();
+    }
+
+    pub(crate) fn do_sacred_blind_attack(&mut self, src: usize, atk: usize, square: Pos, choice: crate::rule34::SacredAttack) {
+        if !self.r34_activate_or_validate_sacred_weapon_blind(src, atk, choice) {
+            return;
+        }
+        self.notes.blind_attacks += 1;
+        let occupant = (0..self.units.len())
+            .find(|&o| o != src && self.unit_occupies(o, square) && !self.units[o].dead() && !self.can_see(src, o));
+        if let Some(o) = occupant {
+            self.do_attack_inner(src, atk, o, false, false, Some(o), None, None, Some(choice), None);
+            return;
+        }
+        let t = self.units[src].t.clone();
+        let def = &t.attacks[atk];
+        if self.web_human_blind_attack {
+            if self.units[src].sap.is_some() {
+                self.units[src].sap = None;
+                self.notes.sap_spent += 1;
+            }
+            self.consume_vicious_mockery(src);
+        }
+        let (_face, dv) = self.roll_d20_raw(src, "attack", RollMode::Disadvantage);
+        let blind_fmt = if self.web_events.is_some() {
+            let (mut to_hit, _, _) = self.attack_numbers_ex(src, atk, false);
+            let default = self.r34_default_weapon_handle(src, atk);
+            let default_sacred = default.map_or(0, |w| self.r34_sacred_weapon_attack_bonus(src, w));
+            to_hit += self.r34_sacred_weapon_attack_bonus(src, choice.weapon) - default_sacred;
+            Some(crate::web_events::fmt_d20_roll(dv, RollMode::Disadvantage, to_hit, None))
+        } else {
+            None
+        };
+        if self.web_human_blind_attack {
+            self.resolve_trigger(src, HookEv::AttackResolved);
+        }
+        self.emit_blind_miss(src, atk, square, blind_fmt);
+        self.note_attack_roll(src, None, def, false);
+        self.consume_attack(src, atk, false, Some(choice.weapon));
+        if self.rule_version >= 37 && def.light && !self.units[src].light_extra_attack_used {
+            self.units[src].two_weapon_atk = Some(atk);
+        }
     }
 
     /// `HideBonusAction` resolve + apply under the 2024 rule
@@ -1765,10 +1847,16 @@ impl Fight {
                 }
             }
             // `two_weapon`: an attack with a light weapon (hand slots 0.5)
-            // sets it unless already set; any other attack clears it (NPC
-            // actions have no weapon item)
+            // sets it unless already set; under Rule 37 (SRD 5.2.1), Extra Attack
+            // with Light weapons keeps `two_weapon` armed until the extra attack is used.
             let light = t.pc && def.item.is_some_and(|i| t.gear[i as usize].1 == 0.5);
-            u.two_weapon = light && !u.two_weapon;
+            if self.rule_version >= 37 {
+                if light && !u.light_extra_attack_used && !reaction && !def.bonus_action {
+                    u.two_weapon = true;
+                }
+            } else {
+                u.two_weapon = light && !u.two_weapon;
+            }
             // the attack reveals a hidden attacker
             u.break_stealth();
         }

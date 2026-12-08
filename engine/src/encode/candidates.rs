@@ -553,11 +553,27 @@ pub(super) fn encode_cand(cx: &Ctx, a: usize, act: &Act, row: &mut [f32], tg: &m
             row[ai!("channel_divinity")] = b(choice.activate);
             tg.add(*target);
         }
+        Act::SacredBlindAttack { square, choice, .. } => {
+            row[ai!("uses_action")] = 1.0;
+            row[ai!("channel_divinity")] = b(choice.activate);
+            cell = cx.canvas(*square) as i16;
+        }
         Act::DismissSacredWeapon => row[ai!("no_cost")] = 1.0,
         Act::MartialArtsUnarmed { target } | Act::FlurryOfBlows { target } | Act::MonkUnarmedOption { target, .. } => {
             row[ai!("uses_bonus_action")] = 1.0;
             row[ai!("range_div120")] = 5.0 / 120.0;
             tg.add(*target);
+        }
+        Act::BlindMartialArtsUnarmed { square } | Act::BlindFlurryOfBlows { square } => {
+            row[ai!("uses_bonus_action")] = 1.0;
+            row[ai!("range_div120")] = 5.0 / 120.0;
+            cell = cx.canvas(*square) as i16;
+        }
+        Act::BlindTwoWeaponAttack { atk, square, nick } => {
+            let def = &f.units[a].t.attacks[*atk];
+            row[ai!("uses_bonus_action")] = b(!*nick);
+            row[ai!("range_div120")] = (def.range_max.max(def.range) as f32 / 120.0).min(1.0);
+            cell = cx.canvas(*square) as i16;
         }
         Act::PatientDefenseDisengage
         | Act::PatientDefenseDodge
@@ -1451,9 +1467,10 @@ fn spell_row(cx: &Ctx, a: usize, c: &Cast, row: &mut [f32], tg: &mut Targets, es
                 } else {
                     f.squares_in_line(unit.pos, p, 100, 5)
                 };
+                let save_origin = if s == Fireball { p } else { unit.pos };
                 for t in f.creatures_in_squares(&sqs, Some(a)) {
                     tg.add(t);
-                    area_save(f, a, t, Ability::Dex, dc, dice_stats(d).0, true, dt, heightened, est);
+                    area_save(f, a, t, Ability::Dex, dc - f.point_save_cover(save_origin, t, Ability::Dex), dice_stats(d).0, true, dt, heightened, est);
                 }
             }
         }

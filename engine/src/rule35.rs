@@ -375,6 +375,69 @@ impl Fight {
         }
     }
 
+    /// Execute one blind Unarmed Strike at `square` (used by Blind Martial Arts / Flurry).
+    fn r35_blind_unarmed_strike(&mut self, src: usize, atk: usize, square: crate::map::Pos, is_flurry: bool) {
+        self.notes.blind_attacks += 1;
+        let occupant = (0..self.units.len())
+            .find(|&o| o != src && self.unit_occupies(o, square) && !self.units[o].dead() && !self.can_see(src, o));
+        if let Some(o) = occupant {
+            self.do_attack_inner(src, atk, o, false, false, Some(o), None, None, None, Some(is_flurry));
+            return;
+        }
+        let t = self.units[src].t.clone();
+        let def = &t.attacks[atk];
+        if self.web_human_blind_attack {
+            if self.units[src].sap.is_some() {
+                self.units[src].sap = None;
+                self.notes.sap_spent += 1;
+            }
+            self.consume_vicious_mockery(src);
+        }
+        let (_face, dv) = self.roll_d20_raw(src, "attack", crate::trace::RollMode::Disadvantage);
+        let blind_fmt = if self.web_events.is_some() {
+            let (mut to_hit, _, _) = self.attack_numbers_ex(src, atk, false);
+            if self.r35_martial_arts_active(src) {
+                let dex = crate::content::ability_mod(t.abil[1]);
+                let str_m = self.units[src].str_mod();
+                if dex > str_m { to_hit += dex - str_m; }
+            }
+            Some(crate::web_events::fmt_d20_roll(dv, crate::trace::RollMode::Disadvantage, to_hit, None))
+        } else {
+            None
+        };
+        if self.web_human_blind_attack {
+            self.resolve_trigger(src, crate::effects::HookEv::AttackResolved);
+        }
+        self.emit_blind_miss(src, atk, square, blind_fmt);
+        self.note_attack_roll(src, None, def, false);
+        self.units[src].break_stealth();
+    }
+
+    /// Blind Martial Arts Bonus Unarmed Strike against an unseen square (SRD 5.2.1 pp. 50, 189).
+    pub(crate) fn r35_do_blind_martial_arts_unarmed(&mut self, src: usize, square: crate::map::Pos) {
+        if self.units[src].bonus <= 0 || !self.r35_martial_arts_active(src) {
+            return;
+        }
+        let Some(atk) = self.r35_unarmed_attack_index(src) else { return; };
+        self.units[src].bonus -= 1;
+        self.r35_blind_unarmed_strike(src, atk, square, false);
+    }
+
+    /// Blind Flurry of Blows (2 Unarmed Strikes at `square`, SRD 5.2.1 pp. 50, 189).
+    pub(crate) fn r35_do_blind_flurry_of_blows(&mut self, src: usize, square: crate::map::Pos) {
+        if self.units[src].bonus <= 0 || self.r35_focus_remaining(src) < 1 {
+            return;
+        }
+        let Some(atk) = self.r35_unarmed_attack_index(src) else { return; };
+        self.units[src].bonus -= 1;
+        self.r35_spend_focus(src);
+        self.log_status(src, src, |f| format!("uses Flurry of Blows ({})", f.r35_focus_left(src)));
+        self.r35_blind_unarmed_strike(src, atk, square, true);
+        if self.pending_decision.is_none() && !self.units[src].dead() && !self.units[src].incapacitated() {
+            self.r35_blind_unarmed_strike(src, atk, square, true);
+        }
+    }
+
     /// The second strike of a Flurry: a player with more than one enemy in reach
     /// picks the target; the computer stays on `first` while it can.
     fn r35_second_strike(&mut self, src: usize, first: usize) {

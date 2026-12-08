@@ -1896,7 +1896,8 @@ impl Fight {
                 let Some(p) = c.point else { return POINTLESS };
                 let full = (8 + (c.at_level - 3).max(0)) as f64 * 3.5;
                 let creatures = self.creatures_in_squares(&self.squares_in_radius(p, 20, true), Some(u));
-                let v = self.area_save_value(u, self.units[u].pos, &creatures, Ability::Dex, dc, full, Dmg::Fire, true, false);
+                let save_origin = if self.rule_version >= 37 { p } else { self.units[u].pos };
+                let v = self.area_save_value(u, save_origin, &creatures, Ability::Dex, dc, full, Dmg::Fire, true, false);
                 if v > 0.0 { v } else { POINTLESS }
             }
             LightningBolt => {
@@ -2165,15 +2166,20 @@ impl Fight {
             if !self.grid.in_bounds(n.0, n.1) || !self.placeable(t, n) {
                 return false;
             }
-            if reserved.is_empty() {
-                return true;
-            }
             let base = self.units[t].t.token_size;
             let sz = if self.rule_version >= 37 && base > 1 && self.requires_squeeze(t, n) {
                 base - 1
             } else {
                 base
             };
+            if self.rule_version >= 37
+                && crate::engine::UnitCells::new(n, sz).any(|c| self.grid.is_wall(c.0, c.1))
+            {
+                return false;
+            }
+            if reserved.is_empty() {
+                return true;
+            }
             !crate::engine::UnitCells::new(n, sz).any(|c| reserved.contains(&c))
         };
         let (sx, sy) = (ox.signum(), oy.signum());
@@ -2392,8 +2398,9 @@ impl Fight {
                     let tag = if c.spell == Fireball { "spells.fireball" } else { "spells.lightning_bolt" };
                     let dc = self.spell_dc_for(u, c.spell);
                     let roll = self.new_roll(u, tag, n, 6, 0, rolls);
+                    let save_origin = if c.spell == Fireball && self.rule_version >= 37 { p } else { origin };
                     for t in targets {
-                        let (passed, rolled, rfmt) = self.save_check_fmt(origin, t, Ability::Dex, dc, false);
+                        let (passed, rolled, rfmt) = self.save_check_fmt(save_origin, t, Ability::Dex, dc, false);
                         let save_info = self.web_events.is_some().then(|| crate::web_events::fmt_save_info(Ability::Dex, rfmt.as_deref(), dc));
                         let dmg = if passed { Fight::half_of(rolls, roll) } else { roll };
                         items.push(Item::RDamage(DmgRef {
