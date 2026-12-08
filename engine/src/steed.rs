@@ -348,6 +348,21 @@ impl Fight {
         }
     }
 
+    /// SRD 5.2.1 p. 16: a controlled mount moves on its rider's turn. That was
+    /// its turn this round, also if the rider has dismounted since.
+    pub(crate) fn steed_turn_taken(&self, unit: usize) -> bool {
+        self.rule_version >= 37 && !self.units[unit].dead()
+            && self.units[unit].steed.is_some_and(|s| s.controlled_turn.is_some_and(|t| t.0 == self.round))
+    }
+
+    /// The steed `rider` controlled this turn and no longer rides.
+    pub(crate) fn dismounted_this_turn(&self, rider: usize) -> Option<usize> {
+        if self.rule_version < 37 { return None; }
+        self.owned_steed(rider).filter(|&s| {
+            self.units[s].steed.is_some_and(|st| st.controlled_turn == Some((self.round, self.turn_idx)))
+        })
+    }
+
     pub(crate) fn r34_reset_controlled_steed(&mut self, rider: usize) {
         if let Some(steed) = self.riding_controlled(rider) {
             let turn = (self.round, self.turn_idx);
@@ -715,5 +730,25 @@ mod tests {
             assert!(!f.units[0].prone());
             check_occupancy(&f);
         }
+    }
+
+    #[test]
+    fn dismounted_steed_has_no_second_turn_in_the_round() {
+        let mut f = mounted("skeleton-1", (9, 9), 1);
+        assert_eq!(f.order, [0, 2, 1]);
+        f.units[0].movement = 30;
+        f.r34_dismount_steed(0, (3, 4));
+        assert_eq!(f.units[0].riding, None);
+        f.battle_end_turn();
+        f.next_turn();
+        f.skip_dead_turns();
+        assert_eq!(f.current(), 1);
+        // Next round nobody rides it: it has its own turn again.
+        f.next_turn();
+        f.start_turn();
+        f.battle_end_turn();
+        f.next_turn();
+        f.skip_dead_turns();
+        assert_eq!((f.round, f.current()), (2, 2));
     }
 }

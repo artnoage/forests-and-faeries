@@ -780,6 +780,7 @@ impl Fight {
             self.notes.sap_spent += 1;
         }
         self.consume_vicious_mockery(caster);
+        self.r35_consume_stun_next_adv(t);
         let tag = if wk.melee { format!("Melee Spell Attack: {}", spell.name()) } else { format!("Ranged Spell Attack: {}", spell.name()) };
         let (face, dv) = self.roll_d20_raw(caster, &tag, mode);
         let modifier = self.units[caster].t.caster.as_ref().map_or(0, |c| c.spell_attack);

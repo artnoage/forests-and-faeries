@@ -305,10 +305,10 @@ impl Fight {
     }
 
     /// `Battle.skip_dead_turns`.
-    pub(super) fn skip_dead_turns(&mut self) {
+    pub(crate) fn skip_dead_turns(&mut self) {
         for _ in 0..self.order.len() {
             let current = self.current();
-            if self.rule_version >= 37 && self.is_controlled_steed(current) {
+            if self.rule_version >= 37 && (self.is_controlled_steed(current) || self.steed_turn_taken(current)) {
                 self.advance_turn_index();
                 continue;
             }
@@ -321,6 +321,7 @@ impl Fight {
                 self.expire_mastery(current);
                 self.units[current].dodge = false;
                 self.units[current].disengage = false;
+                self.r35_on_unit_turn_start(current);
             }
             self.advance_turn_index();
         }
@@ -347,7 +348,7 @@ impl Fight {
     }
 
     /// `Battle.next_turn`.
-    pub(super) fn next_turn(&mut self) {
+    pub(crate) fn next_turn(&mut self) {
         if self.started && self.battle_ends() {
             self.started = false;
             return;
@@ -357,7 +358,7 @@ impl Fight {
 
     /// `Battle.start_turn`: lapsed conditions end before and after the
     /// start-of-turn processing (`timed_conditions`, N20-046).
-    pub(super) fn start_turn(&mut self) {
+    pub(crate) fn start_turn(&mut self) {
         self.expire_timed_conditions();
         self.start_turn_inner();
         self.expire_timed_conditions();
@@ -578,7 +579,7 @@ impl Fight {
     }
 
     /// `Battle.end_turn`.
-    pub(super) fn battle_end_turn(&mut self) {
+    pub(crate) fn battle_end_turn(&mut self) {
         self.scorching_rays = None;
         let current = self.current();
         if self.rule_version >= 37 { self.r29_end_of_turn(current); }
@@ -598,7 +599,7 @@ impl Fight {
         // own turn (Command) still ends its turns
         self.expire_timed_conditions();
         self.end_turn_rule28(current);
-        if let Some(steed) = self.riding_controlled(current) {
+        if let Some(steed) = self.riding_controlled(current).or_else(|| self.dismounted_this_turn(current)) {
             self.resolve_trigger(steed, HookEv::EndOfTurn);
             self.source_fear_end_of_turn(steed);
         }

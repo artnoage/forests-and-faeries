@@ -634,8 +634,13 @@ impl Fight {
         if self.rule_version < 37 {
             return;
         }
+        // Stunning Strike is once per turn, anyone's turn (SRD 5.2.1 p. 51).
+        for unit in &mut self.units {
+            if let Some(ms) = unit.monk_state.as_mut() {
+                ms.stunning_strike_used_turn = false;
+            }
+        }
         if let Some(ms) = self.units[u].monk_state.as_mut() {
-            ms.stunning_strike_used_turn = false;
             ms.step_of_the_wind_jump_double = false;
         }
         for tgt in 0..self.units.len() {
@@ -863,6 +868,44 @@ mod tests {
         // Expires at start of Monk's next turn
         f.r35_on_unit_turn_start(0);
         assert!(!f.units[1].has(St::Stunned));
+    }
+
+    #[test]
+    fn stunning_strike_ends_on_a_dead_monks_turn() {
+        for con in [1, 30] {
+            let mut f = monk_fight(&["....."; 4], (2, 1), 5);
+            let speed = f.speed_of(1);
+            let mut t = (*f.units[1].t).clone();
+            t.abil[Ability::Con as usize] = con;
+            f.units[1].t = TemplateRef::from_arc(Arc::new(t));
+            f.r35_apply_stunning_strike(0, 1);
+            assert_eq!((f.units[1].has(St::Stunned), f.r35_has_stun_next_adv(1)), (con == 1, con == 30));
+            f.units[0].hp = 0;
+            f.units[0].add_status(St::Dead);
+            f.turn_idx = 0;
+            f.skip_dead_turns();
+            assert_eq!(f.current(), 1);
+            assert!(!f.units[1].has(St::Stunned) && !f.r35_has_stun_next_adv(1));
+            assert_eq!(f.speed_of(1), speed);
+        }
+    }
+
+    #[test]
+    fn stunning_strike_is_once_per_turn_not_per_round() {
+        let mut f = monk_fight(&["....."; 4], (2, 1), 5);
+        f.r35_apply_stunning_strike(0, 1);
+        assert!(f.units[0].monk_state.as_ref().unwrap().stunning_strike_used_turn);
+        f.turn_idx = 1;
+        f.start_turn();
+        assert!(!f.units[0].monk_state.as_ref().unwrap().stunning_strike_used_turn);
+    }
+
+    #[test]
+    fn spell_attack_uses_up_the_stunning_strike_advantage() {
+        let mut f = monk_fight(&["....."; 4], (3, 1), 5);
+        f.units[1].stun_pass_next_adv_by.push(0);
+        f.evaluate_spell_attack(0, 1, crate::content::SpellId::Firebolt, crate::engine::WeaponKind::spell_ranged(120));
+        assert!(!f.r35_has_stun_next_adv(1));
     }
 
     #[test]
