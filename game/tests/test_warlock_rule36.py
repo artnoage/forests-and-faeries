@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from game import assets, builder, catalogue
 
 
@@ -97,3 +99,45 @@ def test_builder_warlock_armor_and_one_with_shadows_invocations():
     assert 'invisibility' in sc['spells']
     assert any(fc['spell'] == 'mage_armor' and fc.get('at_will') for fc in sc['free_casts'])
     assert any(fc['spell'] == 'invisibility' and fc.get('at_will') for fc in sc['free_casts'])
+
+
+@pytest.mark.parametrize('level,invocations,message', [
+    (1, ['agonizing_blast'], 'requires Warlock level 2'),
+    (2, ['eldritch_mind', 'armor_of_shadows', 'one_with_shadows'], 'requires Warlock level 5'),
+    (2, ['eldritch_mind', 'eldritch_mind', 'agonizing_blast'], 'must pick 3 distinct'),
+    (2, ['eldritch_mind', 'agonizing_blast', 'repelling_blast', 'fiendish_vigor'], 'must pick 3 distinct'),
+    (2, [], 'must pick 3 distinct'),
+    (1, ['nonsense'], 'not an available'),
+])
+def test_builder_rejects_illegal_invocations(level, invocations, message):
+    with pytest.raises(builder.BuilderError) as exc:
+        builder.validate_and_derive(_warlock_recipe(level, invocations), validate_rust=False)
+    assert any(e['field'] == 'eldritch_invocations' and message in e['message'] for e in exc.value.errors)
+
+
+def test_builder_blast_invocations_need_eldritch_blast():
+    """SRD 5.2.1 pp. 72, 74: Agonizing and Repelling Blast require a damaging cantrip."""
+    recipe = _warlock_recipe(2, ['eldritch_mind', 'agonizing_blast', 'repelling_blast'])
+    recipe['class_cantrips'] = ['prestidigitation', 'mage_hand']
+    with pytest.raises(builder.BuilderError) as exc:
+        builder.validate_and_derive(recipe, validate_rust=False)
+    assert sum('requires the Eldritch Blast cantrip' in e['message'] for e in exc.value.errors) == 2
+    del recipe['eldritch_invocations']
+    doc = builder.validate_and_derive(recipe, validate_rust=False)['content_doc']
+    ids = {f['id'] for f in doc['features']}
+    assert {'eldritch_mind', 'fiendish_vigor', 'devils_sight'} <= ids and 'agonizing_blast' not in ids
+
+
+def test_false_life_is_not_a_warlock_spell():
+    """SRD 5.2.1 p. 129: False Life is a Sorcerer and Wizard spell."""
+    recipe = _warlock_recipe(1)
+    recipe['class_prepared'] = ['hex', 'false_life']
+    with pytest.raises(builder.BuilderError):
+        builder.validate_and_derive(recipe, validate_rust=False)
+
+
+def test_builder_page_offers_the_invocation_picker():
+    options = builder.builder_options()
+    assert set(options['default_invocations']) == set(options['eldritch_invocations'])
+    app = (Path(__file__).resolve().parent.parent / 'static' / 'app.js').read_text()
+    assert 'data-toggle-list="eldritch_invocations"' in app

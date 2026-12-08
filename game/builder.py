@@ -751,6 +751,45 @@ HUNTERS_PREY_OPTIONS = {
     },
 }
 
+# SRD 5.2.1 pp. 72-74. 'needs_cantrip' is the Warlock cantrip the invocation is bound to:
+# the SRD lets the player choose a known damaging cantrip; this game implements the
+# choice for Eldritch Blast, so that is the cantrip a Warlock must know.
+ELDRITCH_INVOCATIONS = {
+    'eldritch_mind': {
+        'id': 'eldritch_mind', 'name': 'Eldritch Mind', 'min_level': 1,
+        'summary': 'Advantage on Constitution saving throws to maintain Concentration.',
+    },
+    'armor_of_shadows': {
+        'id': 'armor_of_shadows', 'name': 'Armor of Shadows', 'min_level': 1,
+        'summary': 'Cast Mage Armor on yourself without expending a spell slot.',
+    },
+    'agonizing_blast': {
+        'id': 'agonizing_blast', 'name': 'Agonizing Blast', 'min_level': 2, 'needs_cantrip': 'eldritch_blast',
+        'summary': 'Add your Charisma modifier to the damage of each Eldritch Blast beam.',
+    },
+    'repelling_blast': {
+        'id': 'repelling_blast', 'name': 'Repelling Blast', 'min_level': 2, 'needs_cantrip': 'eldritch_blast',
+        'summary': 'When Eldritch Blast hits a Large or smaller creature, you can push it up to 10 feet straight away from you.',
+    },
+    'fiendish_vigor': {
+        'id': 'fiendish_vigor', 'name': 'Fiendish Vigor', 'min_level': 2,
+        'summary': 'Cast False Life on yourself without expending a spell slot, always gaining 12 Temporary Hit Points.',
+    },
+    'devils_sight': {
+        'id': 'devils_sight', 'name': "Devil's Sight", 'min_level': 2,
+        'summary': 'See normally in Dim Light and Darkness, magical and nonmagical, within 120 feet.',
+    },
+    'one_with_shadows': {
+        'id': 'one_with_shadows', 'name': 'One with Shadows', 'min_level': 5,
+        'summary': 'While in Dim Light or Darkness, cast Invisibility on yourself without expending a spell slot.',
+    },
+}
+# Picks used when a recipe leaves the choice open, in this order.
+DEFAULT_INVOCATIONS = (
+    'eldritch_mind', 'agonizing_blast', 'repelling_blast', 'fiendish_vigor', 'devils_sight',
+    'armor_of_shadows', 'one_with_shadows',
+)
+
 DIVINE_ORDERS = {
     'protector': {
         'id': 'protector',
@@ -1062,11 +1101,11 @@ SPELLS: dict[str, dict[str, Any]] = {
     'magic_weapon': {'name': 'Magic Weapon', 'level': 2, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('paladin',), 'combat': True, 'attack_roll': False},
     'shining_smite': {'name': 'Shining Smite', 'level': 2, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('paladin',), 'combat': True, 'attack_roll': False, 'after_hit': True},
     'zone_of_truth': {'name': 'Zone of Truth', 'level': 2, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': False, 'lists': ('paladin',), 'combat': False, 'attack_roll': False},
-    # Rule 36 Warlock spells (SRD 5.2.1 pp. 127, 130, 137-138, 169)
+    # Rule 36 Warlock spells (SRD 5.2.1 pp. 127, 129, 140, 169)
     'eldritch_blast': {'name': 'Eldritch Blast', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('warlock',), 'combat': True, 'attack_roll': True, 'native_abilities': ('cha',)},
     'hex': {'name': 'Hex', 'level': 1, 'school': 'enchantment', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('warlock',), 'combat': True, 'attack_roll': False},
     'hellish_rebuke': {'name': 'Hellish Rebuke', 'level': 1, 'school': 'evocation', 'casting_time': '1:reaction', 'concentration': False, 'lists': ('warlock',), 'combat': True, 'reaction': True, 'attack_roll': False},
-    'false_life': {'name': 'False Life', 'level': 1, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer', 'warlock'), 'combat': True, 'attack_roll': False},
+    'false_life': {'name': 'False Life', 'level': 1, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('wizard', 'sorcerer'), 'combat': True, 'attack_roll': False},
     'suggestion': {'name': 'Suggestion', 'level': 2, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': True, 'lists': ('bard', 'sorcerer', 'warlock', 'wizard'), 'combat': False, 'attack_roll': False},
     # Rule 37 Ranger spells (SRD 5.2.1 pp. 57-61, 128, 141, 151, 162, 164)
     'hunters_mark': {'name': "Hunter's Mark", 'level': 1, 'school': 'divination', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('ranger',), 'combat': True, 'attack_roll': False},
@@ -1336,6 +1375,8 @@ def builder_options() -> dict[str, Any]:
         'paladin_fighting_styles': PALADIN_FIGHTING_STYLES,
         'ranger_fighting_styles': RANGER_FIGHTING_STYLES,
         'hunters_prey_options': HUNTERS_PREY_OPTIONS,
+        'eldritch_invocations': ELDRITCH_INVOCATIONS,
+        'default_invocations': list(DEFAULT_INVOCATIONS),
         'divine_orders': DIVINE_ORDERS,
         'primal_orders': PRIMAL_ORDERS,
         'land_terrains': LAND_TERRAINS,
@@ -2252,6 +2293,33 @@ def validate_and_derive(
             if recipe.get(fld) not in (None, ''):
                 err(fld, f"{cls['name']} does not use spell choices in Step 1.")
 
+    # Warlock: Eldritch Invocations (SRD 5.2.1 pp. 70-74)
+    invocations: list[str] = []
+    if class_id == 'warlock':
+        need_inv = cls['invocation_counts'][level]
+
+        def _invocation_error(inv: str) -> str | None:
+            info = ELDRITCH_INVOCATIONS.get(inv)
+            if info is None:
+                return f'{inv} is not an available Eldritch Invocation.'
+            if level < info['min_level']:
+                return f"{info['name']} requires Warlock level {info['min_level']}."
+            cantrip = info.get('needs_cantrip')
+            if cantrip and cantrip not in class_cantrips:
+                return f"{info['name']} requires the {SPELLS[cantrip]['name']} cantrip."
+            return None
+
+        if recipe.get('eldritch_invocations') is None:
+            invocations = [i for i in DEFAULT_INVOCATIONS if _invocation_error(i) is None][:need_inv]
+        else:
+            invocations = _clean_str_list(recipe.get('eldritch_invocations'), 'eldritch_invocations', errors, max_len=8)
+            if len(invocations) != need_inv or len(set(invocations)) != need_inv:
+                err('eldritch_invocations', f'Level {level} Warlock must pick {need_inv} distinct Eldritch Invocation{"s" if need_inv != 1 else ""}.')
+            for inv in dict.fromkeys(invocations):
+                problem = _invocation_error(inv)
+                if problem:
+                    err('eldritch_invocations', problem)
+
     if errors:
         raise BuilderError(errors)
 
@@ -2560,24 +2628,7 @@ def validate_and_derive(
             ])
         if level >= 4:
             features.append({'id': 'ability_score_improvement'})
-        need_inv = cls['invocation_counts'][level]
-        default_invs = (
-            ['eldritch_mind'] if level == 1
-            else ['eldritch_mind', 'agonizing_blast', 'repelling_blast'] if level <= 4
-            else ['eldritch_mind', 'agonizing_blast', 'repelling_blast', 'fiendish_vigor', 'devils_sight']
-        )
-        raw_invs = recipe.get('eldritch_invocations')
-        inv_picks = _clean_str_list(raw_invs, 'eldritch_invocations', errors, max_len=8) if raw_invs is not None else default_invs
-        valid_invs = {'eldritch_mind', 'armor_of_shadows'}
-        if level >= 2:
-            valid_invs.update({'agonizing_blast', 'repelling_blast', 'fiendish_vigor', 'devils_sight'})
-        if level >= 5:
-            valid_invs.add('one_with_shadows')
-        if len(inv_picks) != need_inv or len(set(inv_picks)) != need_inv or any(i not in valid_invs for i in inv_picks):
-            err('eldritch_invocations', f'Level {level} Warlock must pick {need_inv} distinct legal Eldritch Invocations.')
-        else:
-            for inv in inv_picks:
-                features.append({'id': inv})
+        features.extend({'id': inv} for inv in invocations)
     elif class_id == 'barbarian':
         features.append({
             'id': 'rage', 'uses': 3 if level >= 3 else 2, 'damage': 2,

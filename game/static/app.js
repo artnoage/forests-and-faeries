@@ -3757,6 +3757,11 @@
     return out;
   }
 
+  function invocationLegal(r, inv) {
+    return Boolean(inv) && Number(r.level) >= inv.min_level
+      && (!inv.needs_cantrip || (r.class_cantrips || []).includes(inv.needs_cantrip));
+  }
+
   function reconcileRecipe(raw, { resetEquip = false } = {}) {
     if (!builderOptions) return raw;
     const r = JSON.parse(JSON.stringify(raw));
@@ -3834,6 +3839,7 @@
       : r.class_id === 'fighter' ? builderOptions.fighting_styles : null;
     const defaultStyle = r.class_id === 'ranger' ? 'archery' : 'defense';
     r.fighting_style = styles ? (styles[r.fighting_style] ? r.fighting_style : defaultStyle) : null;
+    if (r.class_id !== 'warlock') r.eldritch_invocations = [];
     r.hunters_prey = (r.class_id === 'ranger' && r.level >= 3)
       ? (builderOptions.hunters_prey_options?.[r.hunters_prey] ? r.hunters_prey : 'colossus_slayer')
       : null;
@@ -4076,7 +4082,16 @@
     const blessed = r.class_id === 'paladin' && r.fighting_style === 'blessed_warrior';
     const druidic = r.class_id === 'ranger' && r.fighting_style === 'druidic_warrior';
     const needC0 = (blessed || druidic) ? 2 : cls.cantrip_counts[String(r.level)] + (r.class_id === 'cleric' && r.divine_order === 'thaumaturge' ? 1 : 0) + (r.class_id === 'druid' && r.primal_order === 'magician' ? 1 : 0);
+    if (r.class_id === 'warlock' && !(r.class_cantrips || []).length) r.class_cantrips = ['eldritch_blast'];
     r.class_cantrips = pickFrom(r.class_cantrips, spellsFor(blessed ? 'cleric' : (druidic ? 'druid' : r.class_id), 0), needC0, originUsed);
+
+    if (r.class_id === 'warlock') {
+      const needInv = Number(cls.invocation_counts?.[String(r.level)] || 0);
+      const legalInv = (builderOptions.default_invocations || []).filter(id => invocationLegal(r, builderOptions.eldritch_invocations[id]));
+      const picked = [...new Set(r.eldritch_invocations || [])].filter(id => legalInv.includes(id));
+      for (const id of legalInv) if (!picked.includes(id)) picked.push(id);
+      r.eldritch_invocations = picked.slice(0, needInv);
+    }
 
     const maxSpLv = cls.spell_slots ? cls.spell_slots[String(r.level)].length - 1 : (r.level >= 5 ? 3 : (r.level >= 3 ? 2 : 1));
     const clsL1 = spellsFor(r.class_id, 1);
@@ -4555,6 +4570,18 @@
         blocks.push(`<div class="builder-field">
           <div class="builder-field-head"><span class="builder-label">Hunter's Prey (Level 3)</span></div>
           <div class="builder-grid two-col">${Object.values(builderOptions.hunters_prey_options).map(hp => `<button type="button" class="builder-card ${r.hunters_prey === hp.id ? 'is-selected' : ''}" data-set-field="hunters_prey" data-val="${hp.id}"><strong>${escape(hp.name)}</strong><small>${escape(hp.summary)}</small></button>`).join('')}</div>
+        </div>`);
+      }
+      if (r.class_id === 'warlock' && builderOptions.eldritch_invocations) {
+        const needInv = Number(cls.invocation_counts?.[String(r.level)] || 0);
+        const picks = r.eldritch_invocations || [];
+        blocks.push(`<div class="builder-field">
+          <div class="builder-field-head"><span class="builder-label">Eldritch Invocations (${picks.length}/${needInv})</span><span class="builder-hint">Choose ${needInv}; click a chosen one to swap it</span></div>
+          <div class="builder-grid two-col">${Object.values(builderOptions.eldritch_invocations).map(inv => {
+            const on = picks.includes(inv.id), legal = invocationLegal(r, inv);
+            const why = Number(r.level) < inv.min_level ? `Requires level ${inv.min_level}. ` : (legal ? '' : `Requires the ${builderOptions.spells[inv.needs_cantrip]?.name || 'matching'} cantrip. `);
+            return `<button type="button" class="builder-card ${on ? 'is-selected' : ''}" aria-pressed="${on}" data-toggle-list="eldritch_invocations" data-val="${inv.id}" data-max="${needInv}" ${legal || on ? '' : 'disabled'}><strong>${escape(inv.name)}</strong><small>${escape(why + inv.summary)}</small></button>`;
+          }).join('')}</div>
         </div>`);
       }
       if (r.class_id === 'cleric') {
