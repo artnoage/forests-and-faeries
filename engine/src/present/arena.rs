@@ -1347,13 +1347,17 @@ impl WebArena {
 
     pub(super) fn open_turn_loop(&mut self) {
         while !self.finish_if_needed() {
-            let (actor, acted_ready) = self.fight.as_mut().unwrap().open_turn_step();
+            let (actor, mut acted_ready) = self.fight.as_mut().unwrap().open_turn_step();
+            let moves_only = !acted_ready && self.human_controlled_fight(actor)
+                && self.fight.as_ref().unwrap().can_move_incapacitated(actor);
+            acted_ready |= moves_only;
             let evs = self.fight.as_mut().unwrap().take_web_events();
             let round = self.current_round();
             let who = self.unit_display_name(actor).to_string();
             let hide_turn = self.replay_version >= 19 && self.concealed_from_heroes(actor);
             if acted_ready && self.replay_version >= 19 && !hide_turn {
-                self.push_log(&format!("{who} — turn begins."), "turn", round);
+                let note = if moves_only { " Incapacitated: movement only." } else { "" };
+                self.push_log(&format!("{who} — turn begins.{note}"), "turn", round);
             }
             self.process_non_action_events(evs);
             if acted_ready {

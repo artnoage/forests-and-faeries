@@ -249,12 +249,22 @@ impl Fight {
         !self.units[u].incapacitated() || self.can_flee(u) || self.can_lure_move(u)
     }
 
+    /// Stunned and plain Incapacitated stop actions, not movement (SRD 5.2.1
+    /// pp. 184, 189); Paralyzed and Unconscious set the Speed to 0. Only
+    /// players use it: computer-controlled creatures stay where they are.
+    pub fn can_move_incapacitated(&self, u: usize) -> bool {
+        let unit = &self.units[u];
+        self.rule_version >= 37 && unit.conscious() && unit.incapacitated() && !unit.has(St::Paralyzed)
+            && !unit.is_grappled() && unit.riding.is_none() && !self.is_turned(u) && !self.is_lured(u)
+            && !self.has_effect(u, EffKey::Commanded) && self.speed_of(u) > 0
+    }
+
     /// Single iteration of `_open_turn` (shared between `Fight::open_turn` and `WebArena::open_turn_loop`).
     pub(crate) fn open_turn_step(&mut self) -> (usize, bool) {
         self.skip_dead_turns();
         let actor = self.current();
         self.start_turn();
-        if self.can_take_turn(actor) {
+        if self.can_take_turn(actor) || self.can_move_incapacitated(actor) {
             self.reset_turn(actor);
             if self.can_take_turn(actor) {
                 return (actor, true);

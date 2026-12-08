@@ -249,3 +249,49 @@ fn smite_line_comes_before_the_hit_and_names_no_advantage_rider() {
     }
     assert!(smites > 0);
 }
+
+/// SRD 5.2.1 pp. 184, 189: Stunned and Incapacitated do not set the Speed to 0.
+#[test]
+fn stunned_player_may_move_but_not_act() {
+    for (status, may_move) in [(St::Stunned, true), (St::Incapacitated, true), (St::Paralyzed, false), (St::Unconscious, false)] {
+        for manual in [false, true] {
+            let (mut game, monk) = web("kahiko_l5", (1, 1), &[("ogre-1", "ogre", (6, 5))], 3);
+            let f = game.fight.as_mut().unwrap();
+            let ogre = f.units.iter().position(|u| u.id == "ogre-1").unwrap();
+            if manual { game.monster_control = "manual".into(); }
+            let f = game.fight.as_mut().unwrap();
+            let victim = if manual { ogre } else { monk };
+            f.turn_idx = f.order.iter().position(|&u| u != victim).unwrap();
+            f.units[victim].add_status(status);
+            f.units[victim].add_status(St::Prone);
+            f.units[victim].reaction = 0;
+            game.end_turn_flow();
+            let f = game.fight.as_ref().unwrap();
+            assert_eq!(f.current() == victim, may_move, "{status:?}");
+            if !may_move { continue; }
+            game.cache_revision = None;
+            game.build_candidates();
+            assert!(game.candidates.values().all(|c| matches!(c.act, Act::Move(_) | Act::Stand)), "{:?}",
+                game.candidates.values().filter(|c| !matches!(c.act, Act::Move(_))).map(|c| game.fight.as_ref().unwrap().describe(victim, &c.act)).collect::<Vec<_>>());
+            let stand = offered(&game, victim, "stand").remove(0);
+            game.perform(&stand).unwrap();
+            game.build_candidates();
+            let from = game.fight.as_ref().unwrap().units[victim].pos;
+            let step = offered(&game, victim, "move").remove(0);
+            game.perform(&step).unwrap();
+            assert_ne!(game.fight.as_ref().unwrap().units[victim].pos, from);
+            assert!(log_has(&game, "Incapacitated: movement only."));
+        }
+        // The computer leaves such a creature where it is.
+        let (mut game, _) = web("kahiko_l5", (1, 1), &[("ogre-1", "ogre", (6, 5))], 3);
+        let f = game.fight.as_mut().unwrap();
+        let ogre = f.units.iter().position(|u| u.id == "ogre-1").unwrap();
+        f.units[ogre].add_status(status);
+        f.units[ogre].reaction = 0;
+        let pos = f.units[ogre].pos;
+        game.end_turn_flow();
+        let f = game.fight.as_ref().unwrap();
+        assert!(f.current() != ogre && f.units[ogre].pos == pos);
+        assert_eq!(f.units[ogre].reaction == 1, may_move, "a turn taken gives the Reaction back");
+    }
+}

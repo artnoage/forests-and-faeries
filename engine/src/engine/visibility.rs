@@ -418,7 +418,7 @@ impl Fight {
             return false;
         }
         let unit = &self.units[u];
-        !(unit.has(St::Unconscious) || unit.has(St::Dead) || unit.has(St::Paralyzed) || unit.has(St::Stunned))
+        !(unit.has(St::Unconscious) || unit.has(St::Dead) || unit.has(St::Paralyzed))
     }
 
     /// True when moving while grappling slows `u` (not `abduct`, target non-Tiny and within 1 size).

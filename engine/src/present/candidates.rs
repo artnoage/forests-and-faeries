@@ -116,6 +116,13 @@ impl WebArena {
             let f_mut = self.fight.as_mut().unwrap();
             if let Some(step) = f_mut.flee_step(actor).or_else(|| f_mut.lure_step(actor)) {
                 raw_cands.push(HumanCandidate { act: Act::Move(step), exhale_aim: None });
+            } else if f_mut.can_move_incapacitated(actor) {
+                let speed = f_mut.speed_of(actor);
+                if f_mut.units[actor].prone() && f_mut.units[actor].stand_movement() >= speed / 2 {
+                    raw_cands.push(HumanCandidate { act: Act::Stand, exhale_aim: None });
+                }
+                raw_cands.extend(self.movement_candidates(actor).into_iter()
+                    .map(|act| HumanCandidate { act, exhale_aim: None }));
             }
         } else {
             // 1. Attacks & BlindAttacks
