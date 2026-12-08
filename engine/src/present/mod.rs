@@ -339,4 +339,6 @@ mod candidates;
 mod log;
 mod wire;
 #[cfg(test)]
+mod paladin_monk_tests;
+#[cfg(test)]
 mod tests;

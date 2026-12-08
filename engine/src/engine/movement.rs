@@ -385,8 +385,9 @@ impl Fight {
 
     /// Forced movement traverses each square but does not provoke opportunity attacks.
     pub(crate) fn push_to(&mut self, u: usize, dest: Pos) {
-        if self.rule_version >= 37 && dest != self.units[u].pos {
-            self.r34_check_steed_fall(u);
+        if self.rule_version >= 37 {
+            self.push_along(u, dest);
+            return;
         }
         if self.rule_version >= 17 && self.units.iter().any(Unit::hidden) {
             let mut pos = self.units[u].pos;
@@ -398,6 +399,30 @@ impl Fight {
         } else {
             self.move_to(u, dest);
         }
+    }
+
+    /// `Map.forced_move_to`: mounted creatures first, then square by square
+    /// (Spike Growth hurts in each one, SRD 5.2.1 p. 164), then the grapples
+    /// the push pulled apart.
+    fn push_along(&mut self, u: usize, dest: Pos) {
+        let mut pos = self.units[u].pos;
+        if dest == pos { return; }
+        let step = |p: Pos| (p.0 + (dest.0 - p.0).signum(), p.1 + (dest.1 - p.1).signum());
+        let mut swept = Vec::new();
+        let mut at = pos;
+        while at != dest {
+            at = step(at);
+            swept.extend(UnitCells::new(at, self.units[u].t.token_size));
+        }
+        self.r34_before_forced_move(u, &swept);
+        while pos != dest && !self.units[u].dead() {
+            let next = step(pos);
+            self.move_to(u, next);
+            self.r37_on_movement_step(u, pos, next);
+            pos = next;
+        }
+        self.move_cache = Default::default();
+        self.prune_grapples_around(u);
     }
 
     /// `opportunity_attack_list` + `retrieve_opportunity_attacks`:

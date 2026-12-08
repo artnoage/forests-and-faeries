@@ -1447,8 +1447,12 @@ impl Fight {
                         let old_pos = self.units[tgt].pos;
                         let dest = self.push_square_dist(tgt, self.units[src].pos, &[], distance);
                         if dest != old_pos && self.placeable(tgt, dest) {
-                            self.move_to(tgt, dest);
-                            self.prune_grapples_around(tgt);
+                            if self.rule_version >= 37 {
+                                self.push_to(tgt, dest);
+                            } else {
+                                self.move_to(tgt, dest);
+                                self.prune_grapples_around(tgt);
+                            }
                             self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
                                 src,
                                 tgt,
@@ -2242,6 +2246,7 @@ impl Fight {
         let unit = &mut self.units[u];
         unit.do_prone();
         unit.statuses.push(St::Unconscious);
+        self.r34_mounted_prone(u);
         self.lose_dodge_if_ineligible(u);
         self.end_rage_if_incapacitated(u);
         let unit = &mut self.units[u];

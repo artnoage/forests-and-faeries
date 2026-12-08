@@ -408,6 +408,7 @@ impl Fight {
         if fail_by_5 && !self.units[tgt].t.immune_unconscious {
             self.units[tgt].add_status(St::Unconscious);
             self.units[tgt].do_prone();
+            self.r34_mounted_prone(tgt);
             self.units[tgt].homunculus_sleep = true;
             self.units[tgt].homunculus_poison_from = Some((tgt, 10));
             unconscious_applied = true;

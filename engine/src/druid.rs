@@ -659,6 +659,7 @@ impl Fight {
                 {
                     self.units[u].statuses.push(St::Prone);
                 }
+                self.r34_mounted_prone(u);
                 if let Some(ds) = self.units[u].druid_state.as_mut() {
                     ds.sleep_stage = 2;
                 }

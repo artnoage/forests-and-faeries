@@ -154,15 +154,23 @@ impl Fight {
         let Some(steed) = self.units[unit].steed.as_mut() else { return; };
         let rider = steed.owner;
         steed.dismissed = true;
-        if self.units[rider].riding == Some(unit) {
-            self.r34_fall_from_steed(rider, unit);
-        }
+        let killed = self.units[unit].hp <= 0;
         self.units[unit].hp = 0;
         self.units[unit].add_status(St::Dead);
+        // The steed's space is free before its rider needs a place to land.
         for (x, y) in self.unit_cells(unit) {
             let index = self.grid.index(x, y);
             if self.occ[index] == Some(unit as u8) {
                 self.occ[index] = None;
+            }
+        }
+        if self.units[rider].riding == Some(unit) {
+            if self.units[rider].dead() {
+                self.units[rider].riding = None;
+            } else if !killed || !self.r34_rider_falls(rider, unit, &[]) {
+                // SRD 5.2.1 p. 130: the steed only "disappears". Its rider stands
+                // where it was; a dying steed goes down first (DC 10 save, p. 16).
+                self.r34_land_rider(rider, unit, &[], false);
             }
         }
         self.move_cache = Default::default();
@@ -262,20 +270,72 @@ impl Fight {
             && self.units[rider].available_movement() >= speed / 2
     }
 
-    fn r34_fall_from_steed(&mut self, rider: usize, steed: usize) {
+    /// Take `rider` off `steed` into a free square that is not in `reserved`:
+    /// the steed's own square when it left one (`fallen` is false), else one
+    /// within 5 feet (`mounted_combat.fall_off` order), else the nearest one.
+    fn r34_land_rider(&mut self, rider: usize, steed: usize, reserved: &[Pos], fallen: bool) {
+        let origin = self.units[steed].pos;
+        let free = |p: Pos| {
+            self.grid.in_bounds(p.0, p.1) && !reserved.contains(&p)
+                && self.occ[self.grid.index(p.0, p.1)].is_none() && self.placeable(rider, p)
+        };
+        let mut landing = (!fallen && free(origin)).then_some(origin);
+        if landing.is_none() {
+            landing = self.adjacent_mount_spaces(rider, steed).into_iter()
+                .filter(|p| !reserved.contains(p)).min();
+        }
+        if landing.is_none() {
+            landing = (0..self.grid.w).flat_map(|x| (0..self.grid.h).map(move |y| (x, y)))
+                .filter(|&p| free(p)).min_by_key(|&p| (self.square_distance(origin, p), p));
+        }
+        // A map without one free square: the rider stays in the saddle.
+        let Some(landing) = landing else { return; };
         self.units[rider].riding = None;
-        self.units[rider].add_status(St::Prone);
-        if let Some(position) = self.adjacent_mount_spaces(rider, steed).first().copied() {
-            self.move_to(rider, position);
+        self.move_to(rider, landing);
+        self.move_cache = Default::default();
+    }
+
+    /// SRD 5.2.1 p. 16 (Falling Off): a DC 10 Dexterity save, or the rider
+    /// lands Prone. An Unconscious rider fails it without a roll.
+    fn r34_rider_falls(&mut self, rider: usize, steed: usize, reserved: &[Pos]) -> bool {
+        let falls = self.units[rider].unconscious()
+            || self.save_with_dc(rider, Ability::Dex, 10, false, 0, false, false, false).0 < 10;
+        if falls {
+            self.r34_land_rider(rider, steed, reserved, true);
+            self.units[rider].add_status(St::Prone);
+        }
+        self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
+            src: steed, tgt: rider,
+            message: match (falls, self.steed_dismissed(steed)) {
+                (true, _) => "falls off the steed and lands Prone",
+                (false, true) => "lands standing as the steed disappears (Dexterity save, DC 10)",
+                (false, false) => "stays in the saddle (Dexterity save, DC 10)",
+            }.to_string(),
+        });
+        falls
+    }
+
+    /// A push is about to move `unit` through `swept` (its own squares on the
+    /// way). A pushed rider leaves the saddle (`Map.move_to`); the rider of a
+    /// pushed steed saves and does not fall into the steed's way.
+    pub(crate) fn r34_before_forced_move(&mut self, unit: usize, swept: &[Pos]) {
+        if self.units[unit].riding.take().is_some() {
+            self.move_cache = Default::default();
+        } else if let Some(owner) = self.units[unit].steed.map(|s| s.owner) {
+            if self.units[owner].riding == Some(unit) {
+                self.r34_rider_falls(owner, unit, swept);
+            }
         }
     }
 
-    pub(crate) fn r34_check_steed_fall(&mut self, steed: usize) {
-        let Some(state) = self.units[steed].steed else { return; };
-        if self.units[state.owner].riding == Some(steed) {
-            let (save, _) = self.save_with_dc(state.owner, Ability::Dex, 10, false, 0, false, false, false);
-            if save < 10 {
-                self.r34_fall_from_steed(state.owner, steed);
+    /// `unit` has just gone Prone: a rider, or the rider of this steed, saves.
+    pub(crate) fn r34_mounted_prone(&mut self, unit: usize) {
+        if self.rule_version < 37 { return; }
+        if let Some(steed) = self.units[unit].riding {
+            self.r34_rider_falls(unit, steed, &[]);
+        } else if let Some(owner) = self.units[unit].steed.map(|s| s.owner) {
+            if self.units[owner].riding == Some(unit) {
+                self.r34_rider_falls(owner, unit, &[]);
             }
         }
     }
@@ -283,10 +343,8 @@ impl Fight {
     pub(crate) fn knock_prone(&mut self, unit: usize) {
         let already_prone = self.units[unit].prone();
         self.units[unit].do_prone();
-        if self.rule_version >= 37 && !already_prone && self.units[unit].prone() {
-            if let Some(steed) = self.units[unit].riding.or_else(|| self.units[unit].steed.map(|_| unit)) {
-                self.r34_check_steed_fall(steed);
-            }
+        if !already_prone && self.units[unit].prone() {
+            self.r34_mounted_prone(unit);
         }
     }
 
@@ -493,7 +551,10 @@ mod tests {
         fight.units[3].hp = 0;
         fight.expire_steeds();
         assert!(fight.steed_dismissed(3));
-        assert_eq!(fight.occ[fight.grid.index(4, 3)], None);
+        // The rider stands there if she made the save, else the square is free.
+        let standing = (!fight.units[0].prone()).then_some(0);
+        assert_eq!(fight.occ[fight.grid.index(4, 3)], standing);
+        assert_eq!(fight.occ[fight.grid.index(5, 4)], None);
     }
 
     #[test]
@@ -530,5 +591,129 @@ mod tests {
         assert!(fight.units[1].has(St::Frightened));
         fight.source_fear_end_of_turn(0); // end of Paladin's next turn (expires)
         assert!(!fight.units[1].has(St::Frightened));
+    }
+
+    /// Sera (unit 0) on her steed (unit 2, at (4, 4)) and one enemy (unit 1).
+    fn mounted(enemy: &str, at: Pos, seed: u64) -> Fight {
+        let ids = ["sera_l5".to_owned(), enemy.to_owned()];
+        let placements = [
+            Placement { id: ids[0].clone(), x: 3, y: 4 },
+            Placement { id: ids[1].clone(), x: at.0, y: at.1 },
+        ];
+        let grid = Arc::new(Grid::from_rows(&vec!["............".to_owned(); 12]).unwrap());
+        let mut f = Fight::on_map(ContentPool::global(), grid, &ids, &placements, 30, Trace::free(seed)).unwrap();
+        f.set_rule_version(crate::engine::CURRENT_RULE_VERSION);
+        f.started = true;
+        f.round = 1;
+        f.order = vec![0, 1];
+        f.units[0].action = 1;
+        f.units[0].movement = 30;
+        f.do_find_steed(0, SteedType::Celestial, (4, 4), 2, true);
+        f.r34_mount_steed(0, 2);
+        assert_eq!(f.units[0].riding, Some(2));
+        f
+    }
+
+    /// Every living creature that does not ride owns exactly its own squares.
+    fn check_occupancy(f: &Fight) {
+        for y in 0..f.grid.h {
+            for x in 0..f.grid.w {
+                let here: Vec<usize> = (0..f.units.len())
+                    .filter(|&u| !f.units[u].dead() && f.units[u].riding.is_none() && f.unit_occupies(u, (x, y)))
+                    .collect();
+                assert!(here.len() <= 1, "{here:?} share ({x}, {y})");
+                assert_eq!(f.occ[f.grid.index(x, y)].map(usize::from), here.first().copied(), "({x}, {y})");
+            }
+        }
+    }
+
+    #[test]
+    fn pushed_rider_leaves_the_saddle() {
+        // Away from the steed's other squares, and across them.
+        for (from, dest) in [((6, 4), (2, 4)), ((3, 4), (6, 4)), ((4, 6), (4, 2)), ((3, 3), (6, 6))] {
+            let mut f = mounted("ogre-1", (9, 9), 1);
+            f.move_to(1, (0, 10));
+            let dest_found = f.push_square_dist(0, from, &[], 10);
+            assert_eq!(dest_found, dest, "pushed from {from:?}");
+            f.push_to(0, dest);
+            assert_eq!((f.units[0].pos, f.units[0].riding), (dest, None));
+            assert_eq!(f.units[2].pos, (4, 4));
+            check_occupancy(&f);
+        }
+        // 5 feet do not take her past the steed: she stays where she is.
+        let f = mounted("ogre-1", (9, 9), 1);
+        assert_eq!(f.push_square_dist(0, (3, 4), &[], 5), (4, 4));
+    }
+
+    #[test]
+    fn pushed_steed_makes_its_rider_save() {
+        let mut fell = 0;
+        for seed in 0..200 {
+            let mut f = mounted("skeleton-1", (9, 9), seed);
+            f.move_to(1, (3, 4));
+            f.r35_push_away(1, 2, 2);
+            assert_eq!(f.units[2].pos, (6, 4));
+            if f.units[0].riding.is_none() {
+                fell += 1;
+                assert!(f.units[0].prone());
+            } else {
+                assert_eq!(f.units[0].pos, (6, 4));
+            }
+            check_occupancy(&f);
+        }
+        assert!((40..120).contains(&fell), "{fell} of 200 fell");
+    }
+
+    #[test]
+    fn unconscious_rider_falls_off() {
+        for seed in 0..20 {
+            let mut f = mounted("skeleton-1", (9, 9), seed);
+            let hp = f.units[0].hp + f.units[0].temp_hp;
+            f.take_damage(0, hp, Dmg::Force, false, None, Some(1));
+            assert!(f.units[0].unconscious() && f.units[0].prone());
+            assert_eq!(f.units[0].riding, None);
+            assert_ne!(f.units[0].pos, (4, 4));
+            check_occupancy(&f);
+        }
+    }
+
+    #[test]
+    fn rider_saves_when_the_steed_dies_and_keeps_a_square() {
+        let (mut fell, mut stood) = (0, 0);
+        for seed in 0..100 {
+            let mut f = mounted("skeleton-1", (9, 9), seed);
+            f.units[2].hp = 0;
+            f.expire_steeds();
+            assert_eq!(f.units[0].riding, None);
+            if f.units[0].prone() { fell += 1 } else { stood += 1; assert_eq!(f.units[0].pos, (4, 4)); }
+            check_occupancy(&f);
+        }
+        assert!(fell > 10 && stood > 10, "{fell} fell, {stood} stood");
+
+        // Walled in: the only free squares are the steed's own.
+        for seed in 0..20 {
+            let mut f = mounted("skeleton-1", (9, 9), seed);
+            let mut rows = vec!["HHHHHHHHHHHH".to_owned(); 12];
+            for y in [4, 5] { rows[y] = "HHHH..HHHHHH".to_owned(); }
+            rows[9] = "HHHHHHHHH.HH".to_owned();
+            f.grid = Arc::new(Grid::from_rows(&rows).unwrap());
+            f.units[2].hp = 0;
+            f.expire_steeds();
+            assert_eq!(f.units[0].riding, None);
+            check_occupancy(&f);
+        }
+    }
+
+    #[test]
+    fn replaced_steed_leaves_its_rider_standing() {
+        for seed in 0..20 {
+            let mut f = mounted("skeleton-1", (9, 9), seed);
+            f.units[0].action = 1;
+            f.do_find_steed(0, SteedType::Fey, (7, 7), 2, false);
+            assert!(f.steed_dismissed(2));
+            assert_eq!((f.units[0].pos, f.units[0].riding), ((4, 4), None));
+            assert!(!f.units[0].prone());
+            check_occupancy(&f);
+        }
     }
 }

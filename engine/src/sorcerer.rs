@@ -2159,6 +2159,8 @@ impl Fight {
         if ox == 0 && oy == 0 {
             return (x, y);
         }
+        // A pushed rider passes over the rest of the steed's space.
+        let own_mount = |n: Pos| self.units[t].riding.is_some_and(|m| self.unit_occupies(m, n));
         let can_stop = |n: Pos| {
             if !self.grid.in_bounds(n.0, n.1) || !self.placeable(t, n) {
                 return false;
@@ -2181,7 +2183,7 @@ impl Fight {
                 let n = (x, y + step * sy);
                 if can_stop(n) {
                     best = n;
-                } else {
+                } else if !own_mount(n) {
                     break;
                 }
             }
@@ -2190,7 +2192,7 @@ impl Fight {
                 let n = (x + step * sx, y);
                 if can_stop(n) {
                     best = n;
-                } else {
+                } else if !own_mount(n) {
                     break;
                 }
             }
@@ -2201,7 +2203,7 @@ impl Fight {
                 let n = (x + (ox as f64 * progress) as i32, y + (oy as f64 * progress) as i32);
                 if can_stop(n) {
                     best = n;
-                } else {
+                } else if !own_mount(n) {
                     break;
                 }
             }

@@ -172,6 +172,7 @@ impl WebArena {
                         }
                         visible_target_squares.extend(f.unit_cells(t));
                         non_spell.push(Act::Attack { atk: ai, target: t, reaction: false });
+                        f.r34_sacred_attack_candidates(actor, ai, t, &mut non_spell);
                         if self.replay_version >= 40
                             && f.rule_version() >= 37
                             && f.units[actor].t.cunning_strike

@@ -366,22 +366,10 @@ impl Fight {
 
     /// Compute the 5-ft directly-away push destination for Shove (Push 5 ft).
     pub fn compute_push_5ft(&self, src: usize, tgt: usize) -> Option<Pos> {
-        let sp = self.units[src].pos;
-        let tp = self.units[tgt].pos;
-        let dx = (tp.0 - sp.0).signum();
-        let dy = (tp.1 - sp.1).signum();
-        if dx == 0 && dy == 0 {
-            return None;
-        }
-        let dest = (tp.0 + dx, tp.1 + dy);
-        if dest.0 < 0 || dest.1 < 0 || dest.0 >= self.grid.w || dest.1 >= self.grid.h {
-            return None;
-        }
-        if self.placeable(tgt, dest) {
-            Some(dest)
-        } else {
-            None
-        }
+        // `ShoveAction` uses `Entity.push_from`, which measures from the whole
+        // space of a Large target.
+        let dest = self.push_square_dist(tgt, self.units[src].pos, &[], 5);
+        (dest != self.units[tgt].pos).then_some(dest)
     }
 
     // ------------------------------------------------------------------

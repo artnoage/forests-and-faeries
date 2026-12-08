@@ -545,7 +545,7 @@ impl Fight {
             OpenHandMode::Topple => {
                 let save_total = self.save_throw(target, Ability::Dex);
                 if save_total < dc && !self.units[target].t.immune_prone {
-                    self.units[target].do_prone();
+                    self.knock_prone(target);
                 }
             }
             OpenHandMode::Push => {
@@ -557,33 +557,11 @@ impl Fight {
         }
     }
 
-    /// Push `target` up to `squares` straight away from `source`, stopping at walls/obstacles.
+    /// Push `target` up to `squares` straight away from `source` (`Entity.push_from`):
+    /// its whole space must fit at every step, so walls and creatures stop it.
     pub(crate) fn r35_push_away(&mut self, source: usize, target: usize, squares: i32) {
-        let sp = self.units[source].pos;
-        let mut cur = self.units[target].pos;
-        let dx = (cur.0 - sp.0).signum();
-        let dy = (cur.1 - sp.1).signum();
-        if dx == 0 && dy == 0 {
-            return;
-        }
-        for _ in 0..squares {
-            let next = (cur.0 + dx, cur.1 + dy);
-            if !self.grid.in_bounds(next.0, next.1) || self.grid.is_wall(next.0, next.1) {
-                break;
-            }
-            let idx = (next.1 as usize) * (self.grid.w as usize) + (next.0 as usize);
-            if self.occ[idx].is_some() {
-                break;
-            }
-            self.move_to(target, next);
-            if self.rule_version >= 37 {
-                self.r37_on_movement_step(target, cur, next);
-                if self.units[target].dead() {
-                    break;
-                }
-            }
-            cur = next;
-        }
+        let dest = self.push_square_dist(target, self.units[source].pos, &[], 5 * squares);
+        self.push_to(target, dest);
     }
 
     /// Apply Stunning Strike (L5, 1 Focus, once/turn, CON save vs Focus DC):
@@ -945,5 +923,41 @@ mod tests {
         f.execute_action(0, &Act::FlurryOfBlows { target: 1 });
         assert!(f.r35_focus_remaining(0) <= 4);
         assert_eq!(f.units[0].bonus, 0);
+    }
+
+    fn push_fight(rows: &[String], monk: Pos, ogre: Pos) -> Fight {
+        let units = ["kahiko_l5".to_owned(), "ogre-1".to_owned()];
+        let places = [
+            Placement { id: units[0].clone(), x: monk.0, y: monk.1 },
+            Placement { id: units[1].clone(), x: ogre.0, y: ogre.1 },
+        ];
+        let grid = Arc::new(Grid::from_rows(rows).unwrap());
+        let mut f = Fight::on_map(ContentPool::global(), grid, &units, &places, 30, Trace::free(7)).unwrap();
+        f.order = vec![0, 1];
+        f.started = true;
+        f.round = 1;
+        f.set_rule_version(crate::engine::CURRENT_RULE_VERSION);
+        f.reset_turn(0);
+        f
+    }
+
+    #[test]
+    fn push_moves_the_whole_space_of_a_large_creature() {
+        let open = vec!["............".to_owned(); 8];
+        // East, west and diagonal: the ogre's own squares are no obstacle.
+        for (monk, ogre, dest) in [((3, 4), (4, 4), (7, 4)), ((8, 4), (6, 4), (3, 4)), ((8, 5), (6, 3), (3, 0)), ((8, 4), (6, 3), (3, 3))] {
+            let mut f = push_fight(&open, monk, ogre);
+            f.r35_push_away(0, 1, 3);
+            assert_eq!(f.units[1].pos, dest, "monk {monk:?}, ogre {ogre:?}");
+        }
+        // A wall in the path of any of its four squares stops it.
+        let mut rows = open.clone();
+        rows[5] = "..HH........".to_owned();
+        rows[4] = "..HH........".to_owned();
+        rows[6] = "..HH........".to_owned();
+        rows[3] = "..HH........".to_owned();
+        let mut f = push_fight(&rows, (8, 4), (6, 4));
+        f.r35_push_away(0, 1, 3);
+        assert_eq!(f.units[1].pos, (4, 4));
     }
 }
