@@ -1024,9 +1024,9 @@
                   </select>
                   <label for="start-monster-ai" class="eyebrow">AI</label>
                   <select id="start-monster-ai" class="hud-select lg" aria-label="Monster AI difficulty">
-                    <option value="native">Easy</option>
-                    <option value="tactical" selected>Medium</option>
-                    <option value="tactical_preview">Hard</option>
+                    <option value="native">Easy (shows monster stats)</option>
+                    <option value="tactical" selected>Medium (shows monster stats)</option>
+                    <option value="tactical_preview">Hard (hides monster stats)</option>
                   </select>
                 </div>
                 <div class="start-ctas">
@@ -1354,6 +1354,7 @@
       <div id="hero-roster" class="expedition-list"></div>
     </section>
 
+    <div class="monster-peek-card" id="monster-peek-card" role="region" aria-label="Selected monster" hidden></div>
     <div class="reaction-backdrop" id="reaction-backdrop" aria-hidden="true" hidden></div>
     <div class="reaction-prompt" id="reaction-prompt" role="region" aria-label="Reaction choice" aria-live="polite" hidden></div>
         <div class="hud-bottom" id="command-area" tabindex="-1">
@@ -1373,9 +1374,9 @@
               <option value="manual">Monsters: you</option>
             </select>
             <select id="setup-monster-ai" class="hud-select lg" aria-label="Monster AI difficulty">
-              <option value="native">AI: Easy</option>
-              <option value="tactical">AI: Medium</option>
-              <option value="tactical_preview">AI: Hard</option>
+              <option value="native">AI: Easy (shows stats)</option>
+              <option value="tactical">AI: Medium (shows stats)</option>
+              <option value="tactical_preview">AI: Hard (hides stats)</option>
             </select>
             <button class="button primary start-cta" id="start-button" disabled><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-swords"></use></svg><span>Roll initiative and start →</span></button>
           </div>

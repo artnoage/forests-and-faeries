@@ -3846,3 +3846,175 @@ dialog h2, dialog h3 { font-family: var(--font-display); color: var(--vellum); }
   }
   .wm-sweep-rect, .primary-cta::after, .mote-canvas { display: none; }
 }
+
+/* =========================================================================
+ * MONSTER SRD STAT BLOCK, QUICK PEEK CARD & HARD-MODE FOG OF WAR
+ * ========================================================================= */
+.health-word { font-weight: 750; letter-spacing: 0.01em; }
+.health-word.is-unhurt { color: #8be0c7; }
+.health-word.is-wounded { color: #f2cf7c; }
+.health-word.is-bloodied { color: #f4956d; }
+.health-word.is-near-down { color: #ff736a; }
+.health-word.is-down { color: #9ea5ad; }
+
+.hard-stats-note {
+  margin: 8px 0 2px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(217, 174, 102, 0.28);
+  background: rgba(217, 174, 102, 0.07);
+  color: var(--text-soft);
+  font-size: 12px;
+  font-style: italic;
+  line-height: 1.35;
+}
+.hard-stats-inline {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+.monster-stats-btn {
+  border-color: var(--gold-bright);
+  background: rgba(217, 174, 102, 0.24);
+  color: #fff2c6;
+  font-weight: 800;
+}
+
+/* Floating quick-inspect card when clicking/tapping a monster on board or initiative */
+.monster-peek-card {
+  position: fixed;
+  bottom: 168px;
+  right: 14px;
+  width: min(328px, calc(100vw - 24px));
+  z-index: 18;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(10, 19, 14, 0.94);
+  border: 1px solid var(--border-gold);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(12px);
+  pointer-events: auto;
+}
+.monster-peek-card[hidden] { display: none; }
+.crucible-stage:has(.right-drawer:not(.is-collapsed)) .monster-peek-card { right: 324px; }
+.peek-main { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.peek-main .portrait { width: 42px; height: 48px; }
+.peek-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.peek-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.peek-head strong { font-family: var(--font-display); font-size: 15px; color: var(--gold-bright); }
+.peek-nums { font-size: 11.5px; color: var(--text-soft); white-space: nowrap; }
+.peek-nums b { color: var(--text-main); }
+.peek-sub { margin: 0; font-size: 11.5px; color: var(--text-soft); line-height: 1.3; }
+.peek-hp { height: 5px; }
+.peek-conds { font-size: 11px; color: var(--gold); }
+.peek-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.peek-stats-btn { flex: 1 1 auto; min-height: 36px; font-size: 12.5px; font-weight: 800; letter-spacing: 0.03em; }
+.peek-hard-note { margin: 0; flex: 1 1 auto; padding: 5px 8px; font-size: 11.5px; }
+.peek-close { flex: 0 0 auto; min-width: 34px; min-height: 34px; padding: 0; }
+
+/* Full SRD 5.2.1 Monster Stat Block */
+.srd-statblock { display: flex; flex-direction: column; gap: 8px; }
+.sb-srd-tag {
+  display: inline-block;
+  margin-top: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+.sb-rule {
+  height: 2px;
+  width: 100%;
+  background: linear-gradient(90deg, rgba(226, 184, 110, 0.85), rgba(226, 184, 110, 0.25) 75%, transparent);
+  border-radius: 2px;
+}
+.sb-core {
+  margin: 2px 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.sb-core span { min-width: 0; }
+.sb-hp-wrap { display: flex; align-items: center; gap: 8px; }
+.sb-hp-wrap .hp-track { flex: 1 1 auto; height: 6px; }
+.sb-conds { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.sb-cond-label { font-size: 11px; font-weight: 750; color: var(--gold); }
+
+.sb-abilities {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+.sb-ab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 4px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.36);
+  border: 1px solid var(--border-subtle);
+}
+.sb-ab-lbl { font-size: 9.5px; font-weight: 800; letter-spacing: 0.06em; color: var(--gold); }
+.sb-ab-score { font-size: 15px; font-weight: 800; color: var(--text-main); line-height: 1.1; }
+.sb-ab-mod { font-size: 11.5px; font-weight: 700; color: #9ce6d3; }
+.sb-ab-save { font-size: 9.5px; color: var(--text-muted); margin-top: 2px; }
+.sb-ab-save.is-prof { color: var(--gold-bright); font-weight: 800; }
+
+.sb-props { margin: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.sb-prop { display: flex; flex-wrap: wrap; gap: 4px 6px; line-height: 1.35; }
+.sb-prop dt { font-weight: 800; color: var(--gold); }
+.sb-prop dd { margin: 0; color: var(--text-main); }
+.sb-prop.is-vuln dd { color: #ffd480; font-weight: 700; }
+.sb-prop.is-resist dd { color: #9ad8f0; }
+.sb-prop.is-immune dd { color: #f2a699; }
+
+.sb-section { display: flex; flex-direction: column; gap: 4px; }
+.sb-section h3 {
+  margin: 4px 0 2px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgba(217, 174, 102, 0.35);
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 0.03em;
+  color: var(--gold-bright);
+  text-transform: uppercase;
+}
+.sb-entries { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.2px; line-height: 1.45; color: var(--text-soft); }
+.sb-entries b { color: var(--text-main); font-weight: 750; }
+.sb-desc { margin-top: 4px; font-style: italic; }
+
+.inspect-hp-bar { margin: 4px 0 6px; }
+.inspect-sb-wrap { margin-top: 8px; }
+.inspect-sb-wrap .sheet-head { display: none; }
+.inspect-sb-wrap .sb-core { display: none; }
+.inspect-sb-wrap .sb-hp-wrap { display: none; }
+.inspect-sb-wrap .sb-abilities { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+@media (max-width: 900px), (max-height: 520px) {
+  .monster-peek-card {
+    top: 112px;
+    bottom: auto;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    padding: 9px 10px;
+  }
+  .crucible-stage:has(.right-drawer:not(.is-collapsed)) .monster-peek-card { right: 8px; }
+  .peek-stats-btn { min-height: 40px; font-size: 13px; }
+  .peek-close { min-width: 40px; min-height: 40px; }
+  .sb-core { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sb-abilities { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-height: 480px) and (min-width: 600px) {
+  .monster-peek-card {
+    top: 58px;
+    left: auto;
+    right: 8px;
+    width: min(330px, 46vw);
+  }
+}

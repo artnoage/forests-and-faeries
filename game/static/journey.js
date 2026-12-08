@@ -350,9 +350,9 @@
 
           <div class="jr-select-right">
             <select class="jr-ai-select" id="jr-select-ai" aria-label="Battle difficulty">
-              <option value="native">Difficulty: Easy</option>
-              <option value="tactical">Difficulty: Medium</option>
-              <option value="tactical_preview">Difficulty: Hard</option>
+              <option value="native">Difficulty: Easy (shows stats)</option>
+              <option value="tactical">Difficulty: Medium (shows stats)</option>
+              <option value="tactical_preview">Difficulty: Hard (hides stats)</option>
             </select>
             <div class="jr-continue-banner" id="jr-continue-banner" hidden>
               <div class="jr-continue-info">
@@ -417,9 +417,9 @@
 
           <div class="jr-hud-right">
             <select class="jr-ai-select" id="jr-world-ai" aria-label="Battle difficulty">
-              <option value="native">Easy</option>
-              <option value="tactical">Medium</option>
-              <option value="tactical_preview">Hard</option>
+              <option value="native">Easy (shows stats)</option>
+              <option value="tactical">Medium (shows stats)</option>
+              <option value="tactical_preview">Hard (hides stats)</option>
             </select>
             <span class="jr-hud-progress" id="jr-hud-progress">0 / 25</span>
             <button type="button" class="jr-icon-btn" id="jr-btn-new-walk" title="Start a new walk" aria-label="Start a new walk">

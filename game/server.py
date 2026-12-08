@@ -143,7 +143,7 @@ def create_app():
     if ui != 'ff':
         raise RuntimeError("EMBER_UI must be 'ff'.")
 
-    from game import builder, catalogue, journey, sandbox, stories
+    from game import builder, catalogue, journey, sandbox, statblock, stories
     from game.arena import FFArena
 
     app = Flask(__name__, static_folder=None)
@@ -223,7 +223,7 @@ def create_app():
         return send_from_directory(path.parent, path.name, mimetype=JOURNEY_TYPES[path.suffix], conditional=True)
 
     def wire(game, payload):
-        return game.wire(payload)
+        return statblock.apply_monster_visibility(game.wire(payload), monster_ai=game.monster_ai)
 
     @app.get('/api/encounters')
     def encounters():

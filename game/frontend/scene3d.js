@@ -1748,10 +1748,13 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       ctx.restore();
 
       const vital = unit.team === 'heroes' && unit.alive === false ? unit.vital : null;
+      const hiddenStats = Boolean(unit.stats_hidden || (unit.team === 'monsters' && (unit.hp === undefined || unit.hp === null) && unit.hp_status));
       const rightLabel = vital
         ? (vital.state === 'dying' ? 'DYING' : vital.state === 'stable' ? 'STABLE' : 'DEAD')
-        : `${Math.max(0, unit.hp)}/${unit.max_hp}`;
-      ctx.font = vital ? '800 19px system-ui, sans-serif' : '600 19px system-ui, sans-serif';
+        : hiddenStats
+          ? String(unit.hp_status || (unit.alive === false ? 'Down' : 'Unhurt'))
+          : `${Math.max(0, unit.hp)}/${unit.max_hp}`;
+      ctx.font = vital ? '800 19px system-ui, sans-serif' : (hiddenStats ? '700 17px system-ui, sans-serif' : '600 19px system-ui, sans-serif');
       const rightWidth = Math.ceil(ctx.measureText(rightLabel).width);
       const maxNameW = Math.max(76, w - 34 - rightWidth - 18);
 
@@ -1786,15 +1789,20 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         return;
       }
 
-      ctx.fillStyle = '#b9d2cd';
-      ctx.font = '600 19px system-ui, sans-serif';
+      const statusTone = hiddenStats
+        ? (rightLabel === 'Unhurt' ? '#9ad9c8' : rightLabel === 'Wounded' ? '#f0c975' : rightLabel === 'Bloodied' ? '#f29068' : rightLabel === 'Nearly down' ? '#ff6b6b' : '#9aa0a6')
+        : '#b9d2cd';
+      ctx.fillStyle = statusTone;
+      ctx.font = hiddenStats ? '700 17px system-ui, sans-serif' : '600 19px system-ui, sans-serif';
       ctx.textAlign = 'right';
       ctx.fillText(rightLabel, w - 15, 33);
 
       // HP Track
       ctx.fillStyle = '#25353a';
       ctx.beginPath(); ctx.roundRect(15, 44, w - 30, 8, 4); ctx.fill();
-      const ratio = Math.max(0, Math.min(1, unit.hp / Math.max(1, unit.max_hp)));
+      const ratio = hiddenStats
+        ? Math.max(0, Math.min(1, Number(unit.hp_ratio ?? (unit.alive === false ? 0 : 1))))
+        : Math.max(0, Math.min(1, unit.hp / Math.max(1, unit.max_hp)));
       ctx.fillStyle = unit.team === 'heroes'
         ? (ratio > 0.4 ? '#4ad4b2' : '#f29d52')
         : (ratio > 0.4 ? '#eb7a65' : '#d94e4e');
@@ -2575,8 +2583,8 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         if (entry.moveEnd) entry.root.position.copy(entry.start);
         else entry.root.position.copy(entry.end);
       }
-      const prevCondKey = JSON.stringify([entry.data.conditions, entry.data.marks, entry.data.vital || null, entry.data.alive, Boolean(entry.data.invisible_to_heroes)]);
-      const nextCondKey = JSON.stringify([data.conditions, data.marks, data.vital || null, data.alive, Boolean(data.invisible_to_heroes)]);
+      const prevCondKey = JSON.stringify([entry.data.conditions, entry.data.marks, entry.data.vital || null, entry.data.alive, Boolean(entry.data.invisible_to_heroes), Boolean(entry.data.stats_hidden), entry.data.hp_status || '', entry.data.hp_ratio ?? '']);
+      const nextCondKey = JSON.stringify([data.conditions, data.marks, data.vital || null, data.alive, Boolean(data.invisible_to_heroes), Boolean(data.stats_hidden), data.hp_status || '', data.hp_ratio ?? '']);
       if (data.hp !== entry.data.hp || data.max_hp !== entry.data.max_hp || data.name !== entry.data.name || data.active !== entry.data.active || prevCondKey !== nextCondKey) {
         removeLabel(entry.name);
         entry.name = label(data, entry.labelY);

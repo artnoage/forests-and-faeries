@@ -2711,9 +2711,9 @@
       // Battle AI & Monster control options (synced with app.js)
       drawerBody.appendChild(el("span", { className: "drawer-sublabel", text: "Battle settings" }));
       const aiSel = el("select", { className: "battle-opt-select", "aria-label": "Monster AI difficulty" },
-        el("option", { value: "native", selected: monsterAi === "native", text: "Easy" }),
-        el("option", { value: "tactical", selected: monsterAi === "tactical", text: "Medium" }),
-        el("option", { value: "tactical_preview", selected: monsterAi === "tactical_preview", text: "Hard" })
+        el("option", { value: "native", selected: monsterAi === "native", text: "Easy (shows stats)" }),
+        el("option", { value: "tactical", selected: monsterAi === "tactical", text: "Medium (shows stats)" }),
+        el("option", { value: "tactical_preview", selected: monsterAi === "tactical_preview", text: "Hard (hides stats)" })
       );
       aiSel.addEventListener("change", () => {
         monsterAi = aiSel.value;

@@ -118,7 +118,52 @@
     return `<svg class="portrait ${unit?.team === 'monsters' ? 'monster' : ''} ${extra}" viewBox="0 0 76 86" aria-hidden="true" focusable="false"><path class="portrait-frame" d="M3 1h70v73L38 85 3 74Z"/><path class="portrait-inner" d="M8 6h60v65L38 80 8 71Z"/><use href="#art-${sym}" x="3" y="5" width="70" height="80"/></svg>`;
   }
 
+  const HARD_STATS_NOTE = 'On Hard you find out by fighting.';
+
+  function monsterStatsVisible(st = state) {
+    if (!st) return true;
+    if (typeof st.monster_stats_visible === 'boolean') return st.monster_stats_visible;
+    if (st.setup?.monster_control === 'manual') return true;
+    return (st.setup?.monster_ai || 'native') !== 'tactical_preview';
+  }
+  function isMonsterHidden(unit, st = state) {
+    return Boolean(unit && unit.team === 'monsters' && (unit.stats_hidden || !monsterStatsVisible(st)));
+  }
+  function monsterHealthWord(unit) {
+    if (!unit) return 'Unhurt';
+    if (unit.hp_status) return String(unit.hp_status);
+    if (unit.alive === false || (Number.isFinite(Number(unit.hp)) && Number(unit.hp) <= 0)) return 'Down';
+    const ratio = Number.isFinite(Number(unit.hp_ratio))
+      ? Number(unit.hp_ratio)
+      : (Number.isFinite(Number(unit.hp)) && Number.isFinite(Number(unit.max_hp)) && Number(unit.max_hp) > 0
+          ? Number(unit.hp) / Number(unit.max_hp) : 1);
+    if (ratio >= 1) return 'Unhurt';
+    if (ratio > 0.5) return 'Wounded';
+    if (ratio > 0.25) return 'Bloodied';
+    return 'Nearly down';
+  }
+  function monsterHealthClass(word) {
+    if (word === 'Unhurt') return 'is-unhurt';
+    if (word === 'Wounded') return 'is-wounded';
+    if (word === 'Bloodied') return 'is-bloodied';
+    if (word === 'Nearly down') return 'is-near-down';
+    return 'is-down';
+  }
+  function unitHpRatio(unit) {
+    if (!unit) return 0;
+    if (isMonsterHidden(unit)) {
+      if (Number.isFinite(Number(unit.hp_ratio))) return Math.max(0, Math.min(1, Number(unit.hp_ratio)));
+      return unit.alive === false ? 0 : 1;
+    }
+    return Math.max(0, Math.min(1, (Number(unit.hp) || 0) / Math.max(1, Number(unit.max_hp) || 1)));
+  }
+
   function hpBar(unit, cls = 'hp-track') {
+    if (isMonsterHidden(unit)) {
+      const pct = Math.round(unitHpRatio(unit) * 100);
+      const word = monsterHealthWord(unit);
+      return `<progress class="${cls}" value="${pct}" max="100" aria-label="${escape(unit.name)} — ${escape(word)}"></progress>`;
+    }
     return `<progress class="${cls}" value="${Math.max(0, Number(unit.hp) || 0)}" max="${Math.max(1, Number(unit.max_hp) || 1)}" aria-label="${escape(unit.name)} HP ${escape(unit.hp)}/${escape(unit.max_hp)}"></progress>`;
   }
 
@@ -336,7 +381,8 @@
   let builderOptions = null;     // cached GET /api/builder/options catalog
   let state = null;
   let busy = false, paused = false, watching = false, timer = null, playing = false;
-  let selectedGroup = null, activeCatFilter = 'all', setupFigure = null, inspectedId = null, scrollStripToStart = false;
+  let selectedGroup = null, activeCatFilter = 'all', setupFigure = null, inspectedId = null, monsterPeekId = null, scrollStripToStart = false;
+  let lastMonsterStatsVis = null;
   let choices = [], focusCell = { x: 1, y: 1 }, lastLogIds = [], logFilter = 'all', seenRevision = null, lastAutoRevision = null;
   let hadError = false, lastActionId = 0;
   let lastCombatDice = null;     // { encounterId, draws, context, record }
@@ -649,6 +695,7 @@
     for (const id of ids) {
       const u = (state?.units || []).find(unit => unit.id === id);
       if (!u || u.team === actor.team) continue;
+      if (isMonsterHidden(u)) continue;
       const d = DAMAGE_DEFENSES[u.base_id || ''] || DAMAGE_DEFENSES[u.content || u.kind || ''];
       if (!d) continue;
       if (d.vulnerabilities.includes(dtype)) out.push({ kind: 'vuln', text: `${solo ? 'takes double' : `${u.name} takes double`} ${dtype}` });
@@ -1072,10 +1119,20 @@
     if (hoveredUnit) {
       const conds = [lifeText(hoveredUnit), ...conditionLabels(hoveredUnit)].filter(Boolean).join(', ');
       parts.push(`<div class="tt-head"><span>${escape(hoveredUnit.name)}</span><span class="tt-coord">${escape(cellName(x, y))}</span></div>`);
-      parts.push(`<div class="tt-sub">HP <b>${escape(hoveredUnit.hp)}/${escape(hoveredUnit.max_hp)}</b>${hoveredUnit.ac ? ` · AC <b>${escape(hoveredUnit.ac)}</b>` : ''}${conds ? ` · ${escape(conds)}` : ''}</div>`);
+      if (isMonsterHidden(hoveredUnit)) {
+        const w = monsterHealthWord(hoveredUnit);
+        parts.push(`<div class="tt-sub"><b class="health-word ${monsterHealthClass(w)}">${escape(w)}</b>${conds ? ` · ${escape(conds)}` : ''}</div>`);
+      } else {
+        parts.push(`<div class="tt-sub">HP <b>${escape(hoveredUnit.hp)}/${escape(hoveredUnit.max_hp)}</b>${hoveredUnit.ac ? ` · AC <b>${escape(hoveredUnit.ac)}</b>` : ''}${conds ? ` · ${escape(conds)}` : ''}</div>`);
+      }
       for (const other of coLocated) {
         const oLife = lifeText(other) || 'Standing';
-        parts.push(`<div class="tt-sub">+ ${escape(other.name)} · HP <b>${escape(other.hp)}/${escape(other.max_hp)}</b> · ${escape(oLife)}</div>`);
+        if (isMonsterHidden(other)) {
+          const ow = monsterHealthWord(other);
+          parts.push(`<div class="tt-sub">+ ${escape(other.name)} · <b class="health-word ${monsterHealthClass(ow)}">${escape(ow)}</b></div>`);
+        } else {
+          parts.push(`<div class="tt-sub">+ ${escape(other.name)} · HP <b>${escape(other.hp)}/${escape(other.max_hp)}</b> · ${escape(oLife)}</div>`);
+        }
       }
     } else {
       parts.push(`<div class="tt-head"><span>Floor</span><span class="tt-coord">${escape(cellName(x, y))}</span></div>`);
@@ -1247,8 +1304,7 @@
       const squareOnly = Boolean(
         state.phase === 'setup'
         || (selected.length && (
-          selected.every(a => a.kind === 'move')
-          || isSquareTargetedGroup(selected)
+          isSquareTargetedGroup(selected)
           || isMapAimedAreaGroup(selected)
         ))
       );
@@ -1498,7 +1554,8 @@
         : words.join('').slice(0, 2));
       const marks = state.replay_version >= 32 ? conditionLabels(u) : [];
       const mark = marks.length ? `<circle class="flat-status" cx="${cx + .33 * sz}" cy="${cy - .29 * sz}" r=".13"><title>${escape(marks.join(' · '))}</title></circle>` : '';
-      return `<g class="token ${u.team === 'heroes' ? 'hero' : 'monster'}${u.alive ? '' : ' down'}${isInvisibleAny(u) ? ' invisible-heard' : ''}${u.id === state.turn_id ? ' active' : ''}" data-unit="${escape(u.id)}" role="button" aria-label="${escape(`${u.name}, ${u.hp}/${u.max_hp} HP${inv ? ', ' + inv : ''}${life ? ', ' + life : ''}${marks.length ? ', ' + marks.join(', ') : ''}`)}">${marks.length ? `<title>${escape(marks.join(' · '))}</title>` : ''}<circle cx="${cx}" cy="${cy}" r="${(0.34 * sz).toFixed(2)}"/><text x="${cx}" y="${cy + 0.1}">${initial}</text>${mark}</g>`;
+      const hpAria = isMonsterHidden(u) ? monsterHealthWord(u) : `${u.hp}/${u.max_hp} HP`;
+      return `<g class="token ${u.team === 'heroes' ? 'hero' : 'monster'}${u.alive ? '' : ' down'}${isInvisibleAny(u) ? ' invisible-heard' : ''}${u.id === state.turn_id ? ' active' : ''}" data-unit="${escape(u.id)}" role="button" aria-label="${escape(`${u.name}, ${hpAria}${inv ? ', ' + inv : ''}${life ? ', ' + life : ''}${marks.length ? ', ' + marks.join(', ') : ''}`)}">${marks.length ? `<title>${escape(marks.join(' · '))}</title>` : ''}<circle cx="${cx}" cy="${cy}" r="${(0.34 * sz).toFixed(2)}"/><text x="${cx}" y="${cy + 0.1}">${initial}</text>${mark}</g>`;
     }).join('');
     const forces = state.replay_version >= 32 ? (state.forces || []).filter(f => f.kind === 'spiritual_weapon').map(f => {
       const x = f.x + .5, y = f.y + .5;
@@ -1612,7 +1669,8 @@
       const badgeVal = rawBadge !== null && rawBadge !== undefined && Number.isFinite(Number(rawBadge))
         ? Math.floor(Number(rawBadge))
         : (u.team === 'heroes' ? '★' : '·');
-      return `<button class="init-medallion ${u.team === 'monsters' ? 'monster' : ''} ${act ? 'active' : ''} ${!u.alive ? 'fallen' : ''} ${isInvisibleAny(u) ? 'is-invisible' : ''} ${vitalOf(u) ? 'vital-' + vitalOf(u).state : ''}" data-inspect="${escape(u.id)}" data-cam-focus="${escape(u.id)}" ${act ? 'aria-current="true"' : ''} aria-label="${escape(`${u.name}, ${u.hp}/${u.max_hp} HP${inv ? ', ' + inv : ''}${life ? ', ' + life : ''}${act ? ', acting now' : ''}`)}" title="${escape(u.name)} (${escape(u.hp)}/${escape(u.max_hp)} HP${inv ? ' · ' + escape(inv) : ''})">${portrait(u)}${hpBar(u, 'init-hp-mini')}<span class="init-badge">${escape(badgeVal)}</span></button>`;
+      const hpAria = isMonsterHidden(u) ? monsterHealthWord(u) : `${u.hp}/${u.max_hp} HP`;
+      return `<button class="init-medallion ${u.team === 'monsters' ? 'monster' : ''} ${act ? 'active' : ''} ${!u.alive ? 'fallen' : ''} ${isInvisibleAny(u) ? 'is-invisible' : ''} ${vitalOf(u) ? 'vital-' + vitalOf(u).state : ''}" data-inspect="${escape(u.id)}" data-cam-focus="${escape(u.id)}" ${act ? 'aria-current="true"' : ''} aria-label="${escape(`${u.name}, ${hpAria}${inv ? ', ' + inv : ''}${life ? ', ' + life : ''}${act ? ', acting now' : ''}`)}" title="${escape(u.name)} (${escape(hpAria)}${inv ? ' · ' + escape(inv) : ''})">${portrait(u)}${hpBar(u, 'init-hp-mini')}<span class="init-badge">${escape(badgeVal)}</span></button>`;
     }).join('');
     const activeCard = listEl.querySelector('.init-medallion.active');
     if (activeCard && activeId !== lastInitFocusId) {
@@ -1846,9 +1904,77 @@
   function sheetUnits() {
     if (!state) return [];
     const units = state.phase === 'setup' ? (state.setup?.roster || []) : state.units;
-    return [...units.filter(u => u.team === 'heroes'), ...units.filter(u => u.team !== 'heroes')];
+    const heroes = units.filter(u => u.team === 'heroes');
+    const monsters = units.filter(u => u.team !== 'heroes' && !isMonsterHidden(u));
+    return [...heroes, ...monsters];
+  }
+  function monsterStatBlockHtml(unit) {
+    const sb = unit.stat_block;
+    if (!sb) return '';
+    const acting = unit.id === state.turn_id && !['setup', 'finished'].includes(state.phase);
+    const conds = conditionLabels(unit).map(niceName);
+    const hp = unit.hp ?? sb.hp ?? sb.max_hp;
+    const maxHp = unit.max_hp ?? sb.max_hp;
+    const srdSub = sb.srd_name && !String(unit.name || '').toLowerCase().startsWith(String(sb.srd_name).toLowerCase())
+      ? ` · ${sb.srd_name}` : '';
+    const propRow = (label, value, cls = '') => value
+      ? `<div class="sb-prop ${cls}"><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>` : '';
+    const secBlock = (title, items) => {
+      if (!Array.isArray(items) || !items.length) return '';
+      return `<section class="sb-section"><h3>${escape(title)}</h3><ul class="sb-entries">${items.map(it =>
+        `<li><b>${escape(it.name)}.</b> ${escape(it.text)}</li>`
+      ).join('')}</ul></section>`;
+    };
+    const abCells = (sb.abilities || []).map(a =>
+      `<div class="sb-ab"><span class="sb-ab-lbl">${escape(a.label)}</span><strong class="sb-ab-score">${escape(a.score)}</strong><span class="sb-ab-mod">${escape(a.mod)}</span><span class="sb-ab-save${a.save_proficient ? ' is-prof' : ''}">Save ${escape(a.save)}</span></div>`
+    ).join('');
+    const propsHtml = [
+      propRow('Skills', (sb.skills || []).join(', ')),
+      propRow('Damage Vulnerabilities', (sb.vulnerabilities || []).join(', '), 'is-vuln'),
+      propRow('Damage Resistances', (sb.resistances || []).join(', '), 'is-resist'),
+      propRow('Damage Immunities', (sb.immunities || []).join(', '), 'is-immune'),
+      propRow('Condition Immunities', (sb.condition_immunities || []).join(', ')),
+      propRow('Senses', (sb.senses || []).join(', ')),
+    ].filter(Boolean).join('');
+    return `<article class="srd-statblock monster">
+      <div class="sheet-head">${portrait(unit)}<div>
+        <h2 id="sheet-title">${escape(unit.name)}</h2>
+        <p class="sheet-class">${escape(sb.size_type)}${escape(srdSub)}${acting ? ' · <b class="acting">acting now</b>' : ''}</p>
+        ${sb.srd_page ? `<span class="sb-srd-tag">SRD 5.2.1 · ${escape(sb.srd_page)}</span>` : ''}
+      </div></div>
+      <div class="sb-rule"></div>
+      <div class="sheet-stat-row sb-core">
+        <span><small>Armor Class</small><b>${escape(sb.ac ?? unit.ac ?? '—')}</b></span>
+        <span><small>Hit Points</small><b>${escape(hp)}/${escape(maxHp)}</b></span>
+        <span><small>Speed</small><b>${escape(sb.speed || '—')}</b></span>
+        ${sb.initiative ? `<span><small>Initiative</small><b>${escape(sb.initiative)}</b></span>` : ''}
+        ${unit.str_loss ? `<span><small>STR Loss</small><b>−${escape(unit.str_loss)}</b></span>` : ''}
+      </div>
+      <div class="sb-hp-wrap">${hpBar({ ...unit, hp, max_hp: maxHp })}</div>
+      ${conds.length || unit.alive === false ? `<div class="sb-conds"><span class="sb-cond-label">${unit.alive === false ? 'Down' : 'Conditions'}:</span>${conds.length ? `<ul class="sheet-tags">${conds.map(c => `<li>${escape(c)}</li>`).join('')}</ul>` : '<span class="sheet-note">Defeated.</span>'}</div>` : ''}
+      <div class="sb-rule"></div>
+      <div class="sb-abilities" role="group" aria-label="Ability scores and saving throws">${abCells}</div>
+      ${propsHtml ? `<div class="sb-rule"></div><dl class="sb-props">${propsHtml}</dl>` : ''}
+      <div class="sb-rule"></div>
+      ${secBlock('Traits', sb.traits)}
+      ${secBlock('Actions', sb.actions)}
+      ${secBlock('Bonus Actions', sb.bonus_actions)}
+      ${secBlock('Reactions', sb.reactions)}
+      ${unit.description ? `<p class="sheet-note sb-desc">${escape(unit.description)}</p>` : ''}
+    </article>`;
   }
   function sheetPanelHtml(unit) {
+    if (isMonsterHidden(unit)) {
+      const word = monsterHealthWord(unit);
+      const conds = conditionLabels(unit).map(niceName);
+      return `<div class="sheet-head">${portrait(unit)}<div><h2 id="sheet-title">${escape(unit.name)}</h2>${unit.description ? `<p class="sheet-class">${escape(unit.description)}</p>` : ''}</div></div>
+        <div class="sb-hp-wrap"><b class="health-word ${monsterHealthClass(word)}">${escape(word)}</b>${hpBar(unit)}</div>
+        <h3>Conditions and effects</h3>${conds.length ? `<ul class="sheet-tags">${conds.map(c => `<li>${escape(c)}</li>`).join('')}</ul>` : '<p class="sheet-note">None.</p>'}
+        <p class="hard-stats-note">${escape(HARD_STATS_NOTE)}</p>`;
+    }
+    if (unit.team === 'monsters' && unit.stat_block) {
+      return monsterStatBlockHtml(unit);
+    }
     const acting = unit.id === state.turn_id && !['setup', 'finished'].includes(state.phase);
     const res = state.resources || {};
     const sheet = unit.sheet || {};
@@ -1882,6 +2008,30 @@
     if (unit.description) parts.push(`<p class="sheet-note">${escape(unit.description)}</p>`);
     return parts.join('');
   }
+  function closeSheetDialog() {
+    const dialog = $('sheet-dialog');
+    if (dialog?.open) typeof dialog.close === 'function' ? dialog.close() : dialog.removeAttribute('open');
+  }
+  function syncMonsterVisibilityUI(st = state) {
+    const vis = monsterStatsVisible(st);
+    if (!vis) {
+      for (const u of [...(st?.units || []), ...(st?.setup?.roster || [])]) {
+        if (u?.team === 'monsters' && u.id) poolsSeen.delete(u.id);
+      }
+      const dialog = $('sheet-dialog');
+      if (dialog?.open) {
+        const cur = [...(st?.units || []), ...(st?.setup?.roster || [])].find(u => u.id === sheetUnitId);
+        if (!cur || isMonsterHidden(cur, st)) {
+          sheetUnitId = null;
+          closeSheetDialog();
+        }
+      }
+    }
+    if (lastMonsterStatsVis !== null && lastMonsterStatsVis !== vis) {
+      $('cursor-tooltip').hidden = true;
+    }
+    lastMonsterStatsVis = vis;
+  }
   function renderSheet() {
     const dialog = $('sheet-dialog');
     const units = sheetUnits();
@@ -1894,21 +2044,53 @@
     dialog.scrollTop = scroll;
   }
   function openSheet(id) {
+    const allUnits = state?.phase === 'setup' ? (state.setup?.roster || []) : (state?.units || []);
+    const target = allUnits.find(u => u.id === id);
+    if (target && isMonsterHidden(target)) return;
     sheetUnitId = id;
     renderSheet();
     const dialog = $('sheet-dialog');
     if (!dialog.open) typeof dialog.showModal === 'function' ? dialog.showModal() : dialog.setAttribute('open', '');
   }
-  const sheetButton = u => `<button class="sheet-btn" data-sheet="${escape(u.id)}" aria-label="Character sheet: ${escape(u.name)}" title="Character sheet">Sheet</button>`;
+  const sheetButton = u => {
+    if (isMonsterHidden(u)) return `<span class="hard-stats-inline">${escape(HARD_STATS_NOTE)}</span>`;
+    if (u.team === 'monsters') return `<button class="sheet-btn monster-stats-btn" data-sheet="${escape(u.id)}" aria-label="Monster stats: ${escape(u.name)}" title="Full SRD stat block">Stats</button>`;
+    return `<button class="sheet-btn" data-sheet="${escape(u.id)}" aria-label="Character sheet: ${escape(u.name)}" title="Character sheet">Sheet</button>`;
+  };
+  function renderMonsterPeek() {
+    const box = $('monster-peek-card');
+    if (!box) return;
+    if (!state || startScreenOpen || !monsterPeekId) { box.hidden = true; box.innerHTML = ''; return; }
+    const pool = state.phase === 'setup' ? (state.setup?.roster || []) : (state.units || []);
+    const u = pool.find(item => item.id === monsterPeekId && item.team === 'monsters');
+    if (!u) { monsterPeekId = null; box.hidden = true; box.innerHTML = ''; return; }
+    const hidden = isMonsterHidden(u);
+    const conds = [lifeText(u), ...conditionLabels(u)].filter(Boolean).join(' · ');
+    const subLine = hidden
+      ? (u.description || '')
+      : (u.stat_block?.size_type || u.description || '');
+    const hpPart = hidden
+      ? `<b class="health-word ${monsterHealthClass(monsterHealthWord(u))}">${escape(monsterHealthWord(u))}</b>`
+      : `<span class="peek-nums">HP <b>${escape(u.hp ?? u.max_hp)}/${escape(u.max_hp)}</b>${u.ac ? ` · AC <b>${escape(u.ac)}</b>` : ''}</span>`;
+    const actionPart = hidden
+      ? `<span class="hard-stats-note peek-hard-note">${escape(HARD_STATS_NOTE)}</span>`
+      : `<button type="button" class="button primary peek-stats-btn" data-sheet="${escape(u.id)}">Stats</button>`;
+    box.innerHTML = `<div class="peek-main monster">${portrait(u)}<div class="peek-info"><div class="peek-head"><strong>${escape(u.name)}</strong>${hpPart}</div>${subLine ? `<p class="peek-sub">${escape(subLine)}</p>` : ''}${hpBar(u, 'hp-track peek-hp')}${conds ? `<span class="peek-conds">${escape(conds)}</span>` : ''}</div></div><div class="peek-foot">${actionPart}<button type="button" class="mini-action-btn peek-close" data-close-peek="1" aria-label="Close monster card"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-close"></use></svg></button></div>`;
+    box.hidden = false;
+  }
 
   function rosterButton(u, extra = '') {
+    const hidden = isMonsterHidden(u);
     const hp = u.hp ?? u.max_hp ?? 1, maxHp = u.max_hp ?? 1;
     const conds = conditionLabels(u);
     const placed = state.units.some(p => p.id === u.id);
-    const clsText = nativeClass(u, u.team !== 'heroes');
+    const clsText = hidden ? (u.description || 'Monster') : (u.stat_block?.size_type || nativeClass(u, u.team !== 'heroes'));
     const meta = !placed && state.phase === 'setup' ? `${clsText} · not placed`
       : lifeText(u) || (conds.length ? conds.join(' · ') : clsText);
-    return `<button class="roster-unit ${extra} ${u.alive === false ? 'fallen' : ''} ${vitalOf(u) ? 'vital-' + vitalOf(u).state : ''} ${u.id === activeUnit()?.id ? 'active' : ''} ${u.id === inspectedId ? 'inspected' : ''}" data-inspect="${escape(u.id)}" data-cam-focus="${placed ? escape(u.id) : ''}">${portrait(u)}<span class="roster-info"><span class="roster-name"><span class="roster-title"><span class="roster-title-name">${escape(u.name)}</span>${heroLevelBadge(u)}</span><span>${u.ac ? `<b class="roster-ac-pill">AC ${escape(u.ac)}</b> ` : ''}${escape(hp)}/${escape(maxHp)}</span></span><span class="roster-meta">${vitalHtml(u) || escape(meta)}</span>${hpBar({ ...u, hp, max_hp: maxHp })}</span></button>`;
+    const rightNums = hidden
+      ? `<span class="health-word ${monsterHealthClass(monsterHealthWord(u))}">${escape(monsterHealthWord(u))}</span>`
+      : `<span>${u.ac ? `<b class="roster-ac-pill">AC ${escape(u.ac)}</b> ` : ''}${escape(hp)}/${escape(maxHp)}</span>`;
+    return `<button class="roster-unit ${extra} ${u.alive === false ? 'fallen' : ''} ${vitalOf(u) ? 'vital-' + vitalOf(u).state : ''} ${u.id === activeUnit()?.id ? 'active' : ''} ${u.id === inspectedId ? 'inspected' : ''}" data-inspect="${escape(u.id)}" data-cam-focus="${placed ? escape(u.id) : ''}">${portrait(u)}<span class="roster-info"><span class="roster-name"><span class="roster-title"><span class="roster-title-name">${escape(u.name)}</span>${heroLevelBadge(u)}</span>${rightNums}</span><span class="roster-meta">${vitalHtml(u) || escape(meta)}</span>${hpBar(hidden ? u : { ...u, hp, max_hp: maxHp })}</span></button>`;
   }
 
   function renderRoster() {
@@ -1923,7 +2105,10 @@
       const cur = reactPrefs[u.id] || 'ask';
       return `<label class="react-pref-wrap" title="Reaction prompts for ${escape(u.name)}"><span class="sr-only">Reactions for ${escape(u.name)}</span><select class="react-pref-select" data-reaction-pref-unit="${escape(u.id)}" aria-label="Reactions for ${escape(u.name)}"><option value="ask"${cur === 'ask' ? ' selected' : ''}>Ask</option><option value="always"${cur === 'always' ? ' selected' : ''}>Always</option><option value="never"${cur === 'never' ? ' selected' : ''}>Never</option></select></label>`;
     };
-    const slot = (u, extra = '') => `<div class="roster-slot">${rosterButton(u, extra)}<div class="roster-slot-actions">${prefCtrl(u)}${sheetButton(u)}</div></div>`;
+    const slot = (u, extra = '') => {
+      const actionsHtml = isMonsterHidden(u) ? '' : `<div class="roster-slot-actions">${prefCtrl(u)}${sheetButton(u)}</div>`;
+      return `<div class="roster-slot">${rosterButton(u, extra)}${actionsHtml}</div>`;
+    };
     $('hero-roster').innerHTML = heroList.map(u => slot(u)).join('');
     $('expedition-dock')?.classList.toggle('is-compact-party', heroList.length >= 4);
     const leftDr = $('left-drawer');
@@ -1937,8 +2122,13 @@
 
     const unit = activeUnit();
     $('active-actor').classList.toggle('monster', unit?.team === 'monsters');
+    const unitHidden = isMonsterHidden(unit);
+    const activeHpHtml = !unit ? ''
+      : unitHidden
+        ? `<b class="health-word ${monsterHealthClass(monsterHealthWord(unit))}">${escape(monsterHealthWord(unit))}</b>`
+        : `<strong>${escape(unit.hp)}</strong>/${escape(unit.max_hp)} HP${unit.ac ? ` · AC ${escape(unit.ac)}` : ''}`;
     $('active-actor').innerHTML = unit
-      ? `<div class="actor-identity">${portrait(unit)}<div><span class="actor-class">${escape(nativeClass(unit, unit.team !== 'heroes'))}</span><h2>${escape(unit.name)}${heroLevelBadge(unit, 'actor-lv-pill')}</h2><div class="actor-hp"><strong>${escape(unit.hp)}</strong>/${escape(unit.max_hp)} HP${unit.ac ? ` · AC ${escape(unit.ac)}` : ''}</div></div>${sheetButton(unit)}</div>${hpBar(unit)}`
+      ? `<div class="actor-identity">${portrait(unit)}<div><span class="actor-class">${escape(unitHidden ? (unit.description || 'Enemy') : (unit.stat_block?.size_type || nativeClass(unit, unit.team !== 'heroes')))}</span><h2>${escape(unit.name)}${heroLevelBadge(unit, 'actor-lv-pill')}</h2><div class="actor-hp">${activeHpHtml}</div></div>${unitHidden ? '' : sheetButton(unit)}</div>${hpBar(unit)}`
       : '<p class="map-tag">The fight is over.</p>';
 
     const res = state.resources || {};
@@ -1980,9 +2170,12 @@
         const slotHtml = !isEnemy && Array.isArray(res.pools)
           ? res.pools.filter(p => /slot|channel|focus|sorcery|bardic|wild shape|rage/i.test(String(p.label || ''))).slice(0, 3).map(shortPool).join('')
           : '';
-        const hpRatio = (Number(unit.hp) || 0) / Math.max(1, Number(unit.max_hp) || 1);
+        const hpRatio = unitHpRatio(unit);
         const hpCls = unit.alive === false ? 'is-down' : hpRatio <= 0.35 ? 'is-low' : '';
-        mobStrip.innerHTML = `<button type="button" class="mob-status-who ${isEnemy ? 'enemy' : ''}" data-mobile-party="1" aria-label="Open party status"><i></i><span class="mob-turn-name">${escape(unit.name)}</span><span class="mob-hp ${hpCls}">${escape(unit.hp)}/${escape(unit.max_hp)} HP</span></button>`
+        const mobHpText = isMonsterHidden(unit)
+          ? `<span class="mob-hp health-word ${monsterHealthClass(monsterHealthWord(unit))}">${escape(monsterHealthWord(unit))}</span>`
+          : `<span class="mob-hp ${hpCls}">${escape(unit.hp)}/${escape(unit.max_hp)} HP</span>`;
+        mobStrip.innerHTML = `<button type="button" class="mob-status-who ${isEnemy ? 'enemy' : ''}" data-mobile-party="1" aria-label="Open party status"><i></i><span class="mob-turn-name">${escape(unit.name)}</span>${mobHpText}</button>`
           + (isEnemy
             ? '<span class="mob-enemy-tag">Enemy turn</span>'
             : `<span class="mob-res-line">${orb('act', 'ACT', res.action, 'Action')}${orb('bon', 'BON', res.bonus_action, 'Bonus')}<span class="res-orb move-left">${escape(res.movement ?? '0')}ft</span>${slotHtml}</span>`);
@@ -1993,10 +2186,18 @@
     $('zoom-inspected-btn').disabled = !inspected || sceneUnavailable;
     if (inspected) {
       const condText = [lifeText(inspected), ...conditionLabels(inspected)].filter(Boolean).join(' · ') || 'No conditions';
-      $('inspect-content').innerHTML = `<h3>${escape(inspected.name)}${heroLevelBadge(inspected, 'actor-lv-pill')}</h3><p>${escape(nativeClass(inspected, inspected.team !== 'heroes'))}</p>${inspected.description ? `<p class="inspect-description">${escape(inspected.description)}</p>` : ''}<div class="inspection-stats"><span>HP ${escape(inspected.hp)}/${escape(inspected.max_hp)}</span>${inspected.ac ? `<span>AC ${escape(inspected.ac)}</span>` : ''}<span>${escape(cellName(inspected.x || 0, inspected.y || 0))}</span>${inspected.str_loss ? `<span>STR −${escape(inspected.str_loss)}</span>` : ''}${inspected.id === state.turn_id ? '<span class="acting">acting now</span>' : ''}${inspected.sheet ? sheetButton(inspected) : ''}</div><span class="inspection-conditions">${escape(condText)}</span>${sheetHtml(inspected, true)}`;
+      if (isMonsterHidden(inspected)) {
+        const word = monsterHealthWord(inspected);
+        $('inspect-content').innerHTML = `<h3>${escape(inspected.name)}</h3>${inspected.description ? `<p class="inspect-description">${escape(inspected.description)}</p>` : ''}<div class="inspect-hp-bar monster">${hpBar(inspected)}</div><div class="inspection-stats"><span class="health-word ${monsterHealthClass(word)}">${escape(word)}</span><span>${escape(cellName(inspected.x || 0, inspected.y || 0))}</span>${inspected.id === state.turn_id ? '<span class="acting">acting now</span>' : ''}</div><span class="inspection-conditions">${escape(condText)}</span><p class="hard-stats-note">${escape(HARD_STATS_NOTE)}</p>`;
+      } else {
+        const subCls = inspected.stat_block?.size_type || nativeClass(inspected, inspected.team !== 'heroes');
+        const canOpenStats = Boolean(inspected.stat_block || inspected.sheet);
+        $('inspect-content').innerHTML = `<h3>${escape(inspected.name)}${heroLevelBadge(inspected, 'actor-lv-pill')}</h3><p>${escape(subCls)}</p>${inspected.description ? `<p class="inspect-description">${escape(inspected.description)}</p>` : ''}<div class="inspection-stats"><span>HP ${escape(inspected.hp)}/${escape(inspected.max_hp)}</span>${inspected.ac ? `<span>AC ${escape(inspected.ac)}</span>` : ''}${inspected.stat_block?.speed ? `<span>${escape(inspected.stat_block.speed)}</span>` : ''}<span>${escape(cellName(inspected.x || 0, inspected.y || 0))}</span>${inspected.str_loss ? `<span>STR −${escape(inspected.str_loss)}</span>` : ''}${inspected.id === state.turn_id ? '<span class="acting">acting now</span>' : ''}${canOpenStats ? sheetButton(inspected) : ''}</div><span class="inspection-conditions">${escape(condText)}</span>${inspected.team === 'monsters' && inspected.stat_block ? `<div class="inspect-sb-wrap">${monsterStatBlockHtml(inspected)}</div>` : sheetHtml(inspected, true)}`;
+      }
     } else {
       $('inspect-content').innerHTML = '<h3>Inspector</h3><p>Click a figure or portrait to see its traits, attacks and spells.</p>';
     }
+    renderMonsterPeek();
   }
 
   // --- The command deck --------------------------------------------------------------
@@ -2534,9 +2735,12 @@
       const u = unitsByName.get(actorName);
       if (u && !u.hidden) {
         const side = u.team === 'heroes' ? 'Hero' : 'Enemy';
+        const conds = Array.isArray(u.conditions) && u.conditions.length ? u.conditions.slice(0, 3).join(', ') : '';
+        if (isMonsterHidden(u)) {
+          return [side, monsterHealthWord(u), conds].filter(Boolean).join(' · ');
+        }
         const hp = Number.isFinite(u.hp) && Number.isFinite(u.max_hp) ? `HP ${u.hp}/${u.max_hp}` : '';
         const ac = Number.isFinite(u.ac) ? `AC ${u.ac}` : '';
-        const conds = Array.isArray(u.conditions) && u.conditions.length ? u.conditions.slice(0, 3).join(', ') : '';
         return [side, hp, ac, conds].filter(Boolean).join(' · ');
       }
       return '';
@@ -2842,6 +3046,7 @@
   });
 
   function renderAll() {
+    syncMonsterVisibilityUI();
     renderStartScreen();
     renderControls();
     if (!state) return;
@@ -2978,13 +3183,17 @@
     choices = [];
     if (reset) {
       watching = false; paused = false; selectedGroup = null; activeCatFilter = 'all';
-      setupFigure = null; inspectedId = null; lastLogIds = []; lastAutoRevision = null;
+      setupFigure = null; inspectedId = null; monsterPeekId = null; lastLogIds = []; lastAutoRevision = null;
       focusCell = { x: 1, y: 1 };
     }
     if (reset || data.phase === 'setup') { variantMemory = new Map(); poolsSeen = new Map(); }
+    syncMonsterVisibilityUI(data);
     // The game sends spell slots and uses only for the creature acting now; the sheet keeps the
-    // last ones it saw for everyone else.
-    if (data.turn_id && Array.isArray(data.resources?.pools)) poolsSeen.set(data.turn_id, { pools: data.resources.pools, round: Number(data.round) || 0 });
+    // last ones it saw for everyone else (never caching hidden monsters on Hard).
+    const turnUnit = (data.units || []).find(u => u.id === data.turn_id);
+    if (data.turn_id && Array.isArray(data.resources?.pools) && !isMonsterHidden(turnUnit, data)) {
+      poolsSeen.set(data.turn_id, { pools: data.resources.pools, round: Number(data.round) || 0 });
+    }
     armed = null; preview = null; allocation = new Map(); allocationOrder = []; landsAidSel = null;
     if (prevTurn !== data.turn_id || reset || seenRevision === null) {
       selectedLevel = null; selectedOption = null; selectedVariant = null;
@@ -3270,7 +3479,7 @@
     const isCustomLa = typeof id === 'string' && id.startsWith('la:') && actions().some(a => a.kind === 'lands_aid');
     const isAllocated = typeof id === 'string' && id.startsWith('al:') && actions().some(a => a.allocation && id.startsWith(`al:${a.id}:`));
     if (!canAct() || (!isCustomLa && !isAllocated && !actions().some(a => a.id === id))) return;
-    armed = null; preview = null; allocation = new Map(); allocationOrder = []; landsAidSel = null;
+    armed = null; preview = null; allocation = new Map(); allocationOrder = []; landsAidSel = null; monsterPeekId = null;
     viewer?.clearHoverPreview?.();
     request('action', { action_id: id });
   }
@@ -3294,6 +3503,7 @@
       || targets().find(u => atCell(u, x, y) && u.alive !== false);
     const coLocated = cellUnits.filter(u => u.id !== unit?.id);
     if (unit) inspectedId = unit.id;
+    else monsterPeekId = null;
     const cur = currentActions();
     if (isSplit(cur)) {
       const splitTarget = [unit, ...coLocated].find(u => u && allocationRoom(cur, u.id));
@@ -3369,7 +3579,12 @@
       const act = matches[0];
       if (needsConfirmAction(act) && armed?.id !== act.id) { armed = act; preview = null; render(); $('target-options').scrollTop = 0; return; }
       executeAction(act.id);
-    } else { choices = matches.length > 1 ? matches : []; render(); }
+    } else {
+      if (!matches.length && unit?.team === 'monsters') monsterPeekId = unit.id;
+      else if (unit?.team === 'heroes') monsterPeekId = null;
+      choices = matches.length > 1 ? matches : [];
+      render();
+    }
   }
 
   // ===========================================================================
@@ -6371,9 +6586,14 @@
   $('dice-canvas-wrap').addEventListener('click', () => diceArena.tumble());
 
   document.addEventListener('click', e => {
+    const closePeek = e.target.closest('[data-close-peek]');
+    if (closePeek) { monsterPeekId = null; renderMonsterPeek(); return; }
     const b = e.target.closest('[data-inspect]');
     if (!b) return;
     inspectedId = b.dataset.inspect;
+    const pool = state?.phase === 'setup' ? (state.setup?.roster || []) : (state?.units || []);
+    const picked = pool.find(u => u.id === inspectedId);
+    monsterPeekId = picked?.team === 'monsters' ? picked.id : null;
     renderRoster(); renderBoard();
     if (b.dataset.camFocus && viewer && !sceneUnavailable) viewer.focusUnit(b.dataset.camFocus, activeCamPreset === 'heroic');
   });
@@ -6857,6 +7077,7 @@
       }
     }
     if (e.key === 'Escape') {
+      if (monsterPeekId) { monsterPeekId = null; renderMonsterPeek(); return; }
       if (!isRayContinuation()) selectedGroup = null;
       setupFigure = null; choices = []; armed = null; preview = null;
       viewer?.clearHoverPreview?.();

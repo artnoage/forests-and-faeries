@@ -934,9 +934,9 @@
         <h1>${escape(m.title)}</h1>${m.subtitle ? `<p>${escape(m.subtitle)}</p>` : ''}</div>
       <div class="story-head-actions">${extra}
         <select class="hud-select" data-act="monster-ai" aria-label="Monster AI difficulty">
-          <option value="native"${ai === 'native' ? ' selected' : ''}>AI: Easy</option>
-          <option value="tactical"${ai === 'tactical' ? ' selected' : ''}>AI: Medium</option>
-          <option value="tactical_preview"${ai === 'tactical_preview' ? ' selected' : ''}>AI: Hard</option>
+          <option value="native"${ai === 'native' ? ' selected' : ''}>AI: Easy (shows stats)</option>
+          <option value="tactical"${ai === 'tactical' ? ' selected' : ''}>AI: Medium (shows stats)</option>
+          <option value="tactical_preview"${ai === 'tactical_preview' ? ' selected' : ''}>AI: Hard (hides stats)</option>
         </select>
         <button type="button" class="button quiet" data-act="sound" aria-pressed="${soundOn}">${soundBtnHtml(soundOn, soundOn ? 'Sound on' : 'Sound off')}</button>
         <button type="button" class="button quiet" data-act="exit">${svgIco('ico-arrow-left', 'ico ico-xs')}<span>Home</span></button>

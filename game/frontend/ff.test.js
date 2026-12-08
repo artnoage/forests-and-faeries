@@ -1202,3 +1202,49 @@ test('Battle screen polish: phone HUD, modal guard, square targets, steed/sword 
   assert.match(scene, /pickSquareOnly/);
   assert.match(scene, /maxNameW/);
 });
+
+test('Monster SRD stat block on Easy/Medium and Hard fog-of-war gating across modes', () => {
+  const html = read('static/index.html');
+  const css = read('static/style.css');
+  const app = read('static/app.js');
+  const story = read('static/story.js');
+  const journey = read('static/journey.js');
+  const sandbox = read('static/sandbox.js');
+  const scene = read('frontend/scene3d.js');
+
+  // Peek card, full SRD stat block renderer, Hard note, and visibility sync
+  assert.match(html, /id="monster-peek-card"/);
+  assert.match(app, /On Hard you find out by fighting\./);
+  assert.match(app, /function monsterStatsVisible\(/);
+  assert.match(app, /function isMonsterHidden\(/);
+  assert.match(app, /function monsterHealthWord\(/);
+  assert.match(app, /function monsterStatBlockHtml\(/);
+  assert.match(app, /function renderMonsterPeek\(/);
+  assert.match(app, /function syncMonsterVisibilityUI\(/);
+  assert.match(app, /if \(isMonsterHidden\(u\)\) continue;/);
+  assert.match(app, /'Unhurt'/);
+  assert.match(app, /'Wounded'/);
+  assert.match(app, /'Bloodied'/);
+  assert.match(app, /'Nearly down'/);
+
+  // 3D nameplate hides HP numbers and invalidates cache when stats_hidden / hp_status changes
+  assert.match(scene, /const hiddenStats = Boolean\(unit\.stats_hidden/);
+  assert.match(scene, /unit\.hp_status/);
+  assert.match(scene, /Boolean\(data\.stats_hidden\)/);
+
+  // Difficulty menus across Practice, Setup, Campaigns, Green Road, and Sandbox explain stat visibility
+  assert.match(html, /Medium \(shows monster stats\)/);
+  assert.match(html, /Hard \(hides monster stats\)/);
+  assert.match(html, /AI: Medium \(shows stats\)/);
+  assert.match(html, /AI: Hard \(hides stats\)/);
+  assert.match(story, /AI: Medium \(shows stats\)/);
+  assert.match(story, /AI: Hard \(hides stats\)/);
+  assert.match(journey, /Difficulty: Hard \(hides stats\)/);
+  assert.match(journey, /Hard \(hides stats\)/);
+  assert.match(sandbox, /Hard \(hides stats\)/);
+
+  // Styling for SRD stat block and peek card present
+  assert.match(css, /\.srd-statblock\b/);
+  assert.match(css, /\.monster-peek-card\b/);
+  assert.match(css, /\.sb-abilities\b/);
+});
