@@ -47,6 +47,11 @@
     forged_hall: { label: "Forged Hall", fullLabel: "Forged Hall",       floorA: [112, 104, 88], floorB: [88, 82, 68], floorC: [126, 118, 98], wallTop: "#7d725f", wallSide: "#474034", wallHi: "#9e917a", chasmBg: "#0a0e12", chasmRim: "#3d3930", chasmGlow: null, edge: "rubble", fireRgb: "245, 173, 78",  cardBg: "#0d1114" }
   };
 
+  const DEFAULT_PROP_LIGHT = {
+    brazier: { bright_ft: 20, dim_ft: 20 },
+    kiln: { bright_ft: 20, dim_ft: 20 },
+    lantern_post: { bright_ft: 30, dim_ft: 30 }
+  };
   const LIGHT_PROPS = new Set(["brazier", "lantern_post", "kiln"]);
   const ROTATABLE_PROPS = new Set(["lantern_post", "sarcophagus", "table", "crate", "shelf", "bench", "bell", "kiln", "ore_vein", "water_lock", "rug"]);
   const FACING_ORDER = ["s", "w", "n", "e"];
@@ -59,7 +64,7 @@
     { id: "D", name: "Darkness", sub: "Deep shadow", sw: "sw-dark", kind: "tile" },
     { id: "H", name: "Stone wall", sub: "Merged masonry", sw: "sw-wall", kind: "tile" },
     { id: "T", name: "Forest tree", sub: "Oak canopy", sw: "sw-tree", kind: "tile" },
-    { id: "chasm", name: "Chasm", sub: "Ragged drop", sw: "sw-chasm", kind: "chasm" }
+    { id: "chasm", name: "Chasm", sub: "You can shoot across, but not walk", sw: "sw-chasm", kind: "chasm" }
   ];
 
   const PROP_META = {
@@ -346,7 +351,7 @@
   let fireflies = [];
   let animRafId = 0;
   let lastAnimTime = 0;
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const reducedMotion = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
 
   let is3DActive = false;
   let active3DController = null;
@@ -479,7 +484,114 @@
     return out;
   }
 
-  const isChasm = (x, y, m) => !!((m || map).scene?.chasm || []).some((c) => c[0] === x && c[1] === y);
+  function propLightFeet(kind) {
+    const entry = Array.isArray(catalog?.props) ? catalog.props.find((p) => p && p.kind === kind) : null;
+    const bright = Number(entry?.bright_ft);
+    const dim = Number(entry?.dim_ft);
+    if (Number.isFinite(bright) || Number.isFinite(dim)) {
+      return { bright_ft: Math.max(0, Number.isFinite(bright) ? bright : 0), dim_ft: Math.max(0, Number.isFinite(dim) ? dim : 0) };
+    }
+    return DEFAULT_PROP_LIGHT[kind] || { bright_ft: 0, dim_ft: 0 };
+  }
+
+  function lampHasLos(rows, ox, oy, tx, ty) {
+    const h = rows.length, w = h ? rows[0].length : 0;
+    const isWall = (x, y) => x < 0 || y < 0 || x >= w || y >= h || rows[y][x] === "H" || rows[y][x] === "T";
+    const dx = Math.abs(tx - ox), dy = Math.abs(ty - oy);
+    if (Math.max(dx, dy) <= 1) {
+      return !(dx === 1 && dy === 1 && isWall(ox, ty) && isWall(tx, oy));
+    }
+    const scale = 4 * (dx + dy + 1) + 4;
+    const corners = [[1, 1], [scale - 1, 1], [1, scale - 1], [scale - 1, scale - 1]];
+    for (const [cox, coy] of corners) {
+      const sx0 = ox * scale + cox, sy0 = oy * scale + coy;
+      for (const [ctx, cty] of corners) {
+        const ex = tx * scale + ctx, ey = ty * scale + cty;
+        const rdx = ex - sx0, rdy = ey - sy0;
+        const stepX = rdx > 0 ? 1 : (rdx < 0 ? -1 : 0);
+        const stepY = rdy > 0 ? 1 : (rdy < 0 ? -1 : 0);
+        const adx = Math.abs(rdx), ady = Math.abs(rdy);
+        let nx = stepX > 0 ? (scale - (sx0 % scale)) : (sx0 % scale);
+        let ny = stepY > 0 ? (scale - (sy0 % scale)) : (sy0 % scale);
+        let px = ox, py = oy, blocked = false;
+        while (px !== tx || py !== ty) {
+          const cross = nx * ady - ny * adx;
+          if (cross === 0 && isWall(px + stepX, py) && isWall(px, py + stepY)) { blocked = true; break; }
+          if (cross <= 0) { px += stepX; nx += scale; }
+          if (cross >= 0) { py += stepY; ny += scale; }
+          if ((px !== tx || py !== ty) && isWall(px, py)) { blocked = true; break; }
+        }
+        if (!blocked) return true;
+      }
+    }
+    return false;
+  }
+
+  function applyLampLight(rows, props) {
+    if (!Array.isArray(rows) || !rows.length || !Array.isArray(props) || !props.length) return (rows || []).slice();
+    const h = rows.length, w = rows[0].length;
+    const grid = rows.map((r) => r.split(""));
+    const charToLight = { D: 0, d: 1, ".": 2 };
+    const lightToChar = ["D", "d", "."];
+    for (const prop of props) {
+      const { bright_ft, dim_ft } = propLightFeet(prop?.kind);
+      if (bright_ft <= 0 && dim_ft <= 0) continue;
+      const brightSq = Math.floor(bright_ft / 5);
+      const totalSq = Math.floor((bright_ft + dim_ft) / 5);
+      const px = Number(prop.x), py = Number(prop.y);
+      const pw = Math.max(1, Number(prop.width) || 1), pd = Math.max(1, Number(prop.depth) || 1);
+      for (let ly = py; ly < py + pd; ly++) {
+        for (let lx = px; lx < px + pw; lx++) {
+          if (lx < 0 || lx >= w || ly < 0 || ly >= h) continue;
+          const y0 = Math.max(0, ly - totalSq), y1 = Math.min(h - 1, ly + totalSq);
+          const x0 = Math.max(0, lx - totalSq), x1 = Math.min(w - 1, lx + totalSq);
+          for (let ty = y0; ty <= y1; ty++) {
+            for (let tx = x0; tx <= x1; tx++) {
+              const cur = charToLight[grid[ty][tx]];
+              if (cur === undefined || cur >= 2) continue;
+              const dist = Math.max(Math.abs(tx - lx), Math.abs(ty - ly));
+              const shed = dist <= brightSq ? 2 : 1;
+              if (shed > cur && lampHasLos(rows, lx, ly, tx, ty)) {
+                grid[ty][tx] = lightToChar[shed];
+              }
+            }
+          }
+        }
+      }
+    }
+    return grid.map((r) => r.join(""));
+  }
+
+  function syncChasmData(targetMap) {
+    if (!targetMap || !Array.isArray(targetMap.rows)) return { rows: [], chasm: [] };
+    const h = targetMap.rows.length, w = h ? targetMap.rows[0].length : 0;
+    const grid = targetMap.rows.map((r) => r.split(""));
+    const seen = new Set();
+    const chasm = [];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (grid[y][x] === "C") {
+          const k = x + "," + y;
+          if (!seen.has(k)) { seen.add(k); chasm.push([x, y]); }
+        }
+      }
+    }
+    for (const c of targetMap.scene?.chasm || []) {
+      if (!Array.isArray(c) || c.length !== 2) continue;
+      const [cx, cy] = c;
+      if (!Number.isInteger(cx) || !Number.isInteger(cy) || cx < 0 || cx >= w || cy < 0 || cy >= h) continue;
+      const k = cx + "," + cy;
+      if (!seen.has(k)) { seen.add(k); chasm.push([cx, cy]); }
+      grid[cy][cx] = "C";
+    }
+    return { rows: grid.map((r) => r.join("")), chasm };
+  }
+
+  const isChasm = (x, y, m) => {
+    const tgt = m || map;
+    if (cellAt(x, y, tgt) === "C") return true;
+    return !!((tgt.scene?.chasm || []).some((c) => c[0] === x && c[1] === y));
+  };
   const propAt = (x, y, m) => ((m || map).scene?.props || []).find((p) => p.x === x && p.y === y) || null;
   const heroAt = (x, y, m) => ((m || map).heroes || []).find((h) => h.x === x && h.y === y) || null;
   const monsterCovering = (x, y, m) => ((m || map).monsters || []).find((mon) => monsterFootprint(mon.content, mon.x, mon.y).some(([cx, cy]) => cx === x && cy === y)) || null;
@@ -642,10 +754,11 @@
         heroesOut.push({ id: h.id, x: h.x, y: h.y });
       }
     }
+    const synced = syncChasmData(targetMap);
     return {
       name: sanitizeName(targetMap.name, "Custom Battlefield"),
       theme: THEMES[targetMap.theme] ? targetMap.theme : "ossuary",
-      rows: targetMap.rows.slice(),
+      rows: synced.rows,
       scene: {
         wall_height: Number(targetMap.scene?.wall_height ?? 1.15),
         props: (targetMap.scene?.props || []).map((p) => {
@@ -655,7 +768,7 @@
           if (Number.isInteger(p.depth) && p.depth >= 1 && p.depth <= 3) entry.depth = p.depth;
           return entry;
         }),
-        chasm: (targetMap.scene?.chasm || []).map((c) => [c[0], c[1]])
+        chasm: synced.chasm
       },
       heroes: heroesOut,
       custom_heroes: customRecipes,
@@ -701,17 +814,19 @@
         alive: true
       });
     });
+    const synced = syncChasmData(targetMap);
+    const litTiles = applyLampLight(synced.rows, targetMap.scene?.props || []);
     return {
       theme: targetMap.theme || "ossuary",
       map: {
         width: w,
         height: h,
-        tiles: targetMap.rows.slice(),
+        tiles: litTiles,
         scene: {
           theme: targetMap.theme || "ossuary",
           wall_height: Number(targetMap.scene?.wall_height ?? 1.15),
           props: clone(targetMap.scene?.props || []),
-          chasm: clone(targetMap.scene?.chasm || [])
+          chasm: synced.chasm
         }
       },
       units,
@@ -793,11 +908,12 @@
         if (!forShareLink && h.recipe) entry.recipe = clone(h.recipe);
         return entry;
       });
+    const synced = syncChasmData(m);
     const out = {
       version: 1,
       name: sanitizeName(m.name, "Untitled World"),
       theme: THEMES[m.theme] ? m.theme : "ossuary",
-      rows: m.rows.slice(),
+      rows: synced.rows,
       heroes,
       monsters: (m.monsters || []).map((mon) => {
         const entry = { content: mon.content, x: mon.x, y: mon.y };
@@ -805,7 +921,7 @@
         return entry;
       })
     };
-    const chasms = (m.scene?.chasm || []).map((c) => [c[0], c[1]]);
+    const chasms = synced.chasm;
     const props = (m.scene?.props || []).map((p) => {
       const entry = { kind: p.kind, x: p.x, y: p.y };
       if (p.facing && FACING_TO_TURN[p.facing] != null) entry.facing = p.facing;
@@ -819,7 +935,7 @@
     return out;
   }
 
-  function validateExternalMap(spec, { allowSavedHeroes = false } = {}) {
+  function validateExternalMap(spec, { allowSavedHeroes = false, allowUnloadedCatalog = false } = {}) {
     if (!spec || typeof spec !== "object" || Array.isArray(spec)) return { ok: false, error: "This shared link does not hold a valid map." };
     if (spec.version !== undefined && spec.version !== 1) return { ok: false, error: "Unsupported map version." };
     const name = sanitizeName(spec.name, "");
@@ -836,13 +952,23 @@
     const rows = [];
     for (let y = 0; y < h; y++) {
       const r = spec.rows[y];
-      if (typeof r !== "string" || r.length !== w || !/^[.dDHT]+$/.test(r)) {
+      if (typeof r !== "string" || r.length !== w || !/^[.dDHTC]+$/.test(r)) {
         return { ok: false, error: "Map terrain contains invalid squares." };
       }
       rows.push(r);
     }
 
     const chasmSet = new Set(), chasm = [], props = [], propSeen = new Set();
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (rows[y][x] === "C") {
+          const k = x + "," + y;
+          chasmSet.add(k);
+          chasm.push([x, y]);
+        }
+      }
+    }
+    if (chasm.length > LIMITS.max_chasm) return { ok: false, error: "Invalid chasm data." };
     if (spec.scene !== undefined && spec.scene !== null) {
       if (typeof spec.scene !== "object" || Array.isArray(spec.scene)) return { ok: false, error: "Invalid scene data." };
       if (spec.scene.chasm !== undefined) {
@@ -850,9 +976,13 @@
         for (const c of spec.scene.chasm) {
           if (!Array.isArray(c) || c.length !== 2 || !Number.isInteger(c[0]) || !Number.isInteger(c[1])) return { ok: false, error: "Malformed chasm square." };
           const [cx, cy] = c;
-          if (cx < 0 || cx >= w || cy < 0 || cy >= h || rows[cy][cx] !== "H") return { ok: false, error: "Chasm square out of bounds." };
+          if (cx < 0 || cx >= w || cy < 0 || cy >= h || (rows[cy][cx] !== "H" && rows[cy][cx] !== "C")) return { ok: false, error: "Chasm square out of bounds." };
           const k = cx + "," + cy;
-          if (!chasmSet.has(k)) { chasmSet.add(k); chasm.push([cx, cy]); }
+          if (!chasmSet.has(k)) {
+            if (chasm.length >= LIMITS.max_chasm) return { ok: false, error: "Invalid chasm data." };
+            chasmSet.add(k); chasm.push([cx, cy]);
+          }
+          if (rows[cy][cx] === "H") rows[cy] = rows[cy].slice(0, cx) + "C" + rows[cy].slice(cx + 1);
         }
       }
       if (spec.scene.props !== undefined) {
@@ -866,7 +996,7 @@
           if (propSeen.has(k) || chasmSet.has(k)) return { ok: false, error: "Overlapping props in map." };
           const isFloor = !!PROP_META[p.kind].floor;
           const ch = rows[p.y][p.x];
-          if (isFloor ? ch === "H" || ch === "T" : ch !== "H") return { ok: false, error: "Prop placed on incompatible terrain." };
+          if (isFloor ? (ch === "H" || ch === "T" || ch === "C") : ch !== "H") return { ok: false, error: "Prop placed on incompatible terrain." };
           const entry = { kind: p.kind, x: p.x, y: p.y };
           if (p.facing !== undefined) {
             if (!Object.prototype.hasOwnProperty.call(FACING_TO_TURN, p.facing)) return { ok: false, error: "Invalid prop facing." };
@@ -886,12 +1016,16 @@
       }
       if (hr.x < 0 || hr.x >= w || hr.y < 0 || hr.y >= h) return { ok: false, error: "Hero out of bounds." };
       const ch = rows[hr.y][hr.x], k = hr.x + "," + hr.y;
-      if (ch === "H" || ch === "T" || occ.has(k)) return { ok: false, error: "Hero stands on blocked square." };
+      if (ch === "H" || ch === "T" || ch === "C" || occ.has(k)) return { ok: false, error: "Hero stands on blocked square." };
 
       if (allowSavedHeroes && hr.id.startsWith("saved:") && hr.recipe && typeof hr.recipe === "object" && !Array.isArray(hr.recipe)) {
         if (heroKeys.has(hr.id)) return { ok: false, error: "Duplicate hero in map." };
         heroKeys.add(hr.id); occ.add(k);
         heroes.push({ id: hr.id, x: hr.x, y: hr.y, recipe: clone(hr.recipe) });
+      } else if (allowUnloadedCatalog && !catalog) {
+        if (!/^[a-z0-9_:-]{1,48}$/i.test(hr.id) || heroKeys.has(hr.id)) return { ok: false, error: "Unknown or duplicate hero in map." };
+        heroKeys.add(hr.id); occ.add(k);
+        heroes.push({ id: hr.id, x: hr.x, y: hr.y });
       } else {
         const found = heroBySheet(hr.id);
         if (!found || found.hero.isCustom || heroKeys.has(found.hero.key)) return { ok: false, error: "Unknown or duplicate hero in map." };
@@ -908,13 +1042,15 @@
         return { ok: false, error: "Malformed monster in map." };
       }
       const info = monsterById(mon.content);
-      if (!info) return { ok: false, error: "Unknown monster in map." };
-      const sz = info.token_size || 1;
+      if (!info && !(allowUnloadedCatalog && !catalog && /^[a-z0-9_-]{1,48}$/i.test(mon.content))) {
+        return { ok: false, error: "Unknown monster in map." };
+      }
+      const sz = info ? (info.token_size || 1) : 1;
       for (let dy = 0; dy < sz; dy++) for (let dx = 0; dx < sz; dx++) {
         const cx = mon.x + dx, cy = mon.y + dy, k = cx + "," + cy;
         if (cx < 0 || cx >= w || cy < 0 || cy >= h) return { ok: false, error: "Monster out of bounds." };
         const ch = rows[cy][cx];
-        if (ch === "H" || ch === "T" || occ.has(k)) return { ok: false, error: "Monster overlaps obstacle or figure." };
+        if (ch === "H" || ch === "T" || ch === "C" || occ.has(k)) return { ok: false, error: "Monster overlaps obstacle or figure." };
         occ.add(k);
       }
       const entry = { content: mon.content, x: mon.x, y: mon.y };
@@ -1305,12 +1441,19 @@
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const th = THEMES[targetMap.theme] || THEMES.ossuary;
-    const chasmSet = new Set((targetMap.scene?.chasm || []).map((c) => c[0] + "," + c[1]));
+    const syncedChasm = syncChasmData(targetMap);
+    const chasmSet = new Set(syncedChasm.chasm.map((c) => c[0] + "," + c[1]));
     const propByCell = new Map();
     for (const p of targetMap.scene?.props || []) propByCell.set(p.x + "," + p.y, p);
+    const litRows = applyLampLight(syncedChasm.rows, targetMap.scene?.props || []);
 
     const cellCh = (dx, dy) => (dx < 0 || dy < 0 || dx >= dw || dy >= dh ? "H" : cellAt(...displayToLogical(dx, dy, targetMap, rotated), targetMap));
-    const isChasmD = (dx, dy) => dx >= 0 && dy >= 0 && dx < dw && dy < dh && chasmSet.has(displayToLogical(dx, dy, targetMap, rotated).join(","));
+    const litCellCh = (dx, dy) => {
+      if (dx < 0 || dy < 0 || dx >= dw || dy >= dh) return "H";
+      const [lx, ly] = displayToLogical(dx, dy, targetMap, rotated);
+      return (litRows[ly] && litRows[ly][lx]) || ".";
+    };
+    const isChasmD = (dx, dy) => dx >= 0 && dy >= 0 && dx < dw && dy < dh && (cellCh(dx, dy) === "C" || chasmSet.has(displayToLogical(dx, dy, targetMap, rotated).join(",")));
     const propD = (dx, dy) => (dx < 0 || dy < 0 || dx >= dw || dy >= dh ? null : propByCell.get(displayToLogical(dx, dy, targetMap, rotated).join(",")) || null);
     const isSolidWallD = (dx, dy) => dx >= 0 && dy >= 0 && dx < dw && dy < dh && cellCh(dx, dy) === "H" && !isChasmD(dx, dy) && !propD(dx, dy);
     const isTreeD = (dx, dy) => dx >= 0 && dy >= 0 && dx < dw && dy < dh && cellCh(dx, dy) === "T";
@@ -1482,7 +1625,7 @@
 
     let hasDarkOrDim = false;
     for (let dy = 0; dy < dh && !hasDarkOrDim; dy++) for (let dx = 0; dx < dw; dx++) {
-      const ch = cellCh(dx, dy);
+      const ch = litCellCh(dx, dy);
       if (ch === "d" || ch === "D") { hasDarkOrDim = true; break; }
     }
     if (hasDarkOrDim) {
@@ -1492,30 +1635,22 @@
       const mg = lightMaskCanvas.getContext("2d");
       mg.clearRect(0, 0, dw + 2, dh + 2);
       for (let dy = 0; dy < dh; dy++) for (let dx = 0; dx < dw; dx++) {
-        const ch = cellCh(dx, dy);
+        const ch = litCellCh(dx, dy);
         if (ch === "D") { mg.fillStyle = "rgba(5, 8, 14, 0.76)"; mg.fillRect(dx + 1, dy + 1, 1, 1); }
         else if (ch === "d") { mg.fillStyle = "rgba(8, 12, 18, 0.30)"; mg.fillRect(dx + 1, dy + 1, 1, 1); }
       }
       mg.globalCompositeOperation = "destination-out";
       for (const hr of targetMap.heroes || []) {
         const [dx, dy] = logicalToDisplay(hr.x, hr.y, targetMap, rotated);
-        const rg = mg.createRadialGradient(dx + 1.5, dy + 1.5, 0.3, dx + 1.5, dy + 1.5, 2.8);
-        rg.addColorStop(0, "rgba(0,0,0,0.88)"); rg.addColorStop(0.55, "rgba(0,0,0,0.45)"); rg.addColorStop(1, "rgba(0,0,0,0)");
-        mg.fillStyle = rg; mg.beginPath(); mg.arc(dx + 1.5, dy + 1.5, 2.8, 0, Math.PI * 2); mg.fill();
-      }
-      for (const pr of targetMap.scene?.props || []) {
-        if (!LIGHT_PROPS.has(pr.kind)) continue;
-        const [dx, dy] = logicalToDisplay(pr.x, pr.y, targetMap, rotated);
-        const rad = pr.kind === "kiln" ? 3.8 : 3.4;
-        const rg = mg.createRadialGradient(dx + 1.5, dy + 1.5, 0.4, dx + 1.5, dy + 1.5, rad);
-        rg.addColorStop(0, "rgba(0,0,0,0.96)"); rg.addColorStop(0.55, "rgba(0,0,0,0.58)"); rg.addColorStop(1, "rgba(0,0,0,0)");
-        mg.fillStyle = rg; mg.beginPath(); mg.arc(dx + 1.5, dy + 1.5, rad, 0, Math.PI * 2); mg.fill();
+        const rg = mg.createRadialGradient(dx + 1.5, dy + 1.5, 0.25, dx + 1.5, dy + 1.5, 2.2);
+        rg.addColorStop(0, "rgba(0,0,0,0.68)"); rg.addColorStop(0.55, "rgba(0,0,0,0.32)"); rg.addColorStop(1, "rgba(0,0,0,0)");
+        mg.fillStyle = rg; mg.beginPath(); mg.arc(dx + 1.5, dy + 1.5, 2.2, 0, Math.PI * 2); mg.fill();
       }
       blurLightCanvas.width = boardW; blurLightCanvas.height = boardH;
       const bg = blurLightCanvas.getContext("2d");
       bg.clearRect(0, 0, boardW, boardH);
       bg.save();
-      if ("filter" in bg) bg.filter = "blur(" + Math.max(8, s * 0.45).toFixed(1) + "px)";
+      if ("filter" in bg) bg.filter = "blur(" + Math.max(5, s * 0.26).toFixed(1) + "px)";
       bg.imageSmoothingEnabled = true;
       bg.drawImage(lightMaskCanvas, 1, 1, dw, dh, 0, 0, boardW, boardH);
       bg.restore();
@@ -1635,6 +1770,8 @@
 
   function fitBoardToStage() {
     if (!map || !boardCanvas) return;
+    const playLbl = btnPlayMap?.querySelector(".play-label");
+    if (playLbl) playLbl.textContent = isPhoneViewport() ? "Play" : "Play this map";
     displayRotated = computeShouldRotate();
     btnRotateView.classList.toggle("is-rotated", displayRotated);
     const rect = boardCanvas.getBoundingClientRect();
@@ -1721,15 +1858,17 @@
     boardCtx.beginPath(); boardCtx.rect(m.ox, m.oy, m.bw, m.bh); boardCtx.clip();
     boardCtx.globalCompositeOperation = "screen";
     for (const p of map.scene?.props || []) {
-      if (!LIGHT_PROPS.has(p.kind)) continue;
+      const { bright_ft, dim_ft } = propLightFeet(p.kind);
+      if (bright_ft <= 0 && dim_ft <= 0) continue;
       const [dx, dy] = logicalToDisplay(p.x, p.y, map, displayRotated);
       const lx = m.ox + (dx + 0.5) * m.s, ly = m.oy + (dy + 0.44) * m.s;
       const phase = hash2D(p.x, p.y, 91) * 6.28;
       const flick = animate ? 0.92 + 0.08 * Math.sin(t * 5.2 + phase) + 0.04 * Math.sin(t * 11.7 + phase * 1.7) : 1;
-      const rad = m.s * (p.kind === "kiln" ? 3.5 : 3.1) * flick;
+      const brightSq = Math.max(2, bright_ft / 5);
+      const rad = m.s * Math.min(6.2, brightSq * 0.92) * flick;
       const lg = boardCtx.createRadialGradient(lx, ly, m.s * 0.06, lx, ly, rad);
-      lg.addColorStop(0, "rgba(" + th.fireRgb + ", " + (0.46 * flick).toFixed(3) + ")");
-      lg.addColorStop(0.35, "rgba(" + th.fireRgb + ", " + (0.19 * flick).toFixed(3) + ")");
+      lg.addColorStop(0, "rgba(" + th.fireRgb + ", " + (0.44 * flick).toFixed(3) + ")");
+      lg.addColorStop(0.4, "rgba(" + th.fireRgb + ", " + (0.16 * flick).toFixed(3) + ")");
       lg.addColorStop(1, "rgba(" + th.fireRgb + ", 0)");
       boardCtx.fillStyle = lg;
       boardCtx.beginPath(); boardCtx.arc(lx, ly, rad, 0, Math.PI * 2); boardCtx.fill();
@@ -2019,6 +2158,7 @@
     }
     if (brush.type === "hero") {
       const ch = cellAt(x, y);
+      if (ch === "C" || isChasm(x, y)) return { ok: false, reason: "Can't stand in a chasm", cells: [[x, y]] };
       if (ch === "H") return { ok: false, reason: "Blocked by wall or prop", cells: [[x, y]] };
       if (ch === "T") return { ok: false, reason: "Blocked by tree", cells: [[x, y]] };
       const existing = map.heroes.find((hr) => (hr.id === brush.sheetId) || (!brush.isCustom && heroBySheet(hr.id, map)?.hero.key === brush.heroKey));
@@ -2035,6 +2175,7 @@
       for (const [cx, cy] of cells) {
         if (cx < 0 || cy < 0 || cx >= w || cy >= h) return { ok: false, reason: "Extends past board edge", cells };
         const ch = cellAt(cx, cy);
+        if (ch === "C" || isChasm(cx, cy)) return { ok: false, reason: "Can't stand in a chasm", cells };
         if (ch === "H") return { ok: false, reason: "Needs open floor", cells };
         if (ch === "T") return { ok: false, reason: "Blocked by tree", cells };
         if (heroAt(cx, cy) || monsterCovering(cx, cy)) return { ok: false, reason: "Space occupied", cells };
@@ -2051,7 +2192,7 @@
       const hr = map.heroes[index];
       if (!hr) return { ok: false, reason: "", cells: [] };
       const ch = cellAt(x, y);
-      if (ch === "H" || ch === "T") return { ok: false, reason: "Needs open floor", cells: [[x, y]] };
+      if (ch === "H" || ch === "T" || ch === "C" || isChasm(x, y)) return { ok: false, reason: "Needs open floor", cells: [[x, y]] };
       const oh = heroAt(x, y);
       if (oh && oh !== hr) return { ok: false, reason: "Another hero stands here", cells: [[x, y]] };
       if (monsterCovering(x, y)) return { ok: false, reason: "Monster stands here", cells: [[x, y]] };
@@ -2064,7 +2205,7 @@
       for (const [cx, cy] of cells) {
         if (cx < 0 || cy < 0 || cx >= w || cy >= h) return { ok: false, reason: "Extends past edge", cells };
         const ch = cellAt(cx, cy);
-        if (ch === "H" || ch === "T") return { ok: false, reason: "Needs open floor", cells };
+        if (ch === "H" || ch === "T" || ch === "C" || isChasm(cx, cy)) return { ok: false, reason: "Needs open floor", cells };
         if (heroAt(cx, cy)) return { ok: false, reason: "Hero stands here", cells };
         const om = monsterCovering(cx, cy);
         if (om && om !== mon) return { ok: false, reason: "Space occupied", cells };
@@ -2128,7 +2269,7 @@
     if (brush.type === "chasm") {
       if (isChasm(x, y)) return false;
       if ((map.scene?.chasm?.length || 0) >= LIMITS.max_chasm) return false;
-      removeUnitsOn(x, y); removePropAt(x, y); setCellChar(x, y, "H");
+      removeUnitsOn(x, y); removePropAt(x, y); setCellChar(x, y, "C");
       if (!map.scene) map.scene = {};
       if (!map.scene.chasm) map.scene.chasm = [];
       map.scene.chasm.push([x, y]);
@@ -2366,12 +2507,14 @@
   }
 
   function syncEditorChrome() {
-    if (!map) return;
+    if (!map || !mapNameInput) return;
     if (document.activeElement !== mapNameInput) mapNameInput.value = map.name;
     const st = getReadiness(map);
-    readinessPill.textContent = st.text;
-    readinessPill.className = "readiness-pill" + (st.ready ? (st.diff.cls ? " " + st.diff.cls : "") : " is-needs");
-    boardCoords.textContent = mapWidth(map) + " × " + mapHeight(map);
+    if (readinessPill) {
+      readinessPill.textContent = st.text;
+      readinessPill.className = "readiness-pill" + (st.ready ? (st.diff.cls ? " " + st.diff.cls : "") : " is-needs");
+    }
+    if (boardCoords) boardCoords.textContent = mapWidth(map) + " × " + mapHeight(map);
     updateHistoryButtons();
   }
 
@@ -2528,13 +2671,7 @@
       drawerBody.appendChild(el("div", { className: "drawer-actions-row" },
         el("button", {
           type: "button", className: "drawer-mini-btn", text: "Wall border",
-          onClick: () => {
-            markFirstAction(); pushUndo();
-            const w = mapWidth(map), h = mapHeight(map);
-            for (let x = 0; x < w; x++) { paintSingleCell(x, 0, { type: "tile", id: "H" }); paintSingleCell(x, h - 1, { type: "tile", id: "H" }); }
-            for (let y = 0; y < h; y++) { paintSingleCell(0, y, { type: "tile", id: "H" }); paintSingleCell(w - 1, y, { type: "tile", id: "H" }); }
-            syncEditorChrome(); invalidateStaticCache(); renderBoard();
-          }
+          onClick: fillBorderWalls
         }),
         el("button", {
           type: "button", className: "drawer-mini-btn", text: "Dim all floor",
@@ -2897,6 +3034,9 @@
     if (!map.scene) map.scene = {};
     if (!map.scene.props) map.scene.props = [];
     if (!map.scene.chasm) map.scene.chasm = [];
+    const synced = syncChasmData(map);
+    map.rows = synced.rows;
+    map.scene.chasm = synced.chasm;
     if (!map.heroes) map.heroes = [];
     if (!map.monsters) map.monsters = [];
 
@@ -3299,8 +3439,7 @@
 
     btnPlayMap = el("button", { type: "button", className: "gold-btn gold-btn-play", id: "sb-btn-play-map" },
       svgUse("ico-play", "ico ico-sm"),
-      el("span", { className: "play-label-full", text: "Play this map" }),
-      el("span", { className: "play-label-short", text: "Play" })
+      el("span", { className: "play-label", text: "Play this map" })
     );
 
     btnUndo = el("button", { type: "button", className: "rail-btn rail-btn-history", id: "sb-btn-undo", "aria-label": "Undo last edit", title: "Undo (Ctrl+Z)", disabled: true },
@@ -3547,12 +3686,6 @@
 
     window.addEventListener("keydown", (ev) => {
       if (!isSandboxVisible() || $("builder-dialog")?.open) return;
-      if (ev.key === "Escape") {
-        if (barMoreMenu && !barMoreMenu.hidden) { closeMoreMenu(); btnBarMore.focus(); return; }
-        if (activeSheet) { closeSheet(); return; }
-        if (is3DActive) { set3DMode(false); return; }
-        if (selectedPiece || pendingMovePiece) { clearSelection(); renderBoard(); return; }
-      }
       if (activeMode !== "editor" || activeSheet) return;
       const typing = ev.target && (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA" || ev.target.tagName === "SELECT");
       if (typing) return;
@@ -3655,6 +3788,11 @@
         openEditorWithMap(clone(readyMapsById.get(editId).map), { sourceReady: editId, savedId: null, markEdited: false });
         return;
       }
+      const played = window.FFGame?.sandboxRun?.()?.map || null;
+      if (played && (!map || map.name !== played.name)) {
+        openEditorWithMap(clone(played), { sourceReady: null, savedId: null, markEdited: false });
+        return;
+      }
       if (map) {
         setMode("editor");
         syncEditorChrome();
@@ -3667,9 +3805,33 @@
     setMode("gallery");
   }
 
+  function handleEscape() {
+    if (!initialized || !isSandboxVisible()) return false;
+    if (barMoreMenu && !barMoreMenu.hidden) { closeMoreMenu(); btnBarMore?.focus(); return true; }
+    if (activeSheet) { closeSheet(); return true; }
+    if (is3DActive) { set3DMode(false); btnToggle3D?.focus(); return true; }
+    if (selectedPiece || pendingMovePiece) { clearSelection(); renderBoard(); return true; }
+    if (toolDrawer && toolDrawer.classList.contains("is-open") && isPhoneViewport()) {
+      toolDrawer.classList.remove("is-open", "is-compact");
+      return true;
+    }
+    if (activeMode === "shared") {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      setMode("gallery");
+      return true;
+    }
+    if (activeMode === "editor") {
+      if (autosaveTimer || editedSinceOpen) commitAutosave();
+      renderYourMaps();
+      setMode("gallery");
+      return true;
+    }
+    return false;
+  }
+
   function onClose() {
     if (!initialized) return;
-    if (autosaveTimer) commitAutosave();
+    if (autosaveTimer || (activeMode === "editor" && editedSinceOpen)) commitAutosave();
     if (is3DActive) set3DMode(false);
     closeMoreMenu();
     closeSheet();
@@ -3686,13 +3848,74 @@
   });
   refreshHomeBadge();
 
+  function fillBorderWalls() {
+    if (!map) return;
+    markFirstAction();
+    pushUndo();
+    const w = mapWidth(map), h = mapHeight(map);
+    for (let x = 0; x < w; x++) { paintSingleCell(x, 0, { type: "tile", id: "H" }); paintSingleCell(x, h - 1, { type: "tile", id: "H" }); }
+    for (let y = 0; y < h; y++) { paintSingleCell(0, y, { type: "tile", id: "H" }); paintSingleCell(w - 1, y, { type: "tile", id: "H" }); }
+    syncEditorChrome();
+    invalidateStaticCache();
+    renderBoard();
+  }
+
+  function readMap(spec) {
+    const res = validateExternalMap(spec, { allowSavedHeroes: true, allowUnloadedCatalog: true });
+    if (!res.ok) throw new Error("This map file cannot be used: " + res.error);
+    return res.map;
+  }
+
+  function setMap(nextMap) {
+    map = clone(nextMap);
+    if (!map.scene) map.scene = {};
+    if (!map.scene.props) map.scene.props = [];
+    if (!map.scene.chasm) map.scene.chasm = [];
+    if (!map.heroes) map.heroes = [];
+    if (!map.monsters) map.monsters = [];
+    undoStack = [];
+    redoStack = [];
+    clearSelection();
+    syncEditorChrome();
+    invalidateStaticCache();
+    renderBoard();
+  }
+
+  function stroke(brush, cells) {
+    if (!map || !Array.isArray(cells) || !cells.length) return false;
+    let pushed = false, anyChanged = false;
+    for (const [x, y] of cells) {
+      const before = clone(map);
+      if (paintSingleCell(x, y, brush)) {
+        if (!pushed) {
+          undoStack.push(before);
+          if (undoStack.length > MAX_UNDO) undoStack.shift();
+          redoStack.length = 0;
+          pushed = true;
+        }
+        anyChanged = true;
+      }
+    }
+    if (anyChanged) {
+      updateHistoryButtons();
+      syncEditorChrome();
+      invalidateStaticCache();
+      renderBoard();
+      scheduleAutosave();
+    }
+    return anyChanged;
+  }
+
   window.FFSandbox = {
     onOpen,
     onClose,
+    handleEscape,
     refreshHomeBadge,
     getMap: () => (map ? clone(map) : null),
     getSavedMaps: () => clone(savedMaps),
     validateExternalMap,
-    decodeHashToMap
+    decodeHashToMap,
+    applyLampLight,
+    _helpers: { readMap, cleanName: sanitizeName, fillBorderWalls, doUndo, setMap, stroke }
   };
 })();
