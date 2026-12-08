@@ -14,6 +14,7 @@ pub fn spell_display_name(key: &str) -> String {
         "shield_of_faith" => "Shield of Faith".to_string(),
         "spare_the_dying" => "Spare the Dying".to_string(),
         "protection_from_poison" => "Protection from Poison".to_string(),
+        "hunters_mark" => "Hunter's Mark".to_string(),
         _ => title_words(key),
     }
 }
@@ -30,6 +31,90 @@ pub fn title_words(raw: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
+
+/// Display name of a class feature: `title_words` with the apostrophes and little words the SRD uses.
+fn feature_name(id: &str, replay_version: u8) -> String {
+    if replay_version >= 40 {
+        let name = match id {
+            "lay_on_hands" => "Lay On Hands",
+            "paladins_smite" => "Paladin's Smite",
+            "oath_of_devotion" => "Oath of Devotion",
+            "unarmored_defense_monk" => "Unarmored Defense",
+            "monks_focus" => "Monk's Focus",
+            "flurry_of_blows" => "Flurry of Blows",
+            "step_of_the_wind" => "Step of the Wind",
+            "monastic_tradition" => "Monk Subclass",
+            "warrior_of_the_open_hand" => "Warrior of the Open Hand",
+            "otherworldly_patron" => "Warlock Subclass",
+            "dark_ones_blessing" => "Dark One's Blessing",
+            "devils_sight" => "Devil's Sight",
+            "armor_of_shadows" => "Armor of Shadows",
+            "one_with_shadows" => "One with Shadows",
+            "ranger_archetype" => "Ranger Subclass",
+            "hunters_lore" => "Hunter's Lore",
+            "hunters_prey" => "Hunter's Prey",
+            _ => "",
+        };
+        if !name.is_empty() {
+            return name.to_string();
+        }
+    }
+    title_words(id)
+}
+
+/// Sheet texts of the Paladin, Monk, Warlock and Ranger features (SRD 5.2.1 pp. 50-61 and 70-76).
+fn rule37_feature_text(id: &str) -> &'static str {
+    match id {
+        "lay_on_hands" => "Bonus Action: touch a creature and heal it from a pool of 5 HP per Paladin level (refills on a Long Rest). 5 points can instead end Poisoned.",
+        "paladins_smite" => "Divine Smite is always prepared, and you can cast it once per Long Rest without a spell slot.",
+        "oath_of_devotion" => "Your Paladin subclass. You always have its oath spells prepared.",
+        "divine_sense" => "Bonus Action (Channel Divinity): for 10 minutes, know where Celestials, Fiends and Undead within 60 ft are.",
+        "sacred_weapon" => "When you take the Attack action (Channel Divinity): for 10 minutes, add your CHA modifier to attack rolls with one Melee weapon, and choose Radiant or its normal damage on each hit.",
+        "faithful_steed" => "Find Steed is always prepared, and you can cast it once per Long Rest without a spell slot.",
+        "martial_arts" => "Without armor or a Shield: make an Unarmed Strike as a Bonus Action, use DEX for Unarmed Strikes and Monk weapons, and roll your Martial Arts die for their damage (d6, or d8 from level 5).",
+        "unarmored_defense_monk" => "Without armor or a Shield, your base AC is 10 + DEX + WIS.",
+        "monks_focus" => "You have 1 Focus Point per Monk level for your Monk features. All of them return on a Short or Long Rest.",
+        "flurry_of_blows" => "Bonus Action (1 Focus Point): make two Unarmed Strikes.",
+        "patient_defense" => "Bonus Action: Disengage. For 1 Focus Point, Disengage and Dodge.",
+        "step_of_the_wind" => "Bonus Action: Dash. For 1 Focus Point, Disengage and Dash, and your jumps are twice as long this turn.",
+        "unarmored_movement" => "+10 ft Speed without armor or a Shield.",
+        "uncanny_metabolism" => "Once per Long Rest when you roll Initiative: regain all Focus Points and heal your Monk level plus a roll of your Martial Arts die.",
+        "deflect_attacks" => "Reaction when an attack that deals Bludgeoning, Piercing or Slashing damage hits you: reduce its damage by 1d10 + DEX + Monk level. At 0 damage, spend 1 Focus Point to send it at another creature (DEX save).",
+        "monastic_tradition" => "Your Monk subclass is Warrior of the Open Hand.",
+        "warrior_of_the_open_hand" => "Monks of this subclass control their enemies with Unarmed Strikes.",
+        "open_hand_technique" => "When Flurry of Blows hits, choose one: no Opportunity Attacks until the target's next turn, a push of up to 15 ft (STR save), or Prone (DEX save).",
+        "slow_fall" => "Reaction when you fall: take 5 x your Monk level less damage from the fall.",
+        "stunning_strike" => "Once per turn when you hit with a Monk weapon or Unarmed Strike (1 Focus Point): CON save or Stunned until the start of your next turn. On a success, its Speed is halved and the next attack against it has Advantage.",
+        "pact_magic" => "Your few spell slots are all of the same level and return on a Short or Long Rest.",
+        "eldritch_invocations" => "Pieces of forbidden knowledge that give you lasting magical abilities, listed below.",
+        "magical_cunning" => "Once per Long Rest, a 1-minute rite restores up to half your Pact Magic slots (round up). Too slow for a fight.",
+        "otherworldly_patron" => "Your Warlock subclass is Fiend Patron.",
+        "dark_ones_blessing" => "When you drop an enemy to 0 HP, or someone else does within 10 ft of you, gain Temporary HP equal to your CHA modifier + Warlock level.",
+        "fiend_spells" => "You always have the spells of your Fiend Patron prepared.",
+        "eldritch_mind" => "Advantage on CON saves to keep Concentration.",
+        "agonizing_blast" => "Add your CHA modifier to the damage of Eldritch Blast.",
+        "repelling_blast" => "When Eldritch Blast hits a Large or smaller creature, you can push it up to 10 ft straight away.",
+        "fiendish_vigor" => "Cast False Life on yourself without a spell slot, always with the highest roll.",
+        "devils_sight" => "See normally in Dim Light and Darkness within 120 ft, even if the Darkness is magical.",
+        "armor_of_shadows" => "Cast Mage Armor on yourself without a spell slot.",
+        "one_with_shadows" => "In Dim Light or Darkness, cast Invisibility on yourself without a spell slot.",
+        "favored_enemy" => "Hunter's Mark is always prepared. You can cast it 2 times per Long Rest without a spell slot (3 times from level 5).",
+        "deft_explorer" => "Expertise in one of your skills, and two more languages.",
+        "fighting_style" => "You have a Fighting Style feat or the Druidic Warrior option.",
+        "archery" => "+2 to attack rolls with Ranged weapons.",
+        "two_weapon_fighting" => "Add your ability modifier to the damage of the extra attack with a Light weapon.",
+        "blessed_warrior" => "You know two Cleric cantrips and cast them with CHA.",
+        "druidic_warrior" => "You know two Druid cantrips and cast them with WIS.",
+        "ranger_archetype" => "Your Ranger subclass is Hunter.",
+        "hunters_lore" => "You know the Immunities, Resistances and Vulnerabilities of the creature under your Hunter's Mark.",
+        "hunters_prey" => "You have one of two hunting techniques: Colossus Slayer or Horde Breaker.",
+        "colossus_slayer" => "Once per turn, a weapon hit deals an extra 1d8 damage if the target is missing HP.",
+        "horde_breaker" => "Once on each of your turns when you attack with a weapon, attack a different creature within 5 ft of the first target with the same weapon.",
+        _ => "",
+    }
+}
+
+const PALADIN_CHANNEL_DIVINITY: &str = "2 uses for Divine Sense or Sacred Weapon. One returns on a Short Rest, all on a Long Rest.";
 
 pub fn default_hero_name(content: &str) -> &'static str {
     match content {
@@ -59,6 +144,11 @@ pub fn hero_class_meta(content: &str) -> Option<(i32, &'static str, Option<&'sta
         "druid_l3" => Some((3, "druid", Some("circle_of_the_land"))),
         "druid_l2" => Some((2, "druid", None)),
         "druid_l1" => Some((1, "druid", None)),
+        "rogue" => Some((5, "rogue", Some("thief"))),
+        "sera" => Some((5, "paladin", Some("oath_of_devotion"))),
+        "kahiko" => Some((5, "monk", Some("warrior_of_the_open_hand"))),
+        "cassian" => Some((5, "warlock", Some("fiend_patron"))),
+        "rowan" => Some((5, "ranger", Some("hunter"))),
         _ => None,
     }
 }
@@ -94,6 +184,10 @@ pub fn creature_description(content: &str) -> &'static str {
         "giant_badger" => "A burrowing woodland beast resistant to poison.",
         "black_bear" => "A sturdy forest bear that strikes with rending claws.",
         "ape" => "A powerful primate that batters foes with heavy fists or hurled rocks.",
+        "sera" => "A human paladin of devotion with longsword and shield.",
+        "kahiko" => "A human monk of the Open Hand who fights unarmed and unarmored.",
+        "cassian" => "A human warlock who bargained with a fiend.",
+        "rowan" => "A wood elf hunter with longbow, scimitar and shortsword.",
         "naniya" | "rogue" => "A nimble thief armed with twin daggers, shortsword, and shortbow.",
         "orrin" | "orrin_valecourt" => "A human evocation wizard who fights with arcane bolts and spells.",
         "flesh_golem" => "A towering stitched construct immune to lightning and driven berserk when bloodied.",
@@ -213,6 +307,8 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
                 sc.free_casts.iter().find(|fc| fc.pool == pool_key).map(|fc| spell_display_name(&fc.spell))
             })
         };
+        let has = |id: &str| doc.features.iter().any(|f| f.id == id);
+        let (paladin, ranger) = (has("divine_sense"), has("favored_enemy"));
         features.extend(doc.features.iter().map(|f| {
             let detail: String = if replay_version >= 40 && f.id == "magic_initiate_cleric" {
                 match free_cast_for_pool("magic_initiate_cleric") {
@@ -224,6 +320,10 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
                     Some(sp) => format!("You know two Wizard cantrips and have {sp} prepared with one free cast per Long Rest."),
                     None => "You know two Wizard cantrips and have one level 1 Wizard spell prepared with one free cast per Long Rest.".to_string(),
                 }
+            } else if replay_version >= 40 && f.id == "channel_divinity" && paladin {
+                PALADIN_CHANNEL_DIVINITY.to_string()
+            } else if replay_version >= 40 && f.id == "elven_lineage" && ranger {
+                "Wood Elf lineage: 35 ft Speed, the Druidcraft cantrip, and Longstrider from level 3.".to_string()
             } else {
                 let s = match f.id.as_str() {
                     "remarkable_athlete" => "Advantage on initiative and Athletics. A critical hit permits half-speed movement without opportunity attacks.",
@@ -319,11 +419,11 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
                     "skilled" => "Gain proficiency in three chosen skills.",
                     "tough" => "Your Hit Point maximum increases by 2 for every character level.",
                     "lucky" => "Luck Points equal to your Proficiency Bonus to gain Advantage on a D20 Test or impose Disadvantage on an attack roll against you.",
-                    _ => "",
+                    id => rule37_feature_text(id),
                 };
                 s.to_string()
             };
-            json!({"name": title_words(&f.id), "text": detail})
+            json!({"name": feature_name(&f.id, replay_version), "text": detail})
         }));
         let spells: Vec<_> = doc.spellcasting.iter().flat_map(|s| s.spells.iter().chain(s.reaction_spells.iter()))
             .map(|name| json!({
@@ -863,6 +963,20 @@ fn spell_summary_for_replay(key: &str, replay_version: u8) -> &'static str {
             "shillelagh" => "Cantrip, bonus action. Imbue a held club or quarterstaff and use your casting ability for its melee attacks.",
             "shocking_grasp" => "Cantrip. A melee spell hit deals lightning damage and prevents the target from making Opportunity Attacks until its next turn begins.",
             "sleep" => "Level 1, concentration. Affected creatures make a WIS save. Failure incapacitates them, and a second failure at the end of their turn makes them unconscious.",
+            "divine_favor" => "Level 1, bonus action. For 1 minute, your weapon hits deal an extra 1d4 radiant damage.",
+            "divine_smite" => "Level 1, bonus action right after you hit with a Melee weapon or Unarmed Strike. +2d8 radiant damage (+1d8 against Fiends and Undead), and +1d8 per slot level above 1.",
+            "searing_smite" => "Level 1, bonus action right after you hit with a Melee weapon or Unarmed Strike. +1d6 fire damage, and 1d6 more at the start of each of the target's turns until it makes a CON save.",
+            "shining_smite" => "Level 2, concentration, bonus action right after you hit with a Melee weapon or Unarmed Strike. +2d6 radiant damage. The target glows: attacks against it have Advantage, and being Invisible does not help it.",
+            "ensnaring_strike" => "Level 1, concentration, bonus action right after you hit with a weapon. STR save or Restrained by vines, with 1d6 piercing damage at the start of each of its turns. An action and a STR (Athletics) check can end it.",
+            "eldritch_blast" => "Cantrip. Ranged spell attack within 120 ft for 1d10 force damage. From level 5 you fire two beams, at one target or two.",
+            "false_life" => "Level 1. Gain 2d4 + 4 Temporary HP, and 5 more per slot level above 1.",
+            "find_steed" => "Level 2. Summon a Celestial, Fey or Fiend steed within 30 ft. It acts on your Initiative, and you can ride it.",
+            "hellish_rebuke" => "Level 1, reaction when a creature you can see within 60 ft damages you. DEX save: 2d10 fire damage, or half on a success. +1d10 per slot level above 1.",
+            "heroism" => "Level 1, concentration. A willing creature you touch can't be Frightened and gains Temporary HP equal to your spellcasting modifier at the start of each of its turns.",
+            "hex" => "Level 1, concentration, bonus action. Curse a creature within 90 ft: your attack hits deal it an extra 1d6 necrotic damage, and it has Disadvantage on checks with one ability. If it drops to 0 HP, you can move the curse.",
+            "hunters_mark" => "Level 1, concentration, bonus action. Mark a creature within 90 ft: your attack hits deal it an extra 1d6 force damage. If it drops to 0 HP, you can move the mark.",
+            "silence" => "Level 2, concentration. No sound in a 20-ft-radius sphere within 120 ft. Creatures inside are Deafened, immune to thunder damage, and can't cast spells with a Verbal component.",
+            "spike_growth" => "Level 2, concentration. Spikes in a 20-ft radius within 150 ft: Difficult Terrain that deals 2d4 piercing damage for every 5 ft moved in it.",
             _ => spell_short_summary(key),
         };
     }
@@ -977,6 +1091,7 @@ pub(crate) fn custom_hero_sheet_for_replay(
             "savage_attacker" => "Once per turn on a weapon hit, roll the weapon's damage dice twice and use either roll.".into(),
             "alert" => format!("+{0} to Initiative (Initiative Swap is sheet-only in Practice).", t.prof_bonus),
             "skilled" => "Proficiency in three chosen skills (3-skill subset of SRD skills or tools).".into(),
+            "channel_divinity" if doc.features.iter().any(|f| f.id == "divine_sense") => PALADIN_CHANNEL_DIVINITY.into(),
             "channel_divinity" => {
                 let uses = t.caster.as_ref().map_or(0, |c| c.channel_divinity);
                 format!("{uses} {} (Divine Spark, Turn Undead{}).", if uses == 1 { "use" } else { "uses" }, if t.preserve_life { ", Preserve Life" } else { "" })
@@ -1084,9 +1199,9 @@ pub(crate) fn custom_hero_sheet_for_replay(
             "spellcasting" | "martial_archetype" | "divine_domain" | "sorcerer_subclass"
             | "wizard_subclass" | "primal_path" | "bard_subclass" | "draconic_spells"
             | "weapon_mastery" | "skillful" | "versatile" | "keen_senses" | "elven_lineage" => continue,
-            _ => String::new(),
+            _ => rule37_feature_text(fid).into(),
         };
-        features.push(json!({"name": title_words(fid), "text": text}));
+        features.push(json!({"name": feature_name(fid, replay_version), "text": text}));
     }
 
     if !meta.owned_equipment.is_empty() || !meta.coins_label.is_empty() {
