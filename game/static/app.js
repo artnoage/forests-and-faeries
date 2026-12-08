@@ -1069,10 +1069,35 @@
     if (viewer && !sceneUnavailable) viewer.setCameraPreset(preset, focusUnitId);
   }
 
+  let storyLayerCovered = false;
+  let availableStories = null;
+  function isBattleBoardCovered() {
+    return startScreenOpen || storyLayerCovered || !($('story-layer')?.hidden ?? true);
+  }
+  function syncBoardSuspended() {
+    const covered = isBattleBoardCovered();
+    if (viewer) {
+      viewer.setSuspended?.(covered);
+      if (!covered && state) {
+        syncViewer(true);
+        viewer.setBiome?.(themeFor());
+      }
+    } else if (!covered && state) {
+      syncViewer(true);
+      viewer?.setBiome?.(themeFor());
+    }
+  }
+
   function ensureViewer() {
-    if (!assetsReady || startupClosed || sceneUnavailable) return viewer;
+    if (!assetsReady || startupClosed || sceneUnavailable || isBattleBoardCovered()) return viewer;
     if (!viewerAttempted) {
       viewerAttempted = true;
+      const probe = document.createElement('canvas').getContext('webgl2');
+      if (!probe) {
+        sceneFailed('WebGL 2 is unavailable', { recoverable: false });
+        return null;
+      }
+      probe.getExtension('WEBGL_lose_context')?.loseContext();
       if (typeof window.EmberScene?.createViewer !== 'function') {
         sceneFailed('3D bundle unavailable', { recoverable: false });
         return null;
@@ -1097,7 +1122,10 @@
         viewer.setAutoCamera?.(followCamEnabled);
         viewer.setActionZoom?.(actionZoom);
         if (sceneUnavailable) { disposeViewer(); return null; }
-        resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { try { viewer?.resize?.(); viewer?.setSafeArea?.(sceneSafeArea()); } catch { sceneFailed('3D rendering interrupted'); } }) : null;
+        resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+          if (isBattleBoardCovered()) return;
+          try { viewer?.resize?.(); viewer?.setSafeArea?.(sceneSafeArea()); } catch { sceneFailed('3D rendering interrupted'); }
+        }) : null;
         resizeObserver?.observe($('scene-viewport'));
       } catch {
         if (sceneUnavailable) disposeViewer();
@@ -1108,8 +1136,13 @@
   }
 
   function syncViewer(snap = true) {
+    if (isBattleBoardCovered()) {
+      viewer?.setSuspended?.(true);
+      return;
+    }
     const v = ensureViewer();
     if (!v || sceneUnavailable || !state) return;
+    v.setSuspended?.(false);
     try {
       const shown = { ...state, units: (state.units || []).map(u => { const vital = vitalOf(u); return vital ? { ...u, vital } : u; }) };
       const selected = currentActions();
@@ -2184,19 +2217,19 @@
     const isHeal = /\bheals?\b|\bregains?\s+\d+\s*HP\b|\bSecond Wind\b|\bLay on Hands\b|\bPreserve Life\b/i.test(text);
     const isDeath = entry.mark === 'death' || /\bdeath save\b|\bdeath fail\b|\bfalls unconscious\b|\bdrops to 0 HP\b|\bdies\b/i.test(text);
     const isMove = LOG_MOVE_RE.test(text);
-    let icon = '•';
-    if (tone === 'end') icon = '🏆';
-    else if (tone === 'turn') icon = '▶';
-    else if (isDeath) icon = '🩸';
-    else if (isCrit) icon = '💥';
-    else if (isHeal) icon = '💚';
-    else if (tone === 'spell') icon = '✨';
-    else if (entry.mark === 'ward' || /\bShield\b|\bSanctuary\b|\bDodge\b|\bwards off\b/i.test(text)) icon = '🛡';
-    else if (tone === 'hit' || tone === 'damage') icon = '⚔';
-    else if (tone === 'miss') icon = '💨';
-    else if (isMove) icon = '👣';
-    else if (tone === 'status') icon = '✦';
-    else icon = '🎲';
+    let icon = 'ico-dice';
+    if (tone === 'end') icon = 'ico-star';
+    else if (tone === 'turn') icon = 'ico-play';
+    else if (isDeath) icon = 'ico-close';
+    else if (isCrit) icon = 'ico-spark';
+    else if (isHeal) icon = 'ico-plus';
+    else if (tone === 'spell') icon = 'ico-spark';
+    else if (entry.mark === 'ward' || /\bShield\b|\bSanctuary\b|\bDodge\b|\bwards off\b/i.test(text)) icon = 'ico-shield';
+    else if (tone === 'hit' || tone === 'damage') icon = 'ico-swords';
+    else if (tone === 'miss') icon = 'ico-wing';
+    else if (isMove) icon = 'ico-move';
+    else if (tone === 'status') icon = 'ico-spark';
+    else icon = 'ico-dice';
     return { icon, isCrit, isHeal, isDeath, isMove };
   }
 
@@ -2315,7 +2348,7 @@
       const ic = document.createElement('span');
       ic.className = 'log-icon';
       ic.setAttribute('aria-hidden', 'true');
-      ic.textContent = icon;
+      ic.innerHTML = `<svg class="ico ico-xs" aria-hidden="true"><use href="#${icon}"></use></svg>`;
       const body = document.createElement('div');
       body.className = 'log-body';
       const main = document.createElement('span');
@@ -2351,13 +2384,17 @@
   function renderControls() {
     const finished = state?.phase === 'finished', setup = state?.phase === 'setup';
     const computerTurn = state?.phase === 'enemy' && !state?.can_act;
-    $('watch-button').disabled = !state || busy || finished || setup;
-    $('watch-button').classList.toggle('is-watching', watching);
-    $('watch-button').textContent = watching ? '□ Stop watching' : '▷ Watch';
-    $('watch-button').setAttribute('aria-pressed', String(watching));
-    $('pause-button').disabled = !state || finished || setup || (!watching && state.phase === 'enemy' && state.can_act);
-    $('pause-button').textContent = paused ? '▷' : '⏸';
-    $('pause-button').setAttribute('aria-label', paused ? 'Resume' : 'Pause');
+    const watchBtn = $('watch-button');
+    watchBtn.disabled = !state || busy || finished || setup;
+    watchBtn.classList.toggle('is-watching', watching);
+    watchBtn.querySelector('.btn-ico-use')?.setAttribute('href', watching ? '#ico-stop' : '#ico-play');
+    const watchLbl = watchBtn.querySelector('.btn-label');
+    if (watchLbl) watchLbl.textContent = watching ? 'Stop watching' : 'Watch';
+    watchBtn.setAttribute('aria-pressed', String(watching));
+    const pauseBtn = $('pause-button');
+    pauseBtn.disabled = !state || finished || setup || (!watching && state.phase === 'enemy' && state.can_act);
+    pauseBtn.querySelector('.btn-ico-use')?.setAttribute('href', paused ? '#ico-play' : '#ico-pause');
+    pauseBtn.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
     $('step-button').disabled = !state || busy || finished || (!computerTurn && !watching);
     $('end-button').disabled = !canAct() || actions().some(a => a.ray_number > 1) || !!state?.command_must_act;
     $('end-button').querySelector('span').textContent = state?.champion_interrupt ? 'STAY HERE' : 'END TURN';
@@ -2367,7 +2404,8 @@
     if (!state) return;
     const inStory = !!storyRun && state.level?.encounter === storyRun.encounter && state.level?.id === storyRun.preset;
     const inSandbox = !!sandboxRun && state.level?.encounter === 'sandbox';
-    $('open-levels-btn').textContent = inStory ? '✦ Story map' : inSandbox ? '✦ Sandbox' : '✦ Levels';
+    const openLevelsLbl = $('open-levels-btn')?.querySelector('.btn-label');
+    if (openLevelsLbl) openLevelsLbl.textContent = inStory ? 'Story map' : inSandbox ? 'Sandbox' : 'Levels';
     $('map-name').textContent = inStory && storyRun.title ? `${storyRun.title} · ${state.map.name}`
       : inSandbox ? `Sandbox · ${state.map.name}`
       : state.level && state.level.encounter_name !== state.map.name
@@ -3220,6 +3258,7 @@
 
     syncHomePrimaryCta();
     syncGladeMotes();
+    syncBoardSuspended();
 
     const diffList = levelsForDifficulty(selectedDifficulty);
     $('start-screen-title').textContent = startStep === 'difficulty'
@@ -3285,7 +3324,7 @@
       selectedStart = { encounter: firstVisible.dataset.encounter, preset: firstVisible.dataset.preset };
       firstVisible.classList.add('is-selected');
       firstVisible.setAttribute('aria-selected', 'true');
-      viewer?.setBiome?.(themeFor());
+      if (!isBattleBoardCovered()) viewer?.setBiome?.(themeFor());
     }
     const shownTheme = themeManualOverride ? selectedTheme : 'auto';
     for (const sw of $('start-theme-swatches').querySelectorAll('[data-theme-id]')) {
@@ -3431,7 +3470,7 @@
   function applyTheme(themeId, isManual = false) {
     themeManualOverride = Boolean(isManual) && themeId !== 'auto';
     selectedTheme = themeManualOverride ? themeId : (state?.theme || 'auto');
-    viewer?.setBiome?.(themeFor());
+    if (!isBattleBoardCovered()) viewer?.setBiome?.(themeFor());
     renderStartScreen();
   }
 
@@ -3442,7 +3481,7 @@
       const match = levelsForDifficulty(selectedDifficulty).find(item => heroTierKeyOf(item.preset) === selectedHeroLevelFilter);
       if (match) selectedStart = { encounter: match.group.id, preset: match.preset.id };
     }
-    viewer?.setBiome?.(themeFor());
+    if (!isBattleBoardCovered()) viewer?.setBiome?.(themeFor());
     renderStartScreen();
   }
 
@@ -3458,62 +3497,88 @@
       selectedStart = { encounter: pick.group.id, preset: pick.preset.id };
     }
     if (openLevels) startStep = 'levels';
-    viewer?.setBiome?.(themeFor());
+    if (!isBattleBoardCovered()) viewer?.setBiome?.(themeFor());
     renderStartScreen();
     if (openLevels) ($('level-grid').querySelector('[data-preset].is-selected:not([hidden])') || $('level-grid').querySelector('[data-preset]:not([hidden])'))?.focus();
   }
 
-  // Subtle golden pollen motes drifting over the faery glade title screen (paused outside title screen / reduced motion)
+  // Subtle golden pollen motes drifting over the faery glade title screen:
+  // single canvas, DPR 1, capped at 30 fps, pre-rendered sprite, dirty-rect redraw only where motes moved.
   let moteRaf = 0;
-  const motesBg = Array.from({ length: 22 }, (_, i) => ({
+  let moteSprite = null;
+  const gladeMotes = Array.from({ length: 18 }, (_, i) => ({
     x: (i * 0.173) % 1, y: (i * 0.291) % 1,
-    vx: 0.004 + (i % 5) * 0.0018, vy: -0.006 - (i % 4) * 0.0022,
-    r: 1.2 + (i % 4) * 0.65, ph: i * 1.1, sp: 0.7 + (i % 5) * 0.22,
+    vx: 0.004 + (i % 5) * 0.0016, vy: -0.0055 - (i % 4) * 0.002,
+    r: 1.3 + (i % 4) * 0.65, ph: i * 1.15, sp: 0.65 + (i % 5) * 0.2,
+    prevX: 0, prevY: 0, prevS: 0, hasPrev: false,
   }));
-  const motesFg = Array.from({ length: 5 }, (_, i) => ({
-    x: 0.04 + (i * 0.09) % 0.36, y: (i * 0.23) % 1,
-    vx: 0.003 + (i % 3) * 0.0014, vy: -0.005 - (i % 3) * 0.0018,
-    r: 1.4 + (i % 3) * 0.55, ph: i * 1.9, sp: 0.55 + (i % 3) * 0.2,
-  }));
+  function getMoteSprite() {
+    if (moteSprite) return moteSprite;
+    const sp = document.createElement('canvas');
+    sp.width = 24; sp.height = 24;
+    const sctx = sp.getContext('2d');
+    if (sctx) {
+      const g = sctx.createRadialGradient(12, 12, 0, 12, 12, 12);
+      g.addColorStop(0, 'rgba(255, 244, 198, 1)');
+      g.addColorStop(0.45, 'rgba(243, 208, 120, 0.36)');
+      g.addColorStop(1, 'rgba(243, 208, 120, 0)');
+      sctx.fillStyle = g;
+      sctx.fillRect(0, 0, 24, 24);
+    }
+    moteSprite = sp;
+    return moteSprite;
+  }
   function syncGladeMotes() {
     const active = startScreenOpen && startStep === 'mode' && !document.hidden && !reducedMotion();
+    const can = $('mote-canvas');
     if (!active) {
       if (moteRaf) { window.cancelAnimationFrame(moteRaf); moteRaf = 0; }
+      if (can) {
+        const ctx = can.getContext('2d');
+        if (ctx && can.width && can.height) ctx.clearRect(0, 0, can.width, can.height);
+        for (const m of gladeMotes) m.hasPrev = false;
+      }
       return;
     }
-    if (moteRaf) return;
-    const cBg = $('mote-canvas'), cFg = $('mote-canvas-fg');
-    if (!cBg || !cFg) return;
-    const ctxBg = cBg.getContext('2d'), ctxFg = cFg.getContext('2d');
-    let last = performance.now();
-    const drawLayer = (can, ctx, list, dt, t, alphaMul) => {
-      const w = can.clientWidth || window.innerWidth, h = can.clientHeight || window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      if (can.width !== Math.round(w * dpr) || can.height !== Math.round(h * dpr)) {
-        can.width = Math.round(w * dpr); can.height = Math.round(h * dpr);
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      for (const m of list) {
-        m.x = (m.x + m.vx * dt + 1) % 1;
-        m.y = (m.y + m.vy * dt + 1) % 1;
-        const a = (0.18 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(t * m.sp + m.ph), 2)) * alphaMul;
-        const px = m.x * w, py = m.y * h;
-        const g = ctx.createRadialGradient(px, py, 0, px, py, m.r * 3.4);
-        g.addColorStop(0, `rgba(255, 244, 198, ${a.toFixed(3)})`);
-        g.addColorStop(0.5, `rgba(243, 208, 120, ${(a * 0.36).toFixed(3)})`);
-        g.addColorStop(1, 'rgba(243, 208, 120, 0)');
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(px, py, m.r * 3.4, 0, Math.PI * 2); ctx.fill();
-      }
-    };
+    if (moteRaf || !can) return;
+    const ctx = can.getContext('2d');
+    if (!ctx) return;
+    const sprite = getMoteSprite();
+    let lastDraw = 0;
+    let lastSim = performance.now();
+    const FRAME_MS = 34; // <= 30 fps cap
     function tick(now) {
       if (!startScreenOpen || startStep !== 'mode' || document.hidden || reducedMotion()) { moteRaf = 0; return; }
-      const dt = Math.min(0.05, (now - last) * 0.001);
-      last = now;
+      if (lastDraw && now - lastDraw < FRAME_MS) {
+        moteRaf = window.requestAnimationFrame(tick);
+        return;
+      }
+      const dt = Math.min(0.1, Math.max(0, (now - lastSim) * 0.001));
+      lastSim = now;
+      lastDraw = now;
+      const w = Math.max(1, Math.round(can.clientWidth || window.innerWidth));
+      const h = Math.max(1, Math.round(can.clientHeight || window.innerHeight));
+      if (can.width !== w || can.height !== h) {
+        can.width = w; can.height = h;
+        for (const m of gladeMotes) m.hasPrev = false;
+      } else {
+        for (const m of gladeMotes) {
+          if (m.hasPrev) ctx.clearRect(m.prevX, m.prevY, m.prevS, m.prevS);
+        }
+      }
       const t = now * 0.001;
-      drawLayer(cBg, ctxBg, motesBg, dt, t, 0.72);
-      drawLayer(cFg, ctxFg, motesFg, dt, t, 0.44);
+      for (const m of gladeMotes) {
+        m.x = (m.x + m.vx * dt + 1) % 1;
+        m.y = (m.y + m.vy * dt + 1) % 1;
+        const size = Math.ceil(m.r * 6.8);
+        const dx = Math.round(m.x * w - size * 0.5);
+        const dy = Math.round(m.y * h - size * 0.5);
+        const a = (0.16 + 0.54 * Math.pow(0.5 + 0.5 * Math.sin(t * m.sp + m.ph), 2));
+        ctx.globalAlpha = a;
+        ctx.drawImage(sprite, dx, dy, size, size);
+        m.prevX = dx - 1; m.prevY = dy - 1; m.prevS = size + 2; m.hasPrev = true;
+      }
+      ctx.globalAlpha = 1;
       moteRaf = window.requestAnimationFrame(tick);
     }
     moteRaf = window.requestAnimationFrame(tick);
@@ -3567,7 +3632,7 @@
     selectedStart = { encounter, preset };
     selectedDifficulty = bucketFor(lv.group, lv.preset);
     startStep = 'levels';
-    viewer?.setBiome?.(themeFor());
+    if (!isBattleBoardCovered()) viewer?.setBiome?.(themeFor());
     renderStartScreen();
   }
 
@@ -3580,7 +3645,6 @@
     }
     startStep = step;
     startScreenOpen = true;
-    viewer?.setBiome?.(themeFor());
     renderStartScreen();
     if (startStep === 'difficulty') $('difficulty-grid').querySelector('.is-active, [data-difficulty]')?.focus();
     else $('level-grid').querySelector('[data-preset].is-selected:not([hidden]), [data-preset]:not([hidden])')?.focus();
@@ -3589,7 +3653,6 @@
     if (!startScreenOpen || !state) return;
     window.FFSandbox?.onClose?.();
     startScreenOpen = false;
-    viewer?.setBiome?.(themeFor());   // back to the running game's theme
     renderStartScreen();
     cameraCues();
     schedule();
@@ -5941,7 +6004,8 @@
       const btn = $('log-size-toggle');
       if (btn) {
         const expanded = cw >= 420 || ch >= 360;
-        btn.textContent = expanded ? '⤡' : '⤢';
+        btn.classList.toggle('is-expanded', expanded);
+        btn.setAttribute('aria-pressed', String(expanded));
         btn.title = expanded ? 'Restore default battle log size' : 'Expand battle log (or drag edges/corner)';
       }
       if (save) {
@@ -6022,14 +6086,29 @@
   });
 
   document.addEventListener('keydown', e => {
-    if (e.altKey || e.ctrlKey || e.metaKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || help.open || $('sheet-dialog').open || $('builder-dialog')?.open) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || help.open || $('sheet-dialog').open || $('builder-dialog')?.open) return;
+    const inTextField = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+    if (inTextField) {
+      if (e.key === 'Escape' && startScreenOpen && startStep === 'sandbox') {
+        e.target.blur?.();
+        if (window.FFSandbox?.handleEscape?.()) e.preventDefault();
+      }
+      return;
+    }
     if (window.FFStory?.isOpen?.()) return;  // the story layer handles its own keys
     if (startScreenOpen) {
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (startStep === 'levels' && (!state || !launched)) showDifficultyStep();
-        else if (['difficulty', 'campaigns', 'sandbox'].includes(startStep) && (!state || !launched)) showModeStep();
-        else if (state && launched) closeStartScreen();
+        if (startStep === 'sandbox') {
+          if (window.FFSandbox?.handleEscape?.()) return;
+          showModeStep();
+        } else if (startStep === 'levels') {
+          showDifficultyStep();
+        } else if (['difficulty', 'campaigns', 'credits'].includes(startStep)) {
+          showModeStep();
+        } else if (state && launched) {
+          closeStartScreen();
+        }
       }
       return;  // no game shortcuts behind the start screen
     }
@@ -6070,13 +6149,19 @@
     if (bindings[key]) { e.preventDefault(); bindings[key](); }
   });
 
-  window.addEventListener('resize', () => { try { viewer?.resize?.(); } catch { sceneFailed('3D rendering interrupted'); } diceArena.redraw(); updateStripCues(); });
+  window.addEventListener('resize', () => {
+    if (!isBattleBoardCovered()) {
+      try { viewer?.resize?.(); } catch { sceneFailed('3D rendering interrupted'); }
+    }
+    diceArena.redraw(); updateStripCues();
+  });
   window.addEventListener('pagehide', e => {
     paused = true; clearTimer(); viewer?.cancelPlayback?.();
     if (!e.persisted) { startupClosed = true; window.clearTimeout(recoveryTimer); disposeViewer(); window.EmberScene?.disposeAssets?.(); }
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { paused = true; clearTimer(); viewer?.cancelPlayback?.(); }
+    syncGladeMotes();
   });
 
   // A test hook (Playwright): read-only views of the page state.
@@ -6129,7 +6214,9 @@
     openBuilder: (opts, onSave) => { builderSaveCallback = typeof onSave === 'function' ? onSave : null; return openBuilder(opts); },
     portrait: (unit, extra) => portrait(unit, extra),
     themes: () => THEME_SWATCHES.filter(t => !t.id.startsWith('mausoleum')),
-    previewTheme: id => { if (id) viewer?.setBiome?.(id); },
+    previewTheme: id => { if (id && !isBattleBoardCovered()) viewer?.setBiome?.(id); },
+    setBoardCovered: covered => { storyLayerCovered = Boolean(covered); syncBoardSuspended(); },
+    availableStories: () => (Array.isArray(availableStories) ? [...availableStories] : null),
     csrfToken: () => state?.csrf_token || '',
     ensureSession: async () => { if (!state) state = await api('state'); return state; },
     openStartScreen: (step = 'mode') => {
@@ -6153,6 +6240,10 @@
     try {
       const data = await api('encounters');
       catalogue = Array.isArray(data.encounters) ? data.encounters : [];
+      if (Array.isArray(data.stories)) {
+        availableStories = [...data.stories];
+        window.FFStory?.refreshCards?.();
+      }
       practiceHeroes = Array.isArray(data.heroes) && data.heroes.length ? data.heroes : [
         { base_id: 'guy', name: 'Guy', class_label: 'Fighter', default_content: 'guy' },
         { base_id: 'elion', name: 'Elion', class_label: 'Cleric', default_content: 'elion' },
@@ -6189,12 +6280,6 @@
     }
     buildStartScreenCatalog();
     renderStartScreen();
-    const probe = document.createElement('canvas').getContext('webgl2');
-    if (!probe) {
-      sceneFailed('WebGL 2 is unavailable', { recoverable: false });
-    } else {
-      probe.getExtension('WEBGL_lose_context')?.loseContext();
-    }
     assetsReady = true;
     diceArena.redraw();
     if (!startupClosed) await request('state');

@@ -3004,7 +3004,21 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     requestRender();
   }
   let idleTimer = 0;
-  function requestRender() { if (!frame && !disposed && !unavailable && !document.hidden) frame = requestAnimationFrame(render); }
+  let suspended = false;
+  function setSuspended(flag) {
+    const next = Boolean(flag);
+    if (next === suspended) return;
+    suspended = next;
+    combatEffects.setHidden(document.hidden || suspended);
+    if (suspended) {
+      cancelAnimationFrame(frame); frame = 0;
+      clearTimeout(idleTimer); idleTimer = 0;
+      cancelPlayback();
+    } else if (!disposed && !unavailable && !document.hidden) {
+      requestRender();
+    }
+  }
+  function requestRender() { if (!frame && !disposed && !unavailable && !document.hidden && !suspended) frame = requestAnimationFrame(render); }
 
   function cancelPlayback() {
     const previous = playback; playback = null; track = null;
@@ -3281,7 +3295,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
 
   function render(now) {
     frame = 0;
-    if (disposed || unavailable) return;
+    if (disposed || unavailable || document.hidden || suspended) return;
     let animate = false;
     if (camTween && now < camTween.t0) {
       // A delayed leg: keep the start pose current (the player or a track may have moved it).
@@ -3550,8 +3564,8 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     requestRender();
   }
   function visibilityChanged() {
-    combatEffects.setHidden(document.hidden);
-    if (document.hidden) { cancelAnimationFrame(frame); frame = 0; cancelPlayback(); }
+    combatEffects.setHidden(document.hidden || suspended);
+    if (document.hidden || suspended) { cancelAnimationFrame(frame); frame = 0; clearTimeout(idleTimer); idleTimer = 0; cancelPlayback(); }
     else requestRender();
   }
 
@@ -3607,7 +3621,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     cancelPlayback, resetCamera, setCameraPreset, orbitBy, focusUnit,
     directTurn, setAutoCamera, setActionZoom, getDirectorState, setSafeArea,
     setTacticalPreview, clearHoverPreview, setBiome, getActiveTheme: () => activeThemeId,
-    setIdleLoop, setLabelMode,
+    setIdleLoop, setLabelMode, setSuspended,
     resize, dispose, getCameraState, getAssetState, getEffectState: combatEffects.getState,
     projectCell, projectUnit, renderer, canvas, scene, camera, controls,
   };

@@ -352,7 +352,9 @@
   function syncControls() {
     const button = $('sound-button');
     if (button) {
-      button.textContent = prefs.on ? '🔊' : '🔇';
+      const hudUse = button.querySelector?.('.hud-sound-svg-use');
+      if (hudUse) hudUse.setAttribute('href', prefs.on ? '#ico-sound-on' : '#ico-sound-off');
+      else button.textContent = prefs.on ? 'Sound on' : 'Sound off';
       button.classList.toggle('is-on', prefs.on);
       button.setAttribute('aria-pressed', String(prefs.on));
       button.setAttribute('aria-label', prefs.on ? 'Sound: on (open sound settings)' : 'Sound: off (open sound settings)');
