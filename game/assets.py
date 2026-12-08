@@ -20,7 +20,30 @@ PROP_FILES = ('props/sarcophagus.glb', 'props/brazier.glb', 'props/oak_tree.glb'
 TEXTURE_FILES = tuple(f'textures/mausoleum/{name}.webp' for name in (
     'floor_albedo', 'floor_normal', 'floor_orm', 'floor_slab_albedo', 'floor_slab_normal', 'floor_slab_orm',
     'wall_albedo', 'wall_normal', 'wall_orm', 'window_albedo'))
-PAGE_FILES = ('app.js', 'style.css', 'scene3d.js', 'story.js', 'sound.js', 'sandbox.js', 'licenses.html', 'third-party-licenses.txt')
+PAGE_FILES = ('app.js', 'style.css', 'sandbox.css', 'scene3d.js', 'story.js', 'sound.js', 'sandbox.js', 'licenses.html', 'third-party-licenses.txt')
+# UI paintings, miniature sprite atlases, and Sandbox ready-made worlds (served at /ui/...).
+UI_FILES = (
+    'ui/glade-full.webp',
+    'ui/glade-portrait.webp',
+    'ui/glade.webp',
+    'ui/cover-off-the-map.webp',
+    'ui/cover-unrung-bell.webp',
+    'ui/cover-unsung-wood.webp',
+    'ui/cover-tall-country.webp',
+    'ui/cover-her-own-colours.webp',
+    'ui/cover-twentyfive-words.webp',
+    'ui/busts.webp',
+    'ui/props.webp',
+    'ui/studio-bonewrights-pit.webp',
+    'ui/studio-brinewick-cisterns.webp',
+    'ui/studio-candlewake-chapel.webp',
+    'ui/studio-cinderlath-foundry.webp',
+    'ui/studio-duskquill-library.webp',
+    'ui/studio-kettlebrook-mill.webp',
+    'ui/studio-splitrib-ledges.webp',
+    'ui/studio-thornapple-orchard.webp',
+    'ui/maps.json',
+)
 # Every static file the public release may contain besides index.html (served at /).
 PUBLIC_FILES = PAGE_FILES + MODEL_FILES + PROP_FILES + TEXTURE_FILES
 

@@ -52,6 +52,7 @@ from game.assets import (
     STATIC,
     STORY_TYPES,
     TEXTURE_FILES,
+    UI_FILES,
     story_path,
     audio_path,
     AUDIO_TYPES,
@@ -191,7 +192,7 @@ def create_app():
         return send_from_directory(STATIC, name)
 
     app.add_url_rule('/', 'index', lambda: static_file('index.html'), methods=['GET'])
-    for name in PUBLIC_FILES:
+    for name in PUBLIC_FILES + UI_FILES:
         app.add_url_rule('/' + name, name, lambda name=name: static_file(name), methods=['GET'])
 
     @app.get('/story/<path:name>')

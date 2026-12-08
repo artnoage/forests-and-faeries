@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT.parent) not in sys.path:
     sys.path.insert(0, str(ROOT.parent))
 
-from game.assets import MODEL_FILES, PUBLIC_FILES, STATIC, STORY_ROOT, audio_files, story_files  # noqa: E402
+from game.assets import MODEL_FILES, PUBLIC_FILES, STATIC, STORY_ROOT, UI_FILES, audio_files, story_files  # noqa: E402
 from game.tools import asset_versions  # noqa: E402
 
 # Assembled from fragments so `scripts/check_exclusions.py` stays clean on git grep.
@@ -135,11 +135,11 @@ PLACEHOLDER_HASHES = frozenset({
 TEXT_SUFFIXES = ('.html', '.js', '.css', '.txt', '.json', '.mjs', '.vtt')
 INLINE_HTML = re.compile(r'\sstyle\s*=|<script(?![^>]*\ssrc=)[^>]*>\s*\S|\son[a-z]+\s*=\s*["\']', re.I)
 INLINE_JS = re.compile(r'\bstyle\s*=\s*\\?["\'`]|setAttribute\(\s*["\']style["\']', re.I)
-ASSET_REF = re.compile(r'\./(style\.css|scene3d\.js|story\.js|sound\.js|sandbox\.js|app\.js)\?v=[A-Za-z0-9]+')
+ASSET_REF = re.compile(r'\./(style\.css|sandbox\.css|scene3d\.js|story\.js|sound\.js|sandbox\.js|app\.js|ui/[a-z0-9_.-]+\.(?:webp|json))\?v=[A-Za-z0-9]+')
 
 
 def release_files():
-    return ['index.html', *PUBLIC_FILES, *story_files(), *audio_files()]
+    return ['index.html', *PUBLIC_FILES, *UI_FILES, *story_files(), *audio_files()]
 
 
 def source(name, static=STATIC, story_root=None):
@@ -197,7 +197,7 @@ def check(static=STATIC, story_root=None):
             problems.append(f'{name} mentions third-party placeholder pack')
         if name.endswith('.html') and INLINE_HTML.search(text):
             problems.append(f'{name} has an inline style, script or event handler')
-        if (name in ('app.js', 'sound.js') or name.startswith('story/') and name.endswith(('.js', '.mjs'))) and INLINE_JS.search(text):
+        if (name in ('app.js', 'sound.js', 'sandbox.js') or name.startswith('story/') and name.endswith(('.js', '.mjs'))) and INLINE_JS.search(text):
             problems.append(f'{name} builds inline style attributes')
     if 'audio/sound.json' not in release_files():
         problems.append('missing audio/sound.json (game sound manifest)')
@@ -211,6 +211,10 @@ def check(static=STATIC, story_root=None):
     present = sorted(p.name for p in (static / 'models').iterdir()) if (static / 'models').is_dir() else []
     if present != allowed_models:
         problems.append('models/ may only hold ' + ', '.join(allowed_models))
+    allowed_ui = sorted(name.split('/', 1)[1] for name in UI_FILES)
+    present_ui = sorted(p.name for p in (static / 'ui').iterdir()) if (static / 'ui').is_dir() else []
+    if present_ui != allowed_ui:
+        problems.append('ui/ may only hold ' + ', '.join(allowed_ui))
     return problems
 
 
