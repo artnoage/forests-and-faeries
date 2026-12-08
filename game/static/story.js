@@ -808,7 +808,7 @@
           <option value="tactical_preview"${ai === 'tactical_preview' ? ' selected' : ''}>AI: Hard</option>
         </select>
         <button type="button" class="button quiet" data-act="sound" aria-pressed="${soundOn}">${soundOn ? '🔊 Sound on' : '🔇 Sound off'}</button>
-        <button type="button" class="button quiet" data-act="exit">← Modes</button>
+        <button type="button" class="button quiet" data-act="exit">← Home</button>
       </div></header>`;
   }
 

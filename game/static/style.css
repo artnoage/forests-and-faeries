@@ -363,6 +363,7 @@ a:hover { color: var(--gold-bright); text-decoration: underline; }
 }
 .start-options {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 9px;
 }
@@ -667,7 +668,7 @@ a:hover { color: var(--gold-bright); text-decoration: underline; }
 /* CHRONICLE CARD (RESIZABLE & DESCRIPTIVE BATTLE LOG) */
 .chronicle-card {
   flex: none;
-  width: var(--log-w, 328px);
+  width: var(--log-w, 288px);
   height: var(--log-h, 252px);
   min-width: 240px;
   max-width: min(680px, calc(100vw - 24px));
@@ -1644,6 +1645,8 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
   .ability-card .action-icon { width: 15px; height: 15px; margin-bottom: 1px; }
   .level-row { grid-template-columns: 1fr; }
   .start-footer { flex-direction: column; align-items: stretch; }
+  .start-options { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .start-options .hud-select { width: 100%; min-width: 0; }
   .start-ctas { justify-content: stretch; }
   .start-ctas .button { flex: 1; }
 }
@@ -2065,6 +2068,19 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
   background: linear-gradient(180deg, rgba(217, 174, 102, 0.25), rgba(30, 28, 24, 0.95));
   color: var(--gold-bright);
   box-shadow: none;
+}
+.party-custom-group.built-in:not(.is-active) {
+  border-color: var(--border-subtle);
+}
+.party-level-select {
+  border: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0 6px;
+  background: #16181f;
+  color: var(--gold-bright);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 650;
 }
 .party-chip-tools {
   display: inline-flex;
@@ -3172,8 +3188,8 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
   gap: 1px;
   background: rgba(255, 255, 255, 0.08);
   user-select: none;
-  touch-action: none;
 }
+.sb-grid.touch-draws { touch-action: none; }
 .sb-cell {
   position: relative;
   width: 100%;
@@ -3272,6 +3288,9 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
   color: var(--gold-bright);
   font-weight: 700;
 }
+
+.sb-touch-bar { display: none; gap: 6px; padding: 6px 10px 0; }
+.sb-legend-touch { display: none; }
 
 /* Right Sidebar: Placed Roster, Saved Library & Play Controls */
 .sb-sidebar {
@@ -3432,10 +3451,29 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
     grid-template-columns: 1fr;
   }
   .pillar-card { min-height: 160px; }
+  /* One column: the map, the tools and the play panel scroll together inside the dialog. */
+  .sandbox-step { overflow-y: auto; }
   .sb-workspace {
-    grid-template-columns: 1fr;
-    overflow-y: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    flex: none;
+    overflow: visible;
   }
-  .sb-palette { max-height: 280px; }
-  .sb-canvas-col { min-height: 320px; }
+  .sb-canvas-col { order: -1; }
+  .sb-grid-scroll { max-height: 46vh; }
+  .sb-palette-body { max-height: 32vh; }
+  .sb-sidebar, .sb-saved-list { overflow: visible; }
+  .sb-touch-bar { display: flex; }
+}
+@media (max-width: 640px) {
+  .start-modal.is-sandbox { height: calc(100vh - 12px); height: calc(100dvh - 12px); max-height: none; padding: 10px; }
+  .start-modal.is-sandbox .start-subtitle { display: none; }
+  .sb-grid { grid-template-columns: repeat(var(--sb-cols, 14), 34px); grid-template-rows: repeat(var(--sb-rows, 10), 34px); }
+}
+@media (pointer: coarse) {
+  .sb-touch-bar { display: flex; }
+  .sb-legend-mouse, .sb-hover-coord { display: none; }
+  .sb-legend-touch { display: inline; }
+  .sb-tool-btn, .sb-tab, .sb-cat-pill, .sb-lv-select { min-height: 40px; }
+  .sb-cat-pill { padding: 2px 12px; }
 }

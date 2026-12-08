@@ -28,7 +28,7 @@ MAX_CREATURES = catalogue.MAX_CREATURES
 MAX_PROPS = 48
 MAX_CHASM = 96
 
-NAME_RE = re.compile(r"^[A-Za-z0-9 '\-\.,!?:()]{1,48}$")
+MAX_NAME = 48
 UNIT_NAME_RE = re.compile(r"^[A-Za-z0-9 '\-\.,]{1,32}$")
 
 PUBLIC_THEMES = (
@@ -377,7 +377,8 @@ def build_sandbox_level(spec: Any, *, include_private: bool = False) -> catalogu
 
     raw_name = spec.get('name', 'Custom Battlefield')
     name = raw_name.strip() if isinstance(raw_name, str) else ''
-    if not name or not NAME_RE.match(name):
+    # Any script; isprintable() refuses control, invisible and bidirectional characters.
+    if not 1 <= len(name) <= MAX_NAME or not name.isprintable():
         err('name', 'Map name must be 1–48 printable characters.')
         name = 'Custom Battlefield'
 
@@ -426,6 +427,7 @@ def build_sandbox_level(spec: Any, *, include_private: bool = False) -> catalogu
                 err('scene', f'At most {MAX_PROPS} props allowed.')
             else:
                 clean_props = []
+                covered: set[tuple[int, int]] = set()
                 for idx, prop in enumerate(raw_props):
                     if not isinstance(prop, dict):
                         err('scene', f'Prop #{idx + 1} must be an object.')
@@ -449,6 +451,14 @@ def build_sandbox_level(spec: Any, *, include_private: bool = False) -> catalogu
                     if not (0 <= px and 0 <= py and px + pw <= width and py + pd <= height):
                         err('scene', f'Prop {kind} at ({px}, {py}) is outside the map.')
                         continue
+                    cells = {(x, y) for x in range(px, px + pw) for y in range(py, py + pd)}
+                    if cells & covered:
+                        err('scene', f'Prop {kind} at ({px}, {py}) overlaps another prop.')
+                        continue
+                    if kind == 'rug' and any(rows[y][x] not in '.dD' for x, y in cells):
+                        err('scene', f'Prop {kind} at ({px}, {py}) needs open floor.')
+                        continue
+                    covered |= cells
                     entry: dict[str, Any] = {'kind': kind, 'x': px, 'y': py}
                     if pw != 1:
                         entry['width'] = pw

@@ -31,7 +31,7 @@
     { id: 'H', label: 'Stone Wall', short: 'Wall', kind: 'tile', desc: 'Solid wall blocking sight and movement' },
     { id: 'T', label: 'Forest Tree', short: 'Tree', kind: 'tile', desc: 'Blocking tree trunk with 3D oak canopy' },
     { id: 'chasm', label: 'Chasm', short: 'Chasm', kind: 'chasm', desc: 'Impassable abyss (renders as open drop)' },
-    { id: 'erase', label: 'Eraser', short: 'Erase', kind: 'erase', desc: 'Remove unit, prop, or clear wall to floor (or right-click)' },
+    { id: 'erase', label: 'Eraser', short: 'Erase', kind: 'erase', desc: 'Remove unit, prop, or clear wall to floor' },
   ];
 
   let catalog = null;
@@ -56,10 +56,64 @@
   let activeBrush = { type: 'tile', id: 'H' }; // {type: 'tile'|'chasm'|'erase'|'prop'|'hero'|'custom_hero'|'monster', id, ...}
   let painting = false;
   let paintButton = 0;
+  let touchDraws = false;      // on a touch screen a drag scrolls the map until the player switches it
+  let lastBrush = null;        // the brush to go back to when the touch Eraser is switched off
   let hoverCell = null;        // {x, y}
   let highlightCell = null;    // {x, y}
   let monsterControl = 'ai';
   let monsterAi = 'tactical';
+
+  // --- Map files -------------------------------------------------------------
+  // The server takes printable characters in a name: no control, invisible or line characters.
+  const cleanName = name => [...String(name ?? '').replace(/[\p{C}\p{Z}]+/gu, ' ').trim()].slice(0, 48).join('').trim();
+
+  // A saved or imported map, rebuilt from checked values only; throws when it is not a usable map.
+  function readMap(raw) {
+    const bad = what => { throw new Error(`This map file cannot be used: ${what}.`); };
+    const list = (value, what, max) => {
+      if (value === undefined || value === null) return [];
+      if (!Array.isArray(value) || value.length > max) bad(`${what} is not a list of at most ${max}`);
+      return value;
+    };
+    const rows = raw?.rows;
+    if (!Array.isArray(rows) || rows.length < 6 || rows.length > 20) bad('it needs 6 to 20 rows');
+    const w = typeof rows[0] === 'string' ? rows[0].length : 0, h = rows.length;
+    if (w < 6 || w > 24 || rows.some(r => typeof r !== 'string' || r.length !== w || /[^.dDHT]/.test(r))) {
+      bad('every row needs the same 6 to 24 known squares');
+    }
+    const inside = (x, y) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < w && y < h;
+    const placed = (u, key, what) => {
+      if (!u || typeof u[key] !== 'string' || !inside(u.x, u.y)) bad(`a ${what} has no valid square`);
+      return { [key]: u[key], x: u.x, y: u.y };
+    };
+    const scene = raw.scene && typeof raw.scene === 'object' ? raw.scene : {};
+    const height = Number(scene.wall_height);
+    return {
+      name: cleanName(raw.name) || 'Custom Battlefield',
+      theme: (window.FFGame?.themes?.() || []).some(t => t.id === raw.theme) ? raw.theme : 'ossuary',
+      rows: [...rows],
+      scene: {
+        wall_height: height >= 0.5 && height <= 2.5 ? height : 1.15,
+        props: list(scene.props, 'props', 48).map(p => {
+          const prop = placed(p, 'kind', 'prop');
+          for (const k of ['width', 'depth']) if (Number.isInteger(p[k]) && p[k] >= 1 && p[k] <= 3) prop[k] = p[k];
+          if (typeof p.height === 'number') prop.height = p.height;
+          if (['n', 's', 'e', 'w'].includes(p.facing)) prop.facing = p.facing;
+          return prop;
+        }),
+        chasm: list(scene.chasm, 'chasm', 96).map(c => {
+          if (!Array.isArray(c) || !inside(c[0], c[1])) bad('a chasm square is outside the map');
+          return [c[0], c[1]];
+        }),
+      },
+      heroes: list(raw.heroes, 'heroes', 6).map(u => {
+        const hero = placed(u, 'id', 'hero');
+        if (u.recipe && typeof u.recipe === 'object' && !Array.isArray(u.recipe)) hero.recipe = clone(u.recipe);
+        return hero;
+      }),
+      monsters: list(raw.monsters, 'monsters', 24).map(u => placed(u, 'content', 'monster')),
+    };
+  }
 
   // --- Storage ---------------------------------------------------------------
   function loadSavedMaps() {
@@ -68,9 +122,13 @@
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.maps)) return [];
-      return parsed.maps
-        .filter(m => m && typeof m.id === 'string' && Array.isArray(m.rows) && m.rows.length >= 6)
-        .slice(0, MAX_SAVED_MAPS);
+      return parsed.maps.flatMap(m => {
+        try {
+          return typeof m?.id === 'string' ? [{ ...readMap(m), id: m.id, updatedAt: Number(m.updatedAt) || 0 }] : [];
+        } catch {
+          return []; // one damaged map must not take the editor down
+        }
+      }).slice(0, MAX_SAVED_MAPS);
     } catch {
       return [];
     }
@@ -180,6 +238,14 @@
     });
   }
 
+  // One undo step for a whole click or drag, taken just before its first change.
+  let strokeSaved = false;
+  function saveStroke() {
+    if (strokeSaved) return;
+    pushUndo();
+    strokeSaved = true;
+  }
+
   function pushUndo() {
     if (!map) return;
     undoStack.push(clone(map));
@@ -281,13 +347,14 @@
     pushUndo();
     const w = mapWidth(), h = mapHeight();
     const borderChar = map.theme === 'woodland' ? 'T' : 'H';
-    for (let x = 0; x < w; x++) {
-      setCellChar(x, 0, borderChar); removeUnitsOn(x, 0);
-      setCellChar(x, h - 1, borderChar); removeUnitsOn(x, h - 1);
-    }
     for (let y = 0; y < h; y++) {
-      setCellChar(0, y, borderChar); removeUnitsOn(0, y);
-      setCellChar(w - 1, y, borderChar); removeUnitsOn(w - 1, y);
+      for (let x = 0; x < w; x++) {
+        if (x && y && x < w - 1 && y < h - 1) continue;
+        setCellChar(x, y, borderChar);
+        removeUnitsOn(x, y);
+        removeChasmAt(x, y);
+        if (propAt(x, y)?.kind === 'rug') removePropAt(x, y);
+      }
     }
     renderAll();
   }
@@ -338,7 +405,7 @@
     if (!map) return { ok: false, issues: ['Loading…'] };
     const issues = [];
     const name = String(map.name || '').trim();
-    if (!name || name.length > 48) issues.push('Enter a map name (1–48 chars).');
+    if (!cleanName(name)) issues.push('Enter a map name (1–48 chars).');
     const conn = isFloorConnected(map.rows);
     if (conn.count < 2) issues.push('Paint at least 2 open floor squares.');
     else if (!conn.ok) issues.push('Floor areas are disconnected — open a path between rooms.');
@@ -374,7 +441,7 @@
       }
     }
     return {
-      name: String(map.name || 'Custom Battlefield').trim() || 'Custom Battlefield',
+      name: cleanName(map.name) || 'Custom Battlefield',
       theme: map.theme || 'ossuary',
       rows: [...map.rows],
       scene: {
@@ -408,18 +475,18 @@
       const hHere = heroAt(x, y);
       const mHere = monsterCovering(x, y);
       if (hHere || mHere) {
-        if (!isDrag) pushUndo();
+        saveStroke();
         removeUnitsOn(x, y);
         return true;
       }
       if (propAt(x, y) || isChasm(x, y)) {
-        if (!isDrag) pushUndo();
+        saveStroke();
         removePropAt(x, y);
         removeChasmAt(x, y);
         return true;
       }
       if (cellAt(x, y) !== '.') {
-        if (!isDrag) pushUndo();
+        saveStroke();
         setCellChar(x, y, '.');
         return true;
       }
@@ -431,11 +498,12 @@
       const cur = cellAt(x, y);
       const wasChasm = isChasm(x, y);
       if (cur === ch && !wasChasm) return false;
-      if (!isDrag) pushUndo();
+      saveStroke();
       setCellChar(x, y, ch);
       removeChasmAt(x, y);
       if (ch === 'H' || ch === 'T') {
         removeUnitsOn(x, y);
+        if (propAt(x, y)?.kind === 'rug') removePropAt(x, y);
       } else {
         // Wall-only props cannot stay on floor
         const p = propAt(x, y);
@@ -446,7 +514,7 @@
 
     if (brush.type === 'chasm') {
       if (cellAt(x, y) === 'H' && isChasm(x, y)) return false;
-      if (!isDrag) pushUndo();
+      saveStroke();
       setCellChar(x, y, 'H');
       removeUnitsOn(x, y);
       removePropAt(x, y);
@@ -462,7 +530,7 @@
       if (!pInfo) return false;
       const existing = propAt(x, y);
       if (existing && existing.kind === brush.id) {
-        pushUndo();
+        saveStroke();
         removePropAt(x, y);
         return true;
       }
@@ -470,7 +538,7 @@
         launchError = 'Maximum 48 props per map reached.';
         return false;
       }
-      pushUndo();
+      saveStroke();
       removePropAt(x, y);
       if (pInfo.surface === 'wall') {
         setCellChar(x, y, 'H');
@@ -493,7 +561,7 @@
         return false;
       }
       if (monsterCovering(x, y)) {
-        launchError = 'That square is occupied by a monster (right-click to remove it).';
+        launchError = 'That square is occupied by a monster (remove it with the Eraser).';
         return false;
       }
       const existingHero = heroAt(x, y);
@@ -521,7 +589,7 @@
         launchError = 'Maximum 24 total creatures reached.';
         return false;
       }
-      pushUndo();
+      saveStroke();
       const entry = brush.type === 'custom_hero'
         ? { id: tokenId, x, y, recipe: clone(savedHeroById(brush.id)?.recipe || null) }
         : { id: tokenId, x, y };
@@ -543,7 +611,7 @@
           : 'Monsters must be placed on an empty open floor square.';
         return false;
       }
-      pushUndo();
+      saveStroke();
       map.monsters.push({ content: brush.id, x, y });
       return true;
     }
@@ -573,8 +641,8 @@
   function saveCurrentMap({ asCopy = false } = {}) {
     if (!map) return;
     snapshotHeroRecipes();
-    const cleanName = String(map.name || 'Custom Battlefield').trim().slice(0, 48) || 'Custom Battlefield';
-    map.name = cleanName;
+    const mapName = cleanName(map.name) || 'Custom Battlefield';
+    map.name = mapName;
     const now = Date.now();
     if (!asCopy && activeMapId) {
       const idx = savedMaps.findIndex(m => m.id === activeMapId);
@@ -593,7 +661,7 @@
       return;
     }
     const id = `m_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-    const entryName = asCopy ? `${cleanName} (Copy)`.slice(0, 48) : cleanName;
+    const entryName = asCopy ? `${mapName.slice(0, 41)} (Copy)` : mapName;
     map.name = entryName;
     savedMaps.unshift({ ...clone(map), id, updatedAt: now });
     activeMapId = id;
@@ -657,34 +725,17 @@
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result || ''));
-        if (!parsed || !Array.isArray(parsed.rows) || parsed.rows.length < 6) {
-          launchError = 'Invalid map JSON file.';
-          renderValidation();
-          return;
-        }
-        undoStack = [];
-        redoStack = [];
-        map = {
-          name: String(parsed.name || 'Imported Map').slice(0, 48),
-          theme: parsed.theme || 'ossuary',
-          rows: parsed.rows.map(String),
-          scene: {
-            wall_height: parsed.scene?.wall_height ?? 1.15,
-            props: Array.isArray(parsed.scene?.props) ? clone(parsed.scene.props) : [],
-            chasm: Array.isArray(parsed.scene?.chasm) ? clone(parsed.scene.chasm) : [],
-          },
-          heroes: Array.isArray(parsed.heroes) ? clone(parsed.heroes) : [],
-          monsters: Array.isArray(parsed.monsters) ? clone(parsed.monsters) : [],
-        };
+        const imported = readMap(JSON.parse(String(reader.result || '')));
+        pushUndo();
+        map = imported;
         activeMapId = null;
         dirty = true;
         launchError = '';
         window.FFGame?.previewTheme?.(map.theme);
         renderAll();
         flashToast('Imported ✓');
-      } catch {
-        launchError = 'Could not read that JSON file.';
+      } catch (err) {
+        launchError = err instanceof SyntaxError ? 'That file is not a map file.' : err.message;
         renderValidation();
       }
     };
@@ -815,9 +866,15 @@
               <div class="sb-grid" id="sb-grid" role="grid" aria-label="Sandbox map grid"></div>
             </div>
           </div>
+          <div class="sb-touch-bar">
+            <button type="button" class="mini-action-btn" id="sb-drag-btn" aria-pressed="false"></button>
+            <button type="button" class="mini-action-btn" id="sb-erase-btn" aria-pressed="false">Eraser</button>
+            <button type="button" class="mini-action-btn" id="sb-undo-touch-btn">↶ Undo</button>
+          </div>
           <div class="sb-legend">
-            <span><strong>Left-click / drag:</strong> paint or place</span>
-            <span><strong>Right-click:</strong> erase unit, prop, or wall</span>
+            <span class="sb-legend-mouse"><strong>Left-click / drag:</strong> paint or place</span>
+            <span class="sb-legend-mouse"><strong>Right-click:</strong> erase unit, prop, or wall</span>
+            <span class="sb-legend-touch">Pick a tool below, then tap a square.</span>
             <span id="sb-hover-coord" class="sb-hover-coord">Hover a square</span>
           </div>
         </div>
@@ -876,6 +933,7 @@
     const redoBtn = $('sb-redo-btn');
     if (undoBtn) undoBtn.disabled = undoStack.length === 0;
     if (redoBtn) redoBtn.disabled = redoStack.length === 0;
+    if ($('sb-undo-touch-btn')) $('sb-undo-touch-btn').disabled = undoStack.length === 0;
   }
 
   function renderToolbarValues() {
@@ -916,9 +974,22 @@
     return '';
   }
 
+  function renderTouchBar() {
+    const drag = $('sb-drag-btn'), erase = $('sb-erase-btn');
+    if (!drag || !erase) return;
+    drag.textContent = touchDraws ? 'Dragging draws' : 'Dragging moves the map';
+    drag.setAttribute('aria-pressed', String(touchDraws));
+    drag.classList.toggle('gold-accent', touchDraws);
+    $('sb-grid').classList.toggle('touch-draws', touchDraws);
+    const erasing = activeBrush.type === 'erase';
+    erase.setAttribute('aria-pressed', String(erasing));
+    erase.classList.toggle('gold-accent', erasing);
+  }
+
   function renderPalette() {
     const root = $('sandbox-step');
     if (!root) return;
+    renderTouchBar();
     for (const tab of root.querySelectorAll('[data-sb-tab]')) {
       const on = tab.dataset.sbTab === paletteTab;
       tab.classList.toggle('is-active', on);
@@ -1159,7 +1230,7 @@
     }
     const heroRows = map.heroes.map((h, i) => {
       const hd = heroDisplayForEntry(h);
-      return `<div class="sb-placed-row is-hero" data-sb-focus-x="${h.x}" data-sb-focus-y="${h.y}">
+      return `<div class="sb-placed-row is-hero" data-sb-focus-x="${escape(h.x)}" data-sb-focus-y="${escape(h.y)}">
         <span class="sb-placed-name">${escape(hd.name)} <small>${escape(hd.sub)}</small></span>
         <span class="sb-placed-coord">${escape(cellLabel(h.x, h.y))}</span>
         <button type="button" class="party-tool-btn danger" data-sb-rm-hero="${i}" aria-label="Remove ${escape(hd.name)}">×</button>
@@ -1167,7 +1238,7 @@
     });
     const monRows = map.monsters.map((m, i) => {
       const mi = monsterInfo(m.content);
-      return `<div class="sb-placed-row is-monster" data-sb-focus-x="${m.x}" data-sb-focus-y="${m.y}">
+      return `<div class="sb-placed-row is-monster" data-sb-focus-x="${escape(m.x)}" data-sb-focus-y="${escape(m.y)}">
         <span class="sb-placed-name">${escape(mi?.name || m.content)}${mi?.token_size > 1 ? ' <small>2×2</small>' : ''}</span>
         <span class="sb-placed-coord">${escape(cellLabel(m.x, m.y))}</span>
         <button type="button" class="party-tool-btn danger" data-sb-rm-mon="${i}" aria-label="Remove ${escape(mi?.name || m.content)}">×</button>
@@ -1417,46 +1488,63 @@
     // Map grid painting
     const grid = $('sb-grid');
     grid?.addEventListener('contextmenu', e => e.preventDefault());
-    grid?.addEventListener('pointerdown', e => {
-      const cell = e.target.closest('.sb-cell');
-      if (!cell) return;
-      e.preventDefault();
-      const x = Number(cell.dataset.x), y = Number(cell.dataset.y);
-      painting = true;
-      paintButton = e.button;
-      const forceErase = e.button === 2;
-      if (applyBrush(x, y, { isDrag: false, forceErase })) {
+    // After the grid is redrawn the event target may be gone, so cells come from the position.
+    const cellUnder = e => {
+      const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#sb-grid .sb-cell');
+      return cell ? { x: Number(cell.dataset.x), y: Number(cell.dataset.y) } : null;
+    };
+    const paintAt = (at, isDrag) => {
+      if (applyBrush(at.x, at.y, { isDrag, forceErase: paintButton === 2 })) {
         renderGrid();
         renderRoster();
-        renderPalette();
+        if (!isDrag) renderPalette();
         renderTopStatus();
       }
       renderValidation();
+    };
+    let pointerType = 'mouse'; // some browsers leave it out of click events
+    const scrollsMap = () => pointerType === 'touch' && !touchDraws;
+    grid?.addEventListener('pointerdown', e => {
+      pointerType = e.pointerType;
+      const at = cellUnder(e);
+      if (!at || scrollsMap()) return;
+      e.preventDefault();
+      grid.setPointerCapture?.(e.pointerId);
+      painting = true;
+      strokeSaved = false;
+      paintButton = e.button;
+      hoverCell = at;
+      paintAt(at, false);
+    });
+    grid?.addEventListener('click', e => {
+      // A tap while dragging scrolls the map; other clicks were handled on pointerdown.
+      const at = scrollsMap() && cellUnder(e);
+      if (!at) return;
+      strokeSaved = false;
+      paintButton = 0;
+      hoverCell = at;
+      paintAt(at, false);
     });
     grid?.addEventListener('pointermove', e => {
-      const cell = e.target.closest('.sb-cell');
-      if (!cell) return;
-      const x = Number(cell.dataset.x), y = Number(cell.dataset.y);
-      if (!hoverCell || hoverCell.x !== x || hoverCell.y !== y) {
-        hoverCell = { x, y };
-        if (painting) {
-          const forceErase = paintButton === 2;
-          if (applyBrush(x, y, { isDrag: true, forceErase })) {
-            renderGrid();
-            renderRoster();
-            renderTopStatus();
-            renderValidation();
-            return;
-          }
-        }
-        updateHoverPreview();
-      }
+      const at = cellUnder(e);
+      if (!at || (e.pointerType === 'touch' && !touchDraws) || (hoverCell && hoverCell.x === at.x && hoverCell.y === at.y)) return;
+      hoverCell = at;
+      if (painting) paintAt(at, true);
+      updateHoverPreview();
     });
     grid?.addEventListener('pointerleave', () => {
       hoverCell = null;
       updateHoverPreview();
     });
     window.addEventListener('pointerup', () => { painting = false; });
+    window.addEventListener('pointercancel', () => { painting = false; });
+    $('sb-drag-btn')?.addEventListener('click', () => { touchDraws = !touchDraws; renderTouchBar(); });
+    $('sb-erase-btn')?.addEventListener('click', () => {
+      if (activeBrush.type === 'erase') activeBrush = lastBrush || { type: 'tile', id: 'H' };
+      else { lastBrush = activeBrush; activeBrush = { type: 'erase' }; }
+      renderPalette();
+    });
+    $('sb-undo-touch-btn')?.addEventListener('click', () => doUndo());
 
     // Roster list actions
     $('sb-roster-list')?.addEventListener('click', e => {
@@ -1579,5 +1667,10 @@
     getSavedMaps: () => clone(savedMaps),
     saveCurrentMap,
     playCurrentMap,
+    _helpers: {
+      readMap, cleanName, fillBorderWalls, doUndo,
+      setMap: raw => { map = readMap(raw); undoStack = []; },
+      stroke: (brush, cells) => { activeBrush = brush; strokeSaved = false; cells.forEach(([x, y], i) => applyBrush(x, y, { isDrag: i > 0 })); },
+    },
   };
 })();

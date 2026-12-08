@@ -259,3 +259,70 @@ def test_max_size_sandbox_payload_fits_within_server_body_limit(ff_app):
     resp = post(client, '/api/sandbox/play', state, body)
     assert resp.status_code == 200, resp.get_json()
     assert len(resp.get_json()['units']) == 24
+
+
+def small_map(**changes):
+    return {
+        'name': 'Small Room', 'theme': 'ossuary',
+        'rows': ['HHHHHHHH', 'H......H', 'H......H', 'H......H', 'H......H', 'HHHHHHHH'],
+        'scene': {'wall_height': 1.1, 'props': [], 'chasm': []},
+        'heroes': [{'id': 'guy', 'x': 1, 'y': 2}], 'custom_heroes': [],
+        'monsters': [{'content': 'skeleton', 'x': 5, 'y': 2}],
+    } | changes
+
+
+def test_sandbox_level_is_built_outside_the_store_lock(ff_app, monkeypatch):
+    import threading
+    client, other = ff_app.test_client(), ff_app.test_client()
+    state = client.get('/api/state').get_json()
+    build, replies = sandbox.build_sandbox_level, []
+
+    def slow_build(*args, **kwargs):
+        # Another player's request must get through while this map is being built.
+        thread = threading.Thread(target=lambda: replies.append(other.get('/api/state').status_code), daemon=True)
+        thread.start()
+        thread.join(10)
+        return build(*args, **kwargs)
+
+    monkeypatch.setattr(sandbox, 'build_sandbox_level', slow_build)
+    played = post(client, '/api/sandbox/play', state, {'map': small_map()})
+    assert replies == [200] and played.status_code == 200
+    assert client.get('/api/state').get_json()['revision'] == played.get_json()['revision']
+
+
+def test_sandbox_play_does_not_overwrite_a_game_that_moved_on(ff_app, monkeypatch):
+    client = ff_app.test_client()
+    state = client.get('/api/state').get_json()
+    build = sandbox.build_sandbox_level
+
+    def racing_build(*args, **kwargs):
+        monkeypatch.setattr(sandbox, 'build_sandbox_level', build)
+        assert post(client, '/api/sandbox/play', state, {'map': small_map(name='First')}).status_code == 200
+        return build(*args, **kwargs)
+
+    monkeypatch.setattr(sandbox, 'build_sandbox_level', racing_build)
+    late = post(client, '/api/sandbox/play', state, {'map': small_map(name='Second')})
+    assert late.status_code == 409 and late.get_json()['code'] == 'stale'
+    assert 'First' in json.dumps(client.get('/api/state').get_json())
+
+
+@pytest.mark.parametrize('name,ok', [
+    ("Vaio\u2019s Höhle", True), ('Σπηλιά', True), ('Hall #2 & more', True),
+    ('', False), ('x' * 49, False), ('a\u202eb', False), ('a\u200bb', False), ('a\nb', False),
+])
+def test_sandbox_map_names_accept_any_script(name, ok):
+    if ok:
+        sandbox.build_sandbox_level(small_map(name=name))
+    else:
+        with pytest.raises(sandbox.SandboxError):
+            sandbox.build_sandbox_level(small_map(name=name))
+
+
+def test_sandbox_refuses_overlapping_props_and_rugs_on_walls():
+    def build(*props):
+        return sandbox.build_sandbox_level(small_map(scene={'wall_height': 1.1, 'props': list(props), 'chasm': []}))
+    rug = {'kind': 'rug', 'x': 2, 'y': 3, 'width': 2, 'depth': 2}
+    build(rug)
+    for props in ([rug, {'kind': 'rug', 'x': 3, 'y': 3, 'width': 2, 'depth': 2}], [dict(rug, x=6)]):
+        with pytest.raises(sandbox.SandboxError):
+            build(*props)
