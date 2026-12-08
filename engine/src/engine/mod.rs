@@ -46,5 +46,5 @@ mod tests;
 
 pub use actions::{Act, WeaponKind};
 pub use combat::apply_gwf;
-pub use interrupts::{Continuation, ContinuationStack, InterruptedMove, SpellCastReaction};
+pub use interrupts::InterruptedMove;
 pub use state::{team_name, CharmEntry, Fight, HitState, Memory, Notes, St, StatusList, Unit, UnitCells};

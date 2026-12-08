@@ -298,8 +298,6 @@ pub enum PendingWindowKind {
     /// Rule 37: a free choice inside the player's own spell (Repelling Blast, a redirected beam).
     /// Always answered by replaying the action from its checkpoint.
     SpellFeature,
-    /// Step 4B Counterspell reaction slot (consolidated in `engine/interrupts.rs`).
-    SpellCastReaction(crate::engine::SpellCastReaction),
 }
 
 /// Unified serial decision/reaction handoff state.

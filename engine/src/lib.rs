@@ -9,7 +9,6 @@
 
 pub mod ai;
 pub mod allocation;
-pub mod api;
 #[cfg(feature = "parallel")]
 pub mod balance;
 pub mod barbarian;
@@ -39,7 +38,6 @@ pub mod rule37;
 #[cfg(test)]
 mod rule37_srd_tests;
 pub mod steed;
-pub mod steps;
 pub mod present;
 pub mod present_text;
 pub mod replay;

@@ -257,8 +257,6 @@ pub enum ObjKind {
 pub struct EffObj {
     pub ident: Ident,
     pub spell: SpellId,
-    /// Cast spell level (used by SRD 5.2.1 `Dispel Magic` auto-dispel vs ability check).
-    pub spell_level: u8,
     pub kind: ObjKind,
     pub source: usize,
     /// `effect.action.target` of a `Spell` object (in target order).
@@ -290,130 +288,7 @@ impl UnitFlags {
     }
 }
 
-/// Key identifying one entry in the unified `ActiveEffect` view.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ActiveEffectKey {
-    Status(St),
-    Effect(EffKey),
-    Named(&'static str),
-}
-
-/// Classification of an active effect (separates magical spells from non-magical
-/// conditions, class features, and monster traits for `Dispel Magic` & UI).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EffectCategory {
-    Condition,
-    MagicalSpell {
-        spell: SpellId,
-        spell_level: u8,
-        concentration: bool,
-    },
-    ClassFeature,
-    MonsterTrait,
-}
-
-/// Unified descriptor across conditions, `EffObj` entries, and non-concentration buffs.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ActiveEffect {
-    pub obj: Option<u32>,
-    pub key: ActiveEffectKey,
-    pub source: Option<usize>,
-    pub target: usize,
-    pub category: EffectCategory,
-    pub expires_at: Option<i32>,
-    pub dispellable: bool,
-}
-
-/// Phase 3b: Typed handle identifying one caster's active Concentration effect.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct CastOwner {
-    pub caster: usize,
-    pub obj: u32,
-    pub spell: SpellId,
-    pub spell_level: u8,
-}
-
-/// Phase 3b: Active persistent area-of-effect spell zone family.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ZoneKind {
-    Entangle,
-    FogCloud,
-    SpikeGrowth,
-    Silence,
-}
-
-/// Phase 3b: Typed handle identifying one active spell zone across the battlefield.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ZoneOwner {
-    pub caster: usize,
-    pub obj: Option<u32>,
-    pub kind: ZoneKind,
-    pub squares: Vec<Pos>,
-    pub expires_at: Option<i32>,
-}
-
-/// Phase 3b: Typed handle identifying an active Spiritual Weapon force.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ForceOwner {
-    pub caster: usize,
-    pub obj: u32,
-    pub pos: Pos,
-    pub level: i32,
-    pub expires_at: i32,
-}
-
 impl EffObj {
-    /// True if this object represents a magical spell (eligible for `Dispel Magic`),
-    /// as opposed to a non-magical class feature (Bardic Inspiration) or monster trait
-    /// (Luring Song, Vanish, Steam Breath SpeedPenalty).
-    pub fn is_magical_spell(&self) -> bool {
-        !matches!(
-            self.kind,
-            ObjKind::BardicInspiration { .. }
-                | ObjKind::LuringSong { .. }
-                | ObjKind::Vanish
-                | ObjKind::SpeedPenalty { .. }
-                | ObjKind::HeldSpell { .. }
-        )
-    }
-
-    /// True if this object is a Concentration effect.
-    pub fn is_concentration_kind(&self) -> bool {
-        match self.kind {
-            ObjKind::Spell => matches!(
-                self.spell,
-                SpellId::Bless
-                    | SpellId::ShieldOfFaith
-                    | SpellId::ProtectionFromEvilAndGood
-                    | SpellId::HoldPerson
-                    | SpellId::Sleep
-                    | SpellId::CallLightning
-                    | SpellId::FogCloud
-                    | SpellId::ShiningSmite
-                    | SpellId::MagicWeapon
-                    | SpellId::PassWithoutTrace
-            ),
-            ObjKind::Breath { .. }
-            | ObjKind::Blur
-            | ObjKind::Invisibility
-            | ObjKind::Vanish
-            | ObjKind::LuringSong { .. }
-            | ObjKind::Entangle { .. }
-            | ObjKind::FaerieFire
-            | ObjKind::Hex { .. }
-            | ObjKind::BeaconOfHope
-            | ObjKind::ProtectionFromEnergy { .. }
-            | ObjKind::HypnoticPattern
-            | ObjKind::HeldSpell { .. }
-            | ObjKind::Heroism { .. }
-            | ObjKind::HuntersMark { .. }
-            | ObjKind::EnsnaringStrike { .. }
-            | ObjKind::SpikeGrowth { .. }
-            | ObjKind::SilenceZone { .. } => true,
-            _ => false,
-        }
-    }
-
     /// Human-readable label override for non-spell concentration effects (e.g. Luring Song, Vanish).
     pub fn conc_label(&self) -> Option<&'static str> {
         match self.kind {
@@ -451,17 +326,8 @@ impl Fight {
     pub fn new_obj(&mut self, spell: SpellId, kind: ObjKind, source: usize, targets: Vec<usize>, unique: bool) -> u32 {
         let id = self.objs.len() as u32;
         let ident = if unique { Ident::Unique(id) } else { Ident::Spell(spell) };
-        let spell_level = spell.level().max(0) as u8;
-        self.objs.push(EffObj { ident, spell, spell_level, kind, source, targets, ended: false });
+        self.objs.push(EffObj { ident, spell, kind, source, targets, ended: false });
         id
-    }
-
-    /// Override cast spell level on an `EffObj` (e.g. upcast `Aid`, `Bless`, `Hold Person`).
-    #[inline]
-    pub fn set_obj_spell_level(&mut self, obj: u32, level: i32) {
-        if let Some(o) = self.objs.get_mut(obj as usize) {
-            o.spell_level = level.max(0) as u8;
-        }
     }
 
     /// `Entity.has_effect(key)` with O(1) `effect_mask` fast-path.
@@ -1137,422 +1003,6 @@ impl Fight {
         out
     }
 
-    /// Unified Phase 3a snapshot of every active condition, `EffObj` entry, and
-    /// non-`EffObj` buff/debuff on unit `u` in deterministic order.
-    pub fn active_effects_on(&self, u: usize) -> Vec<ActiveEffect> {
-        let unit = &self.units[u];
-        let mut out = Vec::new();
-
-        // 1. Conditions (`Unit::statuses`, in exact insertion order).
-        for &st in &unit.statuses {
-            out.push(ActiveEffect {
-                obj: None,
-                key: ActiveEffectKey::Status(st),
-                source: None,
-                target: u,
-                category: EffectCategory::Condition,
-                expires_at: None,
-                dispellable: false,
-            });
-        }
-
-        // 2. Registered `EffObj` effects (in exact `unit.effects` key & entry order).
-        for (key, list) in &unit.effects {
-            for e in list {
-                if !self.entry_active(e.exp) {
-                    continue;
-                }
-                let Some(o) = self.objs.get(e.obj as usize) else { continue };
-                if o.ended {
-                    continue;
-                }
-                let is_spell = o.is_magical_spell();
-                let category = if is_spell {
-                    EffectCategory::MagicalSpell {
-                        spell: o.spell,
-                        spell_level: o.spell_level,
-                        concentration: o.is_concentration_kind(),
-                    }
-                } else if matches!(o.kind, ObjKind::BardicInspiration { .. }) {
-                    EffectCategory::ClassFeature
-                } else {
-                    EffectCategory::MonsterTrait
-                };
-                out.push(ActiveEffect {
-                    obj: Some(e.obj),
-                    key: ActiveEffectKey::Effect(*key),
-                    source: Some(o.source),
-                    target: u,
-                    category,
-                    expires_at: e.exp,
-                    dispellable: is_spell,
-                });
-            }
-        }
-
-        // 3. Non-`EffObj` buffs & spell overlays (Druid, Barbarian, Sorcerer, Paladin).
-        if let Some(ds) = unit.druid_state.as_deref() {
-            if ds.barkskin {
-                out.push(ActiveEffect {
-                    obj: None,
-                    key: ActiveEffectKey::Named("barkskin"),
-                    source: Some(u),
-                    target: u,
-                    category: EffectCategory::MagicalSpell {
-                        spell: SpellId::Barkskin,
-                        spell_level: SpellId::Barkskin.level().max(0) as u8,
-                        concentration: false,
-                    },
-                    expires_at: None,
-                    dispellable: true,
-                });
-            }
-            if ds.longstrider {
-                out.push(ActiveEffect {
-                    obj: None,
-                    key: ActiveEffectKey::Named("longstrider"),
-                    source: Some(u),
-                    target: u,
-                    category: EffectCategory::MagicalSpell {
-                        spell: SpellId::Longstrider,
-                        spell_level: SpellId::Longstrider.level().max(0) as u8,
-                        concentration: false,
-                    },
-                    expires_at: None,
-                    dispellable: true,
-                });
-            }
-            if ds.protection_from_poison {
-                out.push(ActiveEffect {
-                    obj: None,
-                    key: ActiveEffectKey::Named("protection_from_poison"),
-                    source: Some(u),
-                    target: u,
-                    category: EffectCategory::MagicalSpell {
-                        spell: SpellId::ProtectionFromPoison,
-                        spell_level: SpellId::ProtectionFromPoison.level().max(0) as u8,
-                        concentration: false,
-                    },
-                    expires_at: None,
-                    dispellable: true,
-                });
-            }
-            if ds.shillelagh {
-                out.push(ActiveEffect {
-                    obj: None,
-                    key: ActiveEffectKey::Named("shillelagh"),
-                    source: Some(u),
-                    target: u,
-                    category: EffectCategory::MagicalSpell {
-                        spell: SpellId::Shillelagh,
-                        spell_level: 0,
-                        concentration: false,
-                    },
-                    expires_at: None,
-                    dispellable: true,
-                });
-            }
-            if let Some(src) = ds.hold_person_src {
-                out.push(ActiveEffect {
-                    obj: None,
-                    key: ActiveEffectKey::Named("hold_person"),
-                    source: Some(src),
-                    target: u,
-                    category: EffectCategory::MagicalSpell {
-                        spell: SpellId::HoldPerson,
-                        spell_level: SpellId::HoldPerson.level().max(0) as u8,
-                        concentration: true,
-                    },
-                    expires_at: None,
-                    dispellable: true,
-                });
-            }
-            if ds.sleep_stage > 0 {
-                out.push(ActiveEffect {
-                    obj: None,
-                    key: ActiveEffectKey::Named("sleep"),
-                    source: ds.sleep_src,
-                    target: u,
-                    category: EffectCategory::MagicalSpell {
-                        spell: SpellId::Sleep,
-                        spell_level: SpellId::Sleep.level().max(0) as u8,
-                        concentration: true,
-                    },
-                    expires_at: None,
-                    dispellable: true,
-                });
-            }
-        }
-        if unit.raging {
-            out.push(ActiveEffect {
-                obj: None,
-                key: ActiveEffectKey::Named("rage"),
-                source: Some(u),
-                target: u,
-                category: EffectCategory::ClassFeature,
-                expires_at: None,
-                dispellable: false,
-            });
-        }
-        if unit.innate_until.is_some_and(|exp| exp > self.gt()) {
-            out.push(ActiveEffect {
-                obj: None,
-                key: ActiveEffectKey::Named("innate_sorcery"),
-                source: Some(u),
-                target: u,
-                category: EffectCategory::ClassFeature,
-                expires_at: unit.innate_until,
-                dispellable: false,
-            });
-        }
-        out
-    }
-
-    /// All currently dispellable magical spell effects on unit `u` (deduplicated per `EffObj`).
-    pub fn dispellable_effects_on(&self, u: usize) -> Vec<ActiveEffect> {
-        let mut seen_objs: Vec<u32> = Vec::new();
-        let mut out = Vec::new();
-        for eff in self.active_effects_on(u) {
-            if !eff.dispellable {
-                continue;
-            }
-            if let Some(oid) = eff.obj {
-                if seen_objs.contains(&oid) {
-                    continue;
-                }
-                seen_objs.push(oid);
-            }
-            out.push(eff);
-        }
-        out
-    }
-
-    /// End one dispellable magical spell effect on unit `u`.
-    pub fn dispel_effect_on(&mut self, u: usize, eff: &ActiveEffect) -> bool {
-        if !eff.dispellable {
-            return false;
-        }
-        if let Some(oid) = eff.obj {
-            let source = self.objs[oid as usize].source;
-            if matches!(self.objs[oid as usize].kind, ObjKind::Invisibility) {
-                self.invisibility_end_for_target(u, oid);
-            } else if matches!(self.objs[oid as usize].kind, ObjKind::HypnoticPattern) {
-                self.remove_effect(u, oid);
-                self.clear_hypnotic_status_on(u, oid);
-            } else if self.objs[oid as usize].targets.len() > 1 {
-                self.remove_effect(u, oid);
-            } else {
-                self.dismiss_effect(source, oid);
-                self.remove_effect(u, oid);
-            }
-            return true;
-        }
-        if let ActiveEffectKey::Named(name) = eff.key {
-            if let Some(ds) = self.units[u].druid_state.as_deref_mut() {
-                match name {
-                    "barkskin" => {
-                        ds.barkskin = false;
-                        return true;
-                    }
-                    "longstrider" => {
-                        ds.longstrider = false;
-                        return true;
-                    }
-                    "protection_from_poison" => {
-                        ds.protection_from_poison = false;
-                        return true;
-                    }
-                    "shillelagh" => {
-                        ds.shillelagh = false;
-                        return true;
-                    }
-                    "hold_person" => {
-                        ds.hold_person_src = None;
-                        ds.hold_person_dc = 0;
-                        ds.hold_person_heightened = false;
-                        self.units[u].remove_status(St::Paralyzed);
-                        self.units[u].remove_status(St::Incapacitated);
-                        return true;
-                    }
-                    "sleep" => {
-                        ds.sleep_stage = 0;
-                        ds.sleep_src = None;
-                        ds.sleep_dc = 0;
-                        ds.sleep_heightened = false;
-                        self.units[u].remove_status(St::Unconscious);
-                        self.units[u].remove_status(St::Incapacitated);
-                        return true;
-                    }
-                    _ => {}
-                }
-            }
-        }
-        false
-    }
-
-    /// SRD 5.2.1 p. 125 `Dispel Magic` primitive: ends every magical spell on `u`
-    /// of level `<= cast_level` automatically, and invokes `ability_check(10 + spell_level)`
-    /// for each higher-level spell. Returns all dispelled effects.
-    pub fn dispel_magic_on(
-        &mut self,
-        u: usize,
-        cast_level: u8,
-        mut ability_check: impl FnMut(u8) -> bool,
-    ) -> Vec<ActiveEffect> {
-        let targets = self.dispellable_effects_on(u);
-        let mut dispelled = Vec::new();
-        for eff in targets {
-            let level = match eff.category {
-                EffectCategory::MagicalSpell { spell_level, .. } => spell_level,
-                _ => continue,
-            };
-            let ok = if level <= cast_level {
-                true
-            } else {
-                ability_check(10 + level)
-            };
-            if ok && self.dispel_effect_on(u, &eff) {
-                dispelled.push(eff);
-            }
-        }
-        dispelled
-    }
-
-    /// Phase 3b: Return the caster's currently active `CastOwner` handle, if any.
-    pub fn concentration_owner(&self, caster: usize) -> Option<CastOwner> {
-        let oid = self.units.get(caster)?.concentration?;
-        let obj = self.objs.get(oid as usize)?;
-        if obj.ended {
-            return None;
-        }
-        Some(CastOwner {
-            caster,
-            obj: oid,
-            spell: obj.spell,
-            spell_level: obj.spell_level,
-        })
-    }
-
-    /// Phase 3b: Canonical concentration teardown returning the dropped `CastOwner`.
-    pub fn drop_concentration(&mut self, caster: usize) -> Option<CastOwner> {
-        let owner = self.concentration_owner(caster);
-        if let Some(oid) = self.units.get(caster).and_then(|u| u.concentration) {
-            self.dismiss_effect(caster, oid);
-        } else if self.rule_version >= 37 {
-            self.r29_clear_concentration(caster);
-        }
-        owner
-    }
-
-    /// Phase 3b: Unified query over all currently active spell zones (`Entangle`,
-    /// `FogCloud`, `SpikeGrowth`, `Silence`) regardless of backing representation.
-    pub fn active_zones(&self) -> Vec<ZoneOwner> {
-        let gt = self.gt();
-        let mut out = Vec::new();
-        for (idx, obj) in self.objs.iter().enumerate() {
-            if obj.ended {
-                continue;
-            }
-            match &obj.kind {
-                ObjKind::Entangle { squares, expires_at, .. } if *expires_at > gt => {
-                    out.push(ZoneOwner {
-                        caster: obj.source,
-                        obj: Some(idx as u32),
-                        kind: ZoneKind::Entangle,
-                        squares: squares.clone(),
-                        expires_at: Some(*expires_at),
-                    });
-                }
-                ObjKind::SpikeGrowth { squares, expires_at } if *expires_at > gt => {
-                    out.push(ZoneOwner {
-                        caster: obj.source,
-                        obj: Some(idx as u32),
-                        kind: ZoneKind::SpikeGrowth,
-                        squares: squares.clone(),
-                        expires_at: Some(*expires_at),
-                    });
-                }
-                ObjKind::SilenceZone { squares, expires_at } if *expires_at > gt => {
-                    out.push(ZoneOwner {
-                        caster: obj.source,
-                        obj: Some(idx as u32),
-                        kind: ZoneKind::Silence,
-                        squares: squares.clone(),
-                        expires_at: Some(*expires_at),
-                    });
-                }
-                _ => {}
-            }
-        }
-        for fc in &self.fog_clouds {
-            let mut squares = Vec::new();
-            let r = fc.radius_sq;
-            for dx in -r..=r {
-                for dy in -r..=r {
-                    let p = (fc.center.0 + dx, fc.center.1 + dy);
-                    if self.grid.in_bounds(p.0, p.1) && (dx.abs().max(dy.abs()) <= r) {
-                        squares.push(p);
-                    }
-                }
-            }
-            let oid = self.units.get(fc.caster).and_then(|u| u.concentration).filter(|&c| {
-                self.objs.get(c as usize).is_some_and(|o| !o.ended && o.spell == SpellId::FogCloud)
-            });
-            out.push(ZoneOwner {
-                caster: fc.caster,
-                obj: oid,
-                kind: ZoneKind::FogCloud,
-                squares,
-                expires_at: None,
-            });
-        }
-        out
-    }
-
-    /// Phase 3b: All active zones owned by `caster`.
-    pub fn active_zones_by(&self, caster: usize) -> Vec<ZoneOwner> {
-        self.active_zones().into_iter().filter(|z| z.caster == caster).collect()
-    }
-
-    /// Phase 3b: Dispel / tear down a specific `ZoneOwner` cleanly.
-    pub fn dispel_zone(&mut self, zone: &ZoneOwner) -> bool {
-        if let Some(oid) = zone.obj {
-            if self.objs.get(oid as usize).is_some_and(|o| !o.ended) {
-                self.dismiss_effect(zone.caster, oid);
-                return true;
-            }
-        }
-        if zone.kind == ZoneKind::FogCloud {
-            let before = self.fog_clouds.len();
-            self.fog_clouds.retain(|z| z.caster != zone.caster);
-            return self.fog_clouds.len() != before;
-        }
-        false
-    }
-
-    /// Phase 3b: Unified query over all live Spiritual Weapon forces.
-    pub fn active_forces(&self) -> Vec<ForceOwner> {
-        let gt = self.gt();
-        let mut out = Vec::new();
-        for (idx, obj) in self.objs.iter().enumerate() {
-            if obj.ended {
-                continue;
-            }
-            if let ObjKind::Force { level, pos, expires_at, .. } = obj.kind {
-                if expires_at > gt {
-                    out.push(ForceOwner {
-                        caster: obj.source,
-                        obj: idx as u32,
-                        pos,
-                        level,
-                        expires_at,
-                    });
-                }
-            }
-        }
-        out
-    }
-
     /// Verify that cached `StatusList::mask` and `Unit::effect_mask` match the
     /// backing vectors on every unit (invariant check for tests).
     pub fn assert_effect_masks_synced(&self) {
@@ -1574,9 +1024,7 @@ impl Fight {
 }
 
 #[cfg(test)]
-mod phase3a_tests {
-    use super::*;
-    use crate::content::{Dice, SpellId};
+mod mask_tests {
     use crate::engine::{Fight, St, CURRENT_RULE_VERSION};
     use crate::tape::Placement;
     use crate::trace::Trace;
@@ -1619,75 +1067,10 @@ mod phase3a_tests {
         assert_eq!(f.units[0].statuses.mask(), 0);
         f.assert_effect_masks_synced();
     }
-
-    #[test]
-    fn active_effect_table_and_dispel_magic_lifecycle() {
-        let mut f = test_fight();
-        // Apply non-magical status, non-magical class features (Rage + Bardic Inspiration),
-        // and magical spells (Mage Armor L1, Aid upcast L4, Barkskin L2).
-        f.units[0].add_status(St::Prone);
-        f.units[0].raging = true;
-
-        let bi_obj = f.new_obj(
-            SpellId::Bless,
-            ObjKind::BardicInspiration { target: 0, die: Dice::new(1, 8, 0) },
-            1,
-            vec![0],
-            true,
-        );
-        f.register_effect(0, EffKey::BardicInspiration, bi_obj, Some(3600));
-
-        let ma_obj = f.new_obj(SpellId::MageArmor, ObjKind::Spell, 0, vec![0], false);
-        f.register_effect(0, EffKey::AcOverride, ma_obj, Some(28800));
-
-        let aid_obj = f.new_obj(SpellId::Aid, ObjKind::Aid { target: 0, bonus: 15 }, 0, vec![0], true);
-        f.set_obj_spell_level(aid_obj, 4);
-        f.register_effect(0, EffKey::HitPointMaxOverride, aid_obj, Some(28800));
-
-        f.units[0].druid_state = Some(Box::new(crate::druid::DruidUnitState {
-            barkskin: true,
-            longstrider: true,
-            ..Default::default()
-        }));
-
-        f.assert_effect_masks_synced();
-        assert!(f.units[0].flags().has_effect(EffKey::AcOverride));
-        assert!(f.units[0].flags().has_effect(EffKey::HitPointMaxOverride));
-
-        let dispellable = f.dispellable_effects_on(0);
-        // Mage Armor (L1), Aid (L4), Barkskin (L2), Longstrider (L1) = 4 dispellable spells;
-        // Prone, Rage, Bardic Inspiration are NOT dispellable.
-        assert_eq!(dispellable.len(), 4);
-
-        // Level-3 Dispel Magic failing DC 14 check: dispels L1/L2 (Mage Armor, Barkskin, Longstrider)
-        // while keeping Aid (L4), Rage, Bardic Inspiration, and Prone.
-        let mut checked_dcs = Vec::new();
-        let removed = f.dispel_magic_on(0, 3, |dc| {
-            checked_dcs.push(dc);
-            false
-        });
-        assert_eq!(removed.len(), 3);
-        assert_eq!(checked_dcs, vec![14]);
-        assert!(!f.has_effect(0, EffKey::AcOverride));
-        assert!(f.has_effect(0, EffKey::HitPointMaxOverride));
-        assert!(f.has_effect(0, EffKey::BardicInspiration));
-        assert!(f.units[0].raging);
-        assert!(f.units[0].has(St::Prone));
-        assert!(!f.units[0].druid_state.as_deref().unwrap().barkskin);
-        assert!(!f.units[0].druid_state.as_deref().unwrap().longstrider);
-        f.assert_effect_masks_synced();
-
-        // Passing DC 14 check dispels Aid (L4) too.
-        let removed2 = f.dispel_magic_on(0, 3, |dc| dc == 14);
-        assert_eq!(removed2.len(), 1);
-        assert!(!f.has_effect(0, EffKey::HitPointMaxOverride));
-        assert!(f.dispellable_effects_on(0).is_empty());
-        f.assert_effect_masks_synced();
-    }
 }
 
 #[cfg(test)]
-mod phase3b_tests {
+mod zone_tests {
     use super::*;
     use crate::content::SpellId;
     use crate::engine::{Fight, St, CURRENT_RULE_VERSION};
@@ -1737,9 +1120,7 @@ mod phase3b_tests {
             true,
         );
         f.concentration_on(1, sg);
-        assert_eq!(f.active_zones().len(), 2);
-        assert_eq!(f.concentration_owner(0).unwrap().spell, SpellId::Entangle);
-        assert_eq!(f.concentration_owner(1).unwrap().spell, SpellId::SpikeGrowth);
+        assert_eq!((f.units[0].concentration, f.units[1].concentration), (Some(ent), Some(sg)));
 
         // Same-source replacement: Caster 0 switches concentration to Silence.
         let sil = f.new_obj(
@@ -1750,25 +1131,20 @@ mod phase3b_tests {
             true,
         );
         f.concentration_on(0, sil);
-        assert_eq!(f.concentration_owner(0).unwrap().spell, SpellId::Silence);
+        assert_eq!(f.units[0].concentration, Some(sil));
         assert!(f.objs[ent as usize].ended, "old Entangle must end on same-source replacement");
         // Overlapping caster 1's Spike Growth survives untouched.
-        assert_eq!(f.active_zones_by(0).len(), 1);
-        assert_eq!(f.active_zones_by(0)[0].kind, ZoneKind::Silence);
-        assert_eq!(f.active_zones_by(1).len(), 1);
-        assert_eq!(f.active_zones_by(1)[0].kind, ZoneKind::SpikeGrowth);
+        assert!(!f.objs[sil as usize].ended && !f.objs[sg as usize].ended);
 
         // Dropping Caster 0's concentration ends Silence while leaving Caster 1's Spike Growth.
-        let dropped = f.drop_concentration(0).unwrap();
-        assert_eq!(dropped.spell, SpellId::Silence);
-        assert!(f.concentration_owner(0).is_none());
-        assert!(f.active_zones_by(0).is_empty());
-        assert_eq!(f.active_zones_by(1).len(), 1);
+        f.dismiss_effect(0, sil);
+        assert!(f.units[0].concentration.is_none());
+        assert!(f.objs[sil as usize].ended && !f.objs[sg as usize].ended);
         f.assert_effect_masks_synced();
     }
 
     #[test]
-    fn zone_survival_after_last_restraint_and_skipped_turn_expiry() {
+    fn entangle_zone_survives_its_last_restraint() {
         let mut f = fight_two_casters();
         let exp = f.gt() + 60;
         let ent = f.new_obj(
@@ -1795,24 +1171,8 @@ mod phase3b_tests {
         // Dismiss last restraint: difficult-terrain zone and caster concentration MUST survive.
         f.dismiss_entangle_restraint(rest);
         assert!(!f.has_effect(2, EffKey::RestrainedOverride));
-        assert_eq!(f.concentration_owner(0).unwrap().obj, ent);
-        assert_eq!(f.active_zones_by(0).len(), 1);
-
-        // Spiritual Weapon force active at round 1, expires across skipped turns at round 12.
-        let sw = f.new_obj(
-            SpellId::SpiritualWeapon,
-            ObjKind::Force { level: 2, pos: (4, 4), modifier: 4, cast_turn: (1, 0), last_attack_turn: None, expires_at: exp },
-            1,
-            Vec::new(),
-            true,
-        );
-        assert_eq!(f.active_forces().len(), 1);
-        assert_eq!(f.active_forces()[0].obj, sw);
-
-        // Skip directly to round 12 (gt = 72 > exp = 66): zone and force report expired cleanly.
-        f.round = 12;
-        assert!(f.active_zones_by(0).is_empty());
-        assert!(f.active_forces().is_empty());
+        assert_eq!(f.units[0].concentration, Some(ent));
+        assert!(f.is_entangle_square((5, 5)));
         f.assert_effect_masks_synced();
     }
 
@@ -1831,12 +1191,12 @@ mod phase3b_tests {
         f.invisibility_end_for_target(1, inv);
         assert!(!f.units[1].has(St::Invisible));
         assert!(f.units[0].has(St::Invisible));
-        assert_eq!(f.concentration_owner(0).unwrap().obj, inv);
+        assert_eq!(f.units[0].concentration, Some(inv));
 
         // Last target (0) breaks invisibility: caster concentration drops cleanly.
         f.invisibility_end_for_target(0, inv);
         assert!(!f.units[0].has(St::Invisible));
-        assert!(f.concentration_owner(0).is_none());
+        assert!(f.units[0].concentration.is_none());
         f.assert_effect_masks_synced();
     }
 
@@ -1863,15 +1223,17 @@ mod phase3b_tests {
             ..Default::default()
         }));
 
-        // Dropping unrelated Caster 1's concentration leaves Caster 0's Hold Person & heightened flag intact.
-        f.drop_concentration(1);
+        // Unrelated Caster 1 losing its spell leaves Caster 0's Hold Person & heightened flag intact.
+        let bless = f.new_obj(SpellId::Bless, ObjKind::Spell, 1, vec![1], true);
+        f.concentration_on(1, bless);
+        f.dismiss_effect(1, bless);
         assert!(f.units[2].druid_state.as_deref().unwrap().hold_person_heightened);
         assert!(!f.units[3].druid_state.as_deref().unwrap().hold_person_heightened);
         assert!(f.units[2].has(St::Paralyzed) && f.units[3].has(St::Paralyzed));
 
         // Dropping Caster 0's concentration frees both targets cleanly.
-        let dropped = f.drop_concentration(0).unwrap();
-        assert_eq!(dropped.spell, SpellId::HoldPerson);
+        f.dismiss_effect(0, hp_obj);
+        assert!(f.units[0].concentration.is_none());
         assert!(!f.units[2].has(St::Paralyzed) && !f.units[3].has(St::Paralyzed));
         assert!(f.units[2].druid_state.as_deref().unwrap().hold_person_src.is_none());
         f.assert_effect_masks_synced();

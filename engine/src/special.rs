@@ -21,10 +21,14 @@
 //! Any truly bespoke compatibility hook that cannot be expressed as a generic
 //! declarative stat field is isolated explicitly in this module.
 
-use crate::content::{OnHit, SpellGrant, Template};
+use crate::content::Template;
+#[cfg(test)]
+use crate::content::{OnHit, SpellGrant};
 
+/// What a test reads to check that the trait data loads.
 /// Structured summary of all declarative SRD 5.2.1 monster/creature traits
 /// loaded from a validated `Template`.
+#[cfg(test)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CreatureTraitSummary {
     pub srd_page: Option<String>,
@@ -53,6 +57,7 @@ pub struct CreatureTraitSummary {
 }
 
 /// Inspect all data-driven SRD creature traits on `t`.
+#[cfg(test)]
 pub fn special_traits_for(t: &Template) -> CreatureTraitSummary {
     let consume_life = t.attacks.iter().any(|a| {
         a.on_hit.iter().any(|h| matches!(h, OnHit::ConsumeLife { .. }))
