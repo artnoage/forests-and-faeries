@@ -13,6 +13,7 @@
   const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true;
 
   const NICE_NAMES = {
+    stench: 'Stench aura',
     firebolt: 'Fire Bolt', fire_bolt: 'Fire Bolt', magic_missile: 'Magic Missile',
     chromatic_orb: 'Chromatic Orb', ray_of_frost: 'Ray of Frost', acid_splash: 'Acid Splash',
     scorching_ray: 'Scorching Ray', burning_hands: 'Burning Hands', thunderwave: 'Thunderwave',
@@ -1908,6 +1909,8 @@
     const monsters = units.filter(u => u.team !== 'heroes' && !isMonsterHidden(u));
     return [...heroes, ...monsters];
   }
+  // SRD stat block wording: the run-in labels are italic, as in the rulebook.
+  const srdText = text => escape(text).replace(/\b((?:Melee|Ranged|Melee or Ranged) Attack Roll|(?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) Saving Throw|Hit or Miss|Failure or Success|(?:First |Second )?Failure|Success|Hit|Miss|Trigger|Response|At Will|\d\/Day(?: Each)?):/g, '<i>$1:</i>');
   function monsterStatBlockHtml(unit) {
     const sb = unit.stat_block;
     if (!sb) return '';
@@ -1922,7 +1925,7 @@
     const secBlock = (title, items) => {
       if (!Array.isArray(items) || !items.length) return '';
       return `<section class="sb-section"><h3>${escape(title)}</h3><ul class="sb-entries">${items.map(it =>
-        `<li><b>${escape(it.name)}.</b> ${escape(it.text)}</li>`
+        `<li><b>${escape(it.name)}.</b> ${srdText(it.text)}</li>`
       ).join('')}</ul></section>`;
     };
     const abCells = (sb.abilities || []).map(a =>
@@ -1934,12 +1937,15 @@
       propRow('Damage Resistances', (sb.resistances || []).join(', '), 'is-resist'),
       propRow('Damage Immunities', (sb.immunities || []).join(', '), 'is-immune'),
       propRow('Condition Immunities', (sb.condition_immunities || []).join(', ')),
+      propRow('Gear', sb.gear),
       propRow('Senses', (sb.senses || []).join(', ')),
+      propRow('Languages', sb.languages),
+      propRow('Challenge Rating', sb.cr),
     ].filter(Boolean).join('');
     return `<article class="srd-statblock monster">
       <div class="sheet-head">${portrait(unit)}<div>
         <h2 id="sheet-title">${escape(unit.name)}</h2>
-        <p class="sheet-class">${escape(sb.size_type)}${escape(srdSub)}${acting ? ' · <b class="acting">acting now</b>' : ''}</p>
+        <p class="sheet-class">${escape(sb.kind || sb.size_type)}${escape(srdSub)}${acting ? ' · <b class="acting">acting now</b>' : ''}</p>
         ${sb.srd_page ? `<span class="sb-srd-tag">SRD 5.2.1 · ${escape(sb.srd_page)}</span>` : ''}
       </div></div>
       <div class="sb-rule"></div>
@@ -2082,7 +2088,7 @@
   function rosterButton(u, extra = '') {
     const hidden = isMonsterHidden(u);
     const hp = u.hp ?? u.max_hp ?? 1, maxHp = u.max_hp ?? 1;
-    const conds = conditionLabels(u);
+    const conds = conditionLabels(u).filter(c => c !== 'Stench aura'); // always on: keep the creature type in the list
     const placed = state.units.some(p => p.id === u.id);
     const clsText = hidden ? (u.description || 'Monster') : (u.stat_block?.size_type || nativeClass(u, u.team !== 'heroes'));
     const meta = !placed && state.phase === 'setup' ? `${clsText} · not placed`

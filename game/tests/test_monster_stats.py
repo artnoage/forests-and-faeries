@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 import pytest
 
 from game import catalogue
 from game.arena import FFArena
 from game.server import create_app
-from game.statblock import SRD_DIR, apply_monster_visibility, build_stat_block, health_status_for
+from game.statblock import SRD_DIR, apply_monster_visibility, build_stat_block, health_status_for, official_texts
 
 
 def _post(client, path, state, body):
@@ -66,6 +67,28 @@ def test_every_srd_monster_builds_complete_stat_block_from_json():
 
     hag = build_stat_block({'id': 'green_hag-1', 'name': 'Green Hag 1', 'content': 'green_hag', 'team': 'monsters', 'ac': 17, 'hp': 82, 'max_hp': 82})
     assert any(a['name'] == 'Spellcasting' and 'Invisibility' in a['text'] for a in hag['actions'])
+
+
+def test_official_texts_match_the_engine_numbers():
+    """The wording comes from the SRD 5.2.1 PDF; its numbers must be the ones the engine plays with."""
+    class_built = {'orc_fighter_l2', 'orc_barbarian_l3', 'orc_chief_l5', 'orrin_valecourt', 'otherworldly_steed'}
+    monsters = {p.stem for p in SRD_DIR.glob('*.json') if json.loads(p.read_text(encoding='utf-8')).get('side') == 'monsters'}
+    texts = official_texts()
+    assert monsters - class_built <= set(texts)
+    for mid, off in texts.items():
+        raw = json.loads((SRD_DIR / f'{mid}.json').read_text(encoding='utf-8'))
+        assert int(off['hp_formula'].split()[0]) == raw['max_hp'], mid
+        assert max(int(n) for n in re.findall(r'(\d+) ft\.', off['speed'])) == raw['speed'], mid
+        assert f"Passive Perception {raw['passive_perception']}" in off['senses'], mid
+        assert ('Darkvision' in off['senses']) == bool(raw.get('darkvision')), mid
+        entries = [e for part in ('traits', 'actions', 'bonus_actions', 'reactions') for e in off.get(part, [])]
+        assert entries and all(e['name'] and len(e['text']) > 15 and e['text'].endswith(('.', ')')) for e in entries), mid
+        squeezed = re.sub(r'\s', '', ' '.join(e['text'] for e in entries))
+        for atk in raw['attacks']:
+            if atk.get('to_hit') is not None and atk['damage']:
+                assert f"+{atk['to_hit']}," in squeezed and re.sub(r'\s', '', str(atk['damage'])) in squeezed, (mid, atk['name'])
+    wight = build_stat_block({'id': 'wight-1', 'name': 'Wight 1', 'content': 'wight', 'team': 'monsters'})
+    assert wight['skills'] == ['Perception +3', 'Stealth +4'] and wight['kind'] == 'Medium Undead, Neutral Evil'
 
 
 def test_health_status_words_and_thresholds():

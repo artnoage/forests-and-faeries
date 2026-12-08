@@ -387,6 +387,13 @@ def load_srd_json(srd_id: str) -> dict | None:
         return json.load(fh)
 
 
+@lru_cache(maxsize=1)
+def official_texts() -> dict:
+    """Official SRD 5.2.1 wording (kind, speed, skills, senses, traits, actions ...) by monster id."""
+    with Path(__file__).with_name('srd_statblocks.json').open(encoding='utf-8') as fh:
+        return json.load(fh)['monsters']
+
+
 def resolve_srd_record(unit: dict) -> dict | None:
     if not isinstance(unit, dict):
         return None
@@ -551,7 +558,7 @@ def build_stat_block(unit: dict) -> dict | None:
     size_label = _nice_name(srd.get('size') or 'medium')
     type_label = _format_type(srd.get('races'))
 
-    return {
+    block = {
         'id': srd.get('id'),
         'srd_name': srd.get('name') or unit.get('name') or '',
         'srd_page': srd.get('srd_page') or '',
@@ -577,6 +584,21 @@ def build_stat_block(unit: dict) -> dict | None:
         'bonus_actions': bonus_actions,
         'reactions': reactions,
     }
+    # Monsters with an official stat block show its wording; class-built enemies (the orcs,
+    # Orrin Valecourt) and the steed have none and keep the assembled text above.
+    official = official_texts().get(str(srd.get('id') or ''))
+    if official:
+        block.update(
+            kind=official['kind'],
+            speed=official['speed'],
+            skills=[s for s in official.get('skills', '').split(', ') if s],
+            senses=official['senses'].split('; '),
+            languages=official['languages'],
+            cr=official['cr'],
+            gear=official.get('gear', ''),
+            **{part: official.get(part, []) for part in ('traits', 'actions', 'bonus_actions', 'reactions')},
+        )
+    return block
 
 
 def monster_stats_visible(payload: dict, monster_ai: str | None = None) -> bool:
