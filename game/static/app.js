@@ -1821,10 +1821,14 @@
           ? (firstAct.ray_number > 1 ? `Ray ${firstAct.ray_number}/${firstAct.ray_count} · same cast` : `Ray 1/${firstAct.ray_count}`)
           : (firstAct?.uses_left != null && firstAct?.uses_max != null
             ? `${baseShortCost} · ${firstAct.uses_left}/${firstAct.uses_max}`
-            : baseShortCost);
+            : baseShortCost.replace('1 Focus Point', '1 Focus'));
         const cardName = g.label
           .replace(/^Font of Magic: create level (\d+) spell slot \((\d+) sorcery points\)$/i, 'Create Lv$1 Slot ($2 SP)')
-          .replace(/^Font of Magic: convert level (\d+) spell slot to sorcery points$/i, 'Lv$1 Slot → SP');
+          .replace(/^Font of Magic: convert level (\d+) spell slot to sorcery points$/i, 'Lv$1 Slot → SP')
+          // Cards hold two short lines; the title keeps the full name.
+          .replace(/^Patient Defense: Disengage \+ Dodge$/, 'Patient + Dodge')
+          .replace(/^Step of the Wind: Disengage \+ Dash$/, 'Step + Disengage')
+          .replace(/^(Patient Defense: Disengage|Step of the Wind: Dash)$/, name => name.split(':')[0]);
         return `<button class="ability-card kind-${escape(g.kind)} ${selected ? 'selected' : ''}" data-group="${escape(g.key)}" aria-pressed="${selected}" title="${escape(g.label)} (${escape(rawCost)})" ${!canAct() ? 'disabled' : ''}>${idx < 9 ? `<span class="ability-hotkey">${idx + 1}</span>` : ''}${icon(g.kind, g.label)}<span class="ability-name">${escape(cardName)}</span><span class="ability-cost">${escape(shortCost)}</span></button>`;
       }).join('');
     }

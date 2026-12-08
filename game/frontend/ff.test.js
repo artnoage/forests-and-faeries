@@ -1129,3 +1129,10 @@ test('The default Ranger holds the bow its Archery style and masteries are for',
   assert.match(app, /r\.class_id === 'ranger' \? \['longbow', 'shortsword', 'scimitar'\]/);
   assert.match(app, /if \(r\.class_id === 'ranger'\) candidates\.sort/);
 });
+
+test('Monk cards that start with the same words stay apart on the action bar', () => {
+  const app = read('static/app.js');
+  assert.match(app, /'Patient \+ Dodge'/);
+  assert.match(app, /'Step \+ Disengage'/);
+  assert.match(app, /replace\('1 Focus Point', '1 Focus'\)/);
+});
