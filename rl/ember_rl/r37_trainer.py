@@ -499,6 +499,7 @@ class R37Trainer(GeneralTrainer):
         import torch.nn.functional as F
         from torch.distributions import Categorical
         from ember_rl.distill import explained_variance, teacher_kl
+        from ember_rl.general_duel import search_ppo_loss, search_targets
         from ember_rl.general_model import collate, finite
         from ember_rl.model import clipped_ppo_loss, compute_gae_streams
 
@@ -531,10 +532,16 @@ class R37Trainer(GeneralTrainer):
         t_coef = self.teacher_coef(team)
         teacher = self.policies.initial.get(team) if t_coef > 0 else None
 
+        # Same search branch as GeneralTrainer.update: searched actions were not sampled by the policy (act mode),
+        # so they leave the PPO ratio and train the policy through the search target instead.
+        search = self.lookahead is not None and any(t.get('target') is not None for t in samples)
+
         device = self.device
         pin = device.type == 'cuda'
         on_dev = {k: v.to(device) for k, v in (('returns', returns), ('advantages', advantages),
                                                ('choices', choices), ('old', old_lp), ('tact', tact))}
+        if search:
+            on_dev['ppo'] = torch.tensor([t.get('ppo', True) for t in samples], dtype=torch.bool).to(device)
         micro = args.micro_batch or args.minibatch
         model.train()
         metrics = []
@@ -543,6 +550,9 @@ class R37Trainer(GeneralTrainer):
             kls = []
             for start in range(0, len(samples), args.minibatch):
                 idx = sorted(perm[start:start + args.minibatch], key=lambda i: samples[i]['obs']['cand_mask'].shape[0])
+                if search:
+                    counts = (sum(samples[i].get('ppo', True) for i in idx),
+                              sum(samples[i].get('target') is not None for i in idx))
                 optimizer.zero_grad(set_to_none=True)
                 parts, legal, finite_flags = [], [], []
                 for offset in range(0, len(idx), micro):
@@ -557,9 +567,17 @@ class R37Trainer(GeneralTrainer):
                     lp, ent = dist.log_prob(chosen), dist.entropy()
                     finite_flags.append(finite(logits, values, batch['cand_mask'])
                                         & torch.isfinite(lp).all() & torch.isfinite(ent).all())
-                    loss, detail = clipped_ppo_loss(lp, on_dev['old'][tidx], on_dev['advantages'][tidx],
-                                                    values, on_dev['returns'][tidx], ent, clip=args.clip,
-                                                    vf=args.value_coef, ent=args.entropy_coef, validate=False)
+                    if search:
+                        loss, detail = search_ppo_loss(
+                            lp, on_dev['old'][tidx], on_dev['advantages'][tidx], values, on_dev['returns'][tidx], ent,
+                            logits, batch['cand_mask'], on_dev['ppo'][tidx],
+                            search_targets([samples[i] for i in chunk], batch['cand_mask'].shape[1], device, pin),
+                            weight=len(chunk) / len(idx), n_ppo=counts[0], n_target=counts[1], clip=args.clip,
+                            vf=args.value_coef, ent=args.entropy_coef, coef=args.search_coef)
+                    else:
+                        loss, detail = clipped_ppo_loss(lp, on_dev['old'][tidx], on_dev['advantages'][tidx],
+                                                        values, on_dev['returns'][tidx], ent, clip=args.clip,
+                                                        vf=args.value_coef, ent=args.entropy_coef, validate=False)
                     tgt = on_dev['tact'][tidx]
                     safe_logits = logits.float().masked_fill(~batch['cand_mask'], -1e9)
                     tgt_c = tgt.clamp(0, logits.shape[1] - 1)
@@ -602,6 +620,8 @@ class R37Trainer(GeneralTrainer):
         self.updates[team] += 1
         row = dict(type='update', team=team, update=self.updates[team], decisions=dict(self.decisions),
                    samples=len(samples), explained_variance=round(float(ev), 4),
+                   searched_samples=sum(t.get('target') is not None for t in samples),
+                   ppo_samples=sum(t.get('ppo', True) for t in samples),
                    tactical_bc_coef=round(bc_coef, 5), seconds=round(time.time() - started, 3))
         for k in metrics[0]:
             row[k] = round(float(np.mean([m[k] for m in metrics])), 5)
