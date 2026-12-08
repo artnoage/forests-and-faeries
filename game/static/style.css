@@ -3336,7 +3336,7 @@ dialog h2, dialog h3 { font-family: var(--font-display); color: var(--vellum); }
   position: relative; z-index: 12; flex: 0 0 46px; height: 46px; padding: 0 14px;
   background: rgba(7, 14, 10, 0.88); border-top: 1px solid rgba(221, 177, 92, 0.24);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  display: flex; align-items: center; justify-content: center; gap: 8px;
+  display: flex; align-items: center; justify-content: safe center; gap: 8px;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
 }
 .promo-banner::-webkit-scrollbar { display: none; }
@@ -3355,10 +3355,14 @@ dialog h2, dialog h3 { font-family: var(--font-display); color: var(--vellum); }
 .promo-papifa { background: rgba(135, 203, 164, 0.10); border-color: rgba(135, 203, 164, 0.36); }
 .promo-utopia { background: rgba(243, 208, 120, 0.10); border-color: rgba(243, 208, 120, 0.36); }
 .promo-lit { background: rgba(197, 172, 239, 0.10); border-color: rgba(197, 172, 239, 0.36); }
+.promo-ride { background: rgba(240, 154, 122, 0.10); border-color: rgba(240, 154, 122, 0.36); }
+.promo-vague { background: rgba(138, 190, 222, 0.10); border-color: rgba(138, 190, 222, 0.34); }
+.promo-collapsi { background: rgba(222, 150, 176, 0.10); border-color: rgba(222, 150, 176, 0.34); }
 .promo-de { background: rgba(217, 198, 148, 0.09); border-color: rgba(217, 198, 148, 0.34); }
 
 /* RESPONSIVE HOME / CAMPAIGNS / CREDITS */
-@media (max-width: 1100px) { .promo-desc { display: none; } }
+@media (max-width: 2080px) { .promo-desc { display: none; } }
+@media (max-width: 1270px) { .promo-label { display: none; } }
 @media (max-width: 960px) {
   .book-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .book-cover, .book-cover:nth-child(n + 5) { grid-column: auto; height: auto; aspect-ratio: 1.42 / 1; }
