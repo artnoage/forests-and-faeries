@@ -1064,7 +1064,7 @@ impl WebArena {
             if let Some(f) = &self.fight {
                 let str_b = f.units[pd.actor].save_mod(crate::content::Ability::Str);
                 let dex_b = f.units[pd.actor].save_mod(crate::content::Ability::Dex);
-                let pick = if dex_b > str_b { "dex" } else { "str" };
+                let pick = if dex_b > str_b { "dexterity" } else { "strength" };
                 if pd.options.iter().any(|o| o.id == pick) {
                     return pick.to_string();
                 }
@@ -1120,6 +1120,19 @@ impl WebArena {
         let chosen = crate::tactical_ai::choose(f, actor, &rows, profile, seed);
         match rows.swap_remove(chosen) {
             Act::EndTurn => None,
+            Act::Move(path) => {
+                // The same memory as in `BatchEnv`: without it the AI forgot where it had been.
+                let cells: Vec<usize> = path.iter().map(|p| f.grid.index(p.0, p.1)).collect();
+                let mem = &mut f.units[actor].mem;
+                for c in cells {
+                    mem.visited.set(c);
+                }
+                mem.recent.extend(path.last());
+                if mem.recent.len() > 4 {
+                    mem.recent.remove(0);
+                }
+                Some(Act::Move(path))
+            }
             other => Some(other),
         }
     }

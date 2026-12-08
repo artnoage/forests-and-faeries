@@ -259,7 +259,9 @@ impl<'a> View<'a> {
                 let ac_factor = 1.0 + ((f.armor_class(e) - 13).clamp(-3, 9) as f64) * 0.11;
                 let conc_boost = if u.concentration.is_some() { 1.40 } else { 1.0 };
                 let heal_boost = if unit_can_heal(f, e) { 1.40 } else { 1.0 };
-                let score = (threat[e] * conc_boost * heal_boost) / ((ehp + 6.0) * ac_factor);
+                // A hero under Sanctuary comes last: most attacks on it are lost.
+                let ward = if f.has_effect(e, EffKey::TargetingWard) { 0.1 } else { 1.0 };
+                let score = ward * (threat[e] * conc_boost * heal_boost) / ((ehp + 6.0) * ac_factor);
                 (e, score)
             })
             .collect();
@@ -537,8 +539,28 @@ impl<'a> View<'a> {
         useful * urgency + conc_bonus
     }
 
+    /// Chance that Sanctuary lets `actor` attack `target` (1 without the ward).
+    fn ward_pass(&self, target: usize) -> f64 {
+        sanctuary_pass(self.f, self.actor, target)
+    }
+
     /// Analytic expected weapon attack value from an arbitrary anchor `origin`.
     fn score_weapon_attack_from(
+        &self,
+        atk_idx: usize,
+        target: usize,
+        origin: Pos,
+        is_cleave: bool,
+        is_two_weapon: bool,
+        strike: Option<CunningStrike>,
+        sacred: Option<SacredAttack>,
+    ) -> f64 {
+        let val = self.score_unwarded_attack_from(atk_idx, target, origin, is_cleave, is_two_weapon, strike, sacred);
+        let saves = self.f.units[self.actor].t.attacks.get(atk_idx).is_some_and(|d| d.save_attack.is_some());
+        if val > 0.0 && !saves { val * self.ward_pass(target) } else { val }
+    }
+
+    fn score_unwarded_attack_from(
         &self,
         atk_idx: usize,
         target: usize,
@@ -589,7 +611,7 @@ impl<'a> View<'a> {
         }
 
         let is_ranged = def.ranged;
-        let cover = self.f.known_cover(origin, target, self.masked);
+        let cover = self.f.known_cover(Some(self.actor), origin, target, self.masked);
         let ac = self.f.armor_class(target) + cover;
 
         let mode = self.estimate_attack_roll_mode(def, target, origin, dist_ft, is_ranged);
@@ -948,7 +970,7 @@ impl<'a> View<'a> {
         let tu = &self.f.units[target];
         let is_ranged = range_ft > 5;
         let dist_ft = self.f.dist_at(self.actor, origin, target) * 5;
-        let cover = self.f.known_cover(origin, target, self.masked);
+        let cover = self.f.known_cover(Some(self.actor), origin, target, self.masked);
         let ac = self.f.armor_class(target) + cover;
 
         let mut adv = false;
@@ -1004,7 +1026,8 @@ impl<'a> View<'a> {
         if dist_ft <= 5 && (tu.unconscious() || tu.has(St::Paralyzed)) {
             pc = ph;
         }
-        (ph, pc)
+        let ward = self.ward_pass(target);
+        (ph * ward, pc * ward)
     }
 
     /// Effective multiplier for starting an Action with attack `atk_name`: accounts for
@@ -1065,7 +1088,7 @@ impl<'a> View<'a> {
                     (u.extra_attacks_remaining as f64).clamp(1.0, 3.0)
                 };
                 for &e in &self.known_enemies {
-                    if self.f.units[e].dead() {
+                    if self.f.units[e].dead() || !self.f.attack_target_allowed(self.actor, e, def) {
                         continue;
                     }
                     if self.f.dist_at(self.actor, origin, e) * 5 <= def.range_max
@@ -2116,11 +2139,18 @@ impl<'a> View<'a> {
                 }
             }
             // No immediate attack available from start or dest: pure BFS approach!
+            if u.trail.contains(&dest) {
+                return -4.0; // never back to a square already walked this turn
+            }
             let recent_pen = if u.mem.recent.contains(&dest) { 4.5 } else { 0.0 };
             return pos_delta - oa_pen - spike_pen - recent_pen - step_tie;
         }
 
-        // Action already spent: pure post-action positioning (kite/cover/engage next target).
+        // Action already spent: pure post-action positioning (kite/cover/engage next target),
+        // never back to a square already walked this turn.
+        if u.trail.contains(&dest) {
+            return -4.0;
+        }
         if self.role == Role::Melee && self.min_enemy_dist(start) <= 1 && pos_delta < 2.2 {
             return -4.0;
         }
@@ -2906,6 +2936,13 @@ fn splitmix64(mut x: u64) -> u64 {
     x ^ (x >> 31)
 }
 
+fn sanctuary_pass(f: &Fight, attacker: usize, target: usize) -> f64 {
+    match f.last_effect(target, EffKey::TargetingWard).map(|obj| &f.objs[obj as usize].kind) {
+        Some(&ObjKind::Sanctuary { dc, .. }) if target != attacker => 1.0 - f.save_fail_chance_est(attacker, Ability::Wis, dc),
+        _ => 1.0,
+    }
+}
+
 fn is_soft_cc(f: &Fight, u: usize) -> bool {
     let un = &f.units[u];
     f.is_turned(u)
@@ -3011,6 +3048,7 @@ fn classify_role(f: &Fight, u: usize) -> (Role, i32) {
         .filter(|&(ai, a)| {
             a.ranged
                 && !a.no_damage
+                && a.target_if.is_empty() // a sea hag's Death Glare is no reason to keep away
                 && f.attack_available(u, ai)
                 && !(a.thrown && a.npc_item.is_some_and(|i| un.items.get(i as usize).copied().unwrap_or(0) <= 1))
         })
@@ -3160,6 +3198,7 @@ mod tests {
     use crate::env::{Controller, Env};
     use crate::map::Grid;
     use crate::tape::Placement;
+    use crate::trace::Trace;
     use std::sync::Arc;
 
     #[test]
@@ -3300,5 +3339,81 @@ mod tests {
         assert!(g2.done());
         let g3 = Game::new(entry, &spec, [Controller::TacticalPreview, Controller::Story], &[], &cfg, pool).unwrap();
         assert!(g3.done());
+    }
+
+    /// A fight in an empty room (18 x 5 squares) with `who` to act.
+    fn room(units: &[(&str, i32, i32)], who: usize) -> Fight {
+        let wall = "H".repeat(18);
+        let floor = format!("H{}H", ".".repeat(16));
+        let grid = Arc::new(Grid::from_rows(&[&wall, &floor, &floor, &floor, &wall]).unwrap());
+        let ids: Vec<String> = units.iter().map(|u| u.0.to_string()).collect();
+        let places: Vec<Placement> = units.iter().map(|&(id, x, y)| Placement { id: id.into(), x, y }).collect();
+        let mut f = Fight::on_map(ContentPool::global(), grid, &ids, &places, 30, Trace::free(5)).unwrap();
+        f.set_rule_version(crate::engine::CURRENT_RULE_VERSION);
+        f.start();
+        f.order = (0..units.len()).collect();
+        f.turn_idx = who;
+        let speed = f.units[who].t.speed;
+        let u = &mut f.units[who];
+        (u.action, u.bonus, u.movement) = (1, 1, speed);
+        f
+    }
+
+    fn cast(f: &mut Fight, caster: usize, spell: SpellId, target: usize) {
+        f.units[caster].action = 1;
+        f.units[caster].bonus = 1;
+        let cast = Cast {
+            spell, at_level: 1, free: false, targets: vec![target], multi: false, point: None, mm: None,
+            heightened_target: None, dt: None, cmd: None, hex_ability: None,
+        };
+        f.execute_action_inner(caster, &Act::Spell(Box::new(cast)));
+    }
+
+    fn picks(f: &Fight, actor: usize, profile: TacticalProfile) -> Act {
+        let mut f = f.clone();
+        let d = f.external_decision(actor, false, 0);
+        d.legal[choose(&f, actor, &d.legal, profile, 3)].clone()
+    }
+
+    #[test]
+    fn a_hero_under_sanctuary_is_not_the_first_target() {
+        let target = |act: &Act| if let Act::Attack { target, .. } = act { Some(*target) } else { None };
+        for (warded, other) in [(1, 2), (2, 1)] {
+            let mut f = room(&[("elion", 1, 1), ("guy", 7, 2), ("fighter_l5", 10, 2), ("ogre-1", 8, 2)], 3);
+            (f.units[1].hp, f.units[2].hp) = (20, 20);
+            cast(&mut f, 0, SpellId::Sanctuary, warded);
+            assert!(f.has_effect(warded, EffKey::TargetingWard));
+            assert_eq!(target(&picks(&f, 3, TacticalProfile::Standard)), Some(other));
+            // the only one in reach is still worth a try
+            f.move_to(other, (16, 1));
+            f.units[other].hp = 0;
+            f.units[other].add_status(St::Dead);
+            f.units[0].hp = 0;
+            f.units[0].add_status(St::Dead);
+            assert_eq!(target(&picks(&f, 3, TacticalProfile::Standard)), Some(warded));
+        }
+    }
+
+    /// Death Glare only works on Frightened creatures: without one the hag must close in.
+    #[test]
+    fn a_sea_hag_closes_in_and_claws() {
+        let mut f = room(&[("guy", 2, 2), ("sea_hag-1", 14, 2)], 1);
+        assert_eq!(classify_role(&f, 1).0, Role::Melee);
+        match picks(&f, 1, TacticalProfile::Standard) {
+            Act::Move(path) => assert!(path.last().unwrap().0 < 14, "{path:?}"),
+            act => assert_eq!(act, Act::Dash),
+        }
+        f.move_to(1, (3, 2));
+        assert!(matches!(picks(&f, 1, TacticalProfile::Standard), Act::Attack { target: 0, .. }));
+    }
+
+    #[test]
+    fn a_move_never_returns_to_a_square_walked_this_turn() {
+        let mut f = room(&[("guy", 2, 2), ("ghoul-1", 14, 2)], 1);
+        let path = [(14, 2), (13, 2)];
+        let score = |f: &Fight| View::build(f, 1, TacticalWeights::default()).score_move(&path, true);
+        assert!(score(&f) > 0.0);
+        f.units[1].trail = vec![(13, 2), (14, 2)];
+        assert!(score(&f) < 0.0);
     }
 }

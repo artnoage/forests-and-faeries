@@ -158,6 +158,12 @@ def test_nested_oa_unarmed_defender_save_resume_and_inner_reload():
     if rst["pending_decision"] is not None:
         rst = reloaded.react(rst["pending_decision"]["window_id"], "decline")
     assert rst["pending_decision"] is None
+
+    # Watch answers with the better save: a goblin boss dodges (DEX 15, STR 10)
+    watched = FFArena.from_session_replay(level, saved_inner)
+    before = len(watched.state()["log"])
+    texts = [e["text"] for e in watched.advance(autoplay=True)["log"][before:]]
+    assert any("DEX save" in t for t in texts), texts
     assert reloaded.recorded_draws == game.recorded_draws
     assert _pos(rst, "goblin_boss-1") == _pos(st_out, "goblin_boss-1")
 
@@ -232,6 +238,8 @@ def test_uncanny_dodge_and_cutting_words_ask_windows():
         st = g.perform(atk["id"])
         pd = st.get("pending_decision")
         if pd and pd["window_key"] == "uncanny_dodge":
+            # asked on the hit, before the damage roll: no numbers to peek at
+            assert not any(ch.isdigit() for ch in pd["prompt"]), pd["prompt"]
             hp0 = _unit(st, "rogue_l5")["hp"]
             saved = g.export_session_replay()
             ga = FFArena.from_session_replay(level_ud, saved)
