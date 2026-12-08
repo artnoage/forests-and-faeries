@@ -1993,7 +1993,8 @@ def validate_and_derive(
         err('equipped_weapons', f'Equipped weapons and shield require {hand_slots:g} hand slots (maximum 2).')
     for wid in valid_eq_weapons:
         w = WEAPONS[wid]
-        if 'versatile' in w['properties'] and 'thrown' in w['properties']:
+        # A Monk cannot use a Shield; his thrown row has its own die below.
+        if class_id != 'monk' and 'versatile' in w['properties'] and 'thrown' in w['properties']:
             has_non_thrown_offhand = eq_shield or any(
                 'thrown' not in WEAPONS[other]['properties']
                 for other in valid_eq_weapons if other != wid
@@ -2148,10 +2149,13 @@ def validate_and_derive(
                 for s in LAND_TERRAINS[land_terrain]['l5']:
                     if s not in always_prepared:
                         always_prepared.append(s)
+        def always_source(s: str) -> str:
+            return 'Paladin’s Smite' if s == 'divine_smite' and class_id == 'paladin' else cls['subclass_name']
+
         for s in always_prepared:
             if s in origin_spell_ids:
                 err('mi_wizard_spell' if has_mi_wizard else 'mi_cleric_spell',
-                    f'{SPELLS[s]["name"]} is always prepared by {cls["subclass_name"]}; swap your Magic Initiate spell via Spell Change.')
+                    f'{SPELLS[s]["name"]} is always prepared by {always_source(s)}; swap your Magic Initiate spell via Spell Change.')
 
         # Wizard Spellbook & Evocation Savant
         class_slots = cls.get('spell_slots')
@@ -2263,7 +2267,7 @@ def validate_and_derive(
                 elif class_id == 'wizard' and s not in wizard_spellbook:
                     err('class_prepared', f'Wizard can only prepare spells from their spellbook ({SPELLS[s]["name"]} missing).')
                 elif s in always_prepared:
-                    err('class_prepared', f'{SPELLS[s]["name"]} is already always prepared by {cls["subclass_name"]}; choose another spell.')
+                    err('class_prepared', f'{SPELLS[s]["name"]} is already always prepared by {always_source(s)}; choose another spell.')
                 elif s in origin_spell_ids:
                     err('class_prepared', f'{SPELLS[s]["name"]} is already granted by your species/Origin feat; pick another class spell (or swap via Magic Initiate Spell Change on level-up).')
 
@@ -2454,6 +2458,10 @@ def validate_and_derive(
 
         if 'thrown' in props:
             t_min, t_max = w['thrown_range']
+            t_die = die
+            if class_id == 'monk' and 'versatile' in props:
+                # Versatile is for melee attacks only (SRD 5.2.1 p. 90)
+                t_die = monk_ma_die or w['damage']
             t_riders = ['savage_attacker'] if savage else []
             # Cleave is melee-only; Sap applies on hit with Spear
             t_masteries = [m for m in masteries if m != 'cleave']
@@ -2463,7 +2471,7 @@ def validate_and_derive(
                 'range': t_min,
                 'range_max': t_max,
                 'to_hit': atk_mod + pb,
-                'damage': _fmt_damage(die, atk_mod),
+                'damage': _fmt_damage(t_die, atk_mod),
                 'damage_type': w['damage_type'],
                 'ability': atk_ability,
                 'proficient': True,
@@ -2476,7 +2484,7 @@ def validate_and_derive(
                 'thrown': True,
                 'item': wid,
             }
-            if 'versatile' in props:
+            if 'versatile' in props and class_id != 'monk':
                 t_row['versatile'] = w['damage_2']
             attacks.append(t_row)
 
@@ -2498,7 +2506,7 @@ def validate_and_derive(
         'save_attack': None,
         'multiattack_group': None,
         'masteries': [],
-        'riders': ['savage_attacker'] if (savage and monk_ma_active) else [],
+        'riders': [],  # Savage Attacker needs a weapon (SRD 5.2.1 p. 87)
         'thrown': False,
         'item': None,
     })

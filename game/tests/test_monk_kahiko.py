@@ -75,3 +75,36 @@ def test_practice_catalogue_and_assets_include_kahiko_l1_to_l5():
     pool = ember_rs.ContentPool()
     for cid in ('kahiko_l1', 'kahiko_l2', 'kahiko', 'kahiko_l4', 'kahiko_l5'):
         assert cid in pool.heroes
+
+
+def test_savage_attacker_is_not_on_the_unarmed_strike():
+    """SRD 5.2.1 p. 87: Savage Attacker rolls a weapon's damage dice twice."""
+    recipe = _kahiko_recipe(5)
+    recipe.update(versatile_feat='savage_attacker', class_equip_choice='A', equipped_weapons=['dagger'])
+    recipe.pop('skilled_skills')
+    doc = builder.validate_and_derive(recipe, unit_id='monk_savage', validate_rust=True)['custom_hero_input']['doc']
+    riders = {a['name']: a['riders'] for a in doc['attacks']}
+    assert riders == {'dagger': ['savage_attacker'], 'unarmed_attack': []}
+
+
+@pytest.mark.parametrize('level,weapons,melee,thrown', [
+    (1, ['spear'], '1d8+3', '1d6+3'),
+    (1, ['spear', 'dagger'], '1d6+3', '1d6+3'),
+    (5, ['spear'], '1d8+4', '1d8+4'),
+])
+def test_monk_can_equip_the_spear_from_his_package(level, weapons, melee, thrown):
+    """Versatile raises the melee die only (SRD 5.2.1 p. 90)."""
+    recipe = _kahiko_recipe(level)
+    recipe.update(class_equip_choice='A', equipped_weapons=weapons)
+    doc = builder.validate_and_derive(recipe, unit_id='monk_spear', validate_rust=True)['custom_hero_input']['doc']
+    spear = {a['thrown']: a for a in doc['attacks'] if a['name'] == 'spear'}
+    assert (spear[False]['damage'], spear[True]['damage']) == (melee, thrown)
+    assert 'versatile' not in spear[True]
+
+
+def test_divine_smite_source_is_paladins_smite():
+    recipe = _kahiko_recipe(2)
+    recipe.update(class_id='paladin', class_prepared=['divine_smite', 'bless', 'heroism'])
+    with pytest.raises(builder.BuilderError) as error:
+        builder.validate_and_derive(recipe)
+    assert 'Divine Smite is already always prepared by Paladin’s Smite' in str(error.value.errors)
