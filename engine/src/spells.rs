@@ -1011,7 +1011,7 @@ impl Fight {
     }
 
     /// Target parameter of a spell's `build_map`: (range, types, num, min).
-    fn spell_param(&self, u: usize, spell: SpellId, at_level: i32) -> (i32, TargetTypes, i32, i32) {
+    pub(crate) fn spell_param(&self, u: usize, spell: SpellId, at_level: i32) -> (i32, TargetTypes, i32, i32) {
         use SpellId::*;
         let extra = (at_level - spell.level()).max(0);
         let _ = u;
@@ -1052,13 +1052,23 @@ impl Fight {
 
     /// `UndeadArena._spell_actions(actor)`.
     pub fn spell_candidates(&mut self, u: usize, out: &mut Vec<Act>) {
-        self.spell_candidates_inner(u, true, out);
+        self.spell_candidates_inner(u, true, false, out);
     }
 
     /// `FFArena._spell_actions(actor, auto_target=False)`.
+    /// Lists every target split: only for recordings before web replay 40.
     pub fn human_spell_candidates(&mut self, u: usize, out: &mut Vec<Act>) {
+        self.human_spells(u, false, out);
+    }
+
+    /// The spells of a human turn, one candidate per allocated casting (`allocation.rs`).
+    pub fn web_spell_candidates(&mut self, u: usize, out: &mut Vec<Act>) {
+        self.human_spells(u, true, out);
+    }
+
+    fn human_spells(&mut self, u: usize, allocated: bool, out: &mut Vec<Act>) {
         let start = out.len();
-        self.spell_candidates_inner(u, false, out);
+        self.spell_candidates_inner(u, false, allocated, out);
         if self.rule_version >= 37 && self.has_shillelagh(u) {
             let mut i = start;
             while i < out.len() {
@@ -1071,7 +1081,7 @@ impl Fight {
         }
     }
 
-    fn spell_candidates_inner(&mut self, u: usize, auto_target: bool, out: &mut Vec<Act>) {
+    fn spell_candidates_inner(&mut self, u: usize, auto_target: bool, allocated: bool, out: &mut Vec<Act>) {
         if self.units[u].t.caster.is_none() || (self.rule_version >= 37 && self.is_wild_shaped(u)) {
             return;
         }
@@ -1081,7 +1091,9 @@ impl Fight {
                 continue;
             }
             for (at_level, free) in self.cast_payments(u, spell) {
-                if spell == SpellId::MagicWeapon {
+                if let Some(a) = allocated.then(|| self.allocation(u, spell, at_level, free)).flatten() {
+                    self.allocated_casts(u, spell, at_level, free, &a, out);
+                } else if spell == SpellId::MagicWeapon {
                     self.r34_magic_weapon_candidates(u, at_level, free, out);
                 } else if spell == SpellId::FindSteed {
                     self.find_steed_candidates(u, at_level, free, !auto_target, out);

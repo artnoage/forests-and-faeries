@@ -375,7 +375,11 @@ impl WebArena {
                 let f = self.fight.as_mut().unwrap();
                 if f.units[actor].t.caster.is_some() {
                     f.units[actor].pools_init = true;
-                    f.human_spell_candidates(actor, &mut spells);
+                    if self.replay_version >= 40 {
+                        f.web_spell_candidates(actor, &mut spells);
+                    } else {
+                        f.human_spell_candidates(actor, &mut spells);
+                    }
                 }
             }
             for a in spells {
@@ -416,6 +420,12 @@ impl WebArena {
             if let Act::Spell(ref c) = cand.act {
                 if let Some(ht) = c.heightened_target.filter(|_| c.point.is_some() || c.multi) {
                     if self.concealed_from_heroes(ht) {
+                        continue;
+                    }
+                    // One candidate per aim: the player picks the Heightened target (`allocation.rs`).
+                    let same_aim = |last: &HumanCandidate| matches!(&last.act, Act::Spell(l)
+                        if l.point.is_some() && **l == crate::spells::Cast { heightened_target: l.heightened_target, ..(**c).clone() });
+                    if self.replay_version >= 40 && keyed.last().is_some_and(|k| same_aim(&k.1)) {
                         continue;
                     }
                 }
@@ -884,6 +894,7 @@ impl WebArena {
             Act::Spell(c) => Some(c),
             _ => None,
         };
+        let allocation = spell_opt.and_then(|c| self.web_allocation(actor, c));
         let spell_key = spell_opt.map(|c| c.spell.key());
 
         let category = match kind {
@@ -937,6 +948,12 @@ impl WebArena {
             "bardic_inspiration" => "Bardic Inspiration".to_string(),
             "npc_area_ability" | "npc_teleport" => present_text::title_words(weapon),
             "npc_vanish" => "Vanish".to_string(),
+            "patient_defense_disengage" => "Patient Defense".to_string(),
+            "patient_defense_dodge" => "Patient Defense + Dodge".to_string(),
+            "step_of_the_wind_dash" => "Step of the Wind".to_string(),
+            "step_of_the_wind_disengage_dash" => "Step of the Wind + Disengage".to_string(),
+            "martial_arts_unarmed" => "Bonus Unarmed Strike".to_string(),
+            "flurry_of_blows" => "Flurry of Blows".to_string(),
             _ if spell_key.is_some() => self.spell_display_name(spell_key.unwrap()),
             "attack" => present_text::title_words(weapon),
             _ => present_text::title_words(kind),
@@ -1117,6 +1134,8 @@ impl WebArena {
         }
 
         let f = self.fight.as_ref().unwrap();
+        // Every creature this action can target, not only the default targets of an allocation.
+        let reachable: &[usize] = allocation.as_ref().filter(|_| point.is_none()).map_or(targets, |a| &a.pool);
         let ray = spell_opt.filter(|c| self.replay_version == 19 && c.spell == SpellId::ScorchingRay).map(|c| {
             let number = f.pending_rays(actor).map_or(1, |rays| rays.next);
             (number, crate::spells::ScorchingRays::count(c.at_level))
@@ -1124,7 +1143,7 @@ impl WebArena {
         let mut aid_no_hp = Vec::new();
         if let Some(c) = spell_opt.filter(|c| self.replay_version >= 19 && c.spell == SpellId::Aid) {
             let bonus = 5 * (1 + (c.at_level - 2).max(0));
-            for &t in targets {
+            for &t in reachable {
                 if f.units[t].hp == 0 && f.aid_effect(t).is_some_and(|old| old >= bonus) {
                     aid_no_hp.push(t);
                 }
@@ -1141,7 +1160,7 @@ impl WebArena {
             option_parts.push(m.replace('_', " "));
         }
         if let Some(mm) = mm_opt {
-            if let Some(ht) = spell_opt.and_then(|c| c.heightened_target.filter(|_| c.point.is_some() || c.multi)) {
+            if let Some(ht) = spell_opt.and_then(|c| c.heightened_target.filter(|_| allocation.is_none() && (c.point.is_some() || c.multi))) {
                 option_parts.push(format!("{} ({})", mm.replace('_', " "), self.unit_display_name(ht)));
             } else {
                 option_parts.push(mm.replace('_', " "));
@@ -1188,6 +1207,13 @@ impl WebArena {
                 "bonus action · 1 Focus Point".to_string(),
             "bardic_inspiration" => "bonus action · Bardic Inspiration".to_string(),
             "divine_sense" => "bonus action · Channel Divinity".to_string(),
+            "flurry_of_blows" | "patient_defense_dodge" | "step_of_the_wind_disengage_dash" => "bonus action · 1 Focus".to_string(),
+            "martial_arts_unarmed" | "patient_defense_disengage" | "step_of_the_wind_dash"
+            | "dash_bonus" | "steady_aim" | "adrenaline_rush" | "hex_transfer" | "move_hunters_mark" | "revert_wild_shape" => "bonus action".to_string(),
+            "wild_shape" => "bonus action · 1 Wild Shape".to_string(),
+            "two_weapon_attack" if matches!(&cand.act, Act::TwoWeaponAttack { nick: false, .. }) => "bonus action".to_string(),
+            "two_weapon_attack" => "part of the Attack action".to_string(),
+            "first_aid" if matches!(&cand.act, Act::FirstAidBonus { .. }) => "bonus action".to_string(),
             "dismiss_sacred_weapon" => "free".to_string(),
             "mount_steed" | "dismount_steed" => format!("{} ft of movement", f.speed_of(actor) / 2),
             "steed_dash" | "steed_disengage" | "steed_dodge" => "steed’s action".to_string(),
@@ -1227,10 +1253,10 @@ impl WebArena {
                 };
                 if let Some(c) = spell_opt {
                     if self.replay_version >= 19 && c.free {
-                        if self.replay_version >= 40 && c.spell == SpellId::RayOfSickness {
-                            text.push_str(" + Abyssal Legacy free cast");
+                        if template.caster.as_ref().is_some_and(|t| f.rule_version >= 37 && t.at_will.contains(&c.spell)) {
+                            text.push_str(" · no spell slot");
                         } else {
-                            text.push_str(" + Magic Initiate free cast");
+                            text.push_str(&format!(" + {} free cast", self.free_cast_source(c.spell)));
                         }
                     } else if c.at_level > 0 {
                         text.push_str(&format!(" + level {} slot", c.at_level));
@@ -1317,14 +1343,19 @@ impl WebArena {
             view.insert("ray_number".into(), json!(number));
             view.insert("ray_count".into(), json!(count));
         }
-        if self.replay_version >= 40 {
-            if let Some(c) = spell_opt.filter(|c| c.spell == SpellId::ScorchingRay) {
-                let mut map = Map::new();
-                for &t in &c.targets {
-                    map.insert(f.units[t].id.clone(), json!(t));
+        if let Some(a) = &allocation {
+            let mut limits = Map::new();
+            if point.is_none() {
+                limits.insert("min".into(), json!(a.min));
+                limits.insert("max".into(), json!(a.max));
+                limits.insert("repeat".into(), json!(a.repeat));
+                if let Some(ft) = a.apart_ft { limits.insert("apart_ft".into(), json!(ft)); }
+                if spell_opt.is_some_and(|c| c.heightened_target.is_some()) {
+                    limits.insert("heightened".into(), json!(true));
                 }
-                view.insert("ray_target_idx".into(), Value::Object(map));
             }
+            limits.insert("targets".into(), json!(a.pool.iter().map(|&t| &f.units[t].id).collect::<Vec<_>>()));
+            view.insert("allocation".into(), Value::Object(limits));
         }
         if !aid_no_hp.is_empty() {
             view.insert("aid_no_hp_targets".into(), json!(aid_no_hp.iter().map(|&t| &f.units[t].id).collect::<Vec<_>>()));
@@ -1470,7 +1501,8 @@ impl WebArena {
                 let mut bonuses = serde_json::Map::new();
                 let affected = ["hits", "allies"].into_iter().flat_map(|key| view.get(key).and_then(Value::as_array))
                     .flatten().filter_map(Value::as_str);
-                for id in target_ids.iter().map(String::as_str).chain(affected) {
+                let aimed = reachable.iter().map(|&t| f.units[t].id.as_str());
+                for id in aimed.chain(affected) {
                     if let Some(t) = f.units.iter().position(|unit| unit.id == id) {
                         let area = matches!(&cand.act, Act::DragonsBreathExhale)
                             || matches!(&cand.act, Act::Spell(c) if matches!(c.spell, SpellId::AcidSplash | SpellId::BurningHands));

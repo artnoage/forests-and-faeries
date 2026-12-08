@@ -1425,7 +1425,7 @@ impl Fight {
 
     /// Living opposing creatures affected by `base` that can be chosen as the
     /// single target of Heightened Spell (SRD 5.2.1 p. 67), in battle unit order.
-    fn heightened_eligible_targets(&self, u: usize, base: &Cast) -> Vec<usize> {
+    pub(crate) fn heightened_eligible_targets(&self, u: usize, base: &Cast) -> Vec<usize> {
         use SpellId::*;
         if let Some(p) = base.point {
             if base.spell == Sleep {

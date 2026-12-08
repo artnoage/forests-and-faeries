@@ -1212,19 +1212,17 @@ mod rule30_heightened_concealment_tests {
         }
         arena.cache_revision = None;
         let st2 = arena.state();
-        let heightened_options: Vec<String> = st2["actions"].as_array().unwrap().iter().filter_map(|a| {
-            if a.get("spell").and_then(Value::as_str) != Some("acid_splash") {
-                return None;
-            }
-            if a.get("x").and_then(Value::as_i64) != Some(5) || a.get("y").and_then(Value::as_i64) != Some(2) {
-                return None;
-            }
-            let opt = a.get("option").and_then(Value::as_str)?;
-            if opt.starts_with("heightened spell") { Some(opt.to_string()) } else { None }
+        // One action per aim; its allocation lists the creatures Heightened Spell can be put on.
+        let heightened: Vec<&Value> = st2["actions"].as_array().unwrap().iter().filter(|a| {
+            a["spell"] == "acid_splash" && a["metamagic"] == "heightened_spell" && a["x"] == 5 && a["y"] == 2
         }).collect();
-        assert!(heightened_options.iter().any(|o| o.contains("Goblin 1")), "visible Goblin 1 offered: {heightened_options:?}");
-        assert!(heightened_options.iter().any(|o| o.contains("Guy")), "visible ally Guy offered: {heightened_options:?}");
-        assert!(!heightened_options.iter().any(|o| o.contains("Goblin 2")), "concealed Goblin 2 must NOT leak: {heightened_options:?}");
+        assert_eq!(heightened.len(), 1);
+        let targets = heightened[0]["allocation"]["targets"].as_array().unwrap();
+        assert!(targets.contains(&json!("goblin_warrior-1")), "visible Goblin 1 offered: {targets:?}");
+        assert!(targets.contains(&json!("guy")), "visible ally Guy offered: {targets:?}");
+        assert!(!targets.contains(&json!("goblin_warrior-2")), "concealed Goblin 2 must NOT leak: {targets:?}");
+        let id = heightened[0]["id"].as_str().unwrap();
+        assert!(arena.perform(&format!("al:{id}:{}", targets.len())).is_err(), "no pick beyond the visible creatures");
     }
 }
 

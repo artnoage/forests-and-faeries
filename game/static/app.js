@@ -66,7 +66,7 @@
 
   const HERO_MODEL_PORTRAIT = {
     guy: 'fighter', mara: 'fighter', chruna: 'barbarian', naniya: 'rogue',
-    elion: 'cleric', ilyra: 'mage', curogana: 'sorcerer', vesper: 'bard', iak: 'dryad', sera: 'fighter', kahiko: 'fighter', cassian: 'mage', rowan: 'rogue',
+    elion: 'cleric', ilyra: 'mage', curogana: 'sorcerer', vesper: 'bard', iak: 'dryad', sera: 'fighter', kahiko: 'barbarian', cassian: 'mage', rowan: 'rogue',
   };
 
   function portraitSymbol(unit) {
@@ -603,7 +603,7 @@
     return out;
   }
   const defenseText = (a, focusId = null) => defenseTags(a, focusId).map(t => t.text).join('; ');
-  const isSplit = list => list.some(a => (a.target_ids || []).length > 1);
+  const isSplit = list => list.some(a => a.allocation);
   const isRayContinuation = () => actions().some(a => a.ray_number > 1);
   const HEAL_SPELLS = new Set(['healing_word', 'cure_wounds']);
   const HEAL_KINDS = new Set(['second_wind', 'preserve_life']);
@@ -707,7 +707,6 @@
   const needsConfirmAction = a => Boolean(a) && (Boolean(a.cells) || hasWarning(a));
   const cellsOf = a => a?.cells || [];
   const previewCells = () => cellsOf(preview || armed);
-  const allocationKey = ids => [...ids].sort().join(',');
   const hasPosition = a => Number.isInteger(a.x) && Number.isInteger(a.y);
   const hasTarget = a => a.target_id !== null && a.target_id !== undefined;
   const isSelfOnlyAction = a => Boolean(a) && !hasTarget(a) && !(a.target_ids?.length) && !hasPosition(a) && !(a.cells?.length);
@@ -1709,9 +1708,31 @@
   // --- The command deck --------------------------------------------------------------
   const compass = (dx, dy) => ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8];
   const nameOf = id => targets().find(u => u.id === id)?.name || id;
-  const allocationIds = () => [...allocation].flatMap(([id, count]) => Array(count).fill(id));
-  const allocationMatch = list => list.find(a => allocationKey(a.target_ids || []) === allocationKey(allocationIds()));
-  const SPLIT_NOUNS = { magic_missile: 'darts', scorching_ray: 'rays', bless: 'targets', aid: 'targets', command: 'targets' };
+  const farApart = (ft, ids) => Boolean(ft) && ids.some(a => ids.some(b => {
+    const u = targets().find(t => t.id === a), v = targets().find(t => t.id === b);
+    if (!u || !v) return false;
+    const gap = (p, size, q, other) => Math.max(0, q - (p + size - 1), p - (q + other - 1));
+    return Math.max(gap(u.x, unitSize(u), v.x, unitSize(v)), gap(u.y, unitSize(u), v.y, unitSize(v))) * 5 > ft;
+  }));
+  // The action with the player's picks, in tap order; null until they are within its limits.
+  function allocationMatch(list) {
+    const base = list.find(a => a.allocation), ids = allocationOrder;
+    if (!base || ids.length < base.allocation.min || ids.length > base.allocation.max) return null;
+    const { targets: pool, apart_ft: ft } = base.allocation;
+    if (farApart(ft, ids)) return null;
+    return {
+      ...base,
+      id: `al:${base.id}:${ids.map(id => pool.indexOf(id)).join(',')}`,
+      target_ids: ids, target_id: ids[0],
+      cover: base.cover && Object.fromEntries(Object.entries(base.cover).filter(([id]) => ids.includes(id))),
+      aid_no_hp_targets: (base.aid_no_hp_targets || []).filter(id => ids.includes(id)),
+    };
+  }
+  const allocationRoom = (list, id) => {
+    const a = list.find(x => x.allocation)?.allocation;
+    return Boolean(a) && a.targets.includes(id) && allocationOrder.length < a.max && (a.repeat || !allocation.get(id));
+  };
+  const SPLIT_NOUNS = { magic_missile: 'darts', scorching_ray: 'rays', eldritch_blast: 'beams', bless: 'targets', aid: 'targets', command: 'targets' };
   const DIRECTIONAL_AREA_SPELLS = new Set(['burning_hands', 'thunderwave', 'lightning_bolt']);
   const isDirectionalAreaAction = a => Boolean(a && a.cells?.length && (DIRECTIONAL_AREA_SPELLS.has(a.spell) || a.kind === 'dragons_breath_exhale'));
   const isPointAreaAction = a => Boolean(a && a.cells?.length && hasPosition(a) && !hasTarget(a) && !isDirectionalAreaAction(a));
@@ -1906,7 +1927,6 @@
     if (opts.length > 1) optParts.push(`<span class="option-row"><span class="option-name">${group.kind === 'spell' ? 'Metamagic' : 'Mode'}</span>${opts.map(o => pill('option', o, o === '' ? 'Standard' : niceName(o), o === op)).join('')}</span>`);
 
     const cur = currentActions();
-    if (cur[0]?.spell === 'command') optParts.push('<span class="option-row">Command currently chooses Grovel or Halt automatically.</span>');
     const isLandsAidGroup = cur.length > 0 && cur.every(a => a.kind === 'lands_aid');
     if (isLandsAidGroup) {
       const activeLa = (armed && cur.find(a => a.id === armed.id)) || cur[0];
@@ -1932,22 +1952,23 @@
       optParts.push(`<span class="option-row"><span class="option-name">Heal (2d6 HP, 1 creature):</span>${healRow}<button class="button primary" data-la-confirm="1">Invoke Land's Aid · ${escape(activeLa.cost || 'action · 1 Wild Shape')}</button></span>`);
     }
     if (isSplit(cur)) {
-      const total = Math.max(...cur.map(a => a.target_ids.length));
-      const ids = [...new Set(cur.flatMap(a => a.target_ids))].sort();
-      const cap = id => Math.max(...cur.map(a => a.target_ids.filter(x => x === id).length));
-      const used = allocationIds().length;
-      const isRaySplit = cur[0].spell === 'scorching_ray';
+      const limits = cur.find(a => a.allocation).allocation;
+      const total = limits.max, ids = [...limits.targets].sort();
+      const used = allocationOrder.length;
+      const isRaySplit = cur[0].spell === 'scorching_ray' || cur[0].spell === 'eldritch_blast';
       const noun = SPLIT_NOUNS[cur[0].spell] || 'targets';
-      const counterText = isRaySplit ? `rays left: ${Math.max(0, total - used)}` : `${noun} ${used}/${total}`;
+      const counterText = isRaySplit ? `${noun} left: ${Math.max(0, total - used)}` : `${noun} ${used}/${total}`;
       const match = allocationMatch(cur);
       const splitWarns = match ? actionWarnings(match) : [];
+      if (limits.heightened) optParts.push(`<span class="option-row">Heightened Spell: ${allocationOrder.length ? `${escape(nameOf(allocationOrder[0]))} has` : 'your first pick has'} Disadvantage on the save.</span>`);
+      if (limits.apart_ft) optParts.push(`<span class="option-row${farApart(limits.apart_ft, allocationOrder) ? ' option-warn' : ''}">Targets must be within ${limits.apart_ft} ft of each other.</span>`);
       for (const w of splitWarns) optParts.push(`<span class="option-row option-warn">${escape(w)}</span>`);
       const orderNote = isRaySplit && allocationOrder.length
-        ? `<span class="alloc-order">${allocationOrder.map((id, i) => `${i + 1}: ${escape(nameOf(id))}`).join(' → ')}</span><button class="option-pill" data-alloc-undo="1" aria-label="Undo last ray">↩ Undo</button>`
+        ? `<span class="alloc-order">${allocationOrder.map((id, i) => `${i + 1}: ${escape(nameOf(id))}`).join(' → ')}</span><button class="option-pill" data-alloc-undo="1" aria-label="Undo last pick">↩ Undo</button>`
         : '';
       optParts.push(`<span class="allocation${isRaySplit ? ' ray-allocation' : ''}"><span class="option-name">${counterText}</span>${ids.map(id => {
         const c = allocation.get(id) || 0;
-        return `<span class="alloc-row"><span>${escape(nameOf(id))}</span><button class="alloc-step" data-alloc-dec="${escape(id)}" aria-label="One fewer on ${escape(nameOf(id))}" ${!c ? 'disabled' : ''}>−</button><b>${c}</b><button class="alloc-step" data-alloc-inc="${escape(id)}" aria-label="One more on ${escape(nameOf(id))}" ${used >= total || c >= cap(id) ? 'disabled' : ''}>+</button></span>`;
+        return `<span class="alloc-row"><span>${escape(nameOf(id))}</span><button class="alloc-step" data-alloc-dec="${escape(id)}" aria-label="One fewer on ${escape(nameOf(id))}" ${!c ? 'disabled' : ''}>−</button><b>${c}</b><button class="alloc-step" data-alloc-inc="${escape(id)}" aria-label="One more on ${escape(nameOf(id))}" ${allocationRoom(cur, id) ? '' : 'disabled'}>+</button></span>`;
       }).join('')}${orderNote}<button class="button primary${splitWarns.length ? ' friendly-fire' : ''}" data-alloc-confirm="1" ${!match ? 'disabled' : ''}>Cast ${escape(group.label)}${match?.cost ? ' · ' + escape(match.cost) : ''}</button></span>`);
     } else if (isSingleRayGroup(cur)) {
       const rayNum = Number(cur[0].ray_number) || 1;
@@ -2065,8 +2086,8 @@
     const _isPtArea = isMapAimedAreaGroup(cur) && cur.every(isPointAreaAction);
     $('action-hint').textContent = cur[0]?.ray_count
       ? `Tap a target to fire Scorching Ray ${cur[0].ray_number} of ${cur[0].ray_count} (rays left: ${Math.max(1, cur[0].ray_count - cur[0].ray_number + 1)})${cur[0].cost ? ` · ${cur[0].cost}` : ''}.`
-      : (isSplit(cur) && cur[0]?.spell === 'scorching_ray')
-        ? `Scorching Ray: tap creatures on the map or use + / − above (rays left: ${Math.max(0, Math.max(...cur.map(a => a.target_ids.length)) - allocationIds().length)}), then press Cast.`
+      : isSplit(cur)
+        ? `${group.label}: tap creatures on the map or use + / − above (${allocationOrder.length} of ${cur.find(a => a.allocation).allocation.max}), then press Cast.`
       : _isDirArea
         ? (armed && cur.some(a => a.id === armed.id)
             ? `${group.label} (${aimLabel(armed)}): tap again or press Cast to fire.`
@@ -2489,13 +2510,23 @@
     if (!Array.isArray(data?.action_defs) || !Array.isArray(data.actions)) return data;
     const names = new Map([...(data.units || []), ...(data.objects || [])].map(i => [i.id, i.name]));
     const actor = (data.units || []).find(u => u.id === data.turn_id);
-    data.actions = data.actions.map(row => {
+    // Area squares arrive as cell numbers (y * width + x).
+    const width = data.map?.width || 1;
+    const areas = Object.fromEntries(Object.entries(data.areas || {}).map(([key, cells]) => [key, cells.map(n => [n % width, Math.floor(n / width)])]));
+    // An area spell with Heightened Spell comes once per aim: offer each creature it can be put on.
+    const rows = data.actions.flatMap(row => row.area && row.allocation
+      ? row.allocation.targets.map((id, i) => ({ ...row, id: `al:${row.id}:${i}`, allocation: undefined, heightened: names.get(id) || id }))
+      : [row]);
+    data.actions = rows.map(row => {
       const action = { ...(data.action_defs[row.d] || {}), id: row.id };
-      for (const k of ['target_ids', 'x', 'y', 'hits', 'allies', 'path', 'cost', 'cover', 'aid_no_hp_targets', 'sphere_units', 'damage_target_ids', 'heal_target_id', 'ray_target_idx']) if (row[k] !== undefined) action[k] = row[k];
+      if (row.heightened) action.option = `${action.option} (${row.heightened})`;
+      for (const k of ['target_ids', 'x', 'y', 'hits', 'allies', 'path', 'cost', 'cover', 'aid_no_hp_targets', 'sphere_units', 'damage_target_ids', 'heal_target_id', 'allocation']) if (row[k] !== undefined) action[k] = row[k];
+      // A spell that splits darts, rays or targets comes as one action: mark every legal target.
+      if (action.allocation) action.target_ids = action.allocation.targets;
       if (action.target_ids?.length) action.target_id = action.target_ids[0];
-      if (row.area && data.areas?.[row.area]) action.cells = data.areas[row.area];
+      if (row.area && areas[row.area]) action.cells = areas[row.area];
       const counts = new Map();
-      for (const nm of (action.target_ids || []).map(id => names.get(id) || id)) counts.set(nm, (counts.get(nm) || 0) + 1);
+      for (const nm of (action.allocation ? [] : action.target_ids || []).map(id => names.get(id) || id)) counts.set(nm, (counts.get(nm) || 0) + 1);
       const tgt = [...counts].map(([nm, c]) => c > 1 ? `${nm} ×${c}` : nm).join(', ');
       if (action.kind === 'move') action.description = `Move to ${cellName(action.x, action.y)} (${action.cost || ''})`;
       else {
@@ -2810,8 +2841,8 @@
 
   function executeAction(id) {
     const isCustomLa = typeof id === 'string' && id.startsWith('la:') && actions().some(a => a.kind === 'lands_aid');
-    const isCustomSr = typeof id === 'string' && id.startsWith('sr:') && actions().some(a => a.spell === 'scorching_ray');
-    if (!canAct() || (!isCustomLa && !isCustomSr && !actions().some(a => a.id === id))) return;
+    const isAllocated = typeof id === 'string' && id.startsWith('al:') && actions().some(a => a.allocation && id.startsWith(`al:${a.id}:`));
+    if (!canAct() || (!isCustomLa && !isAllocated && !actions().some(a => a.id === id))) return;
     armed = null; preview = null; allocation = new Map(); allocationOrder = []; landsAidSel = null;
     viewer?.clearHoverPreview?.();
     request('action', { action_id: id });
@@ -2838,12 +2869,8 @@
     if (unit) inspectedId = unit.id;
     const cur = currentActions();
     if (isSplit(cur)) {
-      const total = Math.max(...cur.map(a => a.target_ids.length));
-      const cap = id => Math.max(...cur.map(a => a.target_ids.filter(v => v === id).length));
-      const splitTarget = (unit && cap(unit.id) > (allocation.get(unit.id) || 0))
-        ? unit
-        : coLocated.find(u => cap(u.id) > (allocation.get(u.id) || 0));
-      if (splitTarget && allocationIds().length < total) {
+      const splitTarget = [unit, ...coLocated].find(u => u && allocationRoom(cur, u.id));
+      if (splitTarget) {
         allocation.set(splitTarget.id, (allocation.get(splitTarget.id) || 0) + 1);
         allocationOrder.push(splitTarget.id);
       }
@@ -3028,7 +3055,7 @@
     if (banner) {
       banner.hidden = !classicList.length;
       banner.innerHTML = classicList.length
-        ? `<button type="button" class="classic-banner-btn" data-difficulty="Classic"><span class="classic-banner-left"><span class="level-tier classic">Classic · ungraded</span><span>${escape(classicList.length)} earlier fights (ungraded, outside the 36 agent-ranked levels)</span></span><span class="classic-banner-cta">Browse classic fights →</span></button>`
+        ? `<button type="button" class="classic-banner-btn" data-difficulty="Classic"><span class="classic-banner-left"><span class="level-tier classic">Classic · ungraded</span><span>${escape(classicList.length)} earlier fights, outside the ${gradedCount()} graded ones</span></span><span class="classic-banner-cta">Browse classic fights →</span></button>`
         : '';
     }
 
@@ -3111,7 +3138,10 @@
     }).join('');
   }
 
+  const gradedCount = () => DIFFICULTIES.filter(d => d.id !== 'Classic').reduce((n, d) => n + levelsForDifficulty(d.id).length, 0);
   function renderStartScreen() {
+    const fights = catalogue.reduce((n, group) => n + group.presets.length, 0);
+    if (fights && $('home-fight-count')) $('home-fight-count').textContent = `${fights} Fights`;
     soundCues();
     $('start-screen').hidden = !startScreenOpen;
     $('start-modal')?.classList.toggle('is-sandbox', startStep === 'sandbox');
@@ -3142,11 +3172,11 @@
       : startStep === 'sandbox'
       ? 'Paint terrain, lighting, and 3D props, place SRD heroes and monsters, create custom characters, save your maps, and play them in 3D.'
       : startStep === 'difficulty'
-      ? 'Pick a difficulty across 36 agent-graded fights — from quick skirmishes to levels none of our agents beat.'
+      ? `Pick a difficulty across ${gradedCount()} graded fights — from quick skirmishes to levels none of our agents beat.`
       : selectedDifficulty === 'Unbeatable'
         ? `${diffList.length} ${diffList.length === 1 ? 'fight' : 'fights'} where no language-model player won and both game AIs won fewer than half of their 500 games. Pick one, then press Fight.`
         : selectedDifficulty === 'Classic'
-          ? `${diffList.length} earlier fights (ungraded, outside the 36 agent-ranked levels). Pick a level, then press Fight.`
+          ? `${diffList.length} earlier fights, outside the ${gradedCount()} graded ones. Pick a level, then press Fight.`
           : `${diffList.length} ${selectedDifficulty.toLowerCase()} ${diffList.length === 1 ? 'fight' : 'fights'} across hero levels. Pick a level, then press Fight — or Place the figures to arrange the board yourself.`;
 
     for (const card of $('difficulty-grid').querySelectorAll('[data-difficulty]')) {
@@ -3287,9 +3317,9 @@
     const builtinHtml = practiceHeroes.map(h => {
       if (h.level_options?.length) {
         const selected = chosen.find(tok => tok === h.base_id || h.level_options.some(option => option.pick_id === tok));
-        const options = h.level_options.map(option => `<option value="${escape(option.pick_id)}" ${selected === option.pick_id ? 'selected' : ''}>Level ${option.level}</option>`).join('');
-        const control = `<select data-practice-hero-level="${escape(h.base_id)}" aria-label="${escape(h.name)} level"><option value="" ${selected ? '' : 'selected'}>Off party</option>${options}</select>`;
-        return `<div class="party-custom-group">${portrait({ team: 'heroes', base_id: h.base_id, name: h.name })}<span>${escape(h.name)}</span>${control}</div>`;
+        const options = h.level_options.map(option => `<option value="${escape(option.pick_id)}" ${selected === option.pick_id ? 'selected' : ''}>Lv ${option.level}</option>`).join('');
+        const control = selected ? `<select class="party-level-select" data-practice-hero-level="${escape(h.base_id)}" aria-label="${escape(h.name)} level"><option value="${escape(h.base_id)}">Lv auto</option>${options}</select>` : '';
+        return `<div class="party-custom-group built-in ${selected ? 'is-active' : ''}"><button type="button" class="party-chip ${selected ? 'is-active' : ''}" data-party-hero="${escape(selected || h.base_id)}" aria-pressed="${Boolean(selected)}">${portrait({ team: 'heroes', base_id: h.base_id, name: h.name })}<span>${escape(h.name.split(' ')[0])}</span><small>${escape(h.class_label)}</small></button>${control}</div>`;
       }
       const on = chosen.includes(h.base_id);
       return `<button type="button" class="party-chip ${on ? 'is-active' : ''}" data-party-hero="${escape(h.base_id)}" aria-pressed="${on}">${portrait({ team: 'heroes', base_id: h.base_id, content: h.default_content, name: h.name })}<span>${escape(h.name)}</span><small>${escape(h.class_label)}</small></button>`;
@@ -3331,7 +3361,10 @@
       if (current.length <= 1) return;
       current.splice(idx, 1);
     } else {
-      if (current.length >= 6) return;
+      if (current.length >= 6) {
+        $('start-party-note').textContent = 'The party is full (6 heroes). Remove one first.';
+        return;
+      }
       current.push(baseId);
     }
     const sameAsPreset = current.length === baseList.length && current.every((v, i) => v === baseList[i]);
@@ -3371,7 +3404,7 @@
     if (openLevels) startStep = 'levels';
     viewer?.setBiome?.(themeFor());
     renderStartScreen();
-    if (openLevels) $('level-grid').querySelector('[data-preset].is-selected:not([hidden]), [data-preset]:not([hidden])')?.focus();
+    if (openLevels) ($('level-grid').querySelector('[data-preset].is-selected:not([hidden])') || $('level-grid').querySelector('[data-preset]:not([hidden])'))?.focus();
   }
 
   function showModeStep() {
@@ -4347,7 +4380,7 @@
       ? 'Checking SRD 5.2.1 rules…'
       : builderState.errors.length
         ? `${builderState.errors.length} rule issue(s) to resolve before saving.`
-        : 'Valid SRD 5.2.1 Practice hero.';
+        : 'Valid SRD 5.2.1 hero.';
   }
 
   function spellBadgesHtml(sp) {
@@ -5113,9 +5146,8 @@
     const level = selectedStart && levelByKey(selectedStart.encounter, selectedStart.preset);
     if (!hero || !level) return;
     const ids = new Set([hero.base_id, ...hero.level_options.map(option => option.pick_id)]);
-    const party = effectivePartyBases(level).filter(id => !ids.has(id));
-    if (select.value && ids.has(select.value) && party.length < 6) party.push(select.value);
-    if (party.length) customParty = party;
+    if (!ids.has(select.value)) return;
+    customParty = effectivePartyBases(level).map(id => ids.has(id) ? select.value : id);
     renderStartScreen();
   });
   $('open-builder-btn')?.addEventListener('click', () => openBuilder({ mode: 'create' }));
@@ -5459,7 +5491,7 @@
     if (state?.phase === 'setup' && !busy && state.level) {
       setupFigure = null;
       selectedStart = { encounter: state.level.encounter, preset: e.target.value };
-      request('new', { encounter: state.level.encounter, preset: e.target.value }, true);
+      request('new', { encounter: state.level.encounter, preset: e.target.value, monster_ai: state.setup?.monster_ai || 'native' }, true);
     }
   });
   $('setup-suggested').addEventListener('click', () => {
@@ -5557,22 +5589,8 @@
       }
       render();
     } else if (cf && !cf.disabled) {
-      const curList = currentActions();
-      const m = allocationMatch(curList);
-      if (m) {
-        let actId = m.id;
-        if (m.spell === 'scorching_ray' && allocationOrder.length === (m.target_ids || []).length) {
-          const sameOrder = allocationOrder.every((id, i) => id === m.target_ids[i]);
-          if (!sameOrder) {
-            const idxMap = Object.assign({}, ...curList.map(a => a.ray_target_idx || {}));
-            const idxs = allocationOrder.map(id => idxMap[id]);
-            if (idxs.every(v => Number.isInteger(v))) {
-              actId = `sr:${m.id}:${idxs.join(',')}`;
-            }
-          }
-        }
-        executeAction(actId);
-      }
+      const m = allocationMatch(currentActions());
+      if (m) executeAction(m.id);
     } else {
       const rayBtn = e.target.closest('[data-ray-fire]');
       if (rayBtn) {
@@ -5729,6 +5747,7 @@
     watching = false; paused = true; clearTimer(); selectedGroup = null; choices = []; inspectedId = null;
     request('new', {
       encounter: state.level.encounter, preset: state.level.id,
+      monster_ai: state.setup?.monster_ai || 'native',
       ...(state.level.hero_level && { hero_level: state.level.hero_level }),
       ...(!storyRun && activeCustomParty && { party: activeCustomParty }),
       ...(!storyRun && activeCustomHeroes && { custom_heroes: activeCustomHeroes }),
@@ -5762,7 +5781,7 @@
     const panel = $('journal-panel');
     if (!panel) return;
     const STORAGE_KEY = 'ff.logSize.v1';
-    const DEF_W = 328, DEF_H = 252, EXP_W = 480, EXP_H = 440;
+    const DEF_W = 288, DEF_H = 252, EXP_W = 480, EXP_H = 440;
     const clampSize = (w, h) => {
       const maxW = Math.max(280, Math.min(680, window.innerWidth - 28));
       const maxH = Math.max(180, window.innerHeight - 280);

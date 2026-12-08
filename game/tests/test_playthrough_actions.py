@@ -1,4 +1,6 @@
 """Player-facing costs and area previews use the same resources and targets as combat."""
+import json
+
 from game.arena import FFArena
 from game.catalogue import Level
 
@@ -173,14 +175,16 @@ def test_spell_payments_debit_the_selected_resource_and_survive_wire_encoding():
         game, before = arena('curogana')
         actions = {(a['at_level'], bool(a.get('free_cast'))): a for a in before['actions']
                    if a.get('spell') == 'magic_missile' and not a.get('metamagic')
-                   and set(a.get('target_ids', [])) == {'goblin_minion-2'}}
+                   and a['allocation']['targets'] == ['goblin_minion-1', 'goblin_minion-2']}
         assert set(actions) == {(1, True), (1, False), (2, False)}
         selected = actions[at_level, free]
         wire = game.wire(before)
         rows = {a['id']: a for a in wire['actions']}
         encoded = wire['action_defs'][rows[selected['id']]['d']]
         assert (encoded['at_level'], bool(encoded.get('free_cast'))) == (at_level, free)
-        game.perform(selected['id'])
+        darts = selected['allocation']['max']
+        assert darts == 2 + at_level
+        game.perform(f"al:{selected['id']}:{','.join('1' * darts)}")
         previous = {p['label']: p['value'] for p in before['resources']['pools']}
         current = {p['label']: p['value'] for p in game.state()['resources']['pools']}
         assert {key: previous[key] - current[key] for key in resources} == {
@@ -205,7 +209,7 @@ def test_attack_preview_reports_only_the_intervening_creatures_cover():
 
 def test_scorching_ray_offers_fresh_targets_and_pays_once():
     # Rule 32 / Web v35: Scorching Ray commits all 3 rays up front in one cast, pays 1 slot,
-    # and accepts custom ordered ray sequences via sr:<base_id>:<u0>,<u1>,<u2>.
+    # and takes the player's order as al:<base_id>:<pick>,<pick>,<pick>.
     game, state = arena('curogana', foe='wight')
 
     def slots(s):
@@ -213,17 +217,132 @@ def test_scorching_ray_offers_fresh_targets_and_pays_once():
     before = slots(state)
     sr_actions = [a for a in state['actions'] if a.get('spell') == 'scorching_ray'
                   and a['at_level'] == 2 and not a.get('metamagic')]
-    assert sr_actions
-    upfront = next(a for a in sr_actions if len(set(a['target_ids'])) == 2)
+    upfront, = sr_actions  # one action, not one per split
     assert len(upfront['target_ids']) == 3
     assert 'ray_number' not in upfront and 'ray_count' not in upfront
-    idx_map = {}
-    for a in sr_actions:
-        idx_map.update(a.get('ray_target_idx') or {})
-    assert 'wight-1' in idx_map and 'wight-2' in idx_map
-    # Fire custom non-sorted order (wight-1, wight-2, wight-1) in ONE POST
-    custom_id = f"sr:{upfront['id']}:{idx_map['wight-1']},{idx_map['wight-2']},{idx_map['wight-1']}"
-    game.perform(custom_id)
+    assert upfront['allocation'] == {'min': 3, 'max': 3, 'repeat': True, 'targets': ['wight-1', 'wight-2']}
+    # Fire a non-sorted order (wight-1, wight-2, wight-1) in ONE POST
+    game.perform(f"al:{upfront['id']}:0,1,0")
     after = game.state()
     assert slots(after) == before - 1 and after['resources']['action'] == 0
     assert not any(a.get('ray_number', 0) > 1 for a in after['actions'])
+
+
+def test_split_spells_are_one_action_and_the_server_checks_the_picks():
+    import pytest
+    game, state = arena('curogana', foe='wight')
+    ray = next(a for a in state['actions'] if a.get('spell') == 'scorching_ray' and not a.get('metamagic'))
+    for picks in ('0,1', '0,1,0,1', '0,1,2', '0,-1,0', '0,x,0', '', '0,1,0:0'):
+        with pytest.raises(ValueError):
+            game.perform(f"al:{ray['id']}:{picks}")
+    with pytest.raises(ValueError):
+        game.perform(f"al:{ray['id'].replace('r', 'r9')}:0,1,0")
+    dash = next(a for a in state['actions'] if a['kind'] == 'dash')
+    with pytest.raises(ValueError):
+        game.perform(f"al:{dash['id']}:0")
+    assert game.state()['revision'] == state['revision']
+    # The player's split is saved with the replay.
+    game.perform(f"al:{ray['id']}:1,0,1")
+    reloaded = FFArena.from_session_replay(game.level, game.export_session_replay())
+    assert reloaded.state()['units'] == game.state()['units'] and reloaded.state()['log'] == game.state()['log']
+
+
+def test_heightened_area_comes_once_per_aim_and_takes_the_players_target():
+    game, state = arena('curogana', foe='wight')
+    shatters = [a for a in state['actions'] if a.get('spell') == 'shatter' and a.get('metamagic') == 'heightened_spell']
+    aims = [(a['x'], a['y'], a['at_level']) for a in shatters]
+    assert aims and len(aims) == len(set(aims))
+    both = next(a for a in shatters if a['allocation']['targets'] == ['wight-1', 'wight-2'])
+    assert both['allocation'] == {'targets': ['wight-1', 'wight-2']}
+    game.perform(f"al:{both['id']}:1")
+    saves = [line['text'] for line in game.state()['log'] if 'Constitution save' in line['text'] or 'CON save' in line['text']]
+    disadvantaged = [line for line in saves if 'isadvantage' in line]
+    assert len(disadvantaged) == 1 and 'Wight 2' in disadvantaged[0], saves
+
+
+def test_worst_case_turn_is_small_on_the_wire():
+    # The level 5 Sorcerer among 23 creatures once had 200,000 actions and a 100 MB reply.
+    import time
+    cells = [(8 + i % 6, 7 + i // 6) for i in range(23)]
+    size = 24, 20
+    rows = ['H' * size[0]] + ['H' + '.' * (size[0] - 2) + 'H'] * (size[1] - 2) + ['H' * size[0]]
+    placements = {'sorcerer_l5': [3, 9]} | {f'zombie-{i + 1}': list(c) for i, c in enumerate(cells)}
+    level = Level(dict(id='room', name='Room', theme='crypt'),
+                  dict(id='test', name='Test', difficulty='Easy', blurb='', hero_level=5,
+                       party=['sorcerer_l5'], roster=['zombie'] * 23, placements=placements), rows, {}, 'room')
+    game = FFArena(level, seed=1)
+    game.configure(level.suggested_placements(), 'manual')
+    game.start()
+    turn_state = game.state()
+    while turn_state['turn_id'] != 'sorcerer_l5':
+        game.end_turn()
+        turn_state = game.state()
+    started = time.process_time()
+    wire = game.wire(game.state())
+    assert time.process_time() - started < 2
+    assert len(json.dumps(wire, separators=(',', ':'))) < 1_000_000
+    assert len(wire['actions']) < 10_000
+
+
+def hero_turn(hero, foe='zombie'):
+    """The first turn of `hero` next to two enemies."""
+    placements = {hero: [2, 2], f'{foe}-1': [3, 2], f'{foe}-2': [3, 3]}
+    level = Level(dict(id='room', name='Room', theme='crypt'),
+                  dict(id='test', name='Test', difficulty='Easy', blurb='', hero_level=5,
+                       party=[hero], roster=[foe] * 2, placements=placements),
+                  ['HHHHHHH', 'H.....H', 'H.....H', 'H.....H', 'HHHHHHH'], {}, 'room')
+    game = FFArena(level, seed=1)
+    game.configure(level.suggested_placements(), 'manual')
+    game.start()
+    return game, turn(game, hero)
+
+
+def test_cost_label_names_the_bonus_action_exactly_when_one_is_spent():
+    from game import catalogue
+    wrong = []
+    for hero in sorted(catalogue.hero_ids() - set(catalogue.MONSTER_SIDE_SHEETS)):
+        _, state = hero_turn(hero)
+        seen = {}
+        for a in state['actions']:
+            seen.setdefault((a['kind'], a.get('spell'), a['label'], a['cost']), a['id'])
+        for (kind, spell, label, cost), action in seen.items():
+            if kind in ('move', 'end_turn', 'attack'):  # a hit can trigger a Bonus Action spell of its own
+                continue
+            game, before = hero_turn(hero)
+            game.perform(action)
+            after = game.state()
+            if after['turn_id'] != hero or after['phase'] != before['phase']:
+                continue
+            spent = before['resources']['bonus_action'] - after['resources']['bonus_action']
+            if (spent > 0) != ('bonus action' in cost):
+                wrong.append((hero, kind, label, cost, spent))
+    assert not wrong, wrong
+
+
+def test_monk_and_ranger_resources_are_shown():
+    pools = {p['label']: (p['value'], p['max']) for p in hero_turn('kahiko_l5')[1]['resources']['pools']}
+    assert pools['Focus Points'] == (5, 5)
+    game, state = hero_turn('rowan_l5')
+    pools = {p['label']: (p['value'], p['max']) for p in state['resources']['pools']}
+    assert pools['Favored Enemy (hunters mark)'] == (3, 3)
+    mark = next(a for a in state['actions'] if a.get('spell') == 'hunters_mark' and a.get('free_cast'))
+    assert mark['cost'] == 'bonus action + Favored Enemy free cast'
+    game.perform(mark['id'])
+    assert {p['label']: p['value'] for p in game.state()['resources']['pools']}['Favored Enemy (hunters mark)'] == 2
+
+
+def test_every_hero_sheet_explains_its_features_and_names_its_class():
+    from game import catalogue
+    empty = []
+    for base in ('sera', 'kahiko', 'cassian', 'rowan', 'rogue', 'druid'):
+        for level in range(1, 6):
+            hero = catalogue._hero_sheet(f'{base}_l{level}')['content']
+            _, state = hero_turn(hero)
+            unit = next(u for u in state['units'] if u['id'] == hero)
+            assert unit['class'] and unit['level'] == level and unit['base_id'] == base
+            details = json.dumps(unit['sheet'])
+            assert base != 'sera' or 'Preserve Life' not in details
+            sheet = unit['sheet']
+            for section in ('features', 'spells'):
+                empty += [(hero, entry['name']) for entry in sheet[section] if not entry['text']]
+    assert not empty, empty

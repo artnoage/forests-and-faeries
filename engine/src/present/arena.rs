@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Map, Value};
 
-use crate::content::{ContentPool, PoolRef, SpellId};
+use crate::content::{ContentPool, PoolRef};
 use crate::effects::EffKey;
 use crate::engine::{Act, Fight};
 use crate::map::{Grid, Pos};
@@ -738,40 +738,30 @@ impl WebArena {
         })
     }
 
-    /// Rule 32 / Web Replay v35: parse ordered Scorching Ray allocation `sr:<base_id>:<u0>,<u1>,...`
-    /// so player tap order (e.g. A,B,A vs A,A,B) is preserved through legal action ID, execution, and tape.
-    pub(super) fn parse_scorching_ray_ordered_action(&self, action_id: &str) -> Option<HumanCandidate> {
+    /// The choices a casting leaves to the player, without creatures the heroes cannot know about.
+    pub(super) fn web_allocation(&self, actor: usize, cast: &crate::spells::Cast) -> Option<crate::allocation::Allocation> {
         if self.replay_version < 40 {
             return None;
         }
-        let rest = action_id.strip_prefix("sr:")?;
-        let (base_id, seq) = rest.split_once(':')?;
+        let mut limits = self.fight.as_ref()?.cast_allocation(actor, cast)?;
+        limits.pool.retain(|&t| !self.concealed_from_heroes(t));
+        if !limits.repeat {
+            limits.max = limits.max.min(limits.pool.len());
+        }
+        (!limits.pool.is_empty()).then_some(limits)
+    }
+
+    /// `al:<base action id>:<pick>,<pick>,...`: an allocated casting (`allocation.rs`) with the
+    /// player's own targets. A pick is an index into the action's `allocation.targets`.
+    pub(super) fn parse_allocated_action(&self, action_id: &str) -> Option<HumanCandidate> {
+        let (base_id, picks) = action_id.strip_prefix("al:")?.split_once(':')?;
         let base = self.candidates.get(base_id)?;
-        let Act::Spell(ref base_cast) = base.act else { return None };
-        if base_cast.spell != SpellId::ScorchingRay {
-            return None;
-        }
+        let Act::Spell(cast) = &base.act else { return None };
         let f = self.fight.as_ref()?;
-        let actor = self.acting_unit(f);
-        let expected_len = crate::spells::ScorchingRays::count(base_cast.at_level) as usize;
-        let legal_pool = f.acquire_targets(actor, 120, crate::spells::TargetTypes::Enemies);
-        let mut ordered = Vec::with_capacity(expected_len);
-        for tok in seq.split(',') {
-            let idx: usize = tok.parse().ok()?;
-            if !legal_pool.contains(&idx) {
-                return None;
-            }
-            ordered.push(idx);
-        }
-        if ordered.len() != expected_len {
-            return None;
-        }
-        let mut new_cast = (**base_cast).clone();
-        new_cast.targets = ordered;
-        new_cast.multi = true;
-        let mut cand = base.clone();
-        cand.act = Act::Spell(Box::new(new_cast));
-        Some(cand)
+        let limits = self.web_allocation(self.acting_unit(f), cast)?;
+        let picks: Vec<usize> = picks.split(',').map(|p| p.parse().ok()).collect::<Option<_>>()?;
+        let cast = f.allocate(cast, &limits, &picks)?;
+        Some(HumanCandidate { act: Act::Spell(Box::new(cast)), ..base.clone() })
     }
 
     pub fn perform(&mut self, action_id: &str) -> Result<Value, String> {
@@ -786,7 +776,7 @@ impl WebArena {
             c
         } else if let Some(c) = self.parse_lands_aid_custom_action(action_id) {
             c
-        } else if let Some(c) = self.parse_scorching_ray_ordered_action(action_id) {
+        } else if let Some(c) = self.parse_allocated_action(action_id) {
             c
         } else {
             return Err("Unknown or unavailable action.".to_string());

@@ -536,22 +536,11 @@ fn rule30_web_heightened_spell_exposes_ally_and_hides_unseen_creature() {
     let st_sorc = arena.end_turn().unwrap();
     assert_eq!(st_sorc["turn_id"], "curogana");
 
-    let heightened_options: Vec<String> = st_sorc["actions"].as_array().unwrap().iter().filter_map(|a| {
-        if a.get("spell").and_then(Value::as_str) != Some("acid_splash") {
-            return None;
-        }
-        if a.get("x").and_then(Value::as_i64) != Some(5) || a.get("y").and_then(Value::as_i64) != Some(2) {
-            return None;
-        }
-        let opt = a.get("option").and_then(Value::as_str)?;
-        if opt.starts_with("heightened spell") {
-            Some(opt.to_string())
-        } else {
-            None
-        }
-    }).collect();
-    assert!(heightened_options.iter().any(|o| o.contains("Goblin 1")), "visible goblin offered: {heightened_options:?}");
-    assert!(heightened_options.iter().any(|o| o.contains("Guy")), "visible ally in AoE offered: {heightened_options:?}");
+    let heightened_options: Vec<&str> = st_sorc["actions"].as_array().unwrap().iter()
+        .filter(|a| a["spell"] == "acid_splash" && a["metamagic"] == "heightened_spell" && a["x"] == 5 && a["y"] == 2)
+        .flat_map(|a| a["allocation"]["targets"].as_array().unwrap()).filter_map(Value::as_str).collect();
+    assert!(heightened_options.contains(&"goblin_warrior-1"), "visible goblin offered: {heightened_options:?}");
+    assert!(heightened_options.contains(&"guy"), "visible ally in AoE offered: {heightened_options:?}");
     // In manual mode both sides are human-controlled (so Wisp is not concealed); concealed-monster filtering is tested in present::tests.
     assert!(heightened_options.len() >= 2, "expected multiple Heightened targets: {heightened_options:?}");
 }
@@ -784,14 +773,11 @@ fn rule30_web_menu_heightened_hold_person_and_sleep_run_to_repeat_save() {
         assert_eq!(st["turn_id"], "custom_1");
 
         // Verify Sleep picker offers Heightened Sleep on Orc 1 and omits Sleep-immune Skeleton 1!
-        let sleep_ht: Vec<String> = st["actions"].as_array().unwrap().iter().filter_map(|a| {
-            if a.get("spell").and_then(Value::as_str) != Some("sleep") { return None; }
-            let opt = a.get("option").and_then(Value::as_str)?;
-            if opt.starts_with("heightened spell") { Some(opt.to_string()) } else { None }
-        }).collect();
+        let sleep_ht: Vec<&Value> = st["actions"].as_array().unwrap().iter()
+            .filter(|a| a["spell"] == "sleep" && a["metamagic"] == "heightened_spell")
+            .flat_map(|a| a["allocation"]["targets"].as_array().unwrap()).collect();
         assert!(!sleep_ht.is_empty(), "Heightened Sleep must be offered on the action menu");
-        assert!(sleep_ht.iter().all(|o| o.contains("Orc 1")), "Heightened Sleep targets save-rolling Orc 1: {sleep_ht:?}");
-        assert!(!sleep_ht.iter().any(|o| o.contains("Skeleton 1")), "Sleep-immune Skeleton 1 must NOT be offered: {sleep_ht:?}");
+        assert!(sleep_ht.iter().all(|t| *t == "orc_fighter_l2-1"), "only save-rolling Orc 1, never Sleep-immune Skeleton 1: {sleep_ht:?}");
 
         // Select Heightened Hold Person directly from the menu!
         let hp_action = st["actions"].as_array().unwrap().iter().find(|a| {
@@ -829,7 +815,7 @@ fn rule30_web_menu_heightened_hold_person_and_sleep_run_to_repeat_save() {
         let st = arena.start().unwrap();
         let sleep_action = st["actions"].as_array().unwrap().iter().find(|a| {
             a.get("spell").and_then(Value::as_str) == Some("sleep")
-                && a.get("option").and_then(Value::as_str).is_some_and(|o| o.contains("heightened spell") && o.contains("Orc 1"))
+                && a["metamagic"] == "heightened_spell" && a["allocation"]["targets"] == json!(["orc_fighter_l2-1"])
         }).expect("Heightened Sleep on Orc 1 must be offered on the action menu");
         let sleep_id = sleep_action["id"].as_str().unwrap().to_string();
         arena.perform(&sleep_id).unwrap();

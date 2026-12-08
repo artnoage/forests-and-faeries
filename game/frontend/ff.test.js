@@ -937,7 +937,7 @@ test('Rule 32 / Web v35 UI: compact dock, collapsed settings with single Overvie
   assert.ok(app.includes("let heroCardVisible = false;"), 'hero card defaults to off');
 
   assert.ok(app.includes('isMapAimedAreaGroup') && app.includes('matchAreaActionForCell'), 'area map aiming helpers present');
-  assert.ok(app.includes('allocationOrder') && app.includes('data-alloc-undo=') && app.includes('sr:${m.id}:'), 'Scorching Ray ordered upfront allocation panel present');
+  assert.ok(app.includes('allocationOrder') && app.includes('data-alloc-undo=') && app.includes('al:${base.id}:'), 'ordered upfront allocation panel present');
 
   assert.match(css, /\.cat-tab \{ min-width: 40px; min-height: 40px;/);
   assert.match(css, /\.target-chip \{ min-width: 40px; min-height: 40px;/);
@@ -1069,4 +1069,57 @@ test('Rule 33 sound v2 migration resets legacy mute, preserves zero volume, and 
     assert.equal(reloaded.els['start-sound-btn'].getAttribute('aria-pressed'), 'false');
     assert.equal(reloaded.store.get('ff-story-sound-v2'), 'off');
   }
+});
+
+test('Sandbox maps: files are checked, a drag is one undo step, Border clears chasms', async () => {
+  const vm = await import('node:vm');
+  const noop = () => {};
+  const context = {
+    window: { addEventListener: noop, localStorage: { getItem: () => null, setItem: noop }, setTimeout, clearTimeout },
+    document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener: noop, readyState: 'loading' },
+    localStorage: { getItem: () => null, setItem: noop }, setTimeout, clearTimeout,
+  };
+  vm.runInNewContext(read('static/sandbox.js'), context);
+  const studio = context.window.FFSandbox, { readMap, cleanName, fillBorderWalls, doUndo, setMap, stroke } = studio._helpers;
+  const rows = ['HHHHHHHH', 'H......H', 'H......H', 'H......H', 'H......H', 'HHHHHHHH'];
+  const good = { name: 'Σπηλιά', theme: 'woodland', rows, heroes: [{ id: 'guy', x: 1, y: 2 }], monsters: [{ content: 'ogre', x: 4, y: 2 }], scene: { chasm: [[0, 3]] } };
+  assert.equal(readMap(good).name, 'Σπηλιά');
+  assert.equal(cleanName(' a‮b\n'), 'a b');
+  for (const bad of [null, {}, { ...good, monsters: [null] }, { ...good, heroes: [{ id: 'guy', x: '1"><meta http-equiv="refresh">', y: 2 }] },
+    { ...good, rows: Array(300).fill('.'.repeat(300)) }, { ...good, rows: [...rows.slice(1), 'short'] }, { ...good, scene: { props: 'x' } }]) {
+    assert.throws(() => readMap(bad), /map file cannot be used/);
+  }
+
+  setMap(good);
+  stroke({ type: 'tile', id: 'H' }, [[0, 2], [2, 4], [3, 4]]); // starts on a wall, which does not change
+  assert.equal(studio.getMap().rows[4], 'H.HH...H');
+  doUndo();
+  assert.deepEqual([...studio.getMap().rows], rows);
+
+  setMap({ ...good, theme: 'woodland' });
+  fillBorderWalls();
+  assert.equal(studio.getMap().scene.chasm.length, 0);
+});
+
+test('Restart and the level picker keep the chosen monster AI', () => {
+  const app = read('static/app.js');
+  const restarts = app.split("request('new', {").slice(1).map(s => s.slice(0, 200));
+  assert.equal(restarts.length, 2);
+  for (const call of restarts) assert.match(call, /monster_ai: state\.setup\?\.monster_ai \|\| 'native'/);
+});
+
+test('Area spells with Heightened Spell get one choice per creature in the area', () => {
+  const app = read('static/app.js');
+  const start = app.indexOf('  function expandState('), end = app.indexOf('\n  }\n', start) + 4;
+  const expand = new Function('cellName', 'niceName', 'compass', `${app.slice(start, end)}; return expandState;`)(String, String, String);
+  const out = expand({
+    map: { width: 8 }, units: [{ id: 'a', name: 'Wight 1' }, { id: 'b', name: 'Wight 2' }], areas: { k: [9, 18] },
+    action_defs: [{ kind: 'spell', label: 'Shatter', option: 'heightened spell' }, { kind: 'spell', label: 'Scorching Ray' }],
+    actions: [{ id: 'r1-0', d: 0, x: 1, y: 1, area: 'k', allocation: { targets: ['a', 'b'] } },
+      { id: 'r1-1', d: 1, allocation: { min: 3, max: 3, repeat: true, targets: ['a', 'b'] } }],
+  });
+  assert.deepEqual(out.actions.map(a => a.id), ['al:r1-0:0', 'al:r1-0:1', 'r1-1']);
+  assert.equal(out.actions[1].option, 'heightened spell (Wight 2)');
+  assert.deepEqual(out.actions[0].cells, [[1, 1], [2, 2]]);
+  assert.deepEqual(out.actions[2].target_ids, ['a', 'b']);
 });

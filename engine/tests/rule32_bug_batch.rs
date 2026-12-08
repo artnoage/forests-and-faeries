@@ -552,7 +552,7 @@ fn scorching_ray_r32_ordered_aba_vs_aab_distinct_and_v34_sequential_preserved() 
         ],
         &[("curogana", 1, 1), ("goblin_warrior-1", 4, 1), ("goblin_warrior-2", 4, 2)],
     );
-    // Case 1: v35 ordered A,B,A via sr:<base_id>:1,2,1 vs A,A,B
+    // Case 1: v35 ordered A,B,A via al:<base_id>:0,1,0 vs A,A,B
     // With attack rolls [19 (hit 12 -> kills target), 1 (miss), 19 (hit 5)]:
     //   - On [A, B, A]: Ray 1 kills A; Ray 2 misses B; Ray 3 aimed at dead A retargets to B (needs fresh roll)!
     //   - On [A, A, B]: Ray 1 kills A; Ray 2 aimed at dead A retargets to B; Ray 3 aimed at B hits B directly!
@@ -584,12 +584,11 @@ fn scorching_ray_r32_ordered_aba_vs_aab_distinct_and_v34_sequential_preserved() 
     ).unwrap();
     a_aba.configure(&pjson, &json!("manual")).unwrap();
     let st0 = a_aba.start().unwrap();
-    let base_aab = find_action(&st0, |a| {
-        a["spell"] == "scorching_ray"
-            && a["target_ids"] == json!(["goblin_warrior-1", "goblin_warrior-1", "goblin_warrior-2"])
-    }).expect("base AAB scorching_ray action");
-    // Send ordered A,B,A using unit indices (1 = goblin_warrior-1, 2 = goblin_warrior-2)
-    let st_aba = a_aba.perform(&format!("sr:{base_aab}:1,2,1")).unwrap();
+    let split = |a: &Value| a["spell"] == "scorching_ray"
+        && a["allocation"]["targets"] == json!(["goblin_warrior-1", "goblin_warrior-2"]);
+    let base = find_action(&st0, split).expect("scorching_ray action");
+    // Send ordered A,B,A as indices into the action's allocation targets
+    let st_aba = a_aba.perform(&format!("al:{base}:0,1,0")).unwrap();
     let hp_b_aba = st_aba["units"].as_array().unwrap().iter().find(|u| u["id"] == "goblin_warrior-2").unwrap()["hp"].as_i64().unwrap();
     assert_eq!(hp_b_aba, 6, "On ordered A,B,A: Ray 2 missed B, Ray 3 retargeted from dead A to B for 4 dmg -> 6 HP");
 
@@ -603,11 +602,8 @@ fn scorching_ray_r32_ordered_aba_vs_aab_distinct_and_v34_sequential_preserved() 
     ).unwrap();
     a_aab.configure(&pjson, &json!("manual")).unwrap();
     let st0b = a_aab.start().unwrap();
-    let base_aab2 = find_action(&st0b, |a| {
-        a["spell"] == "scorching_ray"
-            && a["target_ids"] == json!(["goblin_warrior-1", "goblin_warrior-1", "goblin_warrior-2"])
-    }).expect("base AAB scorching_ray action");
-    let st_aab = a_aab.perform(&base_aab2).unwrap();
+    let base = find_action(&st0b, split).expect("scorching_ray action");
+    let st_aab = a_aab.perform(&format!("al:{base}:0,0,1")).unwrap();
     let hp_b_aab = st_aab["units"].as_array().unwrap().iter().find(|u| u["id"] == "goblin_warrior-2").unwrap()["hp"].as_i64().unwrap();
     assert_eq!(hp_b_aab, 5, "On ordered A,A,B: Ray 2 retarget missed B, Ray 3 hit B directly for 5 dmg -> 5 HP");
     assert_ne!(hp_b_aba, hp_b_aab, "Ordered A,B,A and A,A,B must remain distinct!");

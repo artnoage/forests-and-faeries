@@ -155,6 +155,18 @@ impl WebArena {
         out
     }
 
+    /// The feature that lets a hero cast `spell` without a slot.
+    pub(super) fn free_cast_source(&self, spell: SpellId) -> &'static str {
+        let rule37 = self.fight.as_ref().is_some_and(|f| f.rule_version >= 37);
+        match spell {
+            SpellId::DivineSmite if rule37 => "Paladin’s Smite",
+            SpellId::FindSteed if rule37 => "Faithful Steed",
+            SpellId::HuntersMark if rule37 => "Favored Enemy",
+            SpellId::RayOfSickness if self.replay_version >= 40 => "Abyssal Legacy",
+            _ => "Magic Initiate",
+        }
+    }
+
     pub(super) fn resources_view(&self, actor: Option<usize>) -> Value {
         let Some(u) = actor else {
             return json!({"action": 0, "bonus_action": 0, "reaction": 0, "movement": 0});
@@ -166,16 +178,14 @@ impl WebArena {
             if self.replay_version >= 19 {
                 for &spell in &c.free_casts {
                     let text = spell.key().replace('_', " ");
-                    let src_label = if f.rule_version >= 37 && spell == SpellId::DivineSmite {
-                        "Paladin’s Smite"
-                    } else if f.rule_version >= 37 && spell == SpellId::FindSteed {
-                        "Faithful Steed"
-                    } else if self.replay_version >= 40 && spell == SpellId::RayOfSickness {
-                        "Abyssal Legacy"
+                    let src_label = self.free_cast_source(spell);
+                    let (left, max) = if f.rule_version >= 37 {
+                        let uses = c.free_casts.iter().position(|&s| s == spell).and_then(|i| c.free_cast_uses.get(i));
+                        (unit.free_casts.iter().filter(|&&s| s == spell).count(), uses.map_or(1, |&n| n.max(1)))
                     } else {
-                        "Magic Initiate"
+                        (usize::from(unit.free_casts.contains(&spell)), 1)
                     };
-                    pools.push(json!({"label": format!("{src_label} ({text})"), "value": i32::from(unit.free_casts.contains(&spell)), "max": 1}));
+                    pools.push(json!({"label": format!("{src_label} ({text})"), "value": left, "max": max}));
                 }
             }
             for lvl in 1..c.slots.len() {
@@ -836,8 +846,10 @@ impl WebArena {
         let Some(actions) = obj.get("actions").and_then(Value::as_array).cloned() else { return state };
 
         let static_keys = ["kind", "category", "label", "cost", "spell", "spell_level", "at_level", "free_cast", "metamagic", "mode", "option", "ray_number", "ray_count", "square_attack", "disadvantage", "uses_left", "uses_max", "command_word"];
-        let row_keys = ["target_ids", "x", "y", "area", "hits", "allies", "path", "cover", "aid_no_hp_targets", "sphere_units", "damage_target_ids", "heal_target_id", "ray_target_idx", "immune_targets", "immune_note"];
+        let row_keys = ["target_ids", "x", "y", "area", "hits", "allies", "path", "cover", "aid_no_hp_targets", "sphere_units", "damage_target_ids", "heal_target_id", "allocation", "immune_targets", "immune_note"];
 
+        // Smaller since replay 40: no empty lists, and area squares as cell numbers.
+        let compact = self.replay_version >= 40;
         let mut defs: Vec<Value> = Vec::new();
         let mut def_index: HashMap<String, usize> = HashMap::new();
         let mut rows: Vec<Value> = Vec::with_capacity(actions.len());
@@ -870,7 +882,7 @@ impl WebArena {
             }
             row.insert("d".into(), json!(d_idx));
             for &k in &row_keys {
-                if let Some(val) = vobj.get(k) {
+                if let Some(val) = vobj.get(k).filter(|v| !compact || v.as_array().is_none_or(|a| !a.is_empty())) {
                     row.insert(k.to_string(), val.clone());
                 }
             }
@@ -901,6 +913,13 @@ impl WebArena {
             scrub_hidden_from_wire(obj, &hidden_ids);
         }
         obj.remove("effects");
+        // A cell number is y * width + x: half the size of a coordinate pair.
+        let width = self.fight.as_ref().map_or(1, |f| f.grid.w as i64);
+        for cells in obj.get_mut("areas").filter(|_| compact).and_then(Value::as_object_mut).into_iter().flat_map(|a| a.values_mut()) {
+            let numbers = cells.as_array().into_iter().flatten()
+                .map(|c| json!(c[1].as_i64().unwrap_or(0) * width + c[0].as_i64().unwrap_or(0))).collect();
+            *cells = Value::Array(numbers);
+        }
         obj.insert("actions".into(), Value::Array(rows));
         obj.insert("action_defs".into(), Value::Array(defs));
         state

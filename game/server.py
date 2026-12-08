@@ -284,34 +284,38 @@ def create_app():
                 return jsonify(error='Invalid CSRF token.'), 403
             if not secrets.compare_digest(token_bytes, game.csrf_token.encode('utf-8')):
                 return jsonify(error='Invalid CSRF token.'), 403
-            try:
-                seed = data.get('seed')
-                if 'seed' in data and (type(seed) is not int or not 0 <= seed <= 2**31 - 1):
-                    raise ValueError('seed must be an integer from 0 to 2147483647.')
-                monster_control = data.get('monster_control', 'ai')
-                if not isinstance(monster_control, str) or monster_control not in ('ai', 'manual'):
-                    raise ValueError('monster_control must be ai or manual.')
-                monster_ai = data.get('monster_ai', 'native')
-                if not isinstance(monster_ai, str) or monster_ai not in FFArena.VALID_MONSTER_AI:
-                    raise ValueError('monster_ai must be native, tactical, or tactical_preview.')
-                quick_start = data.get('quick_start', True)
-                if type(quick_start) is not bool:
-                    raise ValueError('quick_start must be a boolean.')
-                level = sandbox.build_sandbox_level(data['map'], include_private=private)
-                new_game = factory(level=level, seed=seed, revision=game.revision + 1,
-                                   csrf_token=game.csrf_token, monster_ai=monster_ai)
-                result = new_game.configure(level.suggested_placements(), monster_control, monster_ai=monster_ai)
-                if quick_start and result.get('setup', {}).get('can_start'):
-                    result = new_game.start()
-                store.put(key, client_address(), new_game)
-                return jsonify(wire(new_game, result))
-            except sandbox.SandboxError as err:
-                return jsonify(error=str(err), errors=err.errors), 400
-            except ValueError as err:
-                return jsonify(error=str(err)), 400
-            except Exception:
-                store.delete(key)
-                raise
+            revision, csrf_token = game.revision, game.csrf_token
+        # Checking the map and starting the fight happens outside the lock, so a big map does
+        # not hold up everybody else's games.
+        try:
+            seed = data.get('seed')
+            if 'seed' in data and (type(seed) is not int or not 0 <= seed <= 2**31 - 1):
+                raise ValueError('seed must be an integer from 0 to 2147483647.')
+            monster_control = data.get('monster_control', 'ai')
+            if not isinstance(monster_control, str) or monster_control not in ('ai', 'manual'):
+                raise ValueError('monster_control must be ai or manual.')
+            monster_ai = data.get('monster_ai', 'native')
+            if not isinstance(monster_ai, str) or monster_ai not in FFArena.VALID_MONSTER_AI:
+                raise ValueError('monster_ai must be native, tactical, or tactical_preview.')
+            quick_start = data.get('quick_start', True)
+            if type(quick_start) is not bool:
+                raise ValueError('quick_start must be a boolean.')
+            level = sandbox.build_sandbox_level(data['map'], include_private=private)
+            new_game = factory(level=level, seed=seed, revision=revision + 1,
+                               csrf_token=csrf_token, monster_ai=monster_ai)
+            result = new_game.configure(level.suggested_placements(), monster_control, monster_ai=monster_ai)
+            if quick_start and result.get('setup', {}).get('can_start'):
+                result = new_game.start()
+            payload = wire(new_game, result)
+        except sandbox.SandboxError as err:
+            return jsonify(error=str(err), errors=err.errors), 400
+        except ValueError as err:
+            return jsonify(error=str(err)), 400
+        with store.lock:
+            if store.get(key) is not game or game.revision != revision:
+                return jsonify(error='The game moved on; showing its current state.', code='stale'), 409
+            store.put(key, client_address(), new_game)
+        return jsonify(payload)
 
     @app.get('/api/builder/options')
     def builder_options_endpoint():
