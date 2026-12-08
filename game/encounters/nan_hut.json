@@ -1,9 +1,9 @@
 {
  "id": "nan_hut",
- "name": "IAK's Hut",
+ "name": "Iak's Hut",
  "order": 55,
  "map": "nan_treeline",
- "map_name": "IAK's Hut",
+ "map_name": "Iak's Hut",
  "theme": "woodland",
  "blurb": "A clearing ringed by old beeches, with one gap in the line.",
  "presets": [

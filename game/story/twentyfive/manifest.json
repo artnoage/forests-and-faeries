@@ -9,7 +9,7 @@
   "image": "media/map.webp",
   "width": 1536,
   "height": 1024,
-  "alt": "A hand-drawn map of Brasswick and Fernhallow Wood: the Valecourt house, workshops, kennels and foundry, the water-gate, the bracken edge, the old oak, IAK's hut behind its beeches, the drovers' ford, the copper pits and the felled rows",
+  "alt": "A hand-drawn map of Brasswick and Fernhallow Wood: the Valecourt house, workshops, kennels and foundry, the water-gate, the bracken edge, the old oak, Iak's hut behind its beeches, the drovers' ford, the copper pits and the felled rows",
   "route": [
    [
     0.19,
@@ -171,7 +171,7 @@
    "place": "The Old Oak Glade",
    "encounter": "nan_oak_glade",
    "preset": "nk3_the_oldest_oak",
-   "blurb": "The walking armour comes to mark the oldest oak, and IAK turns into a wolf for the first time.",
+   "blurb": "The walking armour comes to mark the oldest oak, and Iak turns into a wolf for the first time.",
    "node": [
     0.43,
     0.575
@@ -210,7 +210,7 @@
   {
    "id": "c6",
    "title": "The Gap in the Trees",
-   "place": "IAK's Hut",
+   "place": "Iak's Hut",
    "encounter": "nan_hut",
    "preset": "nk6_the_gap_in_the_trees",
    "blurb": "Armour at his door, an orc at her back, and one gap in the line of beeches between them.",
@@ -382,7 +382,7 @@
    "shots": [
     {
      "image": "media/stills/c2d.webp",
-     "text": "His name is IAK. He lives in the wood and talks to badgers. He is also very handsome. Nobody had ever told him, and I wasn't going to be the first. I did warn you about this story.",
+     "text": "His name is Iak. He lives in the wood and talks to badgers. He is also very handsome. Nobody had ever told him, and I wasn't going to be the first. I did warn you about this story.",
      "audio": "media/voice/c2d.mp3",
      "motion": "zoom-in"
     },
@@ -413,7 +413,7 @@
     },
     {
      "image": "media/stills/c3b.webp",
-     "text": "On the fourth day my uncle's walking armour came, with a pot of white paint, for the oldest oak in Fernhallow. IAK went very quiet.",
+     "text": "On the fourth day my uncle's walking armour came, with a pot of white paint, for the oldest oak in Fernhallow. Iak went very quiet.",
      "audio": "media/voice/c3b.mp3",
      "motion": "zoom-in"
     },
@@ -437,7 +437,7 @@
     },
     {
      "image": "media/stills/c3e.webp",
-     "text": "I had to go back. Somebody had to watch my uncle, and nobody hides in that house like I do. IAK walked me to the garden wall and gave me an acorn from the oak. I'll write, he said. I should have asked how.",
+     "text": "I had to go back. Somebody had to watch my uncle, and nobody hides in that house like I do. Iak walked me to the garden wall and gave me an acorn from the oak. I'll write, he said. I should have asked how.",
      "audio": "media/voice/c3e.mp3",
      "motion": "zoom-in"
     },
@@ -449,7 +449,7 @@
     },
     {
      "image": "media/stills/c3g.webp",
-     "text": "Four nights later a raven landed on my window-sill and spoke in IAK's voice: Naniya. It's IAK, from the wood. The oak has forty-one new leaves. The badgers send regards. I am well. What I wanted to say was—",
+     "text": "Four nights later a raven landed on my window-sill and spoke in Iak's voice: Naniya. It's Iak, from the wood. The oak has forty-one new leaves. The badgers send regards. I am well. What I wanted to say was—",
      "audio": "media/voice/c3g.mp3",
      "motion": "zoom-in"
     }
@@ -468,7 +468,7 @@
     },
     {
      "image": "media/stills/c4b.webp",
-     "text": "The seventh was a frog. By then IAK had given up on his letter and written me a poem. But he had told the frog to find the Valecourt who takes things. It hopped past my plate, looked my uncle in the eye, and recited this.",
+     "text": "The seventh was a frog. By then Iak had given up on his letter and written me a poem. But he had told the frog to find the Valecourt who takes things. It hopped past my plate, looked my uncle in the eye, and recited this.",
      "audio": "media/voice/c4b.mp3",
      "motion": "zoom-in"
     },
@@ -480,7 +480,7 @@
     },
     {
      "image": "media/stills/c4d.webp",
-     "text": "My uncle laughed, called it a marvel, and had all seven caged and under guard by supper. That night I went to the kennels to let them out. IAK was already there, apologising to the weasel. We were not speaking.",
+     "text": "My uncle laughed, called it a marvel, and had all seven caged and under guard by supper. That night I went to the kennels to let them out. Iak was already there, apologising to the weasel. We were not speaking.",
      "audio": "media/voice/c4d.mp3",
      "motion": "zoom-in"
     }
@@ -492,7 +492,7 @@
    "shots": [
     {
      "image": "media/stills/c4e.webp",
-     "text": "Afterwards we spoke. Seven animals in cages, IAK, and now my uncle knows all about you. He said he'd only wanted one to get through. I said the frog got through beautifully. To my uncle.",
+     "text": "Afterwards we spoke. Seven animals in cages, Iak, and now my uncle knows all about you. He said he'd only wanted one to get through. I said the frog got through beautifully. To my uncle.",
      "audio": "media/voice/c4e.mp3",
      "motion": "zoom-in"
     },
@@ -597,7 +597,7 @@
     },
     {
      "image": "media/stills/c7b.webp",
-     "text": "His name is Guy. Do you two have a plan? he asked. IAK said he had four. Good, said Guy, because I'm terrible at plans.",
+     "text": "His name is Guy. Do you two have a plan? he asked. Iak said he had four. Good, said Guy, because I'm terrible at plans.",
      "audio": "media/voice/c7b.mp3",
      "motion": "zoom-in"
     },
@@ -640,7 +640,7 @@
     },
     {
      "image": "media/stills/c8b.webp",
-     "text": "She and IAK compared notebooks for an hour. I threw a pine cone at him. It was a friendly pine cone. Mostly.",
+     "text": "She and Iak compared notebooks for an hour. I threw a pine cone at him. It was a friendly pine cone. Mostly.",
      "audio": "media/voice/c8b.mp3",
      "motion": "zoom-in"
     },
@@ -664,7 +664,7 @@
     },
     {
      "image": "media/stills/c8e.webp",
-     "text": "She came with us. On the road she told me that IAK had spent forty minutes of that hour talking about me. She had made a note of it. I was sorry about the pine cone. Slightly.",
+     "text": "She came with us. On the road she told me that Iak had spent forty minutes of that hour talking about me. She had made a note of it. I was sorry about the pine cone. Slightly.",
      "audio": "media/voice/c8e.mp3",
      "motion": "zoom-in"
     }
@@ -677,7 +677,7 @@
     {
      "title": "Chapter 9 · The Felled Rows",
      "image": "media/stills/c9a.webp",
-     "text": "On the east side of the wood the cutting had begun. Rows and rows of stumps. IAK walked along them without a word. He had known every one of those trees by name.",
+     "text": "On the east side of the wood the cutting had begun. Rows and rows of stumps. Iak walked along them without a word. He had known every one of those trees by name.",
      "audio": "media/voice/c9a.mp3",
      "motion": "zoom-in"
     },
@@ -689,7 +689,7 @@
     },
     {
      "image": "media/stills/c9c.webp",
-     "text": "IAK asked her, very politely, whether fire was wise in a forest. She said she only burns brass, axes and rude people. Across the stumps, Captain Hrask raised her axe.",
+     "text": "Iak asked her, very politely, whether fire was wise in a forest. She said she only burns brass, axes and rude people. Across the stumps, Captain Hrask raised her axe.",
      "audio": "media/voice/c9c.mp3",
      "motion": "zoom-in"
     }
@@ -707,7 +707,7 @@
     },
     {
      "image": "media/stills/c9e.webp",
-     "text": "That night Curogana kept the fire small, for IAK. I borrowed his staff and counted the notches. Four hundred and thirteen. I asked what the new one was. He went red and said it was a beetle. It was not a beetle.",
+     "text": "That night Curogana kept the fire small, for Iak. I borrowed his staff and counted the notches. Four hundred and thirteen. I asked what the new one was. He went red and said it was a beetle. It was not a beetle.",
      "audio": "media/voice/c9e.mp3",
      "motion": "zoom-in"
     },
@@ -738,7 +738,7 @@
     },
     {
      "image": "media/stills/c10c.webp",
-     "text": "No lightning, IAK told Curogana. The golem drinks it. She looked heartbroken. But fire, he said, as much as you like. I have never seen anyone so happy. Then the golem began to move.",
+     "text": "No lightning, Iak told Curogana. The golem drinks it. She looked heartbroken. But fire, he said, as much as you like. I have never seen anyone so happy. Then the golem began to move.",
      "audio": "media/voice/c10c.mp3",
      "motion": "zoom-in"
     }
@@ -756,7 +756,7 @@
     },
     {
      "image": "media/stills/c10e.webp",
-     "text": "IAK held me while I cried, and he did not say a single fact. When I looked up, the sun was on Fernhallow, and it was still there.",
+     "text": "Iak held me while I cried, and he did not say a single fact. When I looked up, the sun was on Fernhallow, and it was still there.",
      "audio": "media/voice/c10e.mp3",
      "motion": "zoom-in"
     }
@@ -774,26 +774,26 @@
     },
     {
      "image": "media/stills/e2.webp",
-     "text": "Guy still comes through with other people's cattle. Ilyra comes every summer to argue with IAK about beetles, and Curogana comes to be told not to light things. In the end I told IAK he was handsome. He wrote it down, with the date.",
+     "text": "Guy still comes through with other people's cattle. Ilyra comes every summer to argue with Iak about beetles, and Curogana comes to be told not to light things. In the end I told Iak he was handsome. He wrote it down, with the date.",
      "audio": "media/voice/e2.mp3",
      "motion": "zoom-in"
     },
     {
      "image": "media/stills/e3.webp",
-     "text": "Last spring a frog hopped onto my window-sill. A girl, a window and a frog: I did tell you this wasn't original. And no, I didn't kiss the frog. This time IAK had told him to find the Valecourt who gives things back.",
+     "text": "Last spring a frog hopped onto my window-sill. A girl, a window and a frog: I did tell you this wasn't original. And no, I didn't kiss the frog. This time Iak had told him to find the Valecourt who gives things back.",
      "audio": "media/voice/e3.mp3",
      "motion": "zoom-in"
     },
     {
      "video": "media/clips/e4.mp4",
      "poster": "media/stills/e4.webp",
-     "speaker": "IAK",
+     "speaker": "Iak",
      "text": "Naniya. What I wanted to say was: I've counted four hundred and thirteen kinds of living thing. You are my favourite. Marry me. Say yes.",
      "audio": "media/voice/e4.mp3"
     },
     {
      "image": "media/stills/e5.webp",
-     "text": "I said yes. IAK had needed twenty-five words to ask. I only needed one. I gave the frog back, of course. I kept the boy.",
+     "text": "I said yes. Iak had needed twenty-five words to ask. I only needed one. I gave the frog back, of course. I kept the boy.",
      "audio": "media/voice/e5.mp3",
      "motion": "zoom-in"
     },
