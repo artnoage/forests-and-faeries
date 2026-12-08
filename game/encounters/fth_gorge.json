@@ -10,7 +10,7 @@
   {
    "id": "f11_six_at_the_door",
    "name": "Six at the Door",
-   "difficulty": "Easy",
+   "difficulty": "Medium",
    "blurb": "Everything that ever owed Mother Ninepence is coming up the gorge. Guy has brought bread.",
    "party": [
     "guy_l5",
@@ -103,22 +103,22 @@
    "balance": {
     "story_measure": {
      "games": 700,
-     "native_hero_win_rate": 0.7543,
-     "native_wins": 528,
-     "monster_wins": 172,
+     "native_hero_win_rate": 0.7571,
+     "native_wins": 530,
+     "monster_wins": 170,
      "no_winner_at_round_cap": 0,
      "no_winner_both_sides_down": 0,
      "errors": 0,
      "mean_rounds": 6.53,
      "max_round_seen": 15,
-     "mean_heroes_down": 2.93,
+     "mean_heroes_down": 2.92,
      "monster_ai_hero_win_rate": {
-      "native": 0.7543,
-      "tactical": 0.5571,
-      "tactical_preview": 0.5571
+      "native": 0.7571,
+      "tactical": 0.5471,
+      "tactical_preview": 0.5471
      },
      "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
-     "engine": "hub-public 373b9fd (rule 37)",
+     "engine": "public 5ca1257 (rule 37)",
      "measured": "2026-12-08"
     }
    }

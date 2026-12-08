@@ -10,7 +10,7 @@
   {
    "id": "f7_the_accusation",
    "name": "The Accusation",
-   "difficulty": "Medium",
+   "difficulty": "Easy",
    "blurb": "Cassian in the snow without his cloak, Kahiko bringing it, and the dark standing up all round them.",
    "party": [
     "cassian_l4",
@@ -48,22 +48,22 @@
    "balance": {
     "story_measure": {
      "games": 700,
-     "native_hero_win_rate": 0.62,
-     "native_wins": 434,
-     "monster_wins": 266,
+     "native_hero_win_rate": 0.7071,
+     "native_wins": 495,
+     "monster_wins": 205,
      "no_winner_at_round_cap": 0,
      "no_winner_both_sides_down": 0,
      "errors": 0,
-     "mean_rounds": 5.26,
+     "mean_rounds": 5.38,
      "max_round_seen": 12,
-     "mean_heroes_down": 1.22,
+     "mean_heroes_down": 1.07,
      "monster_ai_hero_win_rate": {
-      "native": 0.62,
-      "tactical": 0.6643,
-      "tactical_preview": 0.6643
+      "native": 0.7071,
+      "tactical": 0.7814,
+      "tactical_preview": 0.7814
      },
      "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
-     "engine": "hub-public 373b9fd (rule 37)",
+     "engine": "public 5ca1257 (rule 37)",
      "measured": "2026-12-08"
     }
    }

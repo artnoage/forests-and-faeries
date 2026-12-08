@@ -25,10 +25,10 @@
     "specter",
     "specter",
     "specter",
-    "flesh_golem",
-    "flesh_golem",
-    "will_o_wisp",
-    "will_o_wisp",
+    "wight",
+    "wight",
+    "wight",
+    "wight",
     "will_o_wisp"
    ],
    "hero_level": 5,
@@ -73,47 +73,47 @@
      7,
      4
     ],
-    "flesh_golem-1": [
+    "wight-1": [
      8,
      7
     ],
-    "flesh_golem-2": [
+    "wight-2": [
      9,
      7
     ],
-    "will_o_wisp-1": [
-     2,
-     4
-    ],
-    "will_o_wisp-2": [
-     15,
-     4
-    ],
-    "will_o_wisp-3": [
-     8,
+    "wight-3": [
+     7,
      2
+    ],
+    "wight-4": [
+     10,
+     2
+    ],
+    "will_o_wisp-1": [
+     8,
+     1
     ]
    },
    "story": "fourteenth",
    "balance": {
     "story_measure": {
      "games": 700,
-     "native_hero_win_rate": 0.96,
-     "native_wins": 672,
-     "monster_wins": 28,
+     "native_hero_win_rate": 0.9971,
+     "native_wins": 698,
+     "monster_wins": 2,
      "no_winner_at_round_cap": 0,
      "no_winner_both_sides_down": 0,
      "errors": 0,
-     "mean_rounds": 6.35,
-     "max_round_seen": 21,
-     "mean_heroes_down": 0.66,
+     "mean_rounds": 5.59,
+     "max_round_seen": 19,
+     "mean_heroes_down": 0.13,
      "monster_ai_hero_win_rate": {
-      "native": 0.96,
-      "tactical": 0.7729,
-      "tactical_preview": 0.7729
+      "native": 0.9971,
+      "tactical": 0.8786,
+      "tactical_preview": 0.8786
      },
      "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
-     "engine": "hub-public 373b9fd (rule 37)",
+     "engine": "public 5ca1257 (rule 37)",
      "measured": "2026-12-08"
     }
    }

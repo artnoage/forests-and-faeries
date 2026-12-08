@@ -10,7 +10,7 @@
   {
    "id": "f5_a_devils_arithmetic",
    "name": "A Devil's Arithmetic",
-   "difficulty": "Easy",
+   "difficulty": "Medium",
    "blurb": "A tollbook that cannot lie, the armour that writes it, and one helper who is no help at all.",
    "party": [
     "ilyra_l4",
@@ -88,7 +88,7 @@
       "tactical_preview": 0.6743
      },
      "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
-     "engine": "hub-public 373b9fd (rule 37)",
+     "engine": "public 5ca1257 (rule 37)",
      "measured": "2026-12-08"
     }
    }

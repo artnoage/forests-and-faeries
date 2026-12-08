@@ -64,22 +64,22 @@
    "balance": {
     "story_measure": {
      "games": 700,
-     "native_hero_win_rate": 0.8414,
-     "native_wins": 589,
-     "monster_wins": 111,
+     "native_hero_win_rate": 0.8271,
+     "native_wins": 579,
+     "monster_wins": 121,
      "no_winner_at_round_cap": 0,
      "no_winner_both_sides_down": 0,
      "errors": 0,
-     "mean_rounds": 6.49,
+     "mean_rounds": 6.76,
      "max_round_seen": 25,
-     "mean_heroes_down": 0.72,
+     "mean_heroes_down": 0.77,
      "monster_ai_hero_win_rate": {
-      "native": 0.8414,
-      "tactical": 0.7186,
-      "tactical_preview": 0.7186
+      "native": 0.8271,
+      "tactical": 0.7271,
+      "tactical_preview": 0.7271
      },
      "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
-     "engine": "hub-public 373b9fd (rule 37)",
+     "engine": "public 5ca1257 (rule 37)",
      "measured": "2026-12-08"
     }
    }

@@ -10,7 +10,7 @@
   {
    "id": "f6_fresh_tracks",
    "name": "Fresh Tracks",
-   "difficulty": "Medium",
+   "difficulty": "Easy",
    "blurb": "One line of prints in new snow, and something very large that has been following them too.",
    "party": [
     "rowan_l4",
@@ -19,8 +19,7 @@
    ],
    "roster": [
     "owlbear",
-    "owlbear",
-    "zombie"
+    "owlbear"
    ],
    "hero_level": 4,
    "placements": {
@@ -37,38 +36,34 @@
      7
     ],
     "owlbear-1": [
-     14,
+     12,
      5
     ],
     "owlbear-2": [
-     14,
-     9
-    ],
-    "zombie-1": [
-     13,
-     7
+     12,
+     8
     ]
    },
    "story": "fourteenth",
    "balance": {
     "story_measure": {
      "games": 700,
-     "native_hero_win_rate": 0.6714,
-     "native_wins": 470,
-     "monster_wins": 230,
+     "native_hero_win_rate": 0.9071,
+     "native_wins": 635,
+     "monster_wins": 65,
      "no_winner_at_round_cap": 0,
      "no_winner_both_sides_down": 0,
      "errors": 0,
-     "mean_rounds": 6.12,
-     "max_round_seen": 14,
-     "mean_heroes_down": 1.28,
+     "mean_rounds": 5.28,
+     "max_round_seen": 13,
+     "mean_heroes_down": 0.49,
      "monster_ai_hero_win_rate": {
-      "native": 0.6714,
-      "tactical": 0.6971,
-      "tactical_preview": 0.6971
+      "native": 0.9071,
+      "tactical": 0.88,
+      "tactical_preview": 0.88
      },
      "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
-     "engine": "hub-public 373b9fd (rule 37)",
+     "engine": "public 5ca1257 (rule 37)",
      "measured": "2026-12-08"
     }
    }

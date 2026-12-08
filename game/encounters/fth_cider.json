@@ -10,7 +10,7 @@
   {
    "id": "f3_what_was_in_the_cellar",
    "name": "What Was in the Cellar",
-   "difficulty": "Easy",
+   "difficulty": "Medium",
    "blurb": "Somebody has been at the cider. Several somebodies, in the dark.",
    "party": [
     "rogue_l3",
@@ -84,16 +84,16 @@
      "no_winner_at_round_cap": 0,
      "no_winner_both_sides_down": 0,
      "errors": 0,
-     "mean_rounds": 4.94,
+     "mean_rounds": 4.93,
      "max_round_seen": 17,
      "mean_heroes_down": 0.95,
      "monster_ai_hero_win_rate": {
       "native": 0.8071,
-      "tactical": 0.7,
-      "tactical_preview": 0.7
+      "tactical": 0.69,
+      "tactical_preview": 0.69
      },
      "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
-     "engine": "hub-public 373b9fd (rule 37)",
+     "engine": "public 5ca1257 (rule 37)",
      "measured": "2026-12-08"
     }
    }

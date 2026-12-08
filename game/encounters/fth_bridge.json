@@ -24,10 +24,10 @@
     "wight",
     "wight",
     "wight",
-    "skeleton",
-    "skeleton",
-    "flesh_golem",
-    "flesh_golem",
+    "wight",
+    "wight",
+    "ghast",
+    "ghast",
     "ghast",
     "ghast"
    ],
@@ -69,27 +69,27 @@
      13,
      4
     ],
-    "skeleton-1": [
+    "wight-5": [
      4,
      4
     ],
-    "skeleton-2": [
+    "wight-6": [
      15,
      6
     ],
-    "flesh_golem-1": [
+    "ghast-1": [
      6,
      5
     ],
-    "flesh_golem-2": [
+    "ghast-2": [
      13,
      5
     ],
-    "ghast-1": [
+    "ghast-3": [
      5,
      5
     ],
-    "ghast-2": [
+    "ghast-4": [
      14,
      5
     ]
@@ -98,22 +98,22 @@
    "balance": {
     "story_measure": {
      "games": 700,
-     "native_hero_win_rate": 0.9786,
-     "native_wins": 685,
-     "monster_wins": 15,
+     "native_hero_win_rate": 0.9986,
+     "native_wins": 699,
+     "monster_wins": 1,
      "no_winner_at_round_cap": 0,
      "no_winner_both_sides_down": 0,
      "errors": 0,
-     "mean_rounds": 7.15,
-     "max_round_seen": 15,
-     "mean_heroes_down": 0.24,
+     "mean_rounds": 6.56,
+     "max_round_seen": 11,
+     "mean_heroes_down": 0.03,
      "monster_ai_hero_win_rate": {
-      "native": 0.9786,
-      "tactical": 0.65,
-      "tactical_preview": 0.65
+      "native": 0.9986,
+      "tactical": 0.9071,
+      "tactical_preview": 0.9071
      },
      "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
-     "engine": "hub-public 373b9fd (rule 37)",
+     "engine": "public 5ca1257 (rule 37)",
      "measured": "2026-12-08"
     }
    }

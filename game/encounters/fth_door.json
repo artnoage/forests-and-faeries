@@ -10,7 +10,7 @@
   {
    "id": "f2_a_table_for_fourteen",
    "name": "A Table for Fourteen",
-   "difficulty": "Easy",
+   "difficulty": "Medium",
    "blurb": "Hot soup, no landlord, one plate too many, and a slow, polite knock at the door.",
    "party": [
     "guy",
@@ -79,11 +79,11 @@
      "mean_heroes_down": 1.33,
      "monster_ai_hero_win_rate": {
       "native": 0.7329,
-      "tactical": 0.6971,
-      "tactical_preview": 0.6971
+      "tactical": 0.68,
+      "tactical_preview": 0.68
      },
      "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
-     "engine": "hub-public 373b9fd (rule 37)",
+     "engine": "public 5ca1257 (rule 37)",
      "measured": "2026-12-08"
     }
    }
