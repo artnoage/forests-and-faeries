@@ -1123,3 +1123,9 @@ test('Area spells with Heightened Spell get one choice per creature in the area'
   assert.deepEqual(out.actions[0].cells, [[1, 1], [2, 2]]);
   assert.deepEqual(out.actions[2].target_ids, ['a', 'b']);
 });
+
+test('The default Ranger holds the bow its Archery style and masteries are for', () => {
+  const app = read('static/app.js');
+  assert.match(app, /r\.class_id === 'ranger' \? \['longbow', 'shortsword', 'scimitar'\]/);
+  assert.match(app, /if \(r\.class_id === 'ranger'\) candidates\.sort/);
+});

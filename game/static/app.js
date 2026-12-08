@@ -3918,8 +3918,9 @@
       const keptM = (r.weapon_masteries || []).filter(w => validM.includes(w));
       const prefM = r.class_id === 'rogue'
         ? ['shortsword', 'dagger', 'shortbow', 'scimitar']
+        : r.class_id === 'ranger' ? ['longbow', 'shortsword', 'scimitar']
         : (r.class_id === 'barbarian' ? ['greataxe', 'halberd', 'greatsword'] : ['greatsword', 'longsword', 'halberd', 'greataxe', 'spear', 'mace']);
-      for (const m of [...prefM, ...validM]) {
+      for (const m of [...prefM.filter(w => validM.includes(w)), ...validM]) {
         if (keptM.length >= needM) break;
         if (!keptM.includes(m)) keptM.push(m);
       }
@@ -4027,6 +4028,8 @@
       const picked = [];
       const isVersThrown = w => w.properties.includes('versatile') && w.properties.includes('thrown');
       const candidates = Object.keys(owned).filter(canWep).sort((a, b) => Number(isVersThrown(wepsById.get(a))) - Number(isVersThrown(wepsById.get(b))));
+      // The default Ranger has the Archery style, so it starts with the bow in hand.
+      if (r.class_id === 'ranger') candidates.sort((a, b) => Number(Boolean(wepsById.get(b).ranged)) - Number(Boolean(wepsById.get(a).ranged)));
       for (const id of candidates) {
         const w = wepsById.get(id);
         // Rule 28: dual Light weapons (Two-Weapon Fighting / Nick) are allowed
