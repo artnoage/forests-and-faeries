@@ -78,7 +78,8 @@ def test_official_texts_match_the_engine_numbers():
     for mid, off in texts.items():
         raw = json.loads((SRD_DIR / f'{mid}.json').read_text(encoding='utf-8'))
         assert int(off['hp_formula'].split()[0]) == raw['max_hp'], mid
-        assert max(int(n) for n in re.findall(r'(\d+) ft\.', off['speed'])) == raw['speed'], mid
+        # The engine moves a creature at its walking or flying speed, whichever is higher.
+        assert max(int(n) for n in re.findall(r'(?:^|Fly )(\d+) ft\.', off['speed'])) == raw['speed'], mid
         assert f"Passive Perception {raw['passive_perception']}" in off['senses'], mid
         assert ('Darkvision' in off['senses']) == bool(raw.get('darkvision')), mid
         entries = [e for part in ('traits', 'actions', 'bonus_actions', 'reactions') for e in off.get(part, [])]
