@@ -4,7 +4,7 @@
  "order": 68,
  "map": "fth_bridge",
  "map_name": "The Harrow Bridge",
- "theme": "mausoleum_caves",
+ "theme": "frost",
  "blurb": "A long stone bridge with two ends.",
  "presets": [
   {

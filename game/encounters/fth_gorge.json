@@ -4,7 +4,7 @@
  "order": 70,
  "map": "fth_gorge",
  "map_name": "The Little Door",
- "theme": "mausoleum_caves",
+ "theme": "frost",
  "blurb": "The path up the gorge, and the door at the end of it.",
  "presets": [
   {

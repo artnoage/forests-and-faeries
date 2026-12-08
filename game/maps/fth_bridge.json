@@ -18,9 +18,26 @@
   ]
  },
  "scene": {
-  "theme": "mausoleum_caves",
+  "theme": "frost",
   "wall_height": 0.95,
-  "props": [],
+  "props": [
+   {
+    "kind": "lantern_post",
+    "x": 0,
+    "y": 4,
+    "width": 1,
+    "depth": 1,
+    "height": 1.35
+   },
+   {
+    "kind": "lantern_post",
+    "x": 19,
+    "y": 6,
+    "width": 1,
+    "depth": 1,
+    "height": 1.35
+   }
+  ],
   "chasm": [
    [
     5,

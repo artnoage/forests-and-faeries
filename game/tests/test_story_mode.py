@@ -341,3 +341,26 @@ def test_songs_manifest_validator_rejects_mistakes(story_root):
     for needle in ('loop must be a boolean', 'loop_end must be greater than loop_start',
                    'title is required', 'unlock_after must name a chapter id', 'WebVTT file'):
         assert needle in problems, problems
+
+
+def test_fourteenth_chair_uses_public_winter_themes_and_never_private_mausoleum():
+    from game import catalogue
+    manifest = stories.load('fourteenth')
+    levels = catalogue.load(include_private=False)
+    outdoor_expected = {
+        'fth_road': 'winter',
+        'fth_tracks': 'winter',
+        'fth_milestone': 'winter',
+        'fth_ridge': 'frost',
+        'fth_mere': 'frost',
+        'fth_bridge': 'frost',
+        'fth_gorge': 'frost',
+    }
+    for ch in manifest['chapters']:
+        lv = levels[(ch['encounter'], ch['preset'])]
+        assert not lv.theme.startswith('mausoleum'), (ch['id'], lv.theme)
+        assert not str(lv.scene.get('theme') or '').startswith('mausoleum'), (ch['id'], lv.scene)
+        if ch['encounter'] in outdoor_expected:
+            assert lv.theme == outdoor_expected[ch['encounter']], (ch['id'], ch['encounter'], lv.theme)
+    mere = levels[('fth_mere', 'f8_somebody_carried_the_lantern')]
+    assert mere.scene.get('surface') == 'ice'

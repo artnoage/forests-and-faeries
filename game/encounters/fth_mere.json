@@ -4,7 +4,13 @@
  "order": 67,
  "map": "mire_crossing",
  "map_name": "The Mere",
- "theme": "caverns",
+ "theme": "frost",
+ "scene": {
+  "theme": "frost",
+  "surface": "ice",
+  "wall_height": 0.95,
+  "props": []
+ },
  "blurb": "A frozen lake at night, with lights on it.",
  "presets": [
   {
