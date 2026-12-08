@@ -87,7 +87,12 @@
     if (raw.includes('sea_hag') || raw.includes('sea hag')) return 'sea_hag';
     if (raw.includes('green_hag') || raw.includes('green hag')) return 'green_hag';
     if (raw.includes('will_o_wisp') || raw.includes("will-o'-wisp") || raw.includes('will o wisp')) return 'will_o_wisp';
+    if (raw.includes('flying_sword') || raw.includes('flying sword')) return 'flying_sword';
     if (raw.includes('animated_armor') || raw.includes('armor')) return 'armor';
+    if (raw.includes('flesh_golem') || raw.includes('flesh golem')) return 'armor';
+    if (raw.includes('homunculus')) return 'sprite';
+    if (raw.includes('otherworldly_steed') || raw.includes('otherworldly steed') || raw.includes('steed')) return 'blink_dog';
+    if (raw.includes('orc_') || raw.includes('orc ')) return 'barbarian';
     if (raw.includes('kobold')) return 'kobold';
     if (raw.includes('mummy')) return 'mummy';
     if (raw.includes('wight')) return 'wight';
@@ -334,6 +339,10 @@
   let selectedGroup = null, activeCatFilter = 'all', setupFigure = null, inspectedId = null, scrollStripToStart = false;
   let choices = [], focusCell = { x: 1, y: 1 }, lastLogIds = [], logFilter = 'all', seenRevision = null, lastAutoRevision = null;
   let hadError = false, lastActionId = 0;
+  let lastCombatDice = null;     // { encounterId, draws, context, record }
+  let boardResultTimer = null;
+  let lastInitFocusId = null;
+  let partyDrawerOpen = false;
   const retiredEncounters = [];
   let selectedLevel = null, selectedOption = null, allocation = new Map(), allocationOrder = [], landsAidSel = null, preview = null, armed = null;
   let selectedVariant = null, variantMemory = new Map(), poolsSeen = new Map(), infoKey = null, infoOpen = false, sheetUnitId = null;
@@ -375,7 +384,7 @@
 
   let activeCamPreset = 'tactical', followCamEnabled = false;   // the camera stays where the player puts it; Follow is opt-in (ff-cam-follow)
   var actionZoom = true;   // var: the viewer may be built before the settings code below runs
-  let leftDrawerOpen = window.innerWidth > 900, rightDrawerOpen = false, minimapVisible = false;
+  let leftDrawerOpen = window.innerWidth > 900 && window.innerHeight > 520, rightDrawerOpen = false, minimapVisible = false;
   let shortcutsEnabled = true;
   try { shortcutsEnabled = localStorage.getItem(SHORTCUT_KEY) !== 'off'; } catch { /* private window */ }
   let idleAnimationOn = false;
@@ -450,7 +459,7 @@
     return noun === 'Healing' ? value : value.charAt(0).toUpperCase() + value.slice(1);
   }
   const activeUnit = () => state?.units.find(u => u.id === state.turn_id) || state?.units.find(u => u.active) || null;
-  const canAct = () => !!state?.can_act && !busy && !watching;
+  const canAct = () => !!state?.can_act && !state?.pending_decision && !busy && !watching;
   const objects = () => Array.isArray(state?.objects) ? state.objects : [];
   const targets = () => [...(state?.units || []), ...objects().filter(o => !o.destroyed)];
   const unitSize = obj => Math.max(1, Number(obj?.token_size) || 1);
@@ -757,6 +766,47 @@
   const hasTarget = a => a.target_id !== null && a.target_id !== undefined;
   const isSelfOnlyAction = a => Boolean(a) && !hasTarget(a) && !(a.target_ids?.length) && !hasPosition(a) && !(a.cells?.length);
   const isSelfOnlyGroup = list => Array.isArray(list) && list.length > 0 && list.every(isSelfOnlyAction);
+  const isSquareTargetedGroup = list => Boolean(
+    Array.isArray(list) && list.length > 0
+    && list.every(a => hasPosition(a) && !hasTarget(a) && !(a.target_ids?.length) && !(a.cells?.length) && !a.square_attack && a.kind !== 'move')
+  );
+  function selfReachAura(list, actor) {
+    if (!actor || !state?.map || !Array.isArray(list) || !list.length) return null;
+    const kind = list[0]?.kind;
+    if (kind !== 'channel_divinity_turn_undead' && kind !== 'preserve_life') return null;
+    const radiusSq = 6; // 30 ft in 5-ft squares (SRD 5.2.1)
+    const cells = [];
+    const { width, height, tiles } = state.map;
+    const chasmSet = new Set((state.map.scene?.chasm || []).map(([cx, cy]) => `${cx},${cy}`));
+    const ax = actor.x, ay = actor.y;
+    for (let y = Math.max(0, ay - radiusSq); y <= Math.min(height - 1, ay + radiusSq); y++) {
+      for (let x = Math.max(0, ax - radiusSq); x <= Math.min(width - 1, ax + radiusSq); x++) {
+        if (Math.max(Math.abs(x - ax), Math.abs(y - ay)) > radiusSq) continue;
+        const ch = tiles?.[y]?.[x] || '.';
+        if (ch === '#' || ch === 'T' || ch === 'H' || ch === 'C' || chasmSet.has(`${x},${y}`)) continue;
+        cells.push([x, y]);
+      }
+    }
+    const targetIds = [];
+    if (kind === 'channel_divinity_turn_undead') {
+      const undeadSet = new Set(['skeleton', 'zombie', 'ghoul', 'ghast', 'shadow', 'specter', 'wight', 'mummy', 'vault_skeleton']);
+      for (const u of state.units || []) {
+        if (u.alive === false || u.team === actor.team) continue;
+        const k = String(u.content || u.kind || '').toLowerCase();
+        const isUndead = undeadSet.has(k) || /skeleton|zombie|ghoul|ghast|shadow|specter|wight|mummy|undead/i.test(`${u.name || ''} ${u.description || ''} ${k}`);
+        if (!isUndead) continue;
+        const inRange = unitCellsOf(u).some(([ux, uy]) => Math.max(Math.abs(ux - ax), Math.abs(uy - ay)) <= radiusSq);
+        if (inRange) targetIds.push(u.id);
+      }
+    }
+    return {
+      cells,
+      targetIds,
+      color: kind === 'preserve_life' ? '#3ecfa8' : '#f2b830',
+      rim: kind === 'preserve_life' ? '#a5ffea' : '#ffeb99',
+      opacity: kind === 'preserve_life' ? 0.34 : 0.36,
+    };
+  }
   const targetsUnit = (a, u) => (hasTarget(a) && a.target_id === u.id) || (Array.isArray(a.target_ids) && a.target_ids.includes(u.id));
   const targetsCell = (a, x, y) => hasPosition(a) && a.x === x && a.y === y;
   const isTargeted = (a, x, y) => targetsCell(a, x, y) || targets().some(u => atCell(u, x, y) && targetsUnit(a, u));
@@ -1190,12 +1240,26 @@
       const selected = currentActions();
       const actor = activeUnit();
       const selfSelected = Boolean(actor && isSelfOnlyGroup(selected));
-      const sceneActions = selfSelected ? selected.map(a => ({ ...a, target_id: actor.id })) : selected;
+      const aura = selfSelected ? selfReachAura(selected, actor) : null;
+      let sceneActions = selfSelected ? selected.map(a => ({ ...a, target_id: actor.id })) : selected;
+      if (aura?.targetIds?.length) sceneActions = sceneActions.map(a => ({ ...a, target_ids: aura.targetIds }));
       const basePreview = previewCells();
+      const squareOnly = Boolean(
+        state.phase === 'setup'
+        || (selected.length && (
+          selected.every(a => a.kind === 'move')
+          || isSquareTargetedGroup(selected)
+          || isMapAimedAreaGroup(selected)
+        ))
+      );
       v.update(shown, {
         selectedActions: sceneActions,
-        previewCells: basePreview.length ? basePreview : (selfSelected ? unitCellsOf(actor) : basePreview),
+        previewCells: basePreview.length ? basePreview : (aura ? aura.cells : (selfSelected ? unitCellsOf(actor) : basePreview)),
+        previewColor: basePreview.length ? null : (aura?.color || null),
+        previewRim: basePreview.length ? null : (aura?.rim || null),
+        previewOpacity: basePreview.length ? null : (aura?.opacity ?? null),
         previewFriendlyFire: Boolean((preview || armed)?.allies?.length),
+        squareOnly,
         inspectedId: state.phase === 'setup' ? setupFigure : inspectedId,
         setupFigure: state.phase === 'setup' ? setupFigure : null,
         biome: themeFor(),
@@ -1234,12 +1298,22 @@
     if (t.startsWith('fn:')) return 'roll';
     return t.replace(/^dice roll for /i, '').replace(/_/g, ' ').replace(/^Melee Spell Attack: |^Ranged Spell Attack: /, 'attack · ');
   }
+  function filterDisplayDraws(draws, record) {
+    if (!Array.isArray(draws) || !draws.length) return [];
+    // If a single attack record missed completely, hide unapplied pre-rolled damage dice.
+    if (record && Array.isArray(record.effects) && record.effects.length > 0 && record.effects.every(e => e.outcome === 'miss')) {
+      const noDmg = draws.filter(d => !/damage/i.test(String(d.tag || '')));
+      if (noDmg.length) return noDmg;
+    }
+    return draws;
+  }
   function renderDiceDraws(draws = [], contextText = '', forceSpin = false, record = null) {
+    const shownDraws = filterDisplayDraws(draws, record);
     $('dice-context').textContent = contextText || 'Dice';
-    diceArena.setDraws(draws, forceSpin);
+    diceArena.setDraws(shownDraws, forceSpin);
     const strip = $('dice-strip');
-    if (!draws.length) { strip.innerHTML = '<span class="map-tag">No dice in this step.</span>'; return; }
-    strip.innerHTML = draws.slice(0, 10).map(d => {
+    if (!shownDraws.length) { strip.innerHTML = '<span class="map-tag">No dice in this step.</span>'; return; }
+    strip.innerHTML = shownDraws.slice(0, 10).map(d => {
       const vals = Array.isArray(d.v) ? d.v : [d.v];
       const kept = keptValue(d);
       const sides = Number(d.sides) || 20;
@@ -1263,11 +1337,74 @@
   }
   function showLatestDice() {
     if (!state) return;
-    if (state.phase === 'setup') { renderDiceDraws([], 'Initiative is rolled at Start'); return; }
+    if (state.phase === 'setup') { lastCombatDice = null; renderDiceDraws([], 'Initiative is rolled at Start'); return; }
     const records = (state.timeline || []).filter(r => (r.draws || []).length);
     const last = records[records.length - 1];
-    if (last) { renderDiceDraws(last.draws, `Round ${displayRound()} · ${recordLabel(last)}`, false, state.replay_version >= 32 ? last : null); return; }
+    if (last) {
+      const rnd = (Number(last.before?.round ?? state.round) || 0) + 1;
+      const ctx = `Round ${rnd} · ${recordLabel(last)}`;
+      const rec = state.replay_version >= 32 ? last : null;
+      lastCombatDice = { encounterId: state.encounter_id, draws: last.draws, context: ctx, record: rec };
+      renderDiceDraws(last.draws, ctx, false, rec);
+      return;
+    }
+    if (lastCombatDice && lastCombatDice.encounterId === state.encounter_id && lastCombatDice.draws?.length) {
+      renderDiceDraws(lastCombatDice.draws, lastCombatDice.context, false, lastCombatDice.record);
+      return;
+    }
     renderDiceDraws(state.initiative_draws || [], 'Initiative');
+  }
+  function summarizeCombatResult(rec, data) {
+    if (!rec || rec.kind === 'move') return null;
+    const units = data?.units || state?.units || [];
+    const byId = new Map(units.map(u => [u.id, u]));
+    const who = byId.get(rec.source_id)?.name || unitName(rec.source_id);
+    const effects = Array.isArray(rec.effects) ? rec.effects : [];
+    const hitEffects = effects.filter(e => e.outcome === 'hit' && Number(e.amount) > 0 && e.target_id && e.target_id !== rec.source_id);
+    const healEffects = effects.filter(e => e.outcome === 'heal' && Number(e.amount) > 0);
+    const missEffects = effects.filter(e => e.outcome === 'miss' && e.target_id && e.target_id !== rec.source_id);
+    const tone = byId.get(rec.source_id)?.team === 'monsters' ? 'enemy' : 'hero';
+    if (hitEffects.length) {
+      const byTarget = new Map();
+      let anyCrit = false;
+      for (const e of hitEffects) {
+        if (e.critical) anyCrit = true;
+        byTarget.set(e.target_id, (byTarget.get(e.target_id) || 0) + (Number(e.amount) || 0));
+      }
+      const bits = [...byTarget.entries()].slice(0, 3).map(([tid, amt]) => `${byId.get(tid)?.name || unitName(tid)}, ${amt} damage`);
+      const extra = byTarget.size > 3 ? ` (+${byTarget.size - 3} more)` : '';
+      const verb = rec.kind === 'spell' ? `casts ${niceName(String(rec.descriptor || '').split(':')[1] || 'spell')} →` : (anyCrit ? 'crits' : 'hits');
+      return { text: `${who} ${verb} ${bits.join(' · ')}${extra}`, tone: anyCrit ? 'crit' : tone };
+    }
+    if (healEffects.length) {
+      const byTarget = new Map();
+      for (const e of healEffects) byTarget.set(e.target_id || rec.source_id, (byTarget.get(e.target_id || rec.source_id) || 0) + (Number(e.amount) || 0));
+      const bits = [...byTarget.entries()].slice(0, 3).map(([tid, amt]) => `${byId.get(tid)?.name || unitName(tid)} +${amt} HP`);
+      return { text: `${who} heals ${bits.join(' · ')}`, tone: 'heal' };
+    }
+    if (missEffects.length) {
+      const tName = byId.get(missEffects[0].target_id)?.name || unitName(missEffects[0].target_id);
+      return { text: `${who} misses ${tName}`, tone: 'miss' };
+    }
+    // Check fresh log lines for non-damage spells/saves (e.g. Turn Undead, Hex, Bless, Find Steed)
+    const lo = Number(rec.before?.log_id) || 0, hi = Number(rec.after?.log_id) || 0;
+    const lines = (data?.log || []).filter(e => e.id > lo && e.id <= hi && e.tone !== 'turn');
+    if (lines.length) {
+      const best = lines.find(l => /\bhits\b|\bmisses\b|\bdamage\b|\bheals?\b|\bregains\b|\bturned\b|\bfails\b|\bsummon/i.test(l.text)) || lines[0];
+      const clean = String(best.text || '').replace(/\s*\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+      if (clean) return { text: clean.length > 96 ? `${clean.slice(0, 95)}…` : clean, tone };
+    }
+    return null;
+  }
+  function showBoardResultToast(summary) {
+    const el = $('board-result-toast');
+    if (!el) return;
+    if (boardResultTimer) { window.clearTimeout(boardResultTimer); boardResultTimer = null; }
+    if (!summary || !summary.text) { el.hidden = true; el.textContent = ''; return; }
+    el.textContent = summary.text;
+    el.dataset.tone = summary.tone || 'hero';
+    el.hidden = false;
+    boardResultTimer = window.setTimeout(() => { el.hidden = true; boardResultTimer = null; }, 5600);
   }
 
   // --- The 2D map (the playable fallback, or an inset next to the 3D view) ----------------
@@ -1317,6 +1454,8 @@
     const setup = state.phase === 'setup';
     const actor = activeUnit();
     const selfSelected = !setup && Boolean(actor && isSelfOnlyGroup(legal));
+    const aura = selfSelected ? selfReachAura(legal, actor) : null;
+    if (!previewSet.size && aura?.cells?.length) previewSet = new Set(aura.cells.map(c => c.join(',')));
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         const ch = map.tiles[y]?.[x] || '.';
@@ -1440,17 +1579,48 @@
         : 'Use the suggested layout, or select a figure above and click a square to place it.';
   }
 
+  function updateInitiativeCues() {
+    const list = $('initiative-list');
+    const leftBtn = $('init-scroll-left');
+    const rightBtn = $('init-scroll-right');
+    if (!list || !leftBtn || !rightBtn) return;
+    const room = list.scrollWidth - list.clientWidth;
+    const left = room > 2 && list.scrollLeft > 2;
+    const right = room > 2 && list.scrollLeft < room - 2;
+    leftBtn.hidden = !left;
+    rightBtn.hidden = !right;
+    if (right) {
+      const edge = list.getBoundingClientRect().right;
+      const hidden = [...list.querySelectorAll('.init-medallion')].filter(el => el.getBoundingClientRect().left >= edge - 18).length;
+      const moreEl = $('init-scroll-more');
+      if (moreEl) moreEl.textContent = hidden ? `+${hidden}` : '';
+    }
+  }
   function renderInitiative() {
     if (!state) return;
     $('round-value').textContent = state.phase === 'setup' ? '—' : displayRound();
+    const listEl = $('initiative-list');
     if (state.phase === 'setup') {
-      $('initiative-list').innerHTML = '<span class="loading-label">Deployment</span>';
+      listEl.innerHTML = '<span class="loading-label">Deployment</span>';
+      updateInitiativeCues();
       return;
     }
-    $('initiative-list').innerHTML = state.units.map(u => {
-      const act = u.id === activeUnit()?.id, life = lifeText(u), inv = invisibleTag(u);
-      return `<button class="init-medallion ${u.team === 'monsters' ? 'monster' : ''} ${act ? 'active' : ''} ${!u.alive ? 'fallen' : ''} ${isInvisibleAny(u) ? 'is-invisible' : ''} ${vitalOf(u) ? 'vital-' + vitalOf(u).state : ''}" data-inspect="${escape(u.id)}" data-cam-focus="${escape(u.id)}" ${act ? 'aria-current="true"' : ''} aria-label="${escape(`${u.name}, ${u.hp}/${u.max_hp} HP${inv ? ', ' + inv : ''}${life ? ', ' + life : ''}${act ? ', acting now' : ''}`)}" title="${escape(u.name)} (${escape(u.hp)}/${escape(u.max_hp)} HP${inv ? ' · ' + escape(inv) : ''})">${portrait(u)}${hpBar(u, 'init-hp-mini')}<span class="init-badge">${escape(u.initiative_roll ?? '·')}</span></button>`;
+    const activeId = activeUnit()?.id || null;
+    listEl.innerHTML = state.units.map(u => {
+      const act = u.id === activeId, life = lifeText(u), inv = invisibleTag(u);
+      const rawBadge = u.initiative_roll ?? u.initiative;
+      const badgeVal = rawBadge !== null && rawBadge !== undefined && Number.isFinite(Number(rawBadge))
+        ? Math.floor(Number(rawBadge))
+        : (u.team === 'heroes' ? '★' : '·');
+      return `<button class="init-medallion ${u.team === 'monsters' ? 'monster' : ''} ${act ? 'active' : ''} ${!u.alive ? 'fallen' : ''} ${isInvisibleAny(u) ? 'is-invisible' : ''} ${vitalOf(u) ? 'vital-' + vitalOf(u).state : ''}" data-inspect="${escape(u.id)}" data-cam-focus="${escape(u.id)}" ${act ? 'aria-current="true"' : ''} aria-label="${escape(`${u.name}, ${u.hp}/${u.max_hp} HP${inv ? ', ' + inv : ''}${life ? ', ' + life : ''}${act ? ', acting now' : ''}`)}" title="${escape(u.name)} (${escape(u.hp)}/${escape(u.max_hp)} HP${inv ? ' · ' + escape(inv) : ''})">${portrait(u)}${hpBar(u, 'init-hp-mini')}<span class="init-badge">${escape(badgeVal)}</span></button>`;
     }).join('');
+    const activeCard = listEl.querySelector('.init-medallion.active');
+    if (activeCard && activeId !== lastInitFocusId) {
+      lastInitFocusId = activeId;
+      const targetLeft = activeCard.offsetLeft - (listEl.clientWidth - activeCard.offsetWidth) / 2;
+      listEl.scrollLeft = Math.max(0, Math.round(targetLeft));
+    }
+    updateInitiativeCues();
   }
 
   function normalizeSheetItem(item) {
@@ -1549,6 +1719,8 @@
     move_hunters_mark: 'Bonus Action: your quarry dropped to 0 HP, so mark a new creature you can see within 90 ft. No spell slot needed.',
     horde_breaker_attack: 'Once per turn, no action: one more attack with the same weapon against a different creature within 5 ft of the first target that you haven’t attacked this turn.',
     bardic_inspiration: 'Bonus Action (60 ft, 1 hour): grant an ally a 1d6 Bardic Inspiration die. Auto-triggers when the ally misses an attack or fails a saving throw by 1–6.',
+    channel_divinity_turn_undead: 'Channel Divinity (30 ft): each undead within 30 ft makes a WIS save or is Frightened and Incapacitated, and flees. Damage ends it.',
+    preserve_life: 'Channel Divinity (30 ft): divide HP among Bloodied allies within 30 ft, up to half their maximum.',
   };
   const UNARMED_INFO = 'Unarmed Strike: a melee attack roll with Strength plus your Proficiency Bonus; on a hit, Bludgeoning damage equal to 1 + your Strength modifier.';
   // Spell ranges (SRD 5.2.1), by spell key.
@@ -1751,8 +1923,14 @@
       const cur = reactPrefs[u.id] || 'ask';
       return `<label class="react-pref-wrap" title="Reaction prompts for ${escape(u.name)}"><span class="sr-only">Reactions for ${escape(u.name)}</span><select class="react-pref-select" data-reaction-pref-unit="${escape(u.id)}" aria-label="Reactions for ${escape(u.name)}"><option value="ask"${cur === 'ask' ? ' selected' : ''}>Ask</option><option value="always"${cur === 'always' ? ' selected' : ''}>Always</option><option value="never"${cur === 'never' ? ' selected' : ''}>Never</option></select></label>`;
     };
-    const slot = (u, extra = '') => `<div class="roster-slot">${rosterButton(u, extra)}${prefCtrl(u)}${sheetButton(u)}</div>`;
+    const slot = (u, extra = '') => `<div class="roster-slot">${rosterButton(u, extra)}<div class="roster-slot-actions">${prefCtrl(u)}${sheetButton(u)}</div></div>`;
     $('hero-roster').innerHTML = heroList.map(u => slot(u)).join('');
+    $('expedition-dock')?.classList.toggle('is-compact-party', heroList.length >= 4);
+    const leftDr = $('left-drawer');
+    if (leftDr) {
+      leftDr.classList.toggle('party-size-5', heroList.length === 5);
+      leftDr.classList.toggle('party-size-many', heroList.length >= 6);
+    }
     const enemies = state.units.filter(u => u.team === 'monsters');
     $('enemy-count').textContent = `${enemies.filter(u => u.alive).length}/${enemies.length}`;
     $('enemy-roster').innerHTML = enemies.map(u => slot(u, 'monster')).join('');
@@ -1776,6 +1954,40 @@
     $('resources').innerHTML = ['finished', 'setup'].includes(state.phase) || !unit ? ''
       : orb('act', 'ACT', res.action, 'Action') + orb('bon', 'BON', res.bonus_action, 'Bonus action') + orb('rct', 'RCT', res.reaction, 'Reaction')
         + `<span class="res-orb move-left" title="Movement left">${escape(res.movement ?? '0')} ft</span>` + extraAtk + freeMove + tacticalShift + pools;
+
+    // Compact always-visible status line for phone viewports: whose turn, HP, ACT/BON/move and spell slots.
+    const mobStrip = $('mobile-status-strip');
+    if (mobStrip) {
+      if (!unit || ['finished', 'setup'].includes(state.phase)) {
+        mobStrip.innerHTML = state.phase === 'finished' ? '<span class="mob-turn-name">The fight is over</span>' : '';
+      } else {
+        const isEnemy = unit.team === 'monsters';
+        const shortPool = p => {
+          const lbl = String(p.label || '')
+            .replace(/^Level (\d+) slots?$/i, 'L$1')
+            .replace(/^Channel Divinity$/i, 'CD')
+            .replace(/^Focus Points?$/i, 'FP')
+            .replace(/^Sorcery points?$/i, 'SP')
+            .replace(/^Bardic Inspiration.*$/i, 'BI')
+            .replace(/^Lay on Hands.*$/i, 'LoH')
+            .replace(/^Second Wind$/i, '2W')
+            .replace(/^Action Surge$/i, 'AS')
+            .replace(/^Wild Shape$/i, 'WS')
+            .replace(/^Rage$/i, 'Rage');
+          const val = p.max != null ? `${p.value}/${p.max}` : `${p.value}`;
+          return `<span class="mob-slot">${escape(lbl)} ${escape(val)}</span>`;
+        };
+        const slotHtml = !isEnemy && Array.isArray(res.pools)
+          ? res.pools.filter(p => /slot|channel|focus|sorcery|bardic|wild shape|rage/i.test(String(p.label || ''))).slice(0, 3).map(shortPool).join('')
+          : '';
+        const hpRatio = (Number(unit.hp) || 0) / Math.max(1, Number(unit.max_hp) || 1);
+        const hpCls = unit.alive === false ? 'is-down' : hpRatio <= 0.35 ? 'is-low' : '';
+        mobStrip.innerHTML = `<button type="button" class="mob-status-who ${isEnemy ? 'enemy' : ''}" data-mobile-party="1" aria-label="Open party status"><i></i><span class="mob-turn-name">${escape(unit.name)}</span><span class="mob-hp ${hpCls}">${escape(unit.hp)}/${escape(unit.max_hp)} HP</span></button>`
+          + (isEnemy
+            ? '<span class="mob-enemy-tag">Enemy turn</span>'
+            : `<span class="mob-res-line">${orb('act', 'ACT', res.action, 'Action')}${orb('bon', 'BON', res.bonus_action, 'Bonus')}<span class="res-orb move-left">${escape(res.movement ?? '0')}ft</span>${slotHtml}</span>`);
+      }
+    }
 
     const inspected = targets().find(u => u.id === inspectedId) || unit;
     $('zoom-inspected-btn').disabled = !inspected || sceneUnavailable;
@@ -1883,9 +2095,18 @@
       if (activeCatFilter === 'feature') return ['feature', 'second_wind', 'action_surge', 'help', 'ready'].includes(g.kind);
       return g.kind === activeCatFilter;
     };
-    const visibleGroups = groups.filter(matchesFilter);
+    let visibleGroups = groups.filter(matchesFilter);
+    if (activeCatFilter !== 'all' && canAct() && groups.length > 0 && visibleGroups.length === 0) {
+      activeCatFilter = 'all';
+      visibleGroups = groups;
+      $('cat-tabs').innerHTML = cats.map(([id, lbl]) => `<button class="cat-tab ${activeCatFilter === id ? 'is-on' : ''}" data-cat-filter="${id}" aria-pressed="${activeCatFilter === id}">${lbl}</button>`).join('');
+    }
     if (!visibleGroups.length) {
-      $('action-bar').innerHTML = `<span class="map-tag empty-bar">${canAct() ? 'Nothing in this tab.' : 'Waiting for your turn…'}</span>`;
+      const emptyMsg = state?.phase === 'finished' ? 'The fight is over.'
+        : state?.pending_decision ? 'Answer the prompt above.'
+        : canAct() ? 'Nothing in this tab.'
+        : 'Waiting for your turn…';
+      $('action-bar').innerHTML = `<span class="map-tag empty-bar">${emptyMsg}</span>`;
     } else {
       $('action-bar').innerHTML = visibleGroups.map((g, idx) => {
         const selected = g.key === selectedGroup;
@@ -1984,13 +2205,15 @@
   function renderHotbarPopbar(groups) {
     const group = groups.find(g => g.key === selectedGroup);
     const list = group ? groupActions() : [];
-    const pop = $('hotbar-popbar'), optBox = $('action-options'), tgtBox = $('target-options');
+    const pop = $('hotbar-popbar'), optBox = $('action-options'), tgtBox = $('target-options'), priBox = $('popbar-primary');
     const rayLocked = isRayContinuation();
     $('chooser-back').hidden = rayLocked;
     if (!group || !canAct() || !list.length) {
       pop.hidden = true;
-      optBox.replaceChildren(); tgtBox.replaceChildren();
+      $('combat-dock')?.classList.remove('is-picking');
+      optBox.replaceChildren(); tgtBox.replaceChildren(); priBox?.replaceChildren();
       $('action-hint').textContent = state.phase === 'finished' ? 'The fight is over.'
+        : state.pending_decision ? 'Answer the prompt above.'
         : watching ? 'Watching: the engine plays both sides.'
         : busy ? 'Resolving…'
         : !state.can_act ? 'The monsters are acting.'
@@ -1998,6 +2221,7 @@
       return;
     }
     const optParts = [];
+    let primaryBtnHtml = '';
     const levels = levelsOf(list);
     const lv = levels.includes(selectedLevel) ? selectedLevel : levels[0];
     const opts = optionsOf(list.filter(a => paymentKey(a) === (lv ?? null)));
@@ -2036,7 +2260,8 @@
         return `<button class="option-chip${on ? ' selected' : ''}" data-la-heal="${escape(u.id)}" aria-pressed="${on}">${escape(u.name)} (${u.hp}/${u.max_hp})</button>`;
       }).join('');
       optParts.push(`<span class="option-row" data-la-picker="1"><span class="option-name">Sphere ${escape(cellName(activeLa.x, activeLa.y))} · Damage (2d6 Necrotic):</span>${dmgRow}</span>`);
-      optParts.push(`<span class="option-row"><span class="option-name">Heal (2d6 HP, 1 creature):</span>${healRow}<button class="button primary" data-la-confirm="1">Invoke Land's Aid · ${escape(activeLa.cost || 'action · 1 Wild Shape')}</button></span>`);
+      optParts.push(`<span class="option-row"><span class="option-name">Heal (2d6 HP, 1 creature):</span>${healRow}</span>`);
+      primaryBtnHtml = `<button class="button primary" data-la-confirm="1">Invoke Land's Aid · ${escape(activeLa.cost || 'action · 1 Wild Shape')}</button>`;
     }
     if (isSplit(cur)) {
       const limits = cur.find(a => a.allocation).allocation;
@@ -2056,7 +2281,8 @@
       optParts.push(`<span class="allocation${isRaySplit ? ' ray-allocation' : ''}"><span class="option-name">${counterText}</span>${ids.map(id => {
         const c = allocation.get(id) || 0;
         return `<span class="alloc-row"><span>${escape(nameOf(id))}</span><button class="alloc-step" data-alloc-dec="${escape(id)}" aria-label="One fewer on ${escape(nameOf(id))}" ${!c ? 'disabled' : ''}>−</button><b>${c}</b><button class="alloc-step" data-alloc-inc="${escape(id)}" aria-label="One more on ${escape(nameOf(id))}" ${allocationRoom(cur, id) ? '' : 'disabled'}>+</button></span>`;
-      }).join('')}${orderNote}<button class="button primary${splitWarns.length ? ' friendly-fire' : ''}" data-alloc-confirm="1" ${!match ? 'disabled' : ''}>Cast ${escape(group.label)}${match?.cost ? ' · ' + escape(match.cost) : ''}</button></span>`);
+      }).join('')}${orderNote}</span>`);
+      primaryBtnHtml = `<button class="button primary${splitWarns.length ? ' friendly-fire' : ''}" data-alloc-confirm="1" ${!match ? 'disabled' : ''}>Cast ${escape(group.label)}${match?.cost ? ' · ' + escape(match.cost) : ''}</button>`;
     } else if (isSingleRayGroup(cur)) {
       const rayNum = Number(cur[0].ray_number) || 1;
       const rayTotal = Number(cur[0].ray_count) || 3;
@@ -2112,6 +2338,7 @@
     } else if (!isSplit(cur)) {
       const seen = new Set();
       const mapAimed = isMapAimedAreaGroup(cur);
+      const squareTargeted = isSquareTargetedGroup(cur) && !sceneUnavailable && !$('move-chips-toggle')?.checked;
       const singleRay = isSingleRayGroup(cur);
       if (armed && cur.some(a => a.id === armed.id)) {
         const tgt = armed.cells ? aimLabel(armed) : chipTargetText(armed);
@@ -2127,12 +2354,12 @@
           armed.cost,
         ].filter(Boolean);
         if (armed.kind !== 'lands_aid') {
-          chips.push(`<button class="target-chip confirm${hasWarning(armed) ? ' friendly-fire' : ''}" data-action="${escape(armed.id)}">${escape(bits.join(' · '))}</button>`);
+          primaryBtnHtml = `<button class="button primary${hasWarning(armed) ? ' friendly-fire' : ''}" data-action="${escape(armed.id)}">${escape(bits.join(' · '))}</button>`;
         }
       }
       const mine = choices.filter(c => list.some(a => a.id === c.id));
       const heardInvisibleAt = a => (state.units || []).find(u => isInvisibleHeard(u) && hasPosition(a) && atCell(u, a.x, a.y)) || null;
-      const rawTargetActs = (mapAimed || singleRay)
+      const rawTargetActs = (mapAimed || singleRay || squareTargeted)
         ? []
         : (mine.length ? mine : cur.filter(a => {
             if (a.square_attack) return Boolean(heardInvisibleAt(a)) || sceneUnavailable;
@@ -2156,12 +2383,16 @@
       }
     }
     tgtBox.innerHTML = chips.join('');
+    if (priBox) priBox.innerHTML = primaryBtnHtml;
     const inline = $('ability-info-inline'), toggle = $('ability-info-toggle');
     inline.innerHTML = abilityInfoHtml(infoForGroup(group.key));
     inline.hidden = !infoOpen;
     toggle.setAttribute('aria-expanded', String(infoOpen));
     toggle.classList.toggle('selected', infoOpen);
-    pop.hidden = !optParts.length && !chips.length && !infoOpen;
+    const hasSquarePrompt = isSquareTargetedGroup(cur) && !sceneUnavailable;
+    const popVisible = Boolean(optParts.length || chips.length || primaryBtnHtml || infoOpen || hasSquarePrompt || isMapAimedAreaGroup(cur));
+    pop.hidden = !popVisible;
+    $('combat-dock')?.classList.toggle('is-picking', popVisible && group.kind !== 'move');
     const selfOnly = isSelfOnlyGroup(cur);
     const actor = activeUnit();
     const actorName = actor?.name || 'the active hero';
@@ -2171,6 +2402,7 @@
     );
     const _isDirArea = isMapAimedAreaGroup(cur) && cur.every(isDirectionalAreaAction);
     const _isPtArea = isMapAimedAreaGroup(cur) && cur.every(isPointAreaAction);
+    const _isSqTarget = isSquareTargetedGroup(cur);
     $('action-hint').textContent = cur[0]?.ray_count
       ? `Tap a target to fire Scorching Ray ${cur[0].ray_number} of ${cur[0].ray_count} (rays left: ${Math.max(1, cur[0].ray_count - cur[0].ray_number + 1)})${cur[0].cost ? ` · ${cur[0].cost}` : ''}.`
       : isSplit(cur)
@@ -2185,6 +2417,8 @@
                   ? `Land's Aid (${aimLabel(armed)}): adjust damage/heal above, then press Invoke Land's Aid.`
                   : `${group.label} (${aimLabel(armed)}): tap the same square again or press Cast to confirm.`)
               : `${group.label}: tap a centre square on the map to aim (occupied squares allowed).`)
+      : _isSqTarget
+        ? `${group.label}: click a highlighted square on the map${cur[0]?.spell === 'find_steed' ? ' to summon' : ''}.`
       : armed && armed.kind === 'move' && oaWarning(armed)
         ? `${oaWarning(armed)}. Press Confirm above (or click ${cellName(armed.x, armed.y)} again) to move anyway.`
         : armed && !armed.cells && actionWarnings(armed).length
@@ -2202,6 +2436,13 @@
                   : hasBoardHighlight
                     ? `${group.label}: click a highlighted creature or a choice above.`
                     : `${group.label}: pick a choice above.`;
+    const popTitle = $('popbar-title'), popHint = $('popbar-hint');
+    if (popTitle) popTitle.textContent = group.label;
+    if (popHint) {
+      const fullHint = $('action-hint').textContent || '';
+      const pref = `${group.label}: `;
+      popHint.textContent = fullHint.startsWith(pref) ? fullHint.slice(pref.length) : fullHint;
+    }
   }
 
   // The engine's log, with what the page reads from it set apart: Sanctuary saves and its end,
@@ -2217,9 +2458,11 @@
       const lo = Number.isFinite(w.before) ? w.before : (w.after - 1);
       return !logs.some(e => e.id > lo && e.id <= w.after && String(e.text || '').includes(needle));
     });
+    const hidePlaceLine = state?.phase !== 'setup' && Boolean(storyRun || journeyRun || sandboxRun);
     const out = [];
     for (const entry of logs) {
       const text = String(entry.text || '');
+      if (hidePlaceLine && /^Place figures, then Start combat\./i.test(text)) continue;
       const note = notes[entry.id];
       const ward = WARD_SAVE.test(text);
       out.push(note ? { ...entry, extra: deathSaveNote(note), mark: 'death' } : ward ? { ...entry, mark: 'ward' } : entry);
@@ -2524,13 +2767,36 @@
   function render() {
     try { return renderAll(); } finally { cameraCues(); }
   }
+  function isPendingPromptCritical(dec) {
+    if (!dec) return false;
+    if (dec.is_critical || dec.critical) return true;
+    if (/critical hit/i.test(String(dec.prompt || ''))) return true;
+    // Check recent log lines since the last turn-begin entry for the triggering natural 20 / critical hit
+    const logs = Array.isArray(state?.log) ? state.log : [];
+    const actor = state?.units?.find(u => u.id === dec.actor_id);
+    const actorName = actor?.name || '';
+    for (let i = logs.length - 1; i >= Math.max(0, logs.length - 8); i--) {
+      const t = String(logs[i]?.text || '');
+      if (logs[i]?.tone === 'turn') break;
+      if (/\bcritical hit\b|\bd20\(20\)/i.test(t) && (!actorName || t.includes(actorName))) return true;
+    }
+    const recs = Array.isArray(state?.timeline) ? state.timeline : [];
+    const lastRec = recs[recs.length - 1];
+    if (lastRec && lastRec.source_id === dec.actor_id) {
+      if ((lastRec.effects || []).some(e => e.critical)) return true;
+      if ((lastRec.draws || []).some(d => Number(d.sides) === 20 && isCheckDraw(d) && keptValue(d) === 20 && d.who === dec.actor_id)) return true;
+    }
+    return false;
+  }
   function renderReactionPrompt() {
     const box = $('reaction-prompt');
+    const backdrop = $('reaction-backdrop');
     if (!box) return;
     const dec = state?.pending_decision;
     if (!dec || state?.phase === 'setup' || state?.phase === 'finished') {
       box.hidden = true;
       box.innerHTML = '';
+      if (backdrop) backdrop.hidden = true;
       return;
     }
     const actor = state.units?.find(u => u.id === dec.actor_id);
@@ -2543,6 +2809,9 @@
         : dec.decision_class === 'post_hit_feature'
           ? 'Class Feature'
           : 'Reaction';
+    const isSmite = dec.decision_class === 'post_hit_bonus_action' || /smite/i.test(String(dec.prompt || '')) || opts.some(o => /smite/i.test(String(o.label || '')));
+    const isCrit = isSmite && isPendingPromptCritical(dec);
+    const critPill = isCrit ? '<span class="react-crit-badge">CRITICAL HIT · double smite dice!</span>' : '';
     const buttons = opts.map((o, idx) => {
       const isDecline = o.id === 'decline';
       const hotkey = isDecline ? 'Esc' : String(idx + 1);
@@ -2553,8 +2822,9 @@
           : (o.detail ? ` <span class="react-hint">${escape(o.detail)}</span>` : '');
       return `<button type="button" class="button ${isDecline ? 'quiet' : 'primary'} react-opt-btn" data-react-window="${escape(dec.window_id)}" data-react-choice="${escape(o.id)}" ${busy ? 'disabled' : ''}><span class="ability-hotkey">${hotkey}</span><span>${escape(o.label)}${hint}</span></button>`;
     }).join('');
-    box.innerHTML = `<div class="react-head"><span class="react-badge">${escape(kindBadge)}</span><strong>${escape(actorName)}</strong><span class="react-prompt-text">${escape(dec.prompt || '')}</span></div><div class="react-actions">${buttons}</div>`;
+    box.innerHTML = `<div class="react-head"><span class="react-badge">${escape(kindBadge)}</span>${critPill}<strong>${escape(actorName)}</strong><span class="react-prompt-text">${escape(dec.prompt || '')}</span></div><div class="react-actions">${buttons}</div>`;
     box.hidden = false;
+    if (backdrop) backdrop.hidden = false;
   }
 
   $('reaction-prompt')?.addEventListener('click', e => {
@@ -2608,14 +2878,16 @@
     }, watching ? (state.pending_decision ? 250 : 1000) : 900);
   }
 
-  function showError(msg) {
+  function showError(msg, showResume = false) {
     $('error-message').textContent = msg;
     $('error-banner').dataset.kind = 'error';
+    if ($('resume-error-btn')) $('resume-error-btn').hidden = !showResume;
     $('error-banner').hidden = false;
   }
-  function showNotice(msg) {
+  function showNotice(msg, showResume = false) {
     $('error-message').textContent = msg;
     $('error-banner').dataset.kind = 'notice';
+    if ($('resume-error-btn')) $('resume-error-btn').hidden = !showResume;
     $('error-banner').hidden = false;
   }
 
@@ -2829,7 +3101,22 @@
     if (data.initiative_draws?.length && state?.phase === 'setup' && data.phase !== 'setup') {
       renderDiceDraws(data.initiative_draws, 'Initiative', true);
     }
+    if (reset || !same) {
+      lastCombatDice = null;
+      lastInitFocusId = null;
+      showBoardResultToast(null);
+    }
+    const latestNonMove = [...fresh].reverse().find(r => r.kind !== 'move');
+    if (same && !reset && !baseline && latestNonMove) {
+      const summary = summarizeCombatResult(latestNonMove, data);
+      if (summary) showBoardResultToast(summary);
+    }
     if (data.replay_version >= 32) flatAction = same && !reset && !baseline ? fresh.at(-1) || null : null;
+    if (!data.pending_decision && state?.pending_decision) {
+      const rp = $('reaction-prompt'), rb = $('reaction-backdrop');
+      if (rp) { rp.hidden = true; rp.innerHTML = ''; }
+      if (rb) rb.hidden = true;
+    }
     if (shouldReplay) {
       playing = true;
       viewer?.clearHoverPreview?.();
@@ -2838,7 +3125,16 @@
         for (const rec of fresh) {
           if (data.replay_version >= 32) flatAction = null;
           applyPoseOverlay(data, rec.before);
-          renderDiceDraws(rec.draws || [], `Round ${(Number(rec.before?.round) || 0) + 1} · ${recordLabel(rec)}`, true, data.replay_version >= 32 ? rec : null);
+          if ((rec.draws || []).length) {
+            const rCtx = `Round ${(Number(rec.before?.round) || 0) + 1} · ${recordLabel(rec)}`;
+            const rObj = data.replay_version >= 32 ? rec : null;
+            lastCombatDice = { encounterId: data.encounter_id, draws: rec.draws, context: rCtx, record: rObj };
+            renderDiceDraws(rec.draws, rCtx, true, rObj);
+          }
+          if (rec.kind !== 'move') {
+            const sum = summarizeCombatResult(rec, data);
+            if (sum) showBoardResultToast(sum);
+          }
           // Overview and Action framing are handled by the scene's director during playback.
           if (followCamEnabled && activeCamPreset === 'heroic' && rec.source_id && viewer && !sceneUnavailable) viewer.focusUnit(rec.source_id, true);
           window.FFSound?.recordStart(rec);
@@ -2907,10 +3203,11 @@
 
   async function recover(err) {
     paused = true; watching = false;
-    if ([403, 409, 410].includes(err.status)) {
+    if ([400, 403, 409, 410].includes(err.status)) {
       const message = err.status === 410
         ? 'This game expired (an hour without play, or the server restarted). A new game was started.'
         : err.status === 409 ? 'The game had moved on; this is its current state.'
+        : err.status === 400 ? (err.message || 'That action is not available right now. Choose another action or answer the open prompt.')
         : 'The session check failed; reloaded the game state.';
       try {
         const fresh = await api('state');
@@ -2934,15 +3231,16 @@
             return;
           }
         }
-        showNotice(message);
+        showNotice(message, false);
         paused = false;
+        hadError = false;
         return;
       } catch (err2) {
         err = err2;
       }
     }
     hadError = true;
-    showError(err.message || 'Something went wrong.');
+    showError(`${err.message || 'Something went wrong.'} Press Resume to continue or Reconnect to reload.`, true);
   }
 
   function chooseGroup(key) {
@@ -2978,7 +3276,7 @@
   }
 
   function activateCell(x, y, unitId = null) {
-    if (!state || busy) return;
+    if (!state || busy || state.pending_decision) return;
     if (state.phase === 'setup') {
       if (setupFigure) {
         if (!placementFits(setupFigure, x, y)) return;
@@ -3881,7 +4179,9 @@
         })
       : level.party.map(h => ({ content: h.content, base_id: h.base_id, team: 'heroes' }));
     const units = [...heroes, ...level.roster.map(r => ({ content: r.content, team: 'monsters' }))];
-    return [...new Set(units.map(u => resolve(u)).filter(Boolean))];
+    const keys = new Set(units.map(u => resolve(u)).filter(Boolean));
+    if (keys.has('sera')) keys.add('blink_dog');
+    return [...keys];
   }
 
   // Practice launches read the start screen's options; a story passes its own (opts.story).
@@ -6005,18 +6305,62 @@
     shortcutsEnabled = e.target.checked;
     try { localStorage.setItem(SHORTCUT_KEY, shortcutsEnabled ? 'on' : 'off'); } catch { /* private window */ }
   });
+  function isMobileViewport() {
+    return window.innerWidth <= 900 || window.innerHeight <= 520;
+  }
+  function closeViewMenu() {
+    $('camera-pod')?.classList.remove('is-open');
+    $('view-toggle')?.setAttribute('aria-expanded', 'false');
+  }
   function setDrawer(side, open) {
+    if (side === 'party') {
+      partyDrawerOpen = open;
+      const pBtn = $('drawer-party-toggle');
+      if (pBtn) {
+        pBtn.classList.toggle('is-on', open);
+        pBtn.setAttribute('aria-pressed', String(open));
+      }
+      $('expedition-dock')?.classList.toggle('is-mobile-open', open);
+      if (open && isMobileViewport()) {
+        closeViewMenu();
+        setDrawer('left', false);
+        setDrawer('right', false);
+      }
+      return;
+    }
     if (side === 'left') leftDrawerOpen = open; else rightDrawerOpen = open;
     const btn = $(`drawer-${side}-toggle`);
     btn.classList.toggle('is-on', open);
     btn.setAttribute('aria-pressed', String(open));
     $(`${side}-drawer`).classList.toggle('is-collapsed', !open);
-    // On a phone only one drawer is open at a time.
-    if (open && window.innerWidth <= 900) setDrawer(side === 'left' ? 'right' : 'left', false);
+    // On a phone only one sheet is open at a time, and opening it closes the View menu.
+    if (open && isMobileViewport()) {
+      closeViewMenu();
+      setDrawer(side === 'left' ? 'right' : 'left', false);
+      if (partyDrawerOpen) setDrawer('party', false);
+    }
   }
   $('drawer-left-toggle').addEventListener('click', () => setDrawer('left', !leftDrawerOpen));
   $('drawer-right-toggle').addEventListener('click', () => setDrawer('right', !rightDrawerOpen));
+  $('drawer-party-toggle')?.addEventListener('click', () => setDrawer('party', !partyDrawerOpen));
+  $('mobile-restart-btn')?.addEventListener('click', () => { closeViewMenu(); $('new-button')?.click(); });
+  $('mobile-sound-btn')?.addEventListener('click', () => { closeViewMenu(); $('sound-button')?.click(); });
+  $('mobile-help-btn')?.addEventListener('click', () => { closeViewMenu(); $('help-button')?.click(); });
+  $('mobile-status-strip')?.addEventListener('click', e => {
+    if (e.target.closest('[data-mobile-party]')) setDrawer('party', !partyDrawerOpen);
+  });
   for (const btn of document.querySelectorAll('[data-close-drawer]')) btn.addEventListener('click', () => setDrawer(btn.dataset.closeDrawer, false));
+  $('initiative-list')?.addEventListener('scroll', () => updateInitiativeCues(), { passive: true });
+  $('init-scroll-left')?.addEventListener('click', () => {
+    const list = $('initiative-list');
+    list?.scrollBy({ left: -Math.max(120, list.clientWidth * 0.75), behavior: reducedMotion() ? 'auto' : 'smooth' });
+  });
+  $('init-scroll-right')?.addEventListener('click', () => {
+    const list = $('initiative-list');
+    list?.scrollBy({ left: Math.max(120, list.clientWidth * 0.75), behavior: reducedMotion() ? 'auto' : 'smooth' });
+  });
+  $('reaction-backdrop')?.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
+  window.addEventListener('resize', () => { updateInitiativeCues(); updateStripCues(); }, { passive: true });
   $('minimap-toggle').addEventListener('click', () => {
     if (sceneUnavailable) return;
     minimapVisible = !minimapVisible;
@@ -6235,6 +6579,30 @@
   $('target-options').addEventListener('focusin', e => previewChipTarget(chipAction(e)));
   $('target-options').addEventListener('mouseleave', () => previewChipTarget(null));
   $('target-options').addEventListener('focusout', () => previewChipTarget(null));
+  $('popbar-primary')?.addEventListener('click', e => {
+    const cf = e.target.closest('[data-alloc-confirm]');
+    if (cf && !cf.disabled) {
+      const m = allocationMatch(currentActions());
+      if (m) executeAction(m.id);
+      return;
+    }
+    const laCf = e.target.closest('[data-la-confirm]');
+    if (laCf && !laCf.disabled && landsAidSel) {
+      const cur = currentActions();
+      const activeLa = cur.find(a => a.id === landsAidSel.centerId) || cur[0];
+      if (activeLa && Array.isArray(activeLa.sphere_units)) {
+        const byId = new Map(activeLa.sphere_units.map(u => [u.id, u.idx]));
+        const dmgIdxs = [...landsAidSel.dmg].map(id => byId.get(id)).filter(v => Number.isInteger(v));
+        const healIdx = landsAidSel.heal && byId.has(landsAidSel.heal) ? String(byId.get(landsAidSel.heal)) : '';
+        const customId = `la:${activeLa.x},${activeLa.y}:${dmgIdxs.join(',')}:${healIdx}`;
+        landsAidSel = null;
+        executeAction(customId);
+      }
+      return;
+    }
+    const actBtn = e.target.closest('[data-action]');
+    if (actBtn && !actBtn.disabled) executeAction(actBtn.dataset.action);
+  });
   $('target-options').addEventListener('click', e => {
     const b = e.target.closest('[data-action]');
     if (!b || b.disabled) return;
@@ -6333,7 +6701,12 @@
     paused = true; clearTimer(); lastAutoRevision = null;
     request('advance', { autoplay: watching });
   });
-  $('retry-button').addEventListener('click', () => { $('error-banner').hidden = true; request('state'); });
+  $('resume-error-btn')?.addEventListener('click', () => {
+    paused = false; hadError = false; lastAutoRevision = null;
+    $('error-banner').hidden = true;
+    render(); schedule();
+  });
+  $('retry-button').addEventListener('click', () => { paused = false; hadError = false; $('error-banner').hidden = true; request('state'); });
   $('dismiss-error').addEventListener('click', () => { $('error-banner').hidden = true; });
   $('latest-button').addEventListener('click', () => { $('combat-log').scrollTop = $('combat-log').scrollHeight; $('latest-button').hidden = true; });
 

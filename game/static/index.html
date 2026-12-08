@@ -190,6 +190,18 @@
         <path d="M-8-73v8m4-8v9m8-9v9m4-9v8" stroke="#14191d" stroke-width="1.8"/>
       </symbol>
 
+      <symbol id="art-flying_sword" viewBox="-44 -104 88 112">
+        <circle cx="0" cy="-54" r="34" fill="url(#spell-glow)" opacity=".45"/>
+        <path d="M-26-74Q-32-52-24-30M26-74Q32-52 24-30" fill="none" stroke="#8cf4ff" stroke-width="2" stroke-dasharray="5 5" opacity=".75"/>
+        <path d="M0-100L9-82L7-24L-7-24L-9-82Z" fill="url(#steel)" stroke="#e4f3f6" stroke-width="1.8"/>
+        <path d="M0-94V-26" stroke="#8df6ff" stroke-width="2.2" opacity=".9"/>
+        <path d="M-4-74L4-66M-4-58L4-50M-4-42L4-34" stroke="#b5fbff" stroke-width="1.4" opacity=".8"/>
+        <path d="M-24-25Q-12-30 0-23Q12-30 24-25L20-18Q10-22 0-18Q-10-22-20-18Z" fill="url(#gold-trim)" stroke="#4c3314" stroke-width="1.8"/>
+        <rect x="-4.5" y="-19" width="9" height="16" rx="2" fill="#4f2c22" stroke="#d8b064" stroke-width="1.4"/>
+        <circle cx="0" cy="-1" r="6" fill="url(#gold-trim)" stroke="#4c3314" stroke-width="1.6"/>
+        <circle cx="0" cy="-22" r="3.2" fill="#9cf7ff"/>
+      </symbol>
+
       <symbol id="art-kobold" viewBox="-44 -104 88 112">
         <path d="M-18-62-28-6 26-6 18-62Z" fill="#63422b" stroke="#2d1e14" stroke-width="2"/>
         <path d="M-24-60q-10 2-9 13l11 4 7-14M24-60q10 2 9 13l-11 4-7-14" fill="#704a30" stroke="#2d1e14" stroke-width="1.8"/>
@@ -1204,11 +1216,21 @@
 
       <section class="hud-pod initiative-ribbon" aria-label="Initiative order">
         <div class="round-crest"><span>ROUND</span><strong id="round-value">—</strong></div>
-        <div class="initiative-list" id="initiative-list" role="list" aria-label="Turn order"><span class="loading-label">Connecting…</span></div>
+        <div class="initiative-track-wrap" id="initiative-track-wrap">
+          <button type="button" class="init-arrow init-left" id="init-scroll-left" aria-label="Earlier in turn order" hidden>‹</button>
+          <div class="initiative-list" id="initiative-list" role="list" aria-label="Turn order"><span class="loading-label">Connecting…</span></div>
+          <button type="button" class="init-arrow init-right" id="init-scroll-right" aria-label="Later in turn order" hidden>›<small id="init-scroll-more"></small></button>
+        </div>
         <div class="turn-pill" id="turn-indicator" role="status"><i></i><span>Connecting…</span></div>
       </section>
 
       <div class="hud-pod camera-pod" id="camera-pod" role="toolbar" aria-label="Camera and view">
+        <div class="mobile-menu-extras" role="group" aria-label="Battle menu">
+          <button type="button" class="cam-btn" id="drawer-party-toggle" aria-pressed="false" aria-controls="expedition-dock"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-user"></use></svg><span>Party</span></button>
+          <button type="button" class="cam-btn" id="mobile-restart-btn"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-refresh"></use></svg><span>Restart</span></button>
+          <button type="button" class="cam-btn" id="mobile-sound-btn"><svg class="ico ico-hud" aria-hidden="true"><use class="hud-sound-svg-use" href="#ico-sound-on"></use></svg><span>Sound</span></button>
+          <button type="button" class="cam-btn" id="mobile-help-btn"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-help"></use></svg><span>How to play</span></button>
+        </div>
         <div class="cam-modes" role="group" aria-label="Camera overview">
           <button class="cam-btn is-on" id="overview-toggle" data-cam="tactical" aria-pressed="true" title="Toggle overview (V)"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-map"></use></svg><span>Overview</span></button>
         </div>
@@ -1229,9 +1251,12 @@
 
     <div class="error-banner" id="error-banner" role="alert" hidden>
       <span id="error-message"></span>
+      <button class="button primary" id="resume-error-btn" hidden>Resume</button>
       <button class="button quiet" id="retry-button">Reconnect</button>
       <button class="button quiet" id="dismiss-error" aria-label="Dismiss"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-close"></use></svg></button>
     </div>
+
+    <div class="board-result-toast" id="board-result-toast" role="status" aria-live="polite" hidden></div>
 
     <!-- LEFT DRAWER: dice and log -->
     <aside class="hud-drawer left-drawer" id="left-drawer" aria-label="Dice and log">
@@ -1321,11 +1346,15 @@
     <section class="expedition-dock" id="expedition-dock" aria-label="Your party">
       <div class="expedition-head">
         <span class="eyebrow hero-txt">YOUR PARTY</span>
-        <span id="hero-count" class="map-tag">—</span>
+        <span class="expedition-head-right">
+          <span id="hero-count" class="map-tag">—</span>
+          <button type="button" class="mini-action-btn drawer-close" data-close-drawer="party" aria-label="Close party list"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-close"></use></svg></button>
+        </span>
       </div>
       <div id="hero-roster" class="expedition-list"></div>
     </section>
 
+    <div class="reaction-backdrop" id="reaction-backdrop" aria-hidden="true" hidden></div>
     <div class="reaction-prompt" id="reaction-prompt" role="region" aria-label="Reaction choice" aria-live="polite" hidden></div>
         <div class="hud-bottom" id="command-area" tabindex="-1">
       <section id="setup-panel" class="bottom-deck setup-deck" aria-labelledby="setup-title" hidden>
@@ -1356,11 +1385,21 @@
       </section>
 
       <section id="combat-dock" class="bottom-deck combat-dock" aria-label="Command deck" hidden>
+        <div class="mobile-status-strip" id="mobile-status-strip" role="status" aria-live="polite"></div>
         <div class="hotbar-popbar" id="hotbar-popbar" hidden>
-          <div id="action-options" class="action-options"></div>
-          <div id="target-options" class="target-options" aria-label="Choices"></div>
-          <button class="mini-action-btn info-toggle" id="ability-info-toggle" aria-expanded="false" aria-controls="ability-info-inline" title="What this action does"><span class="info-i" aria-hidden="true">i</span>About</button>
-          <button class="mini-action-btn" id="chooser-back" title="Clear the selected action (Esc)"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-close"></use></svg><span>Clear</span></button>
+          <div class="popbar-head" id="popbar-head">
+            <strong id="popbar-title"></strong>
+            <span id="popbar-hint" class="popbar-hint"></span>
+          </div>
+          <div class="popbar-body">
+            <div id="action-options" class="action-options"></div>
+            <div id="target-options" class="target-options" aria-label="Choices"></div>
+          </div>
+          <div class="popbar-footer" id="popbar-footer">
+            <span id="popbar-primary" class="popbar-primary"></span>
+            <button class="mini-action-btn info-toggle" id="ability-info-toggle" aria-expanded="false" aria-controls="ability-info-inline" title="What this action does"><span class="info-i" aria-hidden="true">i</span>About</button>
+            <button class="mini-action-btn" id="chooser-back" title="Clear the selected action (Esc)"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-close"></use></svg><span>Clear</span></button>
+          </div>
           <div id="ability-info-inline" class="ability-info inline" role="note" hidden></div>
         </div>
         <div class="hotbar-main hero-card-hidden" id="hotbar-main">

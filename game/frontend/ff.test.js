@@ -1164,3 +1164,41 @@ test('Monk cards that start with the same words stay apart on the action bar', (
   assert.match(app, /'Step \+ Disengage'/);
   assert.match(app, /replace\('1 Focus Point', '1 Focus'\)/);
 });
+
+test('Battle screen polish: phone HUD, modal guard, square targets, steed/sword art, dice and Turn Undead reach', () => {
+  const html = read('static/index.html');
+  const css = read('static/style.css');
+  const app = read('static/app.js');
+  const scene = read('frontend/scene3d.js');
+
+  // Steed never clones paladin; flying sword gets dedicated portrait SVG instead of goblin
+  assert.equal(resolveCastKey({ id: 'otherworldly_steed-1', content: 'otherworldly_steed', team: 'heroes' }), 'blink_dog');
+  assert.match(html, /id="art-flying_sword"/);
+  assert.match(app, /raw\.includes\('flying_sword'\)/);
+  assert.match(app, /raw\.includes\('otherworldly_steed'\)/);
+
+  // Modal scrim + pending_decision guard + 400 recovery
+  assert.match(html, /id="reaction-backdrop"/);
+  assert.match(html, /id="resume-error-btn"/);
+  assert.match(app, /const canAct = \(\) => !!state\?\.can_act && !state\?\.pending_decision/);
+  assert.match(app, /if \(\[400, 403, 409, 410\]\.includes\(err\.status\)\)/);
+  assert.match(app, /react-crit-badge/);
+
+  // Phone slim top row, status strip, board result toast, pinned popbar footer, initiative arrows
+  assert.match(html, /id="mobile-status-strip"/);
+  assert.match(html, /id="board-result-toast"/);
+  assert.match(html, /id="popbar-primary"/);
+  assert.match(html, /id="init-scroll-right"/);
+  assert.match(html, /id="drawer-party-toggle"/);
+  assert.match(css, /\.combat-dock\.is-picking \.hotbar-center \{ display: none; \}/);
+  assert.match(css, /\.strip-arrow \{\s*position: static;/);
+
+  // Square-targeted spells & Turn Undead reach in scene3d + app
+  assert.match(app, /isSquareTargetedGroup/);
+  assert.match(app, /selfReachAura/);
+  assert.match(app, /lastCombatDice/);
+  assert.match(app, /hidePlaceLine/);
+  assert.match(scene, /spellDestinations/);
+  assert.match(scene, /pickSquareOnly/);
+  assert.match(scene, /maxNameW/);
+});

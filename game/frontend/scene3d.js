@@ -140,7 +140,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
   const occClosest = new THREE.Vector3();
   const scratch = new THREE.Object3D();
   const combatEffects = createCombatEffects({ scene, units, requestRender, reducedMotion });
-  let playback = null, inspectedId = null, upgradePending = false;
+  let playback = null, inspectedId = null, upgradePending = false, pickSquareOnly = false;
   let cameraViewDir = new THREE.Vector3(0.54, 0.92, 1.13).normalize();
   let hasFramedOnce = false, camTween = null, lastHoverKey = '';
   let hoverBoardCell = null, previewHoverCell = null;
@@ -1734,7 +1734,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     const conditions = (unit.conditions || []).filter(c => !['dead', 'unconscious'].includes(c));
     const condCount = new Set([...conditions, ...(unit.marks || [])].filter(Boolean)).size;
     const invHeard = Boolean(unit.alive !== false && unit.invisible_to_heroes);
-    const canvasW = invHeard ? 264 : 240;
+    const canvasW = invHeard ? 304 : 284;
     const canvasH = invHeard ? 84 : 64;
     const texture = makeTexture((ctx, w, h) => {
       ctx.clearRect(0, 0, w, h);
@@ -1747,13 +1747,20 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       ctx.stroke();
       ctx.restore();
 
-      ctx.fillStyle = invHeard ? '#d8f9ff' : '#f6efe0';
-      ctx.font = '700 24px system-ui, -apple-system, sans-serif';
-      ctx.textAlign = 'left';
-      const raw = String(unit.name || unit.id), displayName = raw.length > 24 ? `${raw.slice(0, 23)}…` : raw;
-      ctx.fillText(displayName, 16, 33, w - 84);
-
       const vital = unit.team === 'heroes' && unit.alive === false ? unit.vital : null;
+      const rightLabel = vital
+        ? (vital.state === 'dying' ? 'DYING' : vital.state === 'stable' ? 'STABLE' : 'DEAD')
+        : `${Math.max(0, unit.hp)}/${unit.max_hp}`;
+      ctx.font = vital ? '800 19px system-ui, sans-serif' : '600 19px system-ui, sans-serif';
+      const rightWidth = Math.ceil(ctx.measureText(rightLabel).width);
+      const maxNameW = Math.max(76, w - 34 - rightWidth - 18);
+
+      ctx.fillStyle = invHeard ? '#d8f9ff' : '#f6efe0';
+      ctx.font = '700 22px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'left';
+      const raw = String(unit.name || unit.id), displayName = raw.length > 22 ? `${raw.slice(0, 21)}…` : raw;
+      ctx.fillText(displayName, 16, 33, maxNameW);
+
       if (vital) {
         // A hero at 0 HP: Dying with its death-save tally (successes green, failures red),
         // Stable, or Dead, in place of the hit points and their bar.
@@ -1761,7 +1768,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         ctx.fillStyle = tone;
         ctx.font = '800 19px system-ui, sans-serif';
         ctx.textAlign = 'right';
-        ctx.fillText(vital.state === 'dying' ? 'DYING' : vital.state === 'stable' ? 'STABLE' : 'DEAD', w - 15, 33);
+        ctx.fillText(rightLabel, w - 15, 33);
         if (vital.state === 'dying') {
           const pip = (x, on, color) => {
             ctx.beginPath(); ctx.arc(x, 48, 5.5, 0, Math.PI * 2);
@@ -1782,7 +1789,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       ctx.fillStyle = '#b9d2cd';
       ctx.font = '600 19px system-ui, sans-serif';
       ctx.textAlign = 'right';
-      ctx.fillText(`${Math.max(0, unit.hp)}/${unit.max_hp}`, w - 15, 33);
+      ctx.fillText(rightLabel, w - 15, 33);
 
       // HP Track
       ctx.fillStyle = '#25353a';
@@ -1810,8 +1817,8 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     const mat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false });
     const sprite = new THREE.Sprite(mat);
     sprite.renderOrder = 15;
-    const baseScaleX = invHeard ? 1.08 : 0.92;
-    const baseScaleY = invHeard ? 0.35 : 0.245;
+    const baseScaleX = invHeard ? 1.16 : 1.04;
+    const baseScaleY = invHeard ? 0.34 : 0.24;
     sprite.scale.set(baseScaleX, baseScaleY, 1);
     sprite.position.set(0, y, 0);
     sprite.userData.unitId = unit.id;
@@ -2357,10 +2364,10 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     const lY = labelHeight(unit);
     const nameSprite = label(unit, lY);
     root.add(nameSprite);
-    // Pointer picking hits this invisible cylinder, never the (CPU-skinned) figure.
-    const picker = new THREE.Mesh(geometry('picker', () => new THREE.CylinderGeometry(0.4, 0.4, 1.3, 10)), pickMaterial);
-    picker.position.y = sz > 1 ? 0.88 : 0.65;
-    if (sz > 1) picker.scale.set(sz, 1.35, sz);
+    // Pointer picking hits this invisible cylinder (kept low so floating nameplates never block clicks behind figures).
+    const picker = new THREE.Mesh(geometry('picker', () => new THREE.CylinderGeometry(0.35, 0.35, 1.04, 10)), pickMaterial);
+    picker.position.y = sz > 1 ? 0.72 : 0.52;
+    if (sz > 1) picker.scale.set(sz, 1.25, sz);
     picker.userData.unitId = unit.id; picker.name = 'unit-picker';
     root.add(picker);
     const downRing = ring(root, geometry('down-ring', () => new THREE.RingGeometry(0.4, 0.47, 40)), glow('#ff5a4a', 0.85), 0.03);
@@ -2616,14 +2623,19 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     if (!options.ordered) combatEffects.ingest(nextState, now);
 
     clearGroup(overlays);
+    pickSquareOnly = Boolean(options.squareOnly);
     const destinations = new Set();
     const forceDestinations = new Set();
+    const spellDestinations = new Set();
     const attackSquares = new Set();
     const targetIds = new Set();
     for (const action of options.selectedActions || []) {
       if (action.kind === 'move' && Number.isInteger(action.x) && Number.isInteger(action.y)) destinations.add(`${action.x},${action.y}`);
       else if (action.kind === 'spiritual_weapon_move' && Number.isInteger(action.x) && Number.isInteger(action.y)) forceDestinations.add(`${action.x},${action.y}`);
       else if (action.square_attack && Number.isInteger(action.x) && Number.isInteger(action.y)) attackSquares.add(`${action.x},${action.y}`);
+      else if (Number.isInteger(action.x) && Number.isInteger(action.y) && !action.target_id && !(action.target_ids && action.target_ids.length) && !(action.cells && action.cells.length)) {
+        spellDestinations.add(`${action.x},${action.y}`);
+      }
       for (const id of action.target_ids || []) targetIds.add(id);
       if (action.target_id) targetIds.add(action.target_id);
     }
@@ -2673,13 +2685,20 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     };
     drawDestSet(destinations, '#59d8c3', '#8cf0de');
     drawDestSet(forceDestinations, '#7cc4ff', '#bfe4ff');
+    drawDestSet(spellDestinations, '#7f3ff2', '#ffd978', 0.48, 0.98);
     drawDestSet(attackSquares, '#f08668', '#f5a182', 0.08, 0.46);
     for (const id of targetIds) { const entry = units.get(id); if (entry) entry.target.visible = true; }
-    const previewColor = options.previewFriendlyFire ? '#ff4a38' : '#ff7a3d';
+    const previewColor = options.previewColor || (options.previewFriendlyFire ? '#ff4a38' : '#ff7a3d');
+    const previewAlpha = Number.isFinite(options.previewOpacity) ? options.previewOpacity : 0.42;
+    const previewRim = options.previewRim || '';
     for (const cell of options.previewCells || []) {
       const [px, py] = cell;
-      const tile = mesh(overlays, planeGeometry, glow(previewColor, busy ? 0.14 : 0.42), px, 0.066, py, 0.9, 0.9, 1);
+      const tile = mesh(overlays, planeGeometry, glow(previewColor, busy ? previewAlpha * 0.35 : previewAlpha), px, 0.066, py, 0.9, 0.9, 1);
       tile.rotation.x = -Math.PI / 2; tile.castShadow = false;
+      if (previewRim) {
+        const rim = mesh(overlays, squareRim, glow(previewRim, busy ? 0.32 : 0.78), px, 0.069, py);
+        rim.rotation.x = -Math.PI / 2; rim.castShadow = false;
+      }
     }
     for (const object of nextState.objects || []) {
       if (object.destroyed) continue;
@@ -3703,7 +3722,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     mouse.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
     camera.updateMatrixWorld(); scene.updateMatrixWorld(true);
     raycaster.setFromCamera(mouse, camera);
-    const figHit = bestFigureHit(raycaster.intersectObjects(pickTargets(), false));
+    const figHit = pickSquareOnly ? null : bestFigureHit(raycaster.intersectObjects(pickTargets(), false));
     if (figHit) {
       const entry = units.get(figHit.object.userData.unitId);
       if (entry) {
@@ -3743,7 +3762,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     mouse.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
     camera.updateMatrixWorld(); scene.updateMatrixWorld(true);
     raycaster.setFromCamera(mouse, camera);
-    const hits = raycaster.intersectObjects(pickTargets(), false);
+    const hits = pickSquareOnly ? [] : raycaster.intersectObjects(pickTargets(), false);
     const hit = bestFigureHit(hits);
     if (hit) {
       const entry = units.get(hit.object.userData.unitId);

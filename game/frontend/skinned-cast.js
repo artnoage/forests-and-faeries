@@ -82,6 +82,7 @@ export const CAST_KEYS = Object.freeze(Object.keys(CAST_MODELS));
 // goblin warrior. Only these variants are applied; the original figures keep their own look.
 export const CAST_VARIANTS = Object.freeze({
   goblin_minion: Object.freeze({ scale: 0.9, tint: '#e6edcf' }),
+  otherworldly_steed: Object.freeze({ scale: 1.08, tint: '#f2ead4' }),
 });
 
 export function castVariant(unit) {
@@ -117,6 +118,7 @@ export function resolveCastKey(unit) {
     if (candidate === 'orc_fighter' || candidate.startsWith('orc_fighter_')) return 'orc_warrior';
     if (candidate === 'orc_barbarian' || candidate.startsWith('orc_barbarian_')) return 'orc_berserker';
     if (candidate === 'orc_chief' || candidate.startsWith('orc_chief_')) return 'orc_chief';
+    if (candidate === 'otherworldly_steed' || candidate.startsWith('otherworldly_steed') || candidate === 'steed') return 'blink_dog';
   }
   if (unit.team === 'heroes') {
     const hero = stripLevel(baseId || content || idBase);
