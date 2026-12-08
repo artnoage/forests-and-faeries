@@ -61,7 +61,39 @@
     const data = saved?.data && typeof saved.data === 'object' && !Array.isArray(saved.data) ? saved.data : {};
     return { v: 1, completed, data };
   }
-  const saveProgress = (id, p) => writeStore(`ff-story-${id}`, JSON.stringify(p));
+  const saveProgress = (id, p) => {
+    writeStore(`ff-story-${id}`, JSON.stringify(p));
+    writeStore('ff-story-last', id);
+    document.dispatchEvent(new CustomEvent('ff:story-progress', { detail: { id, progress: p } }));
+  };
+
+  function storySummary() {
+    const lastId = readStore('ff-story-last');
+    const items = STORIES.map(s => {
+      const p = progressOf(s.id);
+      const total = chaptersOf(s.id);
+      const done = p.completed.length;
+      const m = manifests.get(s.id);
+      const titleEl = document.querySelector(`#mode-grid [data-story="${s.id}"] [data-story-title]`);
+      return {
+        id: s.id,
+        label: s.label,
+        title: m?.title || titleEl?.textContent || s.label,
+        done,
+        total,
+        current: Math.min(total, done + 1),
+        finished: done >= total,
+        started: done > 0,
+      };
+    });
+    const inProgress = items.filter(x => x.started && !x.finished);
+    const current = (lastId && inProgress.find(x => x.id === lastId))
+      || inProgress[0]
+      || (lastId && items.find(x => x.id === lastId && x.started))
+      || items.find(x => x.started)
+      || null;
+    return { items, current, startedCount: items.filter(x => x.started).length };
+  }
 
   function progressAPI(id) {
     return {
@@ -576,18 +608,49 @@
   }
 
   async function decorateModeCards() {
+    const lastId = readStore('ff-story-last');
+    let currentId = null;
     for (const story of STORIES) {
       const card = document.querySelector(`#mode-grid [data-story="${story.id}"]`);
       if (!card) continue;
       const m = await loadManifest(story.id);
       const status = card.querySelector('[data-story-status]');
       card.classList.toggle('is-soon', !m);
-      if (!m) { status.textContent = 'Coming soon'; continue; }
-      card.querySelector('[data-story-title]').textContent = m.title || story.label;
-      if (m.tagline) card.querySelector('[data-story-desc]').textContent = m.tagline;
+      if (!m) { if (status) status.textContent = 'Coming soon'; continue; }
+      const titleEl = card.querySelector('[data-story-title]');
+      if (titleEl) titleEl.textContent = m.title || story.label;
+      const descEl = card.querySelector('[data-story-desc]');
+      if (descEl && m.tagline) descEl.textContent = m.tagline;
       const done = progressOf(story.id).completed.length, n = chaptersOf(story.id);
-      status.textContent = done >= n ? 'Finished · play any chapter again' : done ? `${done} of ${n} chapters won` : `${NUMBER_WORDS[n] || n} chapters`;
+      const finished = done >= n;
+      if (done > 0 && !finished && (!currentId || story.id === lastId)) currentId = story.id;
+      if (status) {
+        status.textContent = finished
+          ? `Finished · ${n} of ${n} chapters`
+          : done ? `Chapter ${done + 1} of ${n}` : `${NUMBER_WORDS[n] || n} chapters`;
+      }
+      const pct = Math.round((Math.min(done, n) / Math.max(1, n)) * 100);
+      const pips = card.querySelector('[data-story-pips]');
+      if (pips) {
+        pips.innerHTML = Array.from({ length: n }, (_, idx) => `<i class="${idx < done ? 'is-done' : ''}"></i>`).join('');
+      }
+      card.dataset.progressPct = String(pct);
+      card.classList.toggle('is-finished', finished);
+      card.classList.toggle('is-started', done > 0);
     }
+    for (const story of STORIES) {
+      const card = document.querySelector(`#mode-grid [data-story="${story.id}"]`);
+      if (!card) continue;
+      const isCur = story.id === currentId;
+      card.classList.toggle('is-current', isCur);
+      const rib = card.querySelector('[data-story-ribbon]');
+      if (rib) {
+        const done = progressOf(story.id).completed.length, n = chaptersOf(story.id);
+        rib.hidden = !isCur;
+        if (isCur) rib.textContent = `Chapter ${done + 1} of ${n}`;
+      }
+    }
+    document.dispatchEvent(new CustomEvent('ff:story-progress', { detail: { summary: storySummary() } }));
   }
 
   // --- Layer state -----------------------------------------------------------------------------
@@ -623,6 +686,7 @@
   async function enterStory(id) {
     const story = STORIES.find(s => s.id === id);
     if (!story) { window.FFGame?.openStartScreen('mode'); return; }   // retired or unknown: stay on the picker
+    writeStore('ff-story-last', id);
     stopScene();
     stopCredits();
     stopMapSong({ resumeMap: false });
@@ -1449,6 +1513,8 @@
     stories: () => STORIES.map(s => ({ ...s })),
     isOpen: () => !layer.hidden,
     enter: enterStory,
+    summary: storySummary,
+    refreshCards: decorateModeCards,
     // result: {outcome, chapter} as after a fight (tests use it to stand in for a won fight).
     showMap: (id, result) => showMap(id, result || null),
     exit: exitStory,

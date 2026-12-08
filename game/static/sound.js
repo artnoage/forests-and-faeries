@@ -367,13 +367,20 @@
     if (quick) {
       quick.classList.toggle('is-on', prefs.on);
       quick.setAttribute('aria-pressed', String(prefs.on));
-      const ico = quick.querySelector?.('.sound-switch-ico');
-      const lbl = quick.querySelector?.('.sound-switch-label');
-      if (ico && lbl) {
-        ico.textContent = prefs.on ? '🔊' : '🔇';
-        lbl.textContent = prefs.on ? 'Sound: on' : 'Sound: off';
+      const svgUseEl = quick.querySelector?.('.sound-svg-use');
+      const stateEl = quick.querySelector?.('.sound-state');
+      if (svgUseEl && stateEl) {
+        svgUseEl.setAttribute('href', prefs.on ? '#ico-sound-on' : '#ico-sound-off');
+        stateEl.textContent = prefs.on ? 'On' : 'Off';
       } else {
-        quick.textContent = prefs.on ? '🔊 Sound: on' : '🔇 Sound: off';
+        const ico = quick.querySelector?.('.sound-switch-ico');
+        const lbl = quick.querySelector?.('.sound-switch-label');
+        if (ico && lbl) {
+          ico.textContent = prefs.on ? '🔊' : '🔇';
+          lbl.textContent = prefs.on ? 'Sound: on' : 'Sound: off';
+        } else {
+          quick.textContent = prefs.on ? 'Sound: on' : 'Sound: off';
+        }
       }
     }
   }

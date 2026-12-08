@@ -3149,45 +3149,91 @@
   }
 
   const gradedCount = () => DIFFICULTIES.filter(d => d.id !== 'Classic').reduce((n, d) => n + levelsForDifficulty(d.id).length, 0);
+  const isMetaskepsisPath = () => window.location.pathname.startsWith('/forests-and-faeries/');
+
+  function syncHomePrimaryCta() {
+    const titleEl = $('home-cta-title');
+    const detailEl = $('home-cta-detail');
+    const campMeta = $('home-campaigns-status');
+    const heroMeta = $('home-heroes-status');
+    if (!titleEl || !detailEl) return;
+
+    const storySum = window.FFStory?.summary?.() || null;
+    if (campMeta) {
+      campMeta.textContent = storySum && storySum.startedCount
+        ? `${storySum.startedCount} of ${storySum.items.length} started`
+        : 'Illustrated tales';
+    }
+    if (heroMeta) {
+      const hc = savedHeroes.length;
+      heroMeta.textContent = hc ? `${hc} custom ${hc === 1 ? 'hero' : 'heroes'}` : 'Create a hero';
+    }
+
+    const activeBattle = Boolean(state && launched && state.phase && state.phase !== 'finished');
+    if (activeBattle) {
+      titleEl.textContent = 'Continue';
+      const activeName = state.level?.name || currentLevel()?.preset?.name || 'Resume battle';
+      detailEl.textContent = `${activeName} · Round ${state.round || 1}`;
+      detailEl.hidden = false;
+      $('home-primary-cta')?.classList.add('is-returning');
+      return;
+    }
+    if (storySum?.current) {
+      const c = storySum.current;
+      titleEl.textContent = 'Continue';
+      detailEl.textContent = c.finished ? `${c.title} · Completed` : `${c.title} · Chapter ${c.current} of ${c.total}`;
+      detailEl.hidden = false;
+      $('home-primary-cta')?.classList.add('is-returning');
+      return;
+    }
+    titleEl.textContent = 'Begin an adventure';
+    detailEl.textContent = '';
+    detailEl.hidden = true;
+    $('home-primary-cta')?.classList.remove('is-returning');
+  }
+
   function renderStartScreen() {
     const fights = catalogue.reduce((n, group) => n + group.presets.length, 0);
-    if (fights && $('home-fight-count')) $('home-fight-count').textContent = `${fights} Fights`;
+    if (fights && $('home-fight-count')) $('home-fight-count').textContent = `${fights} fights`;
     soundCues();
-    $('start-screen').hidden = !startScreenOpen;
+    const screen = $('start-screen');
+    screen.hidden = !startScreenOpen;
+    screen.dataset.step = startStep;
+    document.body.classList.toggle('is-home-open', startScreenOpen);
     $('start-modal')?.classList.toggle('is-sandbox', startStep === 'sandbox');
+
+    const onTitle = startScreenOpen && startStep === 'mode';
+    const showMeta = onTitle && isMetaskepsisPath();
+    for (const el of document.querySelectorAll('[data-metaskepsis-only]')) el.hidden = !showMeta;
+
     $('mode-step').hidden = startStep !== 'mode';
     if ($('campaigns-step')) $('campaigns-step').hidden = startStep !== 'campaigns';
+    if ($('credits-step')) $('credits-step').hidden = startStep !== 'credits';
     if ($('sandbox-step')) $('sandbox-step').hidden = startStep !== 'sandbox';
-    $('back-mode-btn').hidden = !['campaigns', 'difficulty', 'sandbox'].includes(startStep);
+    const isPractice = startStep === 'difficulty' || startStep === 'levels';
+    if ($('practice-shell')) $('practice-shell').hidden = !isPractice;
+    $('back-mode-btn').hidden = startStep !== 'difficulty';
     $('difficulty-step').hidden = startStep !== 'difficulty';
     $('levels-step').hidden = startStep !== 'levels';
     $('back-difficulty-btn').hidden = startStep !== 'levels';
     $('close-start-btn').hidden = !state || !launched;
+
+    syncHomePrimaryCta();
+    syncGladeMotes();
+
     const diffList = levelsForDifficulty(selectedDifficulty);
-    $('start-screen-title').textContent = startStep === 'mode'
-      ? 'Forests and Faeries'
-      : startStep === 'campaigns'
-      ? 'Story Campaigns'
-      : startStep === 'sandbox'
-      ? 'Sandbox Map Studio'
-      : startStep === 'difficulty'
-      ? 'Practice · Choose difficulty'
+    $('start-screen-title').textContent = startStep === 'difficulty'
+      ? 'Practice'
       : selectedDifficulty === 'Classic'
         ? 'Classic fights (ungraded)'
         : `${selectedDifficulty} levels`;
-    $('start-screen-subtitle').textContent = startStep === 'mode'
-      ? 'Choose a story campaign, jump into a graded practice battle, or build and play your own 3D encounters in the Sandbox.'
-      : startStep === 'campaigns'
-      ? 'Six handcrafted adventures with illustrated world maps, spoken story scenes, and connected battles.'
-      : startStep === 'sandbox'
-      ? 'Paint terrain, lighting, and 3D props, place SRD heroes and monsters, create custom characters, save your maps, and play them in 3D.'
-      : startStep === 'difficulty'
-      ? `Pick a difficulty across ${gradedCount()} graded fights — from quick skirmishes to levels none of our agents beat.`
+    $('start-screen-subtitle').textContent = startStep === 'difficulty'
+      ? `Pick a difficulty across ${gradedCount()} graded fights.`
       : selectedDifficulty === 'Unbeatable'
-        ? `${diffList.length} ${diffList.length === 1 ? 'fight' : 'fights'} where no language-model player won and both game AIs won fewer than half of their 500 games. Pick one, then press Fight.`
+        ? `${diffList.length} ${diffList.length === 1 ? 'fight' : 'fights'} where no language-model player won and both game AIs won fewer than half of their 500 games.`
         : selectedDifficulty === 'Classic'
-          ? `${diffList.length} earlier fights, outside the ${gradedCount()} graded ones. Pick a level, then press Fight.`
-          : `${diffList.length} ${selectedDifficulty.toLowerCase()} ${diffList.length === 1 ? 'fight' : 'fights'} across hero levels. Pick a level, then press Fight — or Place the figures to arrange the board yourself.`;
+          ? `${diffList.length} earlier fights, outside the ${gradedCount()} graded ones.`
+          : `${diffList.length} ${selectedDifficulty.toLowerCase()} ${diffList.length === 1 ? 'fight' : 'fights'} across hero levels.`;
 
     for (const card of $('difficulty-grid').querySelectorAll('[data-difficulty]')) {
       card.classList.toggle('is-active', card.dataset.difficulty === selectedDifficulty);
@@ -3417,28 +3463,99 @@
     if (openLevels) ($('level-grid').querySelector('[data-preset].is-selected:not([hidden])') || $('level-grid').querySelector('[data-preset]:not([hidden])'))?.focus();
   }
 
+  // Subtle golden pollen motes drifting over the faery glade title screen (paused outside title screen / reduced motion)
+  let moteRaf = 0;
+  const motesBg = Array.from({ length: 22 }, (_, i) => ({
+    x: (i * 0.173) % 1, y: (i * 0.291) % 1,
+    vx: 0.004 + (i % 5) * 0.0018, vy: -0.006 - (i % 4) * 0.0022,
+    r: 1.2 + (i % 4) * 0.65, ph: i * 1.1, sp: 0.7 + (i % 5) * 0.22,
+  }));
+  const motesFg = Array.from({ length: 5 }, (_, i) => ({
+    x: 0.04 + (i * 0.09) % 0.36, y: (i * 0.23) % 1,
+    vx: 0.003 + (i % 3) * 0.0014, vy: -0.005 - (i % 3) * 0.0018,
+    r: 1.4 + (i % 3) * 0.55, ph: i * 1.9, sp: 0.55 + (i % 3) * 0.2,
+  }));
+  function syncGladeMotes() {
+    const active = startScreenOpen && startStep === 'mode' && !document.hidden && !reducedMotion();
+    if (!active) {
+      if (moteRaf) { window.cancelAnimationFrame(moteRaf); moteRaf = 0; }
+      return;
+    }
+    if (moteRaf) return;
+    const cBg = $('mote-canvas'), cFg = $('mote-canvas-fg');
+    if (!cBg || !cFg) return;
+    const ctxBg = cBg.getContext('2d'), ctxFg = cFg.getContext('2d');
+    let last = performance.now();
+    const drawLayer = (can, ctx, list, dt, t, alphaMul) => {
+      const w = can.clientWidth || window.innerWidth, h = can.clientHeight || window.innerHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (can.width !== Math.round(w * dpr) || can.height !== Math.round(h * dpr)) {
+        can.width = Math.round(w * dpr); can.height = Math.round(h * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      for (const m of list) {
+        m.x = (m.x + m.vx * dt + 1) % 1;
+        m.y = (m.y + m.vy * dt + 1) % 1;
+        const a = (0.18 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(t * m.sp + m.ph), 2)) * alphaMul;
+        const px = m.x * w, py = m.y * h;
+        const g = ctx.createRadialGradient(px, py, 0, px, py, m.r * 3.4);
+        g.addColorStop(0, `rgba(255, 244, 198, ${a.toFixed(3)})`);
+        g.addColorStop(0.5, `rgba(243, 208, 120, ${(a * 0.36).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(243, 208, 120, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(px, py, m.r * 3.4, 0, Math.PI * 2); ctx.fill();
+      }
+    };
+    function tick(now) {
+      if (!startScreenOpen || startStep !== 'mode' || document.hidden || reducedMotion()) { moteRaf = 0; return; }
+      const dt = Math.min(0.05, (now - last) * 0.001);
+      last = now;
+      const t = now * 0.001;
+      drawLayer(cBg, ctxBg, motesBg, dt, t, 0.72);
+      drawLayer(cFg, ctxFg, motesFg, dt, t, 0.44);
+      moteRaf = window.requestAnimationFrame(tick);
+    }
+    moteRaf = window.requestAnimationFrame(tick);
+  }
+
   function showModeStep() {
+    window.FFSandbox?.onClose?.();
     startStep = 'mode';
+    startScreenOpen = true;
     renderStartScreen();
     window.FFSandbox?.refreshHomeBadge?.();
-    $('home-pillars')?.querySelector('[data-mode]')?.focus();
+    $('home-primary-cta')?.focus();
   }
 
   function showCampaignsStep() {
+    window.FFSandbox?.onClose?.();
     startStep = 'campaigns';
+    startScreenOpen = true;
+    window.FFStory?.refreshCards?.();
     renderStartScreen();
     $('mode-grid')?.querySelector('[data-story]')?.focus();
   }
 
-  function showSandboxStep() {
+  function showCreditsStep() {
+    window.FFSandbox?.onClose?.();
+    startStep = 'credits';
+    startScreenOpen = true;
+    renderStartScreen();
+    $('credits-back-btn')?.focus();
+  }
+
+  function showSandboxStep(viewMode) {
     startStep = 'sandbox';
     startScreenOpen = true;
     renderStartScreen();
-    window.FFSandbox?.onOpen?.();
+    window.FFSandbox?.onOpen?.(viewMode);
   }
 
   function showDifficultyStep() {
+    window.FFSandbox?.onClose?.();
     startStep = 'difficulty';
+    startScreenOpen = true;
     renderStartScreen();
     $('difficulty-grid').querySelector('.is-active, [data-difficulty]')?.focus();
   }
@@ -3470,6 +3587,7 @@
   }
   function closeStartScreen() {
     if (!startScreenOpen || !state) return;
+    window.FFSandbox?.onClose?.();
     startScreenOpen = false;
     viewer?.setBiome?.(themeFor());   // back to the running game's theme
     renderStartScreen();
@@ -3592,6 +3710,7 @@
         ...(Number.isInteger(payload.seed) ? { seed: payload.seed } : {}),
       });
       lastActionId = 0;
+      window.FFSandbox?.onClose?.();
       startScreenOpen = false;
       launched = true;
       storyRun = null;
@@ -5109,13 +5228,25 @@
   });
   $('back-difficulty-btn').addEventListener('click', () => showDifficultyStep());
   $('back-mode-btn').addEventListener('click', () => showModeStep());
+  $('campaigns-back-btn')?.addEventListener('click', () => showModeStep());
+  $('credits-back-btn')?.addEventListener('click', () => showModeStep());
+  $('home-primary-cta')?.addEventListener('click', () => {
+    const activeBattle = Boolean(state && launched && state.phase && state.phase !== 'finished');
+    if (activeBattle) { closeStartScreen(); return; }
+    const cur = window.FFStory?.summary?.()?.current;
+    if (cur && window.FFStory?.enter) { window.FFStory.enter(cur.id); return; }
+    showCampaignsStep();
+  });
   $('home-pillars')?.addEventListener('click', e => {
     const card = e.target.closest('[data-mode]');
     if (!card) return;
     if (card.dataset.mode === 'campaigns') showCampaignsStep();
     else if (card.dataset.mode === 'practice') showDifficultyStep();
-    else if (card.dataset.mode === 'sandbox') showSandboxStep();
+    else if (card.dataset.mode === 'sandbox') showSandboxStep('gallery');
+    else if (card.dataset.mode === 'heroes') openBuilder({ mode: 'create' });
+    else if (card.dataset.mode === 'credits') showCreditsStep();
   });
+  document.addEventListener('ff:story-progress', () => { if (startScreenOpen) syncHomePrimaryCta(); });
   $('mode-grid').addEventListener('click', e => {
     if (e.target.closest('[data-mode="practice"]')) showDifficultyStep();
   });
@@ -5389,8 +5520,8 @@
   });
   $('close-start-btn').addEventListener('click', () => closeStartScreen());
   $('result-levels-button').addEventListener('click', () => openStartScreen('difficulty'));
-  $('sandbox-edit-button')?.addEventListener('click', () => showSandboxStep());
-  $('sandbox-home-button')?.addEventListener('click', () => openStartScreen('mode'));
+  $('sandbox-edit-button')?.addEventListener('click', () => showSandboxStep('editor'));
+  $('sandbox-home-button')?.addEventListener('click', () => showSandboxStep('gallery'));
   $('sandbox-again-button')?.addEventListener('click', () => { if (sandboxRun) launchSandboxLevel(sandboxRun); });
 
   const overviewBtn = $('overview-toggle');
@@ -6002,13 +6133,15 @@
     csrfToken: () => state?.csrf_token || '',
     ensureSession: async () => { if (!state) state = await api('state'); return state; },
     openStartScreen: (step = 'mode') => {
-      if (step === 'mode') { clearTimer(); watching = false; startStep = 'mode'; startScreenOpen = true; renderStartScreen(); }
+      if (step === 'mode') { clearTimer(); watching = false; showModeStep(); }
       else if (step === 'campaigns') { clearTimer(); watching = false; showCampaignsStep(); }
-      else if (step === 'sandbox') { clearTimer(); watching = false; showSandboxStep(); }
+      else if (step === 'credits') { clearTimer(); watching = false; showCreditsStep(); }
+      else if (step === 'sandbox') { clearTimer(); watching = false; showSandboxStep('gallery'); }
       else openStartScreen(step);
     },
     closeStartScreen: () => closeStartScreen(),
   };
+  savedHeroListeners.push(() => { if (startScreenOpen) syncHomePrimaryCta(); });
 
   setMonsterAiPref(monsterAiPref);
 
@@ -6068,5 +6201,10 @@
     // A returning player (cookie) with a game in progress can go back to it.
     if (state && state.phase !== 'setup') launched = true;
     render();
+    if (window.location.hash && window.location.hash.startsWith('#map=')) {
+      showSandboxStep('shared');
+    } else if (new URLSearchParams(window.location.search).has('edit')) {
+      showSandboxStep('editor');
+    }
   });
 })();

@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#07090c">
-  <meta name="description" content="Forests and Faeries: a small 3D tactical tabletop game running ember-rs (a Rust port checked against the open-source Natural20 rules reference) with free SRD 5.2.1 rules content.">
+  <meta name="theme-color" content="#08100c">
+  <meta name="description" content="Forests and Faeries: painted folk tales and turn-based tabletop battles in the old woods, running ember-rs with free SRD 5.2.1 rules content.">
   <title>Forests and Faeries</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23d9ae66' d='M16 2 5 18l11 12 11-12-6-9-5 11-5-5z'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./style.css?v=ff1">
+  <link rel="stylesheet" href="./sandbox.css?v=ff1">
   <script src="./scene3d.js?v=ff1" defer></script>
   <script src="./sound.js?v=ff1" defer></script>
   <script src="./app.js?v=ff1" defer></script>
@@ -506,6 +507,104 @@
       <symbol xmlns="http://www.w3.org/2000/svg" id="action-art-faerie_fire" viewBox="0 0 512 512"><path fill="currentColor" d="M256 32l44 140 140 44-140 44-44 140-44-140-140-44 140-44 44-140zM108 312l20 62 62 20-62 20-20 62-20-62-62-20 62-20 20-62zm296-248l16 48 48 16-48 16-16 48-16-48-48-16 48-16 16-48zm0 272l14 42 42 14-42 14-14 42-14-42-42-14 42-14 14-42z"/></symbol>
       <symbol xmlns="http://www.w3.org/2000/svg" id="action-art-see_invisibility" viewBox="0 0 512 512"><path fill="currentColor" d="M256 112C136 112 42 208 24 256c18 48 112 144 232 144s214-96 232-144c-18-48-112-144-232-144zm0 236c-76 0-142-48-174-92 32-44 98-92 174-92s142 48 174 92c-32 44-98 92-174 92zm0-164a72 72 0 1 0 0 144 72 72 0 0 0 0-144zm0 108a36 36 0 1 1 0-72 36 36 0 0 1 0 72z"/></symbol>
       <symbol xmlns="http://www.w3.org/2000/svg" id="action-art-vicious_mockery" viewBox="0 0 512 512"><path fill="currentColor" d="M96 96c-26 0-48 22-48 48v160c0 26 22 48 48 48h44l-24 88 106-88h194c26 0 48-22 48-48V144c0-26-22-48-48-48H96zm160 54 34 62 70-12-44 54 44 54-70-12-34 62-34-62-70 12 44-54-44-54 70 12 34-62z"/></symbol>
+
+      <!-- Almendra Bold wordmark gradients, masks, glyphs (SIL OFL 1.1, Ana Sanfelippo) & UI icons -->
+      <linearGradient id="wm-gold-fill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#fff9e6"/><stop offset="30%" stop-color="#f7da89"/><stop offset="68%" stop-color="#d79e3e"/><stop offset="100%" stop-color="#a8701e"/>
+      </linearGradient>
+      <linearGradient id="wm-and-fill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#fff8e0"/><stop offset="55%" stop-color="#f2cd77"/><stop offset="100%" stop-color="#c99034"/>
+      </linearGradient>
+      <linearGradient id="gold-grad-mini" gradientUnits="userSpaceOnUse" x1="0" y1="6" x2="0" y2="112">
+        <stop offset="0%" stop-color="#fff4cd"/><stop offset="32%" stop-color="#f5d27a"/><stop offset="72%" stop-color="#c9963d"/><stop offset="100%" stop-color="#8b5e1d"/>
+      </linearGradient>
+      <linearGradient id="wm-sweep-grad" x1="0" y1="0" x2="1" y2="0.2">
+        <stop offset="0%" stop-color="#fffbe8" stop-opacity="0"/><stop offset="38%" stop-color="#fff7d2" stop-opacity="0.22"/><stop offset="50%" stop-color="#ffffff" stop-opacity="0.88"/><stop offset="62%" stop-color="#fff7d2" stop-opacity="0.22"/><stop offset="100%" stop-color="#fffbe8" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="crest-gold" gradientUnits="userSpaceOnUse" x1="8" y1="0" x2="212" y2="0">
+        <stop offset="0%" stop-color="#c6933d" stop-opacity="0.14"/><stop offset="24%" stop-color="#e8c170" stop-opacity="0.92"/><stop offset="50%" stop-color="#fff2c8" stop-opacity="1"/><stop offset="76%" stop-color="#e8c170" stop-opacity="0.92"/><stop offset="100%" stop-color="#c6933d" stop-opacity="0.14"/>
+      </linearGradient>
+      <linearGradient id="arm-gold-l" gradientUnits="userSpaceOnUse" x1="2" y1="0" x2="90" y2="0">
+        <stop offset="0%" stop-color="#c6933d" stop-opacity="0.12"/><stop offset="45%" stop-color="#e8c170" stop-opacity="0.9"/><stop offset="100%" stop-color="#fff0c0" stop-opacity="1"/>
+      </linearGradient>
+      <linearGradient id="arm-gold-r" gradientUnits="userSpaceOnUse" x1="90" y1="0" x2="2" y2="0">
+        <stop offset="0%" stop-color="#c6933d" stop-opacity="0.12"/><stop offset="45%" stop-color="#e8c170" stop-opacity="0.9"/><stop offset="100%" stop-color="#fff0c0" stop-opacity="1"/>
+      </linearGradient>
+
+      <symbol id="word-forests" viewBox="39 -664 3090 679"><path d="M43 -661Q122 -651 268 -651Q415 -651 509 -664L515 -643Q476 -591 473 -480H446Q437 -526 437 -567Q404 -584 353 -584Q302 -584 283 -577Q275 -477 275 -362Q294 -358 317 -358Q393 -358 427 -393L449 -388Q436 -349 436 -308Q436 -267 446 -219L421 -215Q407 -251 400 -289Q369 -294 330 -294Q291 -294 275 -292Q276 -112 289 -34Q328 -27 349 -17L346 9Q274 0 190 0Q105 0 45 9L41 -18Q63 -30 97 -37Q110 -135 110 -319Q110 -503 95 -614Q64 -621 39 -634ZM766 -505Q876 -505 932 -450Q987 -396 987 -295Q987 -194 920 -110Q854 -26 755 15Q649 15 586 -42Q523 -100 523 -198Q523 -295 594 -379Q665 -463 766 -505ZM745 -432Q722 -432 705 -424Q687 -348 687 -254Q687 -159 703 -108Q719 -58 765 -58Q792 -58 805 -66Q823 -142 823 -236Q823 -331 807 -382Q791 -432 745 -432ZM1035 -485Q1143 -485 1256 -505L1263 -498Q1244 -416 1244 -331L1254 -330Q1307 -463 1370 -505Q1415 -505 1456 -487V-471Q1396 -389 1390 -268H1366Q1363 -308 1356 -333Q1338 -342 1319 -342Q1271 -342 1252 -263Q1252 -78 1261 -35Q1307 -27 1347 -11L1344 10Q1276 0 1176 0Q1077 0 1026 7L1023 -13Q1039 -22 1085 -38Q1099 -108 1099 -322Q1097 -400 1091 -450Q1067 -461 1035 -463ZM1738 -92Q1776 -92 1813 -112Q1850 -133 1877 -166L1890 -155Q1828 -44 1699 15Q1593 15 1530 -43Q1468 -101 1468 -198Q1468 -296 1539 -381Q1610 -466 1704 -505Q1886 -505 1886 -379Q1886 -347 1877 -311Q1904 -298 1927 -297L1926 -275Q1919 -275 1912 -275Q1784 -275 1628 -241Q1628 -167 1652 -130Q1675 -92 1738 -92ZM1680 -432Q1661 -432 1645 -424Q1630 -349 1628 -268Q1678 -289 1728 -300Q1728 -378 1719 -405Q1710 -432 1680 -432ZM2147 -66Q2173 -66 2186 -84Q2200 -102 2200 -131Q2200 -154 2140 -176Q2081 -198 2022 -218Q1962 -239 1962 -257Q1962 -324 2028 -399Q2095 -474 2167 -505Q2269 -505 2337 -482V-466Q2290 -419 2274 -362L2264 -360Q2185 -424 2123 -424Q2104 -424 2092 -412Q2080 -400 2080 -381Q2080 -358 2140 -336Q2199 -313 2258 -292Q2318 -272 2318 -254Q2318 -179 2253 -102Q2188 -24 2109 15Q2017 15 1940 -7V-23Q1990 -86 1995 -180H2019Q2019 -169 2020 -160Q2022 -151 2023 -144Q2024 -138 2025 -133Q2027 -123 2029 -115Q2085 -66 2147 -66ZM2414 -173Q2414 -184 2414 -195L2419 -322Q2422 -382 2422 -439H2358L2356 -441Q2356 -462 2359 -468Q2427 -501 2470 -535Q2512 -569 2555 -626Q2572 -632 2600 -632L2604 -629Q2584 -533 2583 -492L2709 -497L2714 -492Q2703 -457 2700 -429Q2635 -436 2579 -437L2572 -228Q2572 -214 2572 -201Q2572 -98 2601 -98Q2649 -98 2692 -165L2708 -156Q2676 -90 2646 -49Q2615 -8 2567 15Q2476 15 2445 -34Q2414 -84 2414 -173ZM2939 -66Q2965 -66 2978 -84Q2992 -102 2992 -131Q2992 -154 2932 -176Q2873 -198 2814 -218Q2754 -239 2754 -257Q2754 -324 2820 -399Q2887 -474 2959 -505Q3061 -505 3129 -482V-466Q3082 -419 3066 -362L3056 -360Q2977 -424 2915 -424Q2896 -424 2884 -412Q2872 -400 2872 -381Q2872 -358 2932 -336Q2991 -313 3050 -292Q3110 -272 3110 -254Q3110 -179 3045 -102Q2980 -24 2901 15Q2809 15 2732 -7V-23Q2782 -86 2787 -180H2811Q2811 -169 2812 -160Q2814 -151 2815 -144Q2816 -138 2817 -133Q2819 -123 2821 -115Q2877 -66 2939 -66Z"/></symbol>
+      <symbol id="word-and" viewBox="24 -711 1652 726"><path d="M24 -192Q24 -292 94 -377Q164 -462 266 -505Q351 -505 438 -476Q461 -503 472 -539L494 -532Q471 -435 471 -202Q471 -99 479 -40Q503 -29 535 -27V-5Q426 -5 314 15L307 8Q326 -74 326 -159L316 -160Q279 -61 193 15Q118 15 71 -48Q24 -110 24 -192ZM183 -238Q183 -101 226 -101Q243 -101 268 -133Q294 -165 317 -227Q317 -354 313 -397Q287 -429 244 -429Q220 -429 203 -424Q183 -345 183 -238ZM635 -322Q635 -384 627 -450Q603 -461 571 -463V-485Q679 -485 792 -505L799 -498Q780 -416 780 -331L790 -330Q810 -381 845 -430Q880 -479 920 -505Q1009 -505 1042 -453Q1075 -401 1075 -311Q1075 -303 1075 -295L1067 -38Q1101 -26 1126 -12L1123 7Q1067 0 1000 0Q933 0 895 3V-18Q915 -110 915 -220Q915 -329 909 -359Q903 -389 886 -389Q862 -389 834 -354Q807 -319 788 -263Q788 -78 797 -35Q832 -25 863 -11L860 9Q793 0 703 0Q613 0 562 7L559 -13Q584 -27 621 -38Q635 -108 635 -322ZM1638 -704Q1611 -578 1611 -342Q1611 -107 1620 -40Q1644 -29 1676 -27V-5Q1567 -5 1455 15L1448 8Q1467 -74 1467 -159L1457 -160Q1420 -61 1334 15Q1259 15 1212 -48Q1165 -110 1165 -192Q1165 -292 1235 -377Q1305 -462 1407 -505Q1438 -505 1474 -499Q1474 -599 1466 -656Q1442 -667 1410 -669V-691Q1519 -691 1631 -711ZM1325 -238Q1325 -101 1368 -101Q1385 -101 1410 -133Q1436 -165 1459 -227Q1459 -354 1455 -397Q1429 -429 1386 -429Q1363 -429 1345 -424Q1325 -345 1325 -238Z"/></symbol>
+      <symbol id="word-faeries" viewBox="39 -722 3140 737"><path d="M43 -661Q122 -651 268 -651Q415 -651 509 -664L515 -643Q476 -591 473 -480H446Q437 -526 437 -567Q404 -584 353 -584Q302 -584 283 -577Q275 -477 275 -362Q294 -358 317 -358Q393 -358 427 -393L449 -388Q436 -349 436 -308Q436 -267 446 -219L421 -215Q407 -251 400 -289Q369 -294 330 -294Q291 -294 275 -292Q276 -112 289 -34Q328 -27 349 -17L346 9Q274 0 190 0Q105 0 45 9L41 -18Q63 -30 97 -37Q110 -135 110 -319Q110 -503 95 -614Q64 -621 39 -634ZM523 -192Q523 -292 593 -377Q663 -462 765 -505Q850 -505 937 -476Q960 -503 971 -539L993 -532Q970 -435 970 -202Q970 -99 978 -40Q1002 -29 1034 -27V-5Q925 -5 813 15L806 8Q825 -74 825 -159L815 -160Q778 -61 692 15Q617 15 570 -48Q523 -110 523 -192ZM682 -238Q682 -101 725 -101Q742 -101 768 -133Q793 -165 816 -227Q816 -354 812 -397Q786 -429 743 -429Q719 -429 702 -424Q682 -345 682 -238ZM1340 -92Q1378 -92 1415 -112Q1452 -133 1479 -166L1492 -155Q1430 -44 1301 15Q1195 15 1132 -43Q1070 -101 1070 -198Q1070 -296 1141 -381Q1212 -466 1306 -505Q1488 -505 1488 -379Q1488 -347 1479 -311Q1506 -298 1529 -297L1528 -275Q1521 -275 1514 -275Q1386 -275 1230 -241Q1230 -167 1254 -130Q1277 -92 1340 -92ZM1282 -432Q1263 -432 1247 -424Q1232 -349 1230 -268Q1280 -289 1330 -300Q1330 -378 1321 -405Q1312 -432 1282 -432ZM1549 -485Q1657 -485 1770 -505L1777 -498Q1758 -416 1758 -331L1768 -330Q1821 -463 1884 -505Q1929 -505 1970 -487V-471Q1910 -389 1904 -268H1880Q1877 -308 1870 -333Q1852 -342 1833 -342Q1785 -342 1766 -263Q1766 -78 1775 -35Q1821 -27 1861 -11L1858 10Q1790 0 1690 0Q1591 0 1540 7L1537 -13Q1553 -22 1599 -38Q1613 -108 1613 -322Q1611 -400 1605 -450Q1581 -461 1549 -463ZM2222 -641Q2211 -619 2181 -588Q2151 -557 2128 -541Q2105 -556 2075 -588Q2045 -619 2033 -641Q2046 -662 2074 -686Q2101 -710 2128 -722Q2152 -709 2180 -686Q2208 -662 2222 -641ZM2051 -322Q2051 -384 2043 -450Q2019 -461 1987 -463V-485Q2106 -485 2218 -505L2225 -498Q2204 -408 2204 -243Q2204 -78 2213 -35Q2248 -25 2279 -11L2276 9Q2208 0 2118 0Q2029 0 1978 7L1975 -13Q1991 -22 2037 -38Q2051 -108 2051 -322ZM2580 -92Q2618 -92 2655 -112Q2692 -133 2719 -166L2732 -155Q2670 -44 2541 15Q2435 15 2372 -43Q2310 -101 2310 -198Q2310 -296 2381 -381Q2452 -466 2546 -505Q2728 -505 2728 -379Q2728 -347 2719 -311Q2746 -298 2769 -297L2768 -275Q2761 -275 2754 -275Q2626 -275 2470 -241Q2470 -167 2494 -130Q2517 -92 2580 -92ZM2522 -432Q2503 -432 2487 -424Q2472 -349 2470 -268Q2520 -289 2570 -300Q2570 -378 2561 -405Q2552 -432 2522 -432ZM2989 -66Q3015 -66 3028 -84Q3042 -102 3042 -131Q3042 -154 2982 -176Q2923 -198 2864 -218Q2804 -239 2804 -257Q2804 -324 2870 -399Q2937 -474 3009 -505Q3111 -505 3179 -482V-466Q3132 -419 3116 -362L3106 -360Q3027 -424 2965 -424Q2946 -424 2934 -412Q2922 -400 2922 -381Q2922 -358 2982 -336Q3041 -313 3100 -292Q3160 -272 3160 -254Q3160 -179 3095 -102Q3030 -24 2951 15Q2859 15 2782 -7V-23Q2832 -86 2837 -180H2861Q2861 -169 2862 -160Q2864 -151 2865 -144Q2866 -138 2867 -133Q2869 -123 2871 -115Q2927 -66 2989 -66Z"/></symbol>
+
+      <mask id="wm-emblem-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="600" height="304">
+        <use href="#word-forests" x="24" y="24" width="552" height="121" fill="#ffffff"/>
+        <use href="#word-and" x="250" y="140" width="100" height="44" fill="#ffffff"/>
+        <use href="#word-faeries" x="12" y="166" width="576" height="135" fill="#ffffff"/>
+      </mask>
+      <mask id="wm-inline-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1040" height="120">
+        <use href="#word-forests" x="4" y="14" width="417" height="92" fill="#ffffff"/>
+        <use href="#word-and" x="442" y="36" width="157" height="69" fill="#ffffff"/>
+        <use href="#word-faeries" x="614" y="6" width="424" height="100" fill="#ffffff"/>
+      </mask>
+
+      <symbol id="ornament-crest" viewBox="0 0 220 26" fill="none">
+        <path d="M8 15C38 14.5 62 14 89 13" stroke="url(#crest-gold)" stroke-width="1.35" stroke-linecap="round"/>
+        <path d="M212 15C182 14.5 158 14 131 13" stroke="url(#crest-gold)" stroke-width="1.35" stroke-linecap="round"/>
+        <path d="M62 14C67 8 76 6 84 12.5C76 17.5 68 17 62 14Z" stroke="#e8c373" stroke-width="1.15" fill="#e8c373" fill-opacity="0.22"/>
+        <path d="M158 14C153 8 144 6 136 12.5C144 17.5 152 17 158 14Z" stroke="#e8c373" stroke-width="1.15" fill="#e8c373" fill-opacity="0.22"/>
+        <path d="M86 13C92 7 97 7 101 12.5" stroke="#f6dd9c" stroke-width="1.15" stroke-linecap="round"/>
+        <path d="M134 13C128 7 123 7 119 12.5" stroke="#f6dd9c" stroke-width="1.15" stroke-linecap="round"/>
+        <path d="M110 2.5L112.1 10.6L119.5 13L112.1 15.4L110 23.5L107.9 15.4L100.5 13L107.9 10.6Z" fill="#fae5a8"/>
+        <circle cx="95" cy="13" r="1.5" fill="#e8c373"/><circle cx="125" cy="13" r="1.5" fill="#e8c373"/>
+      </symbol>
+      <symbol id="ornament-arm-l" viewBox="0 0 92 18" fill="none">
+        <path d="M2 9.5C28 9.2 54 9.2 84 9.5" stroke="url(#arm-gold-l)" stroke-width="1.4" stroke-linecap="round"/>
+        <path d="M52 9.5C58 3.8 68 3.4 76 9.2C68 14.6 58.5 14.3 52 9.5Z" stroke="#ebd088" stroke-width="1.15" fill="#e8c170" fill-opacity="0.24"/>
+        <circle cx="87.5" cy="9.5" r="1.8" fill="#fae4a6"/>
+      </symbol>
+      <symbol id="ornament-arm-r" viewBox="0 0 92 18" fill="none">
+        <path d="M90 9.5C64 9.2 38 9.2 8 9.5" stroke="url(#arm-gold-r)" stroke-width="1.4" stroke-linecap="round"/>
+        <path d="M40 9.5C34 3.8 24 3.4 16 9.2C24 14.6 33.5 14.3 40 9.5Z" stroke="#ebd088" stroke-width="1.15" fill="#e8c170" fill-opacity="0.24"/>
+        <circle cx="4.5" cy="9.5" r="1.8" fill="#fae4a6"/>
+      </symbol>
+
+      <symbol id="ico-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M11 6L5 12L11 18"/></symbol>
+      <symbol id="ico-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12H19"/><path d="M13 6L19 12L13 18"/></symbol>
+      <symbol id="ico-arrow-up-right" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.5L12.5 5.5"/><path d="M6.5 5.5H12.5V11.5"/></symbol>
+      <symbol id="ico-sound-on" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.2H6.6L10.5 4.7V15.3L6.6 11.8H3.5Z"/><path d="M13.3 7.4C14.3 8.1 14.9 9 14.9 10C14.9 11 14.3 11.9 13.3 12.6"/><path d="M15.4 5.4C16.9 6.5 17.8 8.2 17.8 10C17.8 11.8 16.9 13.5 15.4 14.6"/></symbol>
+      <symbol id="ico-sound-off" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.2H6.6L10.5 4.7V15.3L6.6 11.8H3.5Z"/><path d="M13.5 7.5L17.5 12.5"/><path d="M17.5 7.5L13.5 12.5"/></symbol>
+      <symbol id="ico-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></symbol>
+      <symbol id="ico-star" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M9 2.2L10.9 6.5L15.6 7L12.1 10.1L13.1 14.8L9 12.4L4.9 14.8L5.9 10.1L2.4 7L7.1 6.5Z"/></symbol>
+      <symbol id="ico-spark" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1L9.5 6.5L15 8L9.5 9.5L8 15L6.5 9.5L1 8L6.5 6.5Z"/></symbol>
+      <symbol id="ico-chat" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 4.5C3.2 3.7 3.9 3 4.7 3H13.3C14.1 3 14.8 3.7 14.8 4.5V10.7C14.8 11.5 14.1 12.2 13.3 12.2H7.6L4.2 15V12.2H4.7C3.9 12.2 3.2 11.5 3.2 10.7Z"/></symbol>
+      <symbol id="ico-compass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5.5" r="2"/><path d="M10.8 7.3L5.5 20M13.2 7.3L18.5 20M7.5 14.5H16.5"/></symbol>
+      <symbol id="ico-ball" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><circle cx="9" cy="9" r="6.8"/><polygon points="9,5.5 12,7.6 10.9,11.1 7.1,11.1 6,7.6"/><path d="M9 2.2V5.5M12 7.6L15.2 6.8M10.9 11.1L12.9 14.3M7.1 11.1L5.1 14.3M6 7.6L2.8 6.8"/></symbol>
+      <symbol id="ico-mecha" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.3L12.6 8.2L16.2 10.2L11.6 11.6L10.8 15.6L9 13.4L7.2 15.6L6.4 11.6L1.8 10.2L5.4 8.2Z"/></symbol>
+      <symbol id="ico-music" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 13.2V4.7L14.5 3.2V11.6"/><circle cx="5.2" cy="13.5" r="2"/><circle cx="12.7" cy="11.9" r="2"/></symbol>
+      <symbol id="ico-leaf" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 3.5C9.4 3.6 4.7 6.3 3.9 13.8C11.4 13.1 14.3 8.5 14.5 3.5Z"/><path d="M3.5 14.5C6.1 11.9 8.7 9.5 11.7 6.9"/></symbol>
+      <symbol id="ico-play" viewBox="0 0 24 24" fill="currentColor"><path d="M6.8 4.8C6.1 4.4 5.3 4.9 5.3 5.7V18.3C5.3 19.1 6.1 19.6 6.8 19.2L18.4 12.9C19.1 12.5 19.1 11.5 18.4 11.1L6.8 4.8Z"/></symbol>
+      <symbol id="ico-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5V19M5 12H19"/></symbol>
+      <symbol id="ico-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 12H19"/></symbol>
+      <symbol id="ico-paint" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18.4 3.6L20.4 5.6L9.2 16.8L5.2 18.8L7.2 14.8L18.4 3.6Z"/><path d="M14.5 7.5L16.5 9.5"/></symbol>
+      <symbol id="ico-props" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5L20 7.8V16.2L12 20.5L4 16.2V7.8L12 3.5Z"/><path d="M12 12V20.5M12 12L20 7.8M12 12L4 7.8"/></symbol>
+      <symbol id="ico-heroes" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5L19 6.3V12.2C19 16.4 16 19.6 12 21C8 19.6 5 16.4 5 12.2V6.3L12 3.5Z"/><path d="M12 8.2V15.4M8.8 11.4H15.2"/></symbol>
+      <symbol id="ico-monsters" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 14C6.5 17 8.5 18.8 9.2 20.5H14.8C15.5 18.8 17.5 17 17.5 14C17.5 9.8 15.1 6.5 12 6.5C8.9 6.5 6.5 9.8 6.5 14Z"/><path d="M7.4 8.5L5.2 5.2M16.6 8.5L18.8 5.2"/><circle cx="9.8" cy="13.2" r="1.2" fill="currentColor"/><circle cx="14.2" cy="13.2" r="1.2" fill="currentColor"/></symbol>
+      <symbol id="ico-erase" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15.6 5.2L19.8 9.4L10.6 18.6H6.4L4.2 16.4L15.6 5.2Z"/><path d="M12 18.6H20"/></symbol>
+      <symbol id="ico-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7L4 12L9 17"/><path d="M4.5 12H14.5C17.5 12 20 14.3 20 17.2"/></symbol>
+      <symbol id="ico-redo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 7L20 12L15 17"/><path d="M19.5 12H9.5C6.5 12 4 14.3 4 17.2"/></symbol>
+      <symbol id="ico-cube3d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2L20 7.6V16.4L12 20.8L4 16.4V7.6L12 3.2Z"/><path d="M12 12L20 7.6M12 12L4 7.6M12 12V20.8"/></symbol>
+      <symbol id="ico-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 13.8L13.8 10.2"/><path d="M9 17.2L6.8 19.4C5.4 20.8 3.2 18.6 4.6 17.2L6.8 15"/><path d="M15 6.8L17.2 4.6C18.6 3.2 20.8 5.4 19.4 6.8L17.2 9"/></symbol>
+      <symbol id="ico-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></symbol>
+      <symbol id="ico-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.8"/><path d="M9.6 9.4C9.9 8.1 10.9 7.4 12.1 7.4C13.6 7.4 14.6 8.3 14.6 9.6C14.6 10.9 13.4 11.4 12.5 12.1C12.1 12.4 12 12.8 12 13.4"/><circle cx="12" cy="16.4" r="0.8" fill="currentColor"/></symbol>
+      <symbol id="ico-fit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15"/></symbol>
+      <symbol id="ico-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.4"/><path d="M15.8 15.8L20 20"/></symbol>
+      <symbol id="ico-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.8H19.5"/><path d="M9.2 6.8V4.8H14.8V6.8"/><path d="M6.8 6.8L7.8 19.2H16.2L17.2 6.8"/></symbol>
+      <symbol id="ico-rotate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11A8 8 0 1 0 18.2 16.5"/><path d="M20 5V11H14"/></symbol>
+      <symbol id="ico-move" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3V21M3 12H21"/><path d="M9 6L12 3L15 6M9 18L12 21L15 18M6 9L3 12L6 15M18 9L21 12L18 15"/></symbol>
+      <symbol id="ico-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="1.6"/><path d="M5.5 15.5H4.8C4.1 15.5 3.5 14.9 3.5 14.2V4.8C3.5 4.1 4.1 3.5 4.8 3.5H14.2C14.9 3.5 15.5 4.1 15.5 4.8V5.5"/></symbol>
+      <symbol id="ico-wing" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18C6 11 11 6 20 5C18 11 14 15 8 17"/><path d="M7 14C10 11 14 9 18 8"/></symbol>
+      <symbol id="ico-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9L12 4L17 9"/><path d="M4 17V19C4 19.6 4.4 20 5 20H19C19.6 20 20 19.6 20 19V17"/></symbol>
+      <symbol id="ico-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4V16M7 11L12 16L17 11"/><path d="M4 17V19C4 19.6 4.4 20 5 20H19C19.6 20 20 19.6 20 19V17"/></symbol>
+      <symbol id="crest-fallback" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 5.5C6.5 9 8.5 10 12 10C15.5 10 17.5 9 17.5 5.5"/><path d="M7.5 10.2C7.5 14.8 9.2 18.5 12 18.5C14.8 18.5 16.5 14.8 16.5 10.2"/><circle cx="10" cy="13" r="1" fill="currentColor"/><circle cx="14" cy="13" r="1" fill="currentColor"/></symbol>
     </defs>
   </svg>
 
@@ -519,168 +618,473 @@
 
     <div class="cursor-tooltip" id="cursor-tooltip" hidden></div>
 
-    <!-- START SCREEN: Home (Campaigns / Practice / Sandbox), Campaigns, Practice, and Sandbox Editor -->
-    <div class="start-screen" id="start-screen" role="dialog" aria-modal="true" aria-labelledby="start-screen-title">
-      <div class="start-modal" id="start-modal">
-        <div class="start-header">
-          <div>
-            <span class="eyebrow">FORESTS AND FAERIES · A TACTICAL TABLETOP</span>
-            <h1 id="start-screen-title">Forests and Faeries</h1>
-            <p class="start-subtitle" id="start-screen-subtitle">Choose a story campaign, jump into a graded practice battle, or build your own 3D encounters in the Sandbox.</p>
-          </div>
-          <div class="start-header-actions">
-            <button type="button" class="button quiet" id="back-mode-btn" hidden>← Home</button>
-            <button type="button" class="button quiet" id="back-difficulty-btn" hidden>← Difficulty</button>
-            <button type="button" class="button quiet" id="close-start-btn" hidden>✕ Back to the game</button>
-            <button type="button" class="button quiet sound-switch is-on" id="start-sound-btn" aria-pressed="true"><span class="sound-switch-ico" aria-hidden="true">🔊</span><span class="sound-switch-label">Sound: on</span><span class="sound-switch-track" aria-hidden="true"><i></i></span></button>
-          </div>
-        </div>
+    <!-- START SCREEN: Title Screen, Campaigns, Practice, Credits, and Sandbox -->
+    <div class="start-screen" id="start-screen" data-step="mode" role="dialog" aria-modal="true" aria-label="Forests and Faeries">
+      <!-- Full-bleed atmospheric faery glade backdrop -->
+      <div class="glade-stage" aria-hidden="true">
+        <picture class="glade-picture">
+          <source media="(max-width: 720px) and (orientation: portrait)" srcset="./ui/glade-portrait.webp?v=ff1" type="image/webp">
+          <source media="(max-width: 900px) and (max-height: 520px) and (orientation: landscape)" srcset="./ui/glade.webp?v=ff1" type="image/webp">
+          <img class="glade-art" src="./ui/glade-full.webp?v=ff1" alt="" width="1536" height="1024" decoding="async" fetchpriority="high">
+        </picture>
+        <div class="glade-veil"></div>
+        <div class="glade-sunwash"></div>
+        <canvas class="mote-canvas" id="mote-canvas"></canvas>
+      </div>
+      <canvas class="mote-canvas-fg" id="mote-canvas-fg" aria-hidden="true"></canvas>
 
-        <section class="mode-step" id="mode-step" aria-label="Choose a mode">
-          <div class="home-pillars" id="home-pillars" role="group" aria-label="Main modes">
-            <button type="button" class="pillar-card pillar-campaigns" data-mode="campaigns">
-              <div class="pillar-crest" aria-hidden="true">🗺</div>
-              <span class="eyebrow">STORY CAMPAIGNS</span>
-              <h2 class="pillar-title">Campaigns</h2>
-              <p class="pillar-desc">Six handcrafted adventures with illustrated world maps, spoken story scenes, and connected tactical battles.</p>
-              <div class="pillar-meta">
-                <span class="pillar-badge">6 Campaigns</span>
-                <span class="pillar-badge">46 Battles</span>
+      <div class="home-shell" id="start-modal">
+        <!-- Floating top-left return link (shown only under /forests-and-faeries/ on title screen) -->
+        <header class="top-chrome" id="top-chrome">
+          <a class="metaskepsis-link" id="metaskepsis-link" href="/" data-metaskepsis-only hidden>
+            <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-arrow-left"></use></svg>
+            <span>Metaskepsis</span>
+          </a>
+        </header>
+
+        <!-- VIEW: TITLE SCREEN -->
+        <main class="home-view" id="mode-step" aria-label="Forests and Faeries title screen">
+          <section class="title-column" id="main-content">
+            <div class="wordmark-block">
+              <h1 class="wordmark-heading">
+                <span class="sr-only">Forests and Faeries</span>
+                <svg class="wm-emblem wm-emblem-stacked" viewBox="0 0 600 304" aria-hidden="true" focusable="false">
+                  <use href="#ornament-crest" x="155" y="0" width="290" height="30"/>
+                  <use class="wm-glyph wm-glyph-main" href="#word-forests" x="24" y="24" width="552" height="121"/>
+                  <use href="#ornament-arm-l" x="56" y="151" width="182" height="24"/>
+                  <use class="wm-glyph wm-glyph-and" href="#word-and" x="250" y="140" width="100" height="44"/>
+                  <use href="#ornament-arm-r" x="362" y="151" width="182" height="24"/>
+                  <use class="wm-glyph wm-glyph-main" href="#word-faeries" x="12" y="166" width="576" height="135"/>
+                  <g mask="url(#wm-emblem-mask)">
+                    <rect class="wm-sweep-rect" x="-260" y="0" width="220" height="304" fill="url(#wm-sweep-grad)"/>
+                  </g>
+                </svg>
+                <svg class="wm-emblem wm-emblem-inline" viewBox="0 0 1040 120" aria-hidden="true" focusable="false">
+                  <use class="wm-glyph wm-glyph-main" href="#word-forests" x="4" y="14" width="417" height="92"/>
+                  <use class="wm-glyph wm-glyph-and" href="#word-and" x="442" y="36" width="157" height="69"/>
+                  <use class="wm-glyph wm-glyph-main" href="#word-faeries" x="614" y="6" width="424" height="100"/>
+                  <g mask="url(#wm-inline-mask)">
+                    <rect class="wm-sweep-rect wm-sweep-rect-wide" x="-360" y="0" width="320" height="120" fill="url(#wm-sweep-grad)"/>
+                  </g>
+                </svg>
+              </h1>
+              <p class="tagline">Painted folk tales and turn-based tabletop battles in the old woods.</p>
+            </div>
+
+            <div class="menu-stack">
+              <button type="button" class="primary-cta" id="home-primary-cta">
+                <span class="cta-copy">
+                  <span class="cta-title" id="home-cta-title">Begin an adventure</span>
+                  <span class="cta-detail" id="home-cta-detail" hidden></span>
+                </span>
+                <span class="cta-arrow-wrap" aria-hidden="true">
+                  <svg class="ico ico-cta"><use href="#ico-arrow-right"></use></svg>
+                </span>
+              </button>
+
+              <nav class="quiet-menu" id="home-pillars" aria-label="Game menu">
+                <button type="button" class="menu-row" data-mode="campaigns">
+                  <span class="row-label">Campaigns</span>
+                  <span class="row-right">
+                    <span class="row-meta" id="home-campaigns-status">Illustrated tales</span>
+                    <svg class="ico ico-row" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
+                  </span>
+                </button>
+                <button type="button" class="menu-row" data-mode="practice">
+                  <span class="row-label">Practice</span>
+                  <span class="row-right">
+                    <span class="row-meta" id="home-fight-count">Single fights</span>
+                    <svg class="ico ico-row" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
+                  </span>
+                </button>
+                <button type="button" class="menu-row" data-mode="sandbox">
+                  <span class="row-label">Sandbox</span>
+                  <span class="row-right">
+                    <span class="row-meta" id="home-sandbox-status">Build your own maps</span>
+                    <svg class="ico ico-row" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
+                  </span>
+                </button>
+                <button type="button" class="menu-row" id="home-heroes-btn" data-mode="heroes">
+                  <span class="row-label">Heroes</span>
+                  <span class="row-right">
+                    <span class="row-meta" id="home-heroes-status">Create a hero</span>
+                    <svg class="ico ico-row" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
+                  </span>
+                </button>
+                <div class="menu-row-split">
+                  <button type="button" class="menu-row menu-row-half is-on" id="start-sound-btn" aria-pressed="true">
+                    <span class="row-label">
+                      <svg class="ico ico-inline" aria-hidden="true"><use class="sound-svg-use" href="#ico-sound-on"></use></svg>
+                      <span>Sound</span>
+                    </span>
+                    <span class="row-meta row-state sound-state">On</span>
+                  </button>
+                  <button type="button" class="menu-row menu-row-half" data-mode="credits">
+                    <span class="row-label">Credits</span>
+                    <span class="row-right">
+                      <svg class="ico ico-row" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
+                    </span>
+                  </button>
+                </div>
+              </nav>
+
+              <p class="home-colophon">
+                Built on <a href="https://github.com/jedld/natural_20.py" target="_blank" rel="noopener">Natural20</a> by Joseph Dayo
+              </p>
+            </div>
+          </section>
+        </main>
+
+        <!-- VIEW: CAMPAIGNS (six painted book covers over faint darkened glade painting) -->
+        <section class="campaigns-step subview-panel" id="campaigns-step" aria-labelledby="campaigns-heading" hidden>
+          <div class="subview-inner">
+            <header class="subview-head">
+              <div class="subview-head-left">
+                <button type="button" class="back-btn" id="campaigns-back-btn">
+                  <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-arrow-left"></use></svg>
+                  <span>Title screen</span>
+                </button>
+                <div class="subview-title-group">
+                  <svg class="wm-mini" viewBox="0 0 1040 120" aria-hidden="true" focusable="false">
+                    <use class="wm-glyph wm-glyph-mini" href="#word-forests" x="4" y="14" width="417" height="92"/>
+                    <use class="wm-glyph wm-glyph-mini-and" href="#word-and" x="442" y="36" width="157" height="69"/>
+                    <use class="wm-glyph wm-glyph-mini" href="#word-faeries" x="614" y="6" width="424" height="100"/>
+                  </svg>
+                  <h2 class="section-heading" id="campaigns-heading">Campaigns</h2>
+                </div>
               </div>
-              <span class="pillar-cta" id="home-campaigns-status">Explore campaigns →</span>
-            </button>
-            <button type="button" class="pillar-card pillar-practice" data-mode="practice">
-              <div class="pillar-crest" aria-hidden="true">⚔</div>
-              <span class="eyebrow">GRADED SKIRMISHES</span>
-              <h2 class="pillar-title">Practice</h2>
-              <p class="pillar-desc">Jump into any single battle across four difficulty tiers, swap your party, pick monster AI strength, or test custom heroes.</p>
-              <div class="pillar-meta">
-                <span class="pillar-badge" id="home-fight-count">Single fights</span>
-                <span class="pillar-badge">Easy → Unbeatable</span>
-              </div>
-              <span class="pillar-cta">Browse skirmishes →</span>
-            </button>
-            <button type="button" class="pillar-card pillar-sandbox" data-mode="sandbox">
-              <div class="pillar-crest" aria-hidden="true">⚒</div>
-              <span class="eyebrow">MAP EDITOR &amp; HERO FORGE</span>
-              <h2 class="pillar-title">Sandbox</h2>
-              <p class="pillar-desc">Design your own 3D maps with walls, trees, lighting &amp; props, create SRD 5.2.1 heroes, place monsters, save and play.</p>
-              <div class="pillar-meta">
-                <span class="pillar-badge">36 SRD Monsters</span>
-                <span class="pillar-badge">12 Hero Classes</span>
-              </div>
-              <span class="pillar-cta" id="home-sandbox-status">Open map editor →</span>
-            </button>
+              <p class="subview-summary">Six illustrated tales told across painted maps and tactical battles.</p>
+            </header>
+
+            <div class="book-shelf" id="mode-grid" role="list" aria-label="Six story campaigns">
+              <button type="button" class="book-card" data-story="claude" role="listitem">
+                <div class="book-cover-wrap">
+                  <img class="book-cover" src="./ui/cover-off-the-map.webp?v=ff1" alt="" loading="lazy" decoding="async">
+                  <div class="book-cover-fade"></div>
+                  <span class="book-ribbon" data-story-ribbon hidden></span>
+                  <span class="book-eyebrow">Story</span>
+                </div>
+                <div class="book-body">
+                  <h3 class="book-title" data-story-title>Off the Map</h3>
+                  <p class="book-desc" data-story-desc>Eight fights on a world map, with the story told between them.</p>
+                  <div class="book-foot">
+                    <div class="book-pips" data-story-pips aria-hidden="true"></div>
+                    <span class="book-status" data-story-status>Eight chapters</span>
+                  </div>
+                </div>
+              </button>
+
+              <button type="button" class="book-card" data-story="bell" role="listitem">
+                <div class="book-cover-wrap">
+                  <img class="book-cover" src="./ui/cover-unrung-bell.webp?v=ff1" alt="" loading="lazy" decoding="async">
+                  <div class="book-cover-fade"></div>
+                  <span class="book-ribbon" data-story-ribbon hidden></span>
+                  <span class="book-eyebrow">Bell Tale</span>
+                </div>
+                <div class="book-body">
+                  <h3 class="book-title" data-story-title>The Unrung Bell</h3>
+                  <p class="book-desc" data-story-desc>Eight fights in Alderreach Valley, with the story told between them.</p>
+                  <div class="book-foot">
+                    <div class="book-pips" data-story-pips aria-hidden="true"></div>
+                    <span class="book-status" data-story-status>Eight chapters</span>
+                  </div>
+                </div>
+              </button>
+
+              <button type="button" class="book-card" data-story="claude-faery" role="listitem">
+                <div class="book-cover-wrap">
+                  <img class="book-cover" src="./ui/cover-unsung-wood.webp?v=ff1" alt="" loading="lazy" decoding="async">
+                  <div class="book-cover-fade"></div>
+                  <span class="book-ribbon" data-story-ribbon hidden></span>
+                  <span class="book-eyebrow">Faery Tale</span>
+                </div>
+                <div class="book-body">
+                  <h3 class="book-title" data-story-title>The Unsung Wood</h3>
+                  <p class="book-desc" data-story-desc>Eight fights in an old forest, with the story told between them.</p>
+                  <div class="book-foot">
+                    <div class="book-pips" data-story-pips aria-hidden="true"></div>
+                    <span class="book-status" data-story-status>Eight chapters</span>
+                  </div>
+                </div>
+              </button>
+
+              <button type="button" class="book-card" data-story="claude-tall-country" role="listitem">
+                <div class="book-cover-wrap">
+                  <img class="book-cover" src="./ui/cover-tall-country.webp?v=ff1" alt="" loading="lazy" decoding="async">
+                  <div class="book-cover-fade"></div>
+                  <span class="book-ribbon" data-story-ribbon hidden></span>
+                  <span class="book-eyebrow">Giant Tale</span>
+                </div>
+                <div class="book-body">
+                  <h3 class="book-title" data-story-title>The Tall Country</h3>
+                  <p class="book-desc" data-story-desc>Five fights in the giants&rsquo; high country, with the story told between them.</p>
+                  <div class="book-foot">
+                    <div class="book-pips" data-story-pips aria-hidden="true"></div>
+                    <span class="book-status" data-story-status>Five chapters</span>
+                  </div>
+                </div>
+              </button>
+
+              <button type="button" class="book-card" data-story="colours" role="listitem">
+                <div class="book-cover-wrap">
+                  <img class="book-cover" src="./ui/cover-her-own-colours.webp?v=ff1" alt="" loading="lazy" decoding="async">
+                  <div class="book-cover-fade"></div>
+                  <span class="book-ribbon" data-story-ribbon hidden></span>
+                  <span class="book-eyebrow">Hearth Tale</span>
+                </div>
+                <div class="book-body">
+                  <h3 class="book-title" data-story-title>Her Own Colours</h3>
+                  <p class="book-desc" data-story-desc>Seven fights on the road south from the high fells and home again.</p>
+                  <div class="book-foot">
+                    <div class="book-pips" data-story-pips aria-hidden="true"></div>
+                    <span class="book-status" data-story-status>Seven chapters</span>
+                  </div>
+                </div>
+              </button>
+
+              <button type="button" class="book-card" data-story="twentyfive" role="listitem">
+                <div class="book-cover-wrap">
+                  <img class="book-cover" src="./ui/cover-twentyfive-words.webp?v=ff1" alt="" loading="lazy" decoding="async">
+                  <div class="book-cover-fade"></div>
+                  <span class="book-ribbon" data-story-ribbon hidden></span>
+                  <span class="book-eyebrow">Love Story</span>
+                </div>
+                <div class="book-body">
+                  <h3 class="book-title" data-story-title>Twenty-Five Words</h3>
+                  <p class="book-desc" data-story-desc>Ten fights between a brass town and an old wood, with the story told between them.</p>
+                  <div class="book-foot">
+                    <div class="book-pips" data-story-pips aria-hidden="true"></div>
+                    <span class="book-status" data-story-status>Ten chapters</span>
+                  </div>
+                </div>
+              </button>
+            </div>
           </div>
         </section>
 
-        <section class="campaigns-step" id="campaigns-step" aria-label="Choose a campaign" hidden>
-          <div class="mode-grid" id="mode-grid" role="group" aria-label="Story campaigns">
-            <button type="button" class="mode-card mode-story" data-story="claude">
-              <span class="eyebrow">STORY</span>
-              <h2 class="mode-card-title" data-story-title>Off the Map</h2>
-              <p class="mode-card-desc" data-story-desc>Eight fights on a world map, with the story told between them.</p>
-              <span class="mode-card-status" data-story-status></span>
-            </button>
-            <button type="button" class="mode-card mode-story" data-story="bell">
-              <span class="eyebrow">BELL TALE</span>
-              <h2 class="mode-card-title" data-story-title>The Unrung Bell</h2>
-              <p class="mode-card-desc" data-story-desc>Eight fights in Alderreach Valley, with the story told between them.</p>
-              <span class="mode-card-status" data-story-status></span>
-            </button>
-            <button type="button" class="mode-card mode-story" data-story="claude-faery">
-              <span class="eyebrow">FAERY TALE</span>
-              <h2 class="mode-card-title" data-story-title>The Unsung Wood</h2>
-              <p class="mode-card-desc" data-story-desc>Eight fights in an old forest, with the story told between them.</p>
-              <span class="mode-card-status" data-story-status></span>
-            </button>
-            <button type="button" class="mode-card mode-story" data-story="claude-tall-country">
-              <span class="eyebrow">GIANT TALE</span>
-              <h2 class="mode-card-title" data-story-title>The Tall Country</h2>
-              <p class="mode-card-desc" data-story-desc>Five fights in the giants’ high country, with the story told between them.</p>
-              <span class="mode-card-status" data-story-status></span>
-            </button>
-            <button type="button" class="mode-card mode-story" data-story="colours">
-              <span class="eyebrow">HEARTH TALE</span>
-              <h2 class="mode-card-title" data-story-title>Her Own Colours</h2>
-              <p class="mode-card-desc" data-story-desc>Seven fights on the road south from the high fells and home again, with the story told between them.</p>
-              <span class="mode-card-status" data-story-status></span>
-            </button>
-            <button type="button" class="mode-card mode-story" data-story="twentyfive">
-              <span class="eyebrow">LOVE STORY</span>
-              <h2 class="mode-card-title" data-story-title>Twenty-Five Words</h2>
-              <p class="mode-card-desc" data-story-desc>Ten fights between a brass town and an old wood, with the story told between them.</p>
-              <span class="mode-card-status" data-story-status></span>
-            </button>
-          </div>
-        </section>
+        <!-- VIEW: PRACTICE (Difficulty & Level Browser — unified woodland header, colors & type) -->
+        <section class="practice-shell subview-panel" id="practice-shell" aria-labelledby="start-screen-title" hidden>
+          <div class="subview-inner practice-inner">
+            <header class="subview-head">
+              <div class="subview-head-left">
+                <button type="button" class="back-btn" id="back-mode-btn" hidden>
+                  <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-arrow-left"></use></svg>
+                  <span>Title screen</span>
+                </button>
+                <button type="button" class="back-btn" id="back-difficulty-btn" hidden>
+                  <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-arrow-left"></use></svg>
+                  <span>Difficulty</span>
+                </button>
+                <div class="subview-title-group">
+                  <svg class="wm-mini" viewBox="0 0 1040 120" aria-hidden="true" focusable="false">
+                    <use class="wm-glyph wm-glyph-mini" href="#word-forests" x="4" y="14" width="417" height="92"/>
+                    <use class="wm-glyph wm-glyph-mini-and" href="#word-and" x="442" y="36" width="157" height="69"/>
+                    <use class="wm-glyph wm-glyph-mini" href="#word-faeries" x="614" y="6" width="424" height="100"/>
+                  </svg>
+                  <h2 class="section-heading" id="start-screen-title">Practice</h2>
+                </div>
+              </div>
+              <div class="subview-head-right">
+                <p class="subview-summary" id="start-screen-subtitle"></p>
+                <button type="button" class="back-btn" id="close-start-btn" hidden>
+                  <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-close"></use></svg>
+                  <span>Back to battle</span>
+                </button>
+              </div>
+            </header>
 
-        <section class="sandbox-step" id="sandbox-step" aria-label="Sandbox map editor" hidden></section>
+            <section class="difficulty-step" id="difficulty-step" aria-label="Choose difficulty" hidden>
+              <div class="difficulty-grid" id="difficulty-grid" role="group" aria-label="Difficulty tiers">
+                <p class="loading-label">Loading the levels…</p>
+              </div>
+              <div class="classic-banner" id="classic-banner" hidden></div>
+            </section>
 
-        <section class="difficulty-step" id="difficulty-step" aria-label="Choose difficulty" hidden>
-          <div class="difficulty-grid" id="difficulty-grid" role="group" aria-label="Difficulty tiers">
-            <p class="loading-label">Loading the levels…</p>
-          </div>
-          <div class="classic-banner" id="classic-banner" hidden></div>
-        </section>
+            <div class="levels-step" id="levels-step" hidden>
+              <div class="level-toolbar">
+                <div class="difficulty-tabs" id="difficulty-tabs" role="tablist" aria-label="Difficulty filter"></div>
+                <div class="hero-level-tabs" id="hero-level-tabs" role="group" aria-label="Filter by hero level"></div>
+              </div>
 
-        <div class="levels-step" id="levels-step" hidden>
-          <div class="level-toolbar">
-            <div class="difficulty-tabs" id="difficulty-tabs" role="tablist" aria-label="Difficulty filter"></div>
-            <div class="hero-level-tabs" id="hero-level-tabs" role="group" aria-label="Filter by hero level"></div>
-          </div>
+              <div class="level-grid" id="level-grid"><p class="loading-label">Loading the levels…</p></div>
 
-          <div class="level-grid" id="level-grid"><p class="loading-label">Loading the levels…</p></div>
+              <div class="start-party-bar" id="start-party-bar">
+                <div class="start-theme-label">
+                  <span class="eyebrow">PRACTICE PARTY</span>
+                  <small id="start-party-note">Preset party — click any hero to swap or build your own SRD 5.2.1 hero for Practice.</small>
+                  <div class="party-bar-actions">
+                    <button type="button" class="mini-action-btn gold-accent" id="open-builder-btn">+ Create Hero</button>
+                    <button type="button" class="mini-action-btn" id="start-party-reset" hidden>Reset to preset</button>
+                  </div>
+                </div>
+                <div class="party-chip-row" id="start-party-chips" role="group" aria-label="Choose your Practice party"></div>
+              </div>
 
-          <div class="start-party-bar" id="start-party-bar">
-            <div class="start-theme-label">
-              <span class="eyebrow">PRACTICE PARTY</span>
-              <small id="start-party-note">Preset party — click any hero to swap or build your own SRD 5.2.1 hero for Practice.</small>
-              <div class="party-bar-actions">
-                <button type="button" class="mini-action-btn gold-accent" id="open-builder-btn">+ Create Hero</button>
-                <button type="button" class="mini-action-btn" id="start-party-reset" hidden>Reset to preset</button>
+              <div class="start-theme-bar">
+                <div class="start-theme-label">
+                  <span class="eyebrow">BOARD THEME</span>
+                  <small id="start-theme-note">Each level comes with a theme.</small>
+                </div>
+                <div class="theme-swatch-row" id="start-theme-swatches" role="radiogroup" aria-label="Board theme"></div>
+              </div>
+
+              <div class="start-footer">
+                <div class="start-options">
+                  <label for="start-hero-level" class="eyebrow">HERO LEVEL</label>
+                  <select id="start-hero-level" class="hud-select lg">
+                    <option value="">Preset levels</option>
+                    <option value="1">Level 1</option>
+                    <option value="2">Level 2</option>
+                    <option value="3">Level 3</option>
+                  </select>
+                  <label for="start-monster-control" class="eyebrow">MONSTERS</label>
+                  <select id="start-monster-control" class="hud-select lg">
+                    <option value="ai">played by the engine</option>
+                    <option value="manual">played by you too</option>
+                  </select>
+                  <label for="start-monster-ai" class="eyebrow">AI</label>
+                  <select id="start-monster-ai" class="hud-select lg" aria-label="Monster AI difficulty">
+                    <option value="native">Easy</option>
+                    <option value="tactical" selected>Medium</option>
+                    <option value="tactical_preview">Hard</option>
+                  </select>
+                </div>
+                <div class="start-ctas">
+                  <button type="button" class="button quiet" id="start-custom-place">Place the figures</button>
+                  <button type="button" class="button primary start-launch-btn" id="start-quick-play">Fight →</button>
+                </div>
               </div>
             </div>
-            <div class="party-chip-row" id="start-party-chips" role="group" aria-label="Choose your Practice party"></div>
           </div>
+        </section>
 
-          <div class="start-theme-bar">
-            <div class="start-theme-label">
-              <span class="eyebrow">BOARD THEME</span>
-              <small id="start-theme-note">Each level comes with a theme.</small>
-            </div>
-            <div class="theme-swatch-row" id="start-theme-swatches" role="radiogroup" aria-label="Board theme"></div>
-          </div>
+        <!-- VIEW: CREDITS & LICENCES -->
+        <section class="credits-step subview-panel" id="credits-step" aria-labelledby="credits-heading" hidden>
+          <div class="subview-inner credits-inner">
+            <header class="subview-head">
+              <div class="subview-head-left">
+                <button type="button" class="back-btn" id="credits-back-btn">
+                  <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-arrow-left"></use></svg>
+                  <span>Title screen</span>
+                </button>
+                <div class="subview-title-group">
+                  <svg class="wm-mini" viewBox="0 0 1040 120" aria-hidden="true" focusable="false">
+                    <use class="wm-glyph wm-glyph-mini" href="#word-forests" x="4" y="14" width="417" height="92"/>
+                    <use class="wm-glyph wm-glyph-mini-and" href="#word-and" x="442" y="36" width="157" height="69"/>
+                    <use class="wm-glyph wm-glyph-mini" href="#word-faeries" x="614" y="6" width="424" height="100"/>
+                  </svg>
+                  <h2 class="section-heading" id="credits-heading">Credits &amp; Licences</h2>
+                </div>
+              </div>
+            </header>
 
-          <div class="start-footer">
-            <div class="start-options">
-              <label for="start-hero-level" class="eyebrow">HERO LEVEL</label>
-              <select id="start-hero-level" class="hud-select lg">
-                <option value="">Preset levels</option>
-                <option value="1">Level 1</option>
-                <option value="2">Level 2</option>
-                <option value="3">Level 3</option>
-              </select>
-              <label for="start-monster-control" class="eyebrow">MONSTERS</label>
-              <select id="start-monster-control" class="hud-select lg">
-                <option value="ai">played by the engine</option>
-                <option value="manual">played by you too</option>
-              </select>
-              <label for="start-monster-ai" class="eyebrow">AI</label>
-              <select id="start-monster-ai" class="hud-select lg" aria-label="Monster AI difficulty">
-                <option value="native">Easy</option>
-                <option value="tactical" selected>Medium</option>
-                <option value="tactical_preview">Hard</option>
-              </select>
+            <div class="credits-grid">
+              <article class="credits-card">
+                <span class="section-eyebrow">With Warm Thanks</span>
+                <h3 class="credits-subhead">Built on Natural20 by Joseph Dayo</h3>
+                <p>
+                  Forests and Faeries is built on <a href="https://github.com/jedld/natural_20.py" target="_blank" rel="noopener">Natural20</a>,
+                  the open-source 5e rules engine by <strong>Joseph Dayo</strong> (MIT licence).
+                  The game runs a Rust port of it, checked against his original roll by roll.
+                </p>
+                <p>
+                  He also makes <a href="https://github.com/jedld/n20-webapp" target="_blank" rel="noopener">n20-webapp</a>,
+                  a virtual tabletop that runs whole campaigns on Natural20. Thank you, Joseph!
+                </p>
+              </article>
+
+              <nav class="credits-card credits-actions-card" aria-label="Project links and feedback">
+                <span class="section-eyebrow">Enjoying the Game?</span>
+                <h3 class="credits-subhead">Support &amp; Feedback</h3>
+                <div class="credits-links">
+                  <a class="credit-action" href="https://github.com/jedld/natural_20.py" target="_blank" rel="noopener">
+                    <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-star"></use></svg>
+                    <span class="credit-action-copy">
+                      <span class="credit-action-title">Star Natural20 on GitHub</span>
+                      <span class="credit-action-sub">Open-source 5e rules engine by Joseph Dayo</span>
+                    </span>
+                    <svg class="ico ico-ext" aria-hidden="true"><use href="#ico-arrow-up-right"></use></svg>
+                  </a>
+                  <a class="credit-action" href="https://github.com/jedld/n20-webapp" target="_blank" rel="noopener">
+                    <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-compass"></use></svg>
+                    <span class="credit-action-copy">
+                      <span class="credit-action-title">Explore n20-webapp</span>
+                      <span class="credit-action-sub">Virtual tabletop for full Natural20 campaigns</span>
+                    </span>
+                    <svg class="ico ico-ext" aria-hidden="true"><use href="#ico-arrow-up-right"></use></svg>
+                  </a>
+                  <a class="credit-action" href="https://github.com/artnoage/forests-and-faeries" target="_blank" rel="noopener">
+                    <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-star"></use></svg>
+                    <span class="credit-action-copy">
+                      <span class="credit-action-title">Star Forests and Faeries on GitHub</span>
+                      <span class="credit-action-sub">Follow releases and open-source code</span>
+                    </span>
+                    <svg class="ico ico-ext" aria-hidden="true"><use href="#ico-arrow-up-right"></use></svg>
+                  </a>
+                  <a class="credit-action" href="https://github.com/artnoage/forests-and-faeries/issues" target="_blank" rel="noopener">
+                    <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-chat"></use></svg>
+                    <span class="credit-action-copy">
+                      <span class="credit-action-title">Tell us what you would like next</span>
+                      <span class="credit-action-sub">Share ideas, stories, or bug reports on GitHub</span>
+                    </span>
+                    <svg class="ico ico-ext" aria-hidden="true"><use href="#ico-arrow-up-right"></use></svg>
+                  </a>
+                </div>
+              </nav>
             </div>
-            <div class="start-ctas">
-              <button type="button" class="button quiet" id="start-custom-place">Place the figures</button>
-              <button type="button" class="button primary start-launch-btn" id="start-quick-play">⚔ Fight →</button>
-            </div>
+
+            <footer class="credits-licence-footer">
+              <p>
+                <strong>Open Rules &amp; CC BY 4.0 Notice:</strong>
+                Forests and Faeries is an independent fan project. Rules content comes from the System Reference Documents 5.1 and 5.2.1
+                (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).
+                It is not affiliated with, sponsored by, or endorsed by Wizards of the Coast or the Natural20 authors.
+                Wordmark letterforms adapted from Almendra Bold (SIL OFL 1.1, Ana Sanfelippo).
+              </p>
+              <a class="licence-link" href="./licenses.html">
+                <span>Full credits and licences</span>
+                <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
+              </a>
+            </footer>
           </div>
-        </div>
-        <p class="start-tribute">Built on <a href="https://github.com/jedld/natural_20.py">Natural20</a>, the open-source 5e rules engine by Joseph Dayo. The game runs a Rust port of it, checked against his original roll by roll. He also makes <a href="https://github.com/jedld/n20-webapp">n20-webapp</a>, a virtual tabletop that runs whole campaigns on Natural20. Thank you, Joseph! Enjoying the game? <a href="https://github.com/jedld/natural_20.py">⭐ Star Natural20</a> and <a href="https://github.com/artnoage/forests-and-faeries">⭐ star Forests and Faeries</a> on GitHub, and <a href="https://github.com/artnoage/forests-and-faeries/issues">tell us what you would like next</a>.</p>
-        <p class="start-credits">Rules content from the SRD 5.1 and SRD 5.2.1 (CC BY 4.0). <a href="./licenses.html">Credits and licences</a>.</p>
+        </section>
+
+        <!-- VIEW: SANDBOX (Craftsman's Table Gallery, Editor & Shared Link Arrival; mounted by sandbox.js) -->
+        <section class="sandbox-step" id="sandbox-step" aria-label="Sandbox map studio" hidden></section>
+
+        <!-- BOTTOM METASKEPSIS BANNER (shown ONLY when path starts with /forests-and-faeries/ and on title screen) -->
+        <footer class="promo-banner" id="promo-banner" aria-label="More from Metaskepsis" data-metaskepsis-only hidden>
+          <span class="promo-label">
+            <svg class="ico ico-spark" aria-hidden="true"><use href="#ico-spark"></use></svg>
+            <span>More from Metaskepsis</span>
+          </span>
+          <nav class="promo-links" aria-label="Other Metaskepsis projects">
+            <a class="promo-pill promo-papifa" href="/papifa/">
+              <svg class="ico ico-pill" aria-hidden="true"><use href="#ico-ball"></use></svg>
+              <span class="promo-name">Papifa</span>
+              <span class="promo-desc">Arcade football</span>
+              <svg class="ico ico-ext" aria-hidden="true"><use href="#ico-arrow-up-right"></use></svg>
+            </a>
+            <a class="promo-pill promo-utopia" href="/bullethell/">
+              <svg class="ico ico-pill" aria-hidden="true"><use href="#ico-mecha"></use></svg>
+              <span class="promo-name">Defending Utopia</span>
+              <span class="promo-desc">Mecha bullet hell</span>
+              <svg class="ico ico-ext" aria-hidden="true"><use href="#ico-arrow-up-right"></use></svg>
+            </a>
+            <a class="promo-pill promo-lit" href="/lost-in-translation/">
+              <svg class="ico ico-pill" aria-hidden="true"><use href="#ico-music"></use></svg>
+              <span class="promo-name">Lost in Translation</span>
+              <span class="promo-desc">Song party game</span>
+              <svg class="ico ico-ext" aria-hidden="true"><use href="#ico-arrow-up-right"></use></svg>
+            </a>
+            <a class="promo-pill promo-de" href="/lernen/">
+              <svg class="ico ico-pill" aria-hidden="true"><use href="#ico-leaf"></use></svg>
+              <span class="promo-name">Deutsch lernen</span>
+              <span class="promo-desc">German</span>
+              <svg class="ico ico-ext" aria-hidden="true"><use href="#ico-arrow-up-right"></use></svg>
+            </a>
+          </nav>
+        </footer>
       </div>
     </div>
 
@@ -812,9 +1216,9 @@
         <button class="button primary" id="story-continue-button">Continue the story →</button>
       </div>
       <div class="result-actions" id="sandbox-result-actions" hidden>
-        <button class="button quiet" id="sandbox-edit-button">✎ Edit in Sandbox</button>
-        <button class="button quiet" id="sandbox-home-button">✦ Home</button>
-        <button class="button primary" id="sandbox-again-button">⚔ Play map again</button>
+        <button class="button primary" id="sandbox-again-button">Play again</button>
+        <button class="button quiet" id="sandbox-edit-button">Back to the map</button>
+        <button class="button quiet" id="sandbox-home-button">Gallery</button>
       </div>
     </div>
 
