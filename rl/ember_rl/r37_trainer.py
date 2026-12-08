@@ -113,6 +113,13 @@ class R37Trainer(GeneralTrainer):
         self._bc_done = {t: (args.bc_warmup_updates <= 0) for t in TEAMS}
         super().__init__(args)
 
+        # On --resume, preserve completed BC warmup state, PPO LR, and trim pool to requested pool_size.
+        for team in TEAMS:
+            if args.bc_warmup_updates > 0 and self.updates.get(team, 0) >= args.bc_warmup_updates:
+                self._bc_done[team] = True
+            if args.pool_size > 0 and len(self.policies.pool.get(team, [])) > args.pool_size:
+                self.policies.pool[team] = self.policies.pool[team][-args.pool_size:]
+
         # Build hero-level curriculum pools over training encounters
         self._level_pools: dict[int, list[str]] = {}
         if self._lvl_sched:
@@ -123,11 +130,12 @@ class R37Trainer(GeneralTrainer):
             self.log_row(dict(type='curriculum_pools', counts={str(k): len(v) for k, v in self._level_pools.items()}),
                          'CURRICULUM')
 
-        # If BC warmup is requested, start Adam at bc_lr
+        # If BC warmup is still active, start Adam at bc_lr; if resumed past BC, ensure PPO lr.
         if args.bc_warmup_updates > 0:
             for team in TEAMS:
+                target_lr = args.bc_lr if not self._bc_done[team] else args.lr
                 for pg in self.policies.optimizer[team].param_groups:
-                    pg['lr'] = args.bc_lr
+                    pg['lr'] = target_lr
 
         # Unified dual benchmarks: native + tactical_preview
         self.benchmarks = {}
