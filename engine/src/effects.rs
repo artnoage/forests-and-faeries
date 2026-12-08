@@ -76,6 +76,8 @@ pub enum EffKey {
     SpikeGrowth,
     SilenceZone,
     ImmunityOverride,
+    /// Rule 37: Pass without Trace (+10 Stealth within 30 ft of the caster).
+    PassWithoutTrace,
 }
 
 impl EffKey {
@@ -122,6 +124,7 @@ impl EffKey {
             EffKey::SpikeGrowth => "spike_growth",
             EffKey::SilenceZone => "silence_zone",
             EffKey::ImmunityOverride => "immunity_override",
+            EffKey::PassWithoutTrace => "pass_without_trace",
         }
     }
 }
@@ -388,6 +391,7 @@ impl EffObj {
                     | SpellId::FogCloud
                     | SpellId::ShiningSmite
                     | SpellId::MagicWeapon
+                    | SpellId::PassWithoutTrace
             ),
             ObjKind::Breath { .. }
             | ObjKind::Blur

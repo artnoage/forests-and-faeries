@@ -903,11 +903,16 @@ impl WebArena {
                     m.insert("target".into(), json!({"x": src_pos.0, "y": src_pos.1}));
                     self.push_effect(m);
                 }
-                WebEv::BreakFree { src, src_pos, roll_fmt, dc, success } => {
+                WebEv::BreakFree { src, tgt, src_pos, roll_fmt, dc, success } => {
                     if self.replay_version >= 19 && self.concealed_from_heroes(src) { continue; }
                     let who = self.unit_display_name(src).to_string();
                     let src_id = self.fight.as_ref().unwrap().units[src].id.clone();
-                    if success {
+                    if src != tgt {
+                        let ally = self.unit_display_name(tgt).to_string();
+                        let verb = if success { "frees" } else { "fails to free" };
+                        let tone = if success { "status" } else { "miss" };
+                        self.push_log(&format!("{who} {verb} {ally} from restraint (Athletics {roll_fmt} vs DC {dc})."), tone, round);
+                    } else if success {
                         self.push_log(&format!("{who} breaks free from restraint (Athletics {roll_fmt} vs DC {dc})."), "status", round);
                     } else {
                         self.push_log(&format!("{who} fails to break free from restraint (Athletics {roll_fmt} vs DC {dc})."), "miss", round);

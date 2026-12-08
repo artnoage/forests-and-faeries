@@ -137,3 +137,10 @@ def test_practice_catalogue_includes_rowan_l1_to_l5_and_web_arena_starts():
     assert 'rowan' in assets.MODEL_KEYS
     glb = Path(__file__).resolve().parent.parent / 'static' / 'models' / 'rowan.glb'
     assert glb.is_file() and glb.stat().st_size > 100_000
+
+
+def test_ranger_can_prepare_magic_weapon_and_pass_without_trace():
+    """Both are on the Ranger list (SRD 5.2.1 pp. 146, 151) and work in a fight."""
+    res = builder.validate_and_derive(ranger_recipe(level=5, class_prepared=[
+        'ensnaring_strike', 'fog_cloud', 'entangle', 'cure_wounds', 'magic_weapon', 'pass_without_trace']), validate_rust=True)
+    assert {'magic_weapon', 'pass_without_trace'} <= set(res['content_doc']['spellcasting']['spells'])

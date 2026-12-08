@@ -1539,7 +1539,7 @@ fn spell_row(cx: &Ctx, a: usize, c: &Cast, row: &mut [f32], tg: &mut Targets, es
         Bless | ShieldOfFaith | ProtectionFromEvilAndGood | Sanctuary | MageArmor | Blur | DragonsBreath
         | LesserRestoration | SpareTheDying | Shield | Invisibility | SeeInvisibility
         | BeaconOfHope | ProtectionFromEnergy | DivineFavor | Heroism
-        | DivineSmite | SearingSmite | ShiningSmite | MagicWeapon | FindSteed | FalseLife | EnsnaringStrike => {
+        | DivineSmite | SearingSmite | ShiningSmite | MagicWeapon | FindSteed | FalseLife | EnsnaringStrike | PassWithoutTrace => {
             row[ai!("buff")] = 1.0;
             if s == SeeInvisibility && matches!(cx.version, Version::V5 | Version::V6) {
                 row[ai!("spell_see_invisibility")] = 1.0;

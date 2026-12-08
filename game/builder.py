@@ -1098,7 +1098,7 @@ SPELLS: dict[str, dict[str, Any]] = {
     'heroism': {'name': 'Heroism', 'level': 1, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': True, 'lists': ('paladin',), 'combat': True, 'attack_roll': False},
     'searing_smite': {'name': 'Searing Smite', 'level': 1, 'school': 'evocation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('paladin',), 'combat': True, 'attack_roll': False, 'after_hit': True},
     'find_steed': {'name': 'Find Steed', 'level': 2, 'school': 'conjuration', 'casting_time': '1:action', 'concentration': False, 'lists': ('paladin',), 'combat': True, 'attack_roll': False},
-    'magic_weapon': {'name': 'Magic Weapon', 'level': 2, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('paladin',), 'combat': True, 'attack_roll': False},
+    'magic_weapon': {'name': 'Magic Weapon', 'level': 2, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': False, 'lists': ('paladin', 'ranger'), 'combat': True, 'attack_roll': False},
     'shining_smite': {'name': 'Shining Smite', 'level': 2, 'school': 'transmutation', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('paladin',), 'combat': True, 'attack_roll': False, 'after_hit': True},
     'zone_of_truth': {'name': 'Zone of Truth', 'level': 2, 'school': 'enchantment', 'casting_time': '1:action', 'concentration': False, 'lists': ('paladin',), 'combat': False, 'attack_roll': False},
     # Rule 36 Warlock spells (SRD 5.2.1 pp. 127, 129, 140, 169)
@@ -1112,7 +1112,7 @@ SPELLS: dict[str, dict[str, Any]] = {
     'ensnaring_strike': {'name': 'Ensnaring Strike', 'level': 1, 'school': 'conjuration', 'casting_time': '1:bonus_action', 'concentration': True, 'lists': ('ranger',), 'combat': True, 'reaction': True, 'after_hit': True, 'attack_roll': False},
     'spike_growth': {'name': 'Spike Growth', 'level': 2, 'school': 'transmutation', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid', 'ranger'), 'combat': True, 'attack_roll': False},
     'silence': {'name': 'Silence', 'level': 2, 'school': 'illusion', 'casting_time': '1:action', 'concentration': True, 'lists': ('bard', 'cleric', 'ranger'), 'combat': True, 'attack_roll': False},
-    'pass_without_trace': {'name': 'Pass without Trace', 'level': 2, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid', 'ranger'), 'combat': False, 'attack_roll': False},
+    'pass_without_trace': {'name': 'Pass without Trace', 'level': 2, 'school': 'abjuration', 'casting_time': '1:action', 'concentration': True, 'lists': ('druid', 'ranger'), 'combat': True, 'attack_roll': False},
     # Cantrips (combat-active)
     'sacred_flame': {'name': 'Sacred Flame', 'level': 0, 'school': 'evocation', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric',), 'combat': True, 'attack_roll': False},
     'spare_the_dying': {'name': 'Spare the Dying', 'level': 0, 'school': 'necromancy', 'casting_time': '1:action', 'concentration': False, 'lists': ('cleric', 'druid'), 'combat': True, 'attack_roll': False},
@@ -2879,6 +2879,8 @@ def validate_and_derive(
                 self_only_spells.append('mage_armor')
             if 'one_with_shadows' in inv_ids:
                 if 'invisibility' not in action_spells:
+                    # Not prepared: only the invocation's casting, on yourself (SRD 5.2.1 p. 73).
+                    self_only_spells.append('invisibility')
                     action_spells.append('invisibility')
                     info = SPELLS['invisibility']
                     spell_info_list.append({
@@ -2886,7 +2888,6 @@ def validate_and_derive(
                         'casting_time': info['casting_time'], 'concentration': info['concentration'],
                     })
                 free_casts_doc.append({'spell': 'invisibility', 'pool': 'at_will', 'uses': 0, 'at_will': True})
-                self_only_spells.append('invisibility')
         if holy_water_qty > 0:
             resources['holy_water'] = holy_water_qty
         if diamond_300gp_qty > 0:

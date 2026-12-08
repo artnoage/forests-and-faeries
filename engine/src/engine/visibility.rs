@@ -620,6 +620,7 @@ impl Fight {
                                     | SpellId::EnsnaringStrike
                                     | SpellId::SpikeGrowth
                                     | SpellId::Silence
+                                    | SpellId::PassWithoutTrace
                                     | SpellId::EldritchBlast
                                     | SpellId::Hex
                                     | SpellId::HellishRebuke

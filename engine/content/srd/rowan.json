@@ -6,7 +6,7 @@
   "licence": "CC-BY-4.0",
   "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
   "provenance": {
-    "natural20_commit": "ab0d6f7c16a8d55d459f616dd6857c5fc1108caa",
+    "natural20_commit": "ae099eb27f73b202863ea1edd3ab9ac0e60d2acd",
     "exporter": "SRD 5.2.1 pp. 57-61, 83, 86; Rule 37 Ranger build",
     "files": {}
   },
@@ -320,6 +320,11 @@
         "spell": "hunters_mark",
         "pool": "favored_enemy",
         "uses": 2
+      },
+      {
+        "spell": "longstrider",
+        "pool": "elven_lineage",
+        "uses": 1
       }
     ],
     "self_only": [],

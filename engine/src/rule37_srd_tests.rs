@@ -1,7 +1,7 @@
 //! Warlock and Ranger rules checked against the SRD 5.2.1 text after the rule 37 audit.
 
 use crate::content::{Ability, ContentPool, Dmg, SpellId, TemplateRef};
-use crate::effects::EffKey;
+use crate::effects::{EffKey, ObjKind};
 use crate::engine::{Act, Fight, CURRENT_RULE_VERSION};
 use crate::map::Grid;
 use crate::reactions::ReactionPref;
@@ -479,4 +479,85 @@ fn readying_a_spell_is_casting_it() {
     f.units[0].last_slot_turn = Some((f.round, f.turn_idx));
     f.do_ready(0, trigger, ReadyPrepared::Spell { spell: SpellId::MagicMissile, level: 1, target: None });
     assert!(f.units[0].ready_state.is_none(), "one spell slot per turn (p. 105)");
+}
+
+#[test]
+fn only_a_creature_entirely_inside_silence_is_deaf_and_immune_to_thunder() {
+    let mut f = fight(&["rowan_l5", "ogre-1"], &[(1, 1), (14, 10)], 3);
+    f.do_spell(0, &cast(SpellId::Silence, 2, vec![], Some((10, 10))));
+    assert!(f.r37_in_silence(1) && !f.r37_pos_in_silence((15, 10)), "the Ogre stands on the edge");
+    assert!(!f.damage_immune(1, Dmg::Thunder) && f.can_hear(1));
+    f.units[1].pos = (10, 10);
+    assert!(f.damage_immune(1, Dmg::Thunder) && !f.can_hear(1));
+}
+
+#[test]
+fn an_ally_in_reach_can_break_ensnaring_strike_but_not_entangle() {
+    let mut f = fight(&["ogre-1", "skeleton-1", "rowan_l5"], &[(5, 5), (7, 5), (12, 5)], 3);
+    let obj = f.new_obj(SpellId::EnsnaringStrike, ObjKind::EnsnaringStrike { target: 1, dc: 1, dice: 1 }, 2, vec![1], true);
+    f.units[2].concentration = Some(obj);
+    f.register_effect(1, EffKey::EscapableRestraint, obj, Some(60));
+    let mut acts = Vec::new();
+    f.r37_free_ally_candidates(0, &mut acts);
+    assert!(matches!(acts[..], [Act::BreakFree { target: 1 }]));
+    f.r37_free_ally_candidates(2, &mut acts);
+    assert_eq!(acts.len(), 1, "an enemy out of reach has no such action");
+    f.execute_action(0, &acts[0]);
+    assert!(f.active_effects(1, EffKey::EscapableRestraint).is_empty());
+    assert_eq!((f.units[0].action, f.units[2].concentration), (0, None));
+
+    let zone = f.new_obj(SpellId::Entangle, ObjKind::EntangleRestraint { target: 1, dc: 1, zone: 0 }, 2, vec![1], true);
+    f.register_effect(1, EffKey::EscapableRestraint, zone, Some(60));
+    f.units[0].action = 1;
+    assert!(!f.r37_can_free(0, 1));
+}
+
+#[test]
+fn pass_without_trace_covers_the_allies_chosen_at_the_cast() {
+    let mut f = fight(&["rowan_l5", "guy", "ilyra", "ogre-1"], &[(5, 5), (8, 5), (20, 5), (6, 8)], 3);
+    f.do_spell(0, &cast(SpellId::PassWithoutTrace, 2, vec![0], None));
+    let bonus = |f: &Fight| (0..4).map(|u| f.r37_stealth_bonus(u)).collect::<Vec<_>>();
+    assert_eq!(bonus(&f), [10, 10, 0, 0]);
+    f.units[1].pos = (20, 6);
+    f.units[2].pos = (6, 5);
+    assert_eq!(bonus(&f), [10, 0, 0, 0], "only inside the aura, and nobody joins later");
+    f.units[1].pos = (8, 5);
+    f.do_spell(0, &cast(SpellId::HuntersMark, 1, vec![3], None));
+    assert_eq!(bonus(&f), [0; 4], "Concentration ended");
+}
+
+#[test]
+fn pass_without_trace_adds_ten_to_the_stealth_roll() {
+    let total = |aura: bool| {
+        let mut f = fight(&["rowan_l5", "ogre-1"], &[(5, 5), (15, 5)], 3);
+        if aura {
+            f.do_spell(0, &cast(SpellId::PassWithoutTrace, 2, vec![0], None));
+            f.units[0].action = 1;
+        }
+        f.web_events = Some(Vec::new());
+        f.do_hide_action(0);
+        f.web_events.unwrap().iter().find_map(|e| match e { WebEv::HideResult { total, .. } => Some(*total), _ => None }).unwrap()
+    };
+    assert_eq!(total(true), total(false) + 10);
+}
+
+#[test]
+fn a_ranger_can_cast_magic_weapon() {
+    let mut f = fight(&["rowan_l5", "ogre-1"], &[(5, 5), (15, 5)], 3);
+    let mut t = (*f.units[0].t).clone();
+    t.caster.as_mut().unwrap().spells.push(SpellId::MagicWeapon);
+    f.units[0].t = TemplateRef::from_arc(Arc::new(t));
+    let mut acts = Vec::new();
+    f.human_spell_candidates(0, &mut acts);
+    assert!(acts.iter().any(|a| matches!(a, Act::MagicWeapon { holder: 0, .. })));
+}
+
+#[test]
+fn hunters_lore_tells_the_player_about_the_quarry() {
+    let mut f = fight(&["rowan_l5", "skeleton-1"], &[(5, 5), (9, 5)], 3);
+    f.web_events = Some(Vec::new());
+    f.do_spell(0, &cast(SpellId::HuntersMark, 1, vec![1], None));
+    let told = f.web_events.unwrap().iter().any(|e| matches!(e, WebEv::StatusEffectApplied { tgt: 1, message, .. }
+        if message.contains("Immunity to poison, Exhaustion, Poisoned; Vulnerability to bludgeoning")));
+    assert!(told);
 }

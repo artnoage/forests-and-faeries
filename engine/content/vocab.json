@@ -498,7 +498,8 @@
       "hunters_mark": 65,
       "ensnaring_strike": 66,
       "spike_growth": 67,
-      "silence": 68
+      "silence": 68,
+      "pass_without_trace": 69
     },
     "characters": {
       "guy": 0,

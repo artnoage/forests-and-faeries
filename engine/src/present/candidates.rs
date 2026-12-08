@@ -271,6 +271,7 @@ impl WebArena {
                         if f.units[actor].conscious() && !f.active_effects(actor, EffKey::EscapableRestraint).is_empty() {
                             non_spell.push(Act::BreakFree { target: actor });
                         }
+                        f.r37_free_ally_candidates(actor, &mut non_spell);
                     }
                 }
                 if unit.t.second_wind_uses > 0
@@ -476,6 +477,17 @@ impl WebArena {
                         Vec::new(), Vec::new(), Some(*destination), "", None, None,
                         "None".into(), "None".into(), "None".into(), "None".into(), "None".into(),
                     ),
+                    Act::HexTransfer { target } | Act::MoveHuntersMark { target } => (
+                        vec![*target], vec![f.units[*target].id.clone()], None, "", None, None,
+                        "None".into(), "None".into(), "None".into(), "None".into(), "None".into(),
+                    ),
+                    Act::HordeBreakerAttack { atk, target } => {
+                        let def = &f.units[actor].t.attacks[*atk];
+                        (
+                            vec![*target], vec![f.units[*target].id.clone()], None, def.name, None, None,
+                            "None".into(), "None".into(), "None".into(), py_bool_opt_str(Some(def.thrown)), "None".into(),
+                        )
+                    }
                     Act::MartialArtsUnarmed { target } | Act::FlurryOfBlows { target } => (
                         vec![*target], vec![f.units[*target].id.clone()], None, "unarmed_attack", None, None,
                         "None".into(), "None".into(), "None".into(), "None".into(), "None".into(),
@@ -548,7 +560,7 @@ impl WebArena {
                             Some(c.spell),
                             c.at_level.to_string(),
                             mm,
-                            "None".into(),
+                            c.hex_ability.map_or_else(|| "None".into(), |ab| ab.short().into()),
                             "None".into(),
                             "None".into(),
                         )
@@ -814,6 +826,10 @@ impl WebArena {
                         "None".into(),
                         "None".into(),
                     ),
+                    Act::BreakFree { target } if *target != actor => (
+                        vec![*target], vec![f.units[*target].id.clone()], None, "", None, None,
+                        "None".into(), "None".into(), "None".into(), "None".into(), "None".into(),
+                    ),
                     Act::BreakFree { .. } => (
                         Vec::new(),
                         Vec::new(),
@@ -1005,6 +1021,13 @@ impl WebArena {
                 };
             }
             Act::Hide => label = "Hide (Action)".into(),
+            Act::HexTransfer { .. } => label = "Move Hex".into(),
+            Act::MoveHuntersMark { .. } => label = "Move Hunter's Mark".into(),
+            Act::HordeBreakerAttack { .. } => label = format!("Horde Breaker: {}", present_text::title_words(weapon)),
+            Act::BreakFree { target } if *target != actor => label = "Free an Ally".into(),
+            Act::Spell(c) if c.hex_ability.is_some() => {
+                label = format!("Hex ({})", c.hex_ability.map_or("", |ab| ab.label()));
+            }
             Act::Spell(c) if self.replay_version >= 40 && c.spell == SpellId::Command => {
                 if let Some(word) = c.cmd {
                     label = format!("Command ({})", present_text::title_words(word.key()));
@@ -1221,7 +1244,7 @@ impl WebArena {
                     "attack".to_string()
                 }
             }
-            "convert_spell_slot" | "font_of_inspiration" | "reckless_attack" | "cleave" => "free".to_string(),
+            "convert_spell_slot" | "font_of_inspiration" | "reckless_attack" | "cleave" | "horde_breaker_attack" => "free".to_string(),
             _ => {
                 let template = &f.units[actor].t;
                 let npc_bonus = match &cand.act {
@@ -1249,7 +1272,7 @@ impl WebArena {
                         if template.caster.as_ref().is_some_and(|t| f.rule_version >= 37 && t.at_will.contains(&c.spell)) {
                             text.push_str(" · no spell slot");
                         } else {
-                            text.push_str(&format!(" + {} free cast", self.free_cast_source(c.spell)));
+                            text.push_str(&format!(" + {} free cast", self.free_cast_source(actor, c.spell)));
                         }
                     } else if c.at_level > 0 {
                         text.push_str(&format!(" + level {} slot", c.at_level));

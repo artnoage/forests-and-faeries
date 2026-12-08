@@ -323,7 +323,7 @@ pub(crate) fn unit_sheet_for_replay(content: &str, pc: bool, hp: i32, ac: i32, r
             } else if replay_version >= 40 && f.id == "channel_divinity" && paladin {
                 PALADIN_CHANNEL_DIVINITY.to_string()
             } else if replay_version >= 40 && f.id == "elven_lineage" && ranger {
-                "Wood Elf lineage: 35 ft Speed, the Druidcraft cantrip, and Longstrider from level 3.".to_string()
+                "Wood Elf lineage: 35 ft Speed, the Druidcraft cantrip, Longstrider from level 3 and Pass without Trace from level 5, each with one free cast per Long Rest.".to_string()
             } else {
                 let s = match f.id.as_str() {
                     "remarkable_athlete" => "Advantage on initiative and Athletics. A critical hit permits half-speed movement without opportunity attacks.",
@@ -957,6 +957,7 @@ fn spell_summary_for_replay(key: &str, replay_version: u8) -> &'static str {
             "hold_person" => "Level 2, concentration. A visible Humanoid within 60 ft makes a WIS save to avoid paralysis and can save again at the end of each turn.",
             "ice_knife" => "Level 1. Ranged spell attack within 60 ft for piercing damage. Hit or miss, the target and creatures within 5 ft make DEX saves to avoid the cold burst.",
             "longstrider" => "Level 1. Touch a creature to add 10 ft to its Speed for an hour.",
+            "pass_without_trace" => "Level 2, concentration. You and your allies within 30 ft when you cast it have +10 to Stealth checks while within 30 ft of you.",
             "misty_step" => "Level 2, bonus action. Teleport to a visible vacant space up to 30 ft away.",
             "produce_flame" => "Cantrip, bonus action. Conjure a hand flame. A later Magic action can hurl fire at a target within 60 ft.",
             "protection_from_poison" => "Level 2. Touch ends Poisoned and grants poison resistance plus Advantage on saves against that condition.",
@@ -967,15 +968,15 @@ fn spell_summary_for_replay(key: &str, replay_version: u8) -> &'static str {
             "divine_smite" => "Level 1, bonus action right after you hit with a Melee weapon or Unarmed Strike. +2d8 radiant damage (+1d8 against Fiends and Undead), and +1d8 per slot level above 1.",
             "searing_smite" => "Level 1, bonus action right after you hit with a Melee weapon or Unarmed Strike. +1d6 fire damage, and 1d6 more at the start of each of the target's turns until it makes a CON save.",
             "shining_smite" => "Level 2, concentration, bonus action right after you hit with a Melee weapon or Unarmed Strike. +2d6 radiant damage. The target glows: attacks against it have Advantage, and being Invisible does not help it.",
-            "ensnaring_strike" => "Level 1, concentration, bonus action right after you hit with a weapon. STR save or Restrained by vines, with 1d6 piercing damage at the start of each of its turns. An action and a STR (Athletics) check can end it.",
+            "ensnaring_strike" => "Level 1, concentration, bonus action right after you hit with a weapon. STR save or Restrained by vines, with 1d6 piercing damage at the start of each of its turns. It or a creature within reach can take an action and make a STR (Athletics) check to end it.",
             "eldritch_blast" => "Cantrip. Ranged spell attack within 120 ft for 1d10 force damage. From level 5 you fire two beams, at one target or two.",
             "false_life" => "Level 1. Gain 2d4 + 4 Temporary HP, and 5 more per slot level above 1.",
             "find_steed" => "Level 2. Summon a Celestial, Fey or Fiend steed within 30 ft. It acts on your Initiative, and you can ride it.",
             "hellish_rebuke" => "Level 1, reaction when a creature you can see within 60 ft damages you. DEX save: 2d10 fire damage, or half on a success. +1d10 per slot level above 1.",
             "heroism" => "Level 1, concentration. A willing creature you touch can't be Frightened and gains Temporary HP equal to your spellcasting modifier at the start of each of its turns.",
             "hex" => "Level 1, concentration, bonus action. Curse a creature within 90 ft: your attack hits deal it an extra 1d6 necrotic damage, and it has Disadvantage on checks with one ability. If it drops to 0 HP, you can move the curse.",
-            "hunters_mark" => "Level 1, concentration, bonus action. Mark a creature within 90 ft: your attack hits deal it an extra 1d6 force damage. If it drops to 0 HP, you can move the mark.",
-            "silence" => "Level 2, concentration. No sound in a 20-ft-radius sphere within 120 ft. Creatures inside are Deafened, immune to thunder damage, and can't cast spells with a Verbal component.",
+            "hunters_mark" => "Level 1, concentration, bonus action. Mark a creature within 90 ft: your attack hits deal it an extra 1d6 force damage, and you have Advantage on checks to find it. If it drops to 0 HP, you can move the mark.",
+            "silence" => "Level 2, concentration. No sound in a 20-ft-radius sphere within 120 ft. Nobody inside can cast spells with a Verbal component, and creatures entirely inside are Deafened and immune to thunder damage.",
             "spike_growth" => "Level 2, concentration. Spikes in a 20-ft radius within 150 ft: Difficult Terrain that deals 2d4 piercing damage for every 5 ft moved in it.",
             _ => spell_short_summary(key),
         };

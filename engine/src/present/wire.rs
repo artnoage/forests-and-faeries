@@ -156,12 +156,13 @@ impl WebArena {
     }
 
     /// The feature that lets a hero cast `spell` without a slot.
-    pub(super) fn free_cast_source(&self, spell: SpellId) -> &'static str {
+    pub(super) fn free_cast_source(&self, u: usize, spell: SpellId) -> &'static str {
         let rule37 = self.fight.as_ref().is_some_and(|f| f.rule_version >= 37);
         match spell {
             SpellId::DivineSmite if rule37 => "Paladin’s Smite",
             SpellId::FindSteed if rule37 => "Faithful Steed",
             SpellId::HuntersMark if rule37 => "Favored Enemy",
+            SpellId::Longstrider | SpellId::PassWithoutTrace if rule37 && self.fight.as_ref().unwrap().units[u].t.elf => "Elven Lineage",
             SpellId::RayOfSickness if self.replay_version >= 40 => "Abyssal Legacy",
             _ => "Magic Initiate",
         }
@@ -178,7 +179,7 @@ impl WebArena {
             if self.replay_version >= 19 {
                 for &spell in &c.free_casts {
                     let text = spell.key().replace('_', " ");
-                    let src_label = self.free_cast_source(spell);
+                    let src_label = self.free_cast_source(u, spell);
                     let (left, max) = if f.rule_version >= 37 {
                         let uses = c.free_casts.iter().position(|&s| s == spell).and_then(|i| c.free_cast_uses.get(i));
                         (unit.free_casts.iter().filter(|&&s| s == spell).count(), uses.map_or(1, |&n| n.max(1)))

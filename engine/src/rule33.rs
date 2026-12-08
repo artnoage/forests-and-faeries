@@ -513,7 +513,8 @@ impl Fight {
             .t
             .nimble_escape
             .or(self.units[u].t.shadow_stealth)
-            .unwrap_or(self.units[u].t.stealth_mod);
+            .unwrap_or(self.units[u].t.stealth_mod)
+            + self.r37_stealth_bonus(u);
         let gt = self.gt();
         let poisoned = self.units[u].poisoned() || self.r36_hex_disadvantage_on_check(u, Ability::Dex);
         let feared = self.units[u].frightened_by.iter().any(|&(f, until, _)| gt < until && !self.units[f].dead() && self.can_see(u, f))

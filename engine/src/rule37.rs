@@ -152,6 +152,25 @@ impl Fight {
         })
     }
 
+    /// "The target or a creature within reach of it can take an action to make a Strength
+    /// (Athletics) check" (Ensnaring Strike, SRD 5.2.1 p. 128). Entangle only lets the creature
+    /// itself try (p. 128).
+    pub(crate) fn r37_can_free(&self, u: usize, t: usize) -> bool {
+        self.rule_version >= 37
+            && u != t
+            && self.allies(u, t)
+            && !self.units[t].dead()
+            && self.units[u].action > 0
+            && self.units[u].conscious()
+            && self.feet(u, t) <= 5
+            && self.active_effects(t, EffKey::EscapableRestraint).first()
+                .is_some_and(|&obj| matches!(self.objs[obj as usize].kind, ObjKind::EnsnaringStrike { .. }))
+    }
+
+    pub(crate) fn r37_free_ally_candidates(&self, u: usize, out: &mut Vec<Act>) {
+        out.extend((0..self.units.len()).filter(|&t| self.r37_can_free(u, t)).map(|target| Act::BreakFree { target }));
+    }
+
     /// Push all legal `Act::MoveHuntersMark { target }` candidates for `u`.
     pub(crate) fn r37_push_move_hm_candidates(&self, u: usize, out: &mut Vec<Act>) {
         if !self.r37_can_move_hm(u) {
@@ -188,6 +207,7 @@ impl Fight {
                 tgt: target,
                 message: msg,
             });
+            self.r37_tell_hunters_lore(u, target);
         }
     }
 
@@ -230,6 +250,7 @@ impl Fight {
                 tgt: target,
                 message: msg,
             });
+            self.r37_tell_hunters_lore(u, target);
         }
     }
 
@@ -292,6 +313,37 @@ impl Fight {
         }
     }
 
+    /// Cast Pass without Trace (SRD 5.2.1 p. 151): Action, Concentration up to 1 hour. The caster
+    /// chooses everyone on its side within 30 feet when casting (Natural20 issue #24).
+    pub(crate) fn r37_cast_pass_without_trace(&mut self, u: usize) {
+        let members: Vec<usize> = (0..self.units.len())
+            .filter(|&t| t == u || (self.allies(u, t) && !self.units[t].dead() && self.feet(u, t) <= 30))
+            .collect();
+        self.r36_replace_concentration(u);
+        let obj = self.new_obj(SpellId::PassWithoutTrace, ObjKind::Spell, u, members.clone(), true);
+        self.concentration_on(u, obj);
+        for &t in &members {
+            self.add_casted(u, t, obj, Some(3600));
+            self.register_effect(t, EffKey::PassWithoutTrace, obj, Some(3600));
+        }
+        if self.web_events.is_some() {
+            for tgt in members {
+                let message = "moves without a trace (+10 to Stealth within 30 ft of {src})".to_string();
+                self.emit_web(crate::web_events::WebEv::StatusEffectApplied { src: u, tgt, message });
+            }
+        }
+    }
+
+    /// Bonus to Dexterity (Stealth) checks from Pass without Trace, "while in the aura" (p. 151).
+    /// Two castings don't add up (p. 106).
+    pub(crate) fn r37_stealth_bonus(&self, u: usize) -> i32 {
+        let covered = self.active_effects(u, EffKey::PassWithoutTrace).into_iter().any(|obj| {
+            let caster = self.objs[obj as usize].source;
+            caster == u || self.feet(caster, u) <= 30
+        });
+        if covered { 10 } else { 0 }
+    }
+
     /// True if `p` is inside an active Spike Growth difficult-terrain zone.
     pub fn r37_is_spike_growth_square(&self, p: Pos) -> bool {
         if self.rule_version < 37 {
@@ -337,6 +389,13 @@ impl Fight {
             }
         }
         false
+    }
+
+    /// "Entirely inside": Immunity to Thunder damage and Deafened (SRD 5.2.1 p. 162).
+    pub(crate) fn r37_entirely_in_silence(&self, u: usize) -> bool {
+        let (x, y) = self.units[u].pos;
+        let sz = i32::from(self.units[u].t.token_size.max(1));
+        self.r37_in_silence(u) && (0..sz).all(|dx| (0..sz).all(|dy| self.r37_pos_in_silence((x + dx, y + dy))))
     }
 
     /// Register `EffKey::ImmunityOverride` (SilenceWard) on every creature currently inside Silence `obj_id`.
@@ -873,6 +932,27 @@ impl Fight {
             && self.units[hunter].t.ranger_level >= 3
             && self.units[hunter].t.hunters_lore
             && self.r37_hm_active_on(hunter, target)
+    }
+
+    /// Tell the player what Hunter's Lore reveals about a new quarry.
+    fn r37_tell_hunters_lore(&mut self, hunter: usize, target: usize) {
+        if !self.r37_hunters_lore_known(hunter, target) {
+            return;
+        }
+        let t = &self.units[target].t;
+        let damage = |mask: u32| Dmg::ALL.iter().filter(|d| mask & u32::from(d.bit()) != 0).map(|d| d.name()).collect::<Vec<_>>();
+        let mut immune = damage(u32::from(t.immune));
+        immune.extend([
+            (t.immune_charmed, "Charmed"), (t.immune_exhaustion, "Exhaustion"), (t.immune_frightened, "Frightened"),
+            (t.immune_grappled, "Grappled"), (t.immune_incapacitated, "Incapacitated"), (t.immune_paralyzed, "Paralyzed"),
+            (t.immune_poisoned, "Poisoned"), (t.immune_prone, "Prone"), (t.immune_restrained, "Restrained"),
+            (t.immune_unconscious, "Unconscious"),
+        ].into_iter().filter(|c| c.0).map(|c| c.1));
+        let parts: Vec<String> = [("Immunity to", immune), ("Resistance to", damage(u32::from(t.resist))), ("Vulnerability to", damage(u32::from(t.vulnerable)))]
+            .into_iter().filter(|(_, list)| !list.is_empty()).map(|(what, list)| format!("{what} {}", list.join(", "))).collect();
+        let known = if parts.is_empty() { "no Immunities, Resistances or Vulnerabilities".into() } else { parts.join("; ") };
+        let message = format!("has {known} ({{src}}'s Hunter's Lore)");
+        self.emit_web(crate::web_events::WebEv::StatusEffectApplied { src: hunter, tgt: target, message });
     }
 }
 

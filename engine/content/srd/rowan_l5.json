@@ -6,7 +6,7 @@
   "licence": "CC-BY-4.0",
   "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
   "provenance": {
-    "natural20_commit": "ab0d6f7c16a8d55d459f616dd6857c5fc1108caa",
+    "natural20_commit": "ae099eb27f73b202863ea1edd3ab9ac0e60d2acd",
     "exporter": "SRD 5.2.1 pp. 57-61, 83, 86; Rule 37 Ranger build",
     "files": {}
   },
@@ -273,7 +273,8 @@
       "cure_wounds",
       "longstrider",
       "spike_growth",
-      "silence"
+      "silence",
+      "pass_without_trace"
     ],
     "reaction_spells": [
       "ensnaring_strike"
@@ -337,6 +338,13 @@
         "level": 1,
         "casting_time": "1:bonus_action",
         "concentration": true
+      },
+      {
+        "id": "pass_without_trace",
+        "name": "Pass without Trace",
+        "level": 2,
+        "casting_time": "1:action",
+        "concentration": true
       }
     ],
     "free_casts": [
@@ -344,6 +352,16 @@
         "spell": "hunters_mark",
         "pool": "favored_enemy",
         "uses": 3
+      },
+      {
+        "spell": "longstrider",
+        "pool": "elven_lineage",
+        "uses": 1
+      },
+      {
+        "spell": "pass_without_trace",
+        "pool": "elven_lineage_5",
+        "uses": 1
       }
     ],
     "self_only": [],

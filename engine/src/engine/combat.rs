@@ -1617,6 +1617,7 @@ impl Fight {
                 .nimble_escape
                 .or(self.units[u].t.shadow_stealth)
                 .unwrap_or(self.units[u].t.stealth_mod)
+                + self.r37_stealth_bonus(u)
         } else {
             self.units[u].t.nimble_escape.or(self.units[u].t.shadow_stealth).unwrap_or(0)
         };
@@ -1864,7 +1865,7 @@ impl Fight {
 
     pub(crate) fn damage_immune(&self, u: usize, dt: Dmg) -> bool {
         (self.units[u].t.immune & dt.bit() != 0)
-            || (self.rule_version >= 37 && dt == Dmg::Thunder && self.r37_in_silence(u))
+            || (self.rule_version >= 37 && dt == Dmg::Thunder && self.r37_entirely_in_silence(u))
     }
 
     pub(crate) fn damage_vulnerable(&self, u: usize, dt: Dmg) -> bool {

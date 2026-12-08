@@ -579,10 +579,11 @@ pub enum SpellId {
     EnsnaringStrike,
     SpikeGrowth,
     Silence,
+    PassWithoutTrace,
 }
 
 impl SpellId {
-    pub const ALL: [SpellId; 70] = {
+    pub const ALL: [SpellId; 71] = {
         use SpellId::*;
         [
             SacredFlame, GuidingBolt, SpiritualWeapon, Bless, ShieldOfFaith, CureWounds, HealingWord, Aid, Command,
@@ -595,7 +596,7 @@ impl SpellId {
             CallLightning, MistyStep, ShockingGrasp, Sleep, FogCloud, DivineFavor, Heroism,
             DivineSmite, SearingSmite, ShiningSmite, MagicWeapon, FindSteed,
             EldritchBlast, Hex, HellishRebuke, FalseLife,
-            HuntersMark, EnsnaringStrike, SpikeGrowth, Silence,
+            HuntersMark, EnsnaringStrike, SpikeGrowth, Silence, PassWithoutTrace,
         ]
     };
 
@@ -1610,6 +1611,7 @@ fn static_pc_pool_name(pool: &str) -> Option<&'static str> {
         "magic_initiate_druid" => "magic_initiate_druid",
         "fiendish_legacy" => "fiendish_legacy",
         "elven_lineage" => "elven_lineage",
+        "elven_lineage_5" => "elven_lineage_5",
         "paladins_smite" => "paladins_smite",
         "faithful_steed" => "faithful_steed",
         "favored_enemy" => "favored_enemy",

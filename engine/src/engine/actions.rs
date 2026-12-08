@@ -1451,7 +1451,7 @@ impl Fight {
         u.action = (u.action - 1).max(0);
     }
 
-    /// `BreakFreeAction`: STR Athletics vs Entangle escape DC (self-only).
+    /// `BreakFreeAction`: STR Athletics vs the escape DC, for itself or (Ensnaring Strike) an ally in reach.
     pub(super) fn do_break_free(&mut self, src: usize, tgt: usize) {
         let restraint = self.active_effects(tgt, EffKey::EscapableRestraint).into_iter().next();
         let Some(obj) = restraint else { return };
@@ -1488,6 +1488,7 @@ impl Fight {
         if let Some(ev) = &mut self.web_events {
             ev.push(crate::web_events::WebEv::BreakFree {
                 src,
+                tgt,
                 src_pos,
                 roll_fmt,
                 dc,

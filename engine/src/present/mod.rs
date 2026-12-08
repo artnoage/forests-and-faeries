@@ -341,4 +341,6 @@ mod wire;
 #[cfg(test)]
 mod paladin_monk_tests;
 #[cfg(test)]
+mod warlock_ranger_tests;
+#[cfg(test)]
 mod tests;

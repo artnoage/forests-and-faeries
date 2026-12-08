@@ -394,6 +394,10 @@
     if (action?.spell === 'magic_weapon') {
       return { base: 'Magic Weapon', noun: 'Weapon', value: label.replace(/^Magic Weapon · /, '') };
     }
+    if (action?.spell === 'hex') {
+      m = label.match(/^Hex \(([A-Z]{3})\)$/);
+      if (m) return { base: 'Hex', noun: 'Ability', value: m[1] };
+    }
     m = label.match(/^Font of Magic: (.+)$/);
     if (m) return { base: 'Font of Magic', noun: 'Exchange', value: m[1] };
     if (action?.kind === 'ready') return { base: 'Ready', noun: 'Trigger', value: label.replace(/^Ready:\s*/i, '') || label };
@@ -1465,7 +1469,10 @@
     ready: 'Action: hold an attack, move, or spell (requires Concentration for a Readied spell) to release as a Reaction when your chosen trigger occurs before your next turn.',
     first_aid: 'Action: make a DC 10 Wisdom (Medicine) check on an adjacent Unconscious ally at 0 HP. On a success, the ally becomes Stable and no longer makes Death Saving Throws.',
     escape_grapple: 'Action: make a Strength (Athletics) or Dexterity (Acrobatics) check (using your higher modifier) against the grappler’s escape DC to end the Grappled condition.',
-    break_free: 'Action: make a Strength (Athletics) check against the restraint’s escape DC to end the Restrained condition on yourself.',
+    break_free: 'Action: make a Strength (Athletics) check against the restraint’s escape DC to end the Restrained condition on yourself, or on an ally within 5 ft caught by Ensnaring Strike.',
+    hex_transfer: 'Bonus Action: your Hex target dropped to 0 HP, so curse a new creature you can see within 90 ft. No spell slot needed.',
+    move_hunters_mark: 'Bonus Action: your quarry dropped to 0 HP, so mark a new creature you can see within 90 ft. No spell slot needed.',
+    horde_breaker_attack: 'Once per turn, no action: one more attack with the same weapon against a different creature within 5 ft of the first target that you haven’t attacked this turn.',
     bardic_inspiration: 'Bonus Action (60 ft, 1 hour): grant an ally a 1d6 Bardic Inspiration die. Auto-triggers when the ally misses an attack or fails a saving throw by 1–6.',
   };
   const UNARMED_INFO = 'Unarmed Strike: a melee attack roll with Strength plus your Proficiency Bonus; on a hit, Bludgeoning damage equal to 1 + your Strength modifier.';
@@ -1810,8 +1817,7 @@
         const firstAct = g.actions[0];
         const rawCost = g.kind === 'move' ? 'Move' : (firstAct?.cost?.replace(/ \+ sorcery points$/, '') || 'Action');
         const baseShortCost = rawCost
-          .replace('Magic Initiate free cast', 'Free cast')
-          .replace('Abyssal Legacy free cast', 'Free cast')
+          .replace(/(Magic Initiate|Abyssal Legacy|Favored Enemy|Elven Lineage) free cast/, 'Free cast')
           .replace('bonus action · Bardic Inspiration', 'Bonus · BI')
           .replace('level ', 'Lv')
           .replace('bonus action', 'Bonus')

@@ -277,6 +277,7 @@ pub enum WebEv {
     },
     BreakFree {
         src: usize,
+        tgt: usize,
         src_pos: Pos,
         roll_fmt: String,
         dc: i32,

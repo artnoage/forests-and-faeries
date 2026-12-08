@@ -1,5 +1,5 @@
 //! Live Rule-37 golden Oracle fixtures (`fixtures/r37/`):
-//! pinned to `NATURAL20_COMMIT` (`ab0d6f7c`) and replayed with zero divergences.
+//! pinned to `NATURAL20_COMMIT` and replayed with zero divergences.
 
 use std::path::Path;
 

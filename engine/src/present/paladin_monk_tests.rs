@@ -6,7 +6,7 @@ use super::*;
 use crate::engine::St;
 
 /// A started web fight on open floor with `hero` (first in the order) to move.
-fn web(hero: &str, at: Pos, monsters: &[(&str, &str, Pos)], seed: u64) -> (WebArena, usize) {
+pub(super) fn web(hero: &str, at: Pos, monsters: &[(&str, &str, Pos)], seed: u64) -> (WebArena, usize) {
     let mut placements = vec![Placement { id: hero.into(), x: at.0, y: at.1 }];
     placements.extend(monsters.iter().map(|m| Placement { id: m.0.into(), x: m.2 .0, y: m.2 .1 }));
     let level = LevelInput {

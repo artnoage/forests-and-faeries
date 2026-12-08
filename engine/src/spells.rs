@@ -229,6 +229,7 @@ impl SpellId {
             FalseLife => "false_life",
             HuntersMark => "hunters_mark",
             EnsnaringStrike => "ensnaring_strike",
+            PassWithoutTrace => "pass_without_trace",
             SpikeGrowth => "spike_growth",
             Silence => "silence",
         }
@@ -286,6 +287,7 @@ impl SpellId {
             FalseLife => "False Life",
             HuntersMark => "Hunter's Mark",
             EnsnaringStrike => "Ensnaring Strike",
+            PassWithoutTrace => "Pass without Trace",
             SpikeGrowth => "Spike Growth",
             Silence => "Silence",
             _ => self.key(),
@@ -300,7 +302,7 @@ impl SpellId {
                 | EldritchBlast => 0,
             SpiritualWeapon | Aid | LesserRestoration | Shatter | ScorchingRay | DragonsBreath
                 | Blur | Invisibility | SeeInvisibility | Barkskin | HoldPerson | ProtectionFromPoison | MistyStep | ShiningSmite | MagicWeapon | FindSteed
-                | SpikeGrowth | Silence => 2,
+                | SpikeGrowth | Silence | PassWithoutTrace => 2,
             Fireball | LightningBolt | MassHealingWord | Revivify | HypnoticPattern | BeaconOfHope
                 | ProtectionFromEnergy | CallLightning => 3,
             CharmMonster => 4,
@@ -326,7 +328,7 @@ impl SpellId {
             SpiritualWeapon | Bless | ShieldOfFaith | ProtectionFromEvilAndGood | DragonsBreath
                 | Blur | Invisibility | Entangle | FaerieFire | HypnoticPattern | BeaconOfHope
                 | ProtectionFromEnergy | HoldPerson | CallLightning | Sleep | FogCloud | Heroism | ShiningSmite
-                | Hex | HuntersMark | EnsnaringStrike | SpikeGrowth | Silence
+                | Hex | HuntersMark | EnsnaringStrike | SpikeGrowth | Silence | PassWithoutTrace
         )
     }
 
@@ -348,7 +350,7 @@ impl SpellId {
                 | SpareTheDying | LesserRestoration | DragonsBreath | Blur | Shield | MageArmor
                 | Invisibility | SeeInvisibility | MassHealingWord | Revivify | BeaconOfHope
                 | ProtectionFromEnergy | DivineFavor | Heroism | MagicWeapon | FindSteed | FalseLife
-                | Silence
+                | Silence | PassWithoutTrace
         )
     }
 
@@ -935,7 +937,7 @@ impl Fight {
             || spell.is_post_hit_smite()
             || (self.rule_version < 37 && matches!(spell, SpellId::DivineFavor | SpellId::Heroism | SpellId::MagicWeapon | SpellId::FindSteed))
             || (self.rule_version < 37 && matches!(spell, SpellId::EldritchBlast | SpellId::Hex | SpellId::FalseLife))
-            || (self.rule_version < 37 && matches!(spell, SpellId::HuntersMark | SpellId::SpikeGrowth | SpellId::Silence))
+            || (self.rule_version < 37 && matches!(spell, SpellId::HuntersMark | SpellId::SpikeGrowth | SpellId::Silence | SpellId::PassWithoutTrace))
         {
             return false;
         }
@@ -1150,7 +1152,7 @@ impl Fight {
         // the built targets: (targets, tuple target, point, damage type)
         let mut builds: Vec<(Vec<usize>, bool, Option<Pos>, Option<Dmg>)> = Vec::new();
         let (range, types, num, min) = self.spell_param(u, spell, at_level);
-        if spell == SpellId::DivineFavor || spell == SpellId::FalseLife {
+        if matches!(spell, SpellId::DivineFavor | SpellId::FalseLife | SpellId::PassWithoutTrace) {
             builds.push((vec![u], false, None, None));
         } else if self.rule_version >= 37 && matches!(spell, SpellId::SpikeGrowth | SpellId::Silence) {
             let max_range = if spell == SpellId::SpikeGrowth { 150 } else { 120 };
@@ -1547,7 +1549,7 @@ impl Fight {
                 let dice = 2 + (c.at_level - 1).max(0);
                 (1.0 - p_save) * crate::dice::expected(dice, 10, 0)
             }
-            Hex | FalseLife | HuntersMark | EnsnaringStrike | SpikeGrowth | Silence => 0.0,
+            Hex | FalseLife | HuntersMark | EnsnaringStrike | SpikeGrowth | Silence | PassWithoutTrace => 0.0,
             DivineFavor => {
                 let opponents = (0..self.units.len()).any(|t| self.opposing(u, t) && self.units[t].conscious());
                 if !opponents || self.has_effect(u, EffKey::DivineFavor) { POINTLESS } else { 2.5 }
@@ -2638,7 +2640,7 @@ impl Fight {
             self.do_rule29_spell(u, c);
             return;
         }
-        if self.rule_version >= 37 && matches!(c.spell, EldritchBlast | Hex | FalseLife | HuntersMark | SpikeGrowth | Silence) {
+        if self.rule_version >= 37 && matches!(c.spell, EldritchBlast | Hex | FalseLife | HuntersMark | SpikeGrowth | Silence | PassWithoutTrace) {
             self.consume_spell(u, c);
             self.resolve_trigger(u, HookEv::SpellCast);
         }
@@ -2651,11 +2653,12 @@ impl Fight {
             }
             return;
         }
-        if self.rule_version >= 37 && matches!(c.spell, HuntersMark | SpikeGrowth | Silence) {
+        if self.rule_version >= 37 && matches!(c.spell, HuntersMark | SpikeGrowth | Silence | PassWithoutTrace) {
             match c.spell {
                 HuntersMark => self.r37_cast_hunters_mark(u, c),
                 SpikeGrowth => self.r37_cast_spike_growth(u, c),
                 Silence => self.r37_cast_silence(u, c),
+                PassWithoutTrace => self.r37_cast_pass_without_trace(u),
                 _ => unreachable!(),
             }
             return;

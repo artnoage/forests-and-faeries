@@ -163,7 +163,7 @@ impl Fight {
     /// `combat_comms.can_hear(listener)`.
     pub(crate) fn can_hear(&self, u: usize) -> bool {
         let unit = &self.units[u];
-        !unit.dead() && !unit.unconscious() && !unit.has(St::Deafened)
+        !unit.dead() && !unit.unconscious() && !unit.has(St::Deafened) && !self.r37_entirely_in_silence(u)
     }
 
     // ------------------------------------------------------------------

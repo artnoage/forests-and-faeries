@@ -99,6 +99,12 @@ def test_builder_warlock_armor_and_one_with_shadows_invocations():
     assert 'invisibility' in sc['spells']
     assert any(fc['spell'] == 'mage_armor' and fc.get('at_will') for fc in sc['free_casts'])
     assert any(fc['spell'] == 'invisibility' and fc.get('at_will') for fc in sc['free_casts'])
+    assert 'invisibility' in sc['self_only']
+
+    # A prepared Invisibility can still be cast on an ally with a slot (SRD 5.2.1 p. 143).
+    recipe['class_prepared'] = ['invisibility'] + recipe['class_prepared'][:-1]
+    sc = builder.validate_and_derive(recipe, validate_rust=True)['content_doc']['spellcasting']
+    assert 'invisibility' not in sc['self_only']
 
 
 @pytest.mark.parametrize('level,invocations,message', [
