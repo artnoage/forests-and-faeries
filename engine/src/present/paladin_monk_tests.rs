@@ -295,3 +295,37 @@ fn stunned_player_may_move_but_not_act() {
         assert_eq!(f.units[ogre].reaction == 1, may_move, "a turn taken gives the Reaction back");
     }
 }
+
+#[test]
+fn steed_divine_sense_and_death_saves_are_logged() {
+    let (mut game, sera) = web("sera_l5", (3, 4), &[("zombie-1", "zombie", (9, 4))], 5);
+    let sense = offered(&game, sera, "divine_sense").remove(0);
+    game.perform(&sense).unwrap();
+    assert!(log_has(&game, "senses an undead at [9, 4] within 60 ft"));
+
+    let f = game.fight.as_mut().unwrap();
+    f.do_find_steed(sera, crate::steed::SteedType::Celestial, (4, 4), 2, true);
+    f.units[sera].movement = 30;
+    f.units[sera].hp = 10;
+    let steed = f.units.len() - 1;
+    f.take_web_events();
+    for (what, line) in [("mount", "mounts "), ("steed_dash", "takes the Dash action (+60 ft)"), ("steed_heal", "'s Healing Touch (d8("),
+        ("dismount", "dismounts to [")]
+    {
+        game.cache_revision = None;
+        game.build_candidates();
+        let f = game.fight.as_ref().unwrap();
+        let mut ids = offered(&game, sera, what);
+        ids.retain(|id| f.describe(sera, &game.candidates[id].act).starts_with(what));
+        assert!(!ids.is_empty(), "{what}: {:?}", game.candidates.values().map(|c| f.describe(sera, &c.act)).collect::<Vec<_>>());
+        game.perform(&ids[0]).unwrap();
+        assert!(log_has(&game, line), "{what}");
+    }
+    assert!(game.fight.as_ref().unwrap().units[steed].conscious());
+
+    let unit = &mut game.fight.as_mut().unwrap().units[sera];
+    (unit.hp, unit.death_saves, unit.death_fails) = (0, 2, 1);
+    game.log_death_save(sera, crate::web_events::DeathSave::Roll {
+        passed: true, description: "d20(17) = 17".into(), stabilized: false, regained_hp: false }, 1);
+    assert!(log_has(&game, "(2 of 3 successes, 1 of 3 failures)"));
+}

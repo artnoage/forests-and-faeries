@@ -1265,4 +1265,30 @@ mod tests {
         f.r35_push_away(0, 1, 3);
         assert_eq!(f.units[1].pos, (4, 4));
     }
+
+    #[test]
+    fn a_held_non_monk_weapon_stops_the_bonus_strikes() {
+        let mut f = monk_fight(&["....."; 4], (2, 1), 5);
+        let pool = ContentPool::global();
+        let mut tmpl = (*f.units[0].t).clone();
+        tmpl.attacks = pool.template(pool.tid("guy").unwrap()).attacks.clone(); // with the greatsword
+        f.units[0].t = TemplateRef::from_arc(Arc::new(tmpl));
+        for (gear_off, allowed) in [(0, false), (!0, true)] {
+            f.units[0].gear_off = gear_off;
+            let mut acts = Vec::new();
+            f.r35_monk_candidates(0, &mut acts);
+            assert_eq!(acts.contains(&Act::MartialArtsUnarmed { target: 1 }), allowed);
+        }
+    }
+
+    #[test]
+    fn sanctuary_does_not_cost_the_monk_his_action() {
+        let mut f = monk_fight(&["....."; 4], (2, 1), 5);
+        let ward = crate::effects::ObjKind::Sanctuary { target: 1, dc: 40 };
+        let obj = f.new_obj(crate::content::SpellId::Sanctuary, ward, 1, Vec::new(), true);
+        f.register_effect(1, crate::effects::EffKey::TargetingWard, obj, Some(60));
+        let hp = f.units[1].hp;
+        f.execute_action(0, &Act::MartialArtsUnarmed { target: 1 });
+        assert_eq!((f.units[1].hp, f.units[0].action, f.units[0].bonus), (hp, 1, 0));
+    }
 }

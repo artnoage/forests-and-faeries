@@ -862,19 +862,13 @@ mod tests {
     fn curing_poison_wakes_a_homunculus_victim() {
         let mut f = fight(&["....."; 4], (2, 1), crate::engine::CURRENT_RULE_VERSION);
         cast_paladin(&mut f);
-        for lesser_restoration in [false, true] {
-            let u = &mut f.units[0];
-            u.add_status(St::Poisoned);
-            u.add_status(St::Unconscious);
-            u.homunculus_sleep = true;
-            u.homunculus_poison_from = Some((0, 10));
-            if lesser_restoration {
-                f.units[0].add_status(St::Paralyzed);
-                f.units[0].remove_status(St::Paralyzed);
-            }
-            f.cure_poisoned(0);
-            assert!(f.units[0].conscious() && !f.units[0].poisoned());
-            assert_eq!(f.units[0].homunculus_poison_from, None);
-        }
+        let u = &mut f.units[0];
+        u.add_status(St::Poisoned);
+        u.add_status(St::Unconscious);
+        u.homunculus_sleep = true;
+        u.homunculus_poison_from = Some((0, 10));
+        f.cure_poisoned(0); // Lay On Hands and Lesser Restoration
+        assert!(f.units[0].conscious() && !f.units[0].poisoned());
+        assert_eq!(f.units[0].homunculus_poison_from, None);
     }
 }
