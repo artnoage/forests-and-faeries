@@ -537,13 +537,7 @@ impl Fight {
             let crit = nat20 || (self.units[target].unconscious() && self.dist(src, target) <= 1);
             let dice = Dice::new(tier, 8, 0);
             let (mut dmg, roll) = self.r29_roll_dice(src, "spells.produce_flame", dice, crit);
-            if self.rule_version >= 37 && dmg > 0 {
-                match self.try_uncanny_dodge_ex(src, target, dmg) {
-                    crate::reactions::UncannyOutcome::Pending => return,
-                    crate::reactions::UncannyOutcome::Yes => { dmg /= 2; }
-                    crate::reactions::UncannyOutcome::No => {}
-                }
-            }
+            dmg = self.halve_for_uncanny_dodge(src, target, dmg);
             self.r29_report_attack(src, target, "produce_flame", true, crit, Some((dmg, Dmg::Fire)), atk_fmt, roll, None, true);
         } else {
             self.r29_report_attack(src, target, "produce_flame", false, false, None, atk_fmt, None, None, true);
@@ -1019,7 +1013,8 @@ impl Fight {
                     } else {
                         let mut idx: Vec<usize> = (0..k_size).collect();
                         loop {
-                            let combo: Vec<usize> = idx.iter().map(|&k| pool[k]).collect();
+                            let mut combo: Vec<usize> = idx.iter().map(|&k| pool[k]).collect();
+                            combo.sort_by(|&a, &b| self.units[a].id.cmp(&self.units[b].id)); // `GeneralArena`: by unit id
                             out.push(Act::Spell(Box::new(Cast {
                                 spell,
                                 at_level,
@@ -1095,7 +1090,8 @@ impl Fight {
                     for need in 2..=upper {
                         let mut idx: Vec<usize> = (0..need).collect();
                         loop {
-                            let combo: Vec<usize> = idx.iter().map(|&k| pool[k]).collect();
+                            let mut combo: Vec<usize> = idx.iter().map(|&k| pool[k]).collect();
+                            combo.sort_by(|&a, &b| self.units[a].id.cmp(&self.units[b].id)); // `GeneralArena`: by unit id
                             let within_30 = combo.iter().enumerate().all(|(a, &ua)| {
                                 combo[a + 1..].iter().all(|&ub| self.dist(ua, ub) * 5 <= 30)
                             });
@@ -1171,7 +1167,7 @@ impl Fight {
     /// for `AttackSpell.compute_hit_probability`.
     fn r29_die_roll_prob(&self, caster: usize, target: usize, wk: WeaponKind) -> f64 {
         let bonus = self.units[caster].t.caster.as_ref().map_or(0, |c| c.spell_attack);
-        let ac = self.attack_ac(self.units[caster].pos, target);
+        let ac = self.attack_ac(Some(caster), self.units[caster].pos, target);
         let (adv_flag, dis_flag) = self.advantage_flags(caster, target, wk);
         let adv = adv_flag && !dis_flag;
         let dis = dis_flag && !adv_flag;
@@ -1342,13 +1338,7 @@ impl Fight {
                     if hit {
                         let crit = nat20 || (self.units[t].unconscious() && self.dist(u, t) <= 1);
                         let (mut pierce, roll) = self.r29_roll_dice(u, "spells.ice_knife", Dice::new(1, 10, 0), crit);
-                        if self.rule_version >= 37 && pierce > 0 {
-                            match self.try_uncanny_dodge_ex(u, t, pierce) {
-                                crate::reactions::UncannyOutcome::Pending => return,
-                                crate::reactions::UncannyOutcome::Yes => { pierce /= 2; }
-                                crate::reactions::UncannyOutcome::No => {}
-                            }
-                        }
+                        pierce = self.halve_for_uncanny_dodge(u, t, pierce);
                         self.r29_report_attack(u, t, "ice_knife", true, crit, Some((pierce, Dmg::Piercing)), atk_fmt, roll, None, true);
                     } else {
                         self.r29_report_attack(u, t, "ice_knife", false, false, None, atk_fmt, None, None, true);
@@ -1383,17 +1373,7 @@ impl Fight {
                         let crit = nat20 || self.units[t].unconscious();
                         let tier = cantrip_tier(lvl);
                         let (mut dmg, roll) = self.r29_roll_dice(u, "spells.shocking_grasp", Dice::new(tier, 8, 0), crit);
-                        if self.rule_version >= 37 && dmg > 0 {
-                            let ud = self.try_uncanny_dodge_ex(u, t, dmg);
-                            if ud == crate::reactions::UncannyOutcome::Pending { return; }
-                            if ud == crate::reactions::UncannyOutcome::Yes {
-                                let before = dmg;
-                                dmg /= 2;
-                                if self.web_replay_version >= 40 {
-                                    self.emit_web(WebEv::UncannyDodge { tgt: t, src: u, before, after: dmg });
-                                }
-                            }
-                        }
+                        dmg = self.halve_for_uncanny_dodge(u, t, dmg);
                         self.r29_report_attack(u, t, "shocking_grasp", true, crit, Some((dmg, Dmg::Lightning)), atk_fmt, roll, None, false);
                         // SRD 5.2.1 p. 162: can't make Opportunity Attacks until start of its next turn
                         self.druid_state_mut(t).cant_opportunity_attack = true;

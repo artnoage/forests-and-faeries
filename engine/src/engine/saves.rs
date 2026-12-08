@@ -755,6 +755,7 @@ impl Fight {
             Vec::new()
         };
         self.last_attack_target = None;
+        self.spell_uncanny = None;
         if !matches!(act, Act::Move(_)) {
             self.units[src].champion_movement = 0;
             if !matches!(act, Act::SecondWind) {
@@ -804,12 +805,9 @@ impl Fight {
                 self.notes.stands += 1;
                 self.units[src].remove_status(St::Prone);
                 let cost = self.speed_of(src) / 2;
-                let rv37 = self.rule_version >= 37;
+                // Standing spends movement but is not moving: Steady Aim stays legal (as in Natural20).
                 let u = &mut self.units[src];
                 u.movement = (u.movement - cost).max(0);
-                if rv37 && cost > 0 {
-                    u.movement_used_ft += cost;
-                }
             }
             Act::SecondWind => {
                 let die = self.units[src].t.second_wind_die;

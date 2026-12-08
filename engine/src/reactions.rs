@@ -261,7 +261,6 @@ pub enum PendingWindowKind {
     UncannyDodge {
         attacker: usize,
         defender: usize,
-        raw_damage: i32,
     },
     CuttingWords {
         roller: usize,

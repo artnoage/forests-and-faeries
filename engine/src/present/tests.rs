@@ -1512,6 +1512,13 @@ mod playtest_r37_bugfix_tests {
             let mut before = Vec::new();
             f.push_rule28_candidates(rog, &mut before);
             assert!(before.iter().any(|a| matches!(a, Act::SteadyAim)), "Steady Aim offered before moving");
+            // Standing up spends movement but is not moving (Natural20 reads p. 62 the same way).
+            f.units[rog].add_status(St::Prone);
+            f.execute_action_inner(rog, &Act::Stand);
+            assert_eq!(f.units[rog].movement, 15);
+            let mut stood = Vec::new();
+            f.push_rule28_candidates(rog, &mut stood);
+            assert!(stood.iter().any(|a| matches!(a, Act::SteadyAim)), "Steady Aim offered after standing up");
             // Move 1 square via commit_move_segment (human WebArena move path) -> Steady Aim MUST vanish.
             f.commit_move_segment(rog, vec![(1, 2), (2, 2)]);
             assert_eq!(f.units[rog].movement_used_ft, 5);
@@ -1537,7 +1544,8 @@ mod playtest_r37_bugfix_tests {
     }
 
     #[test]
-    fn luring_song_skips_unconscious_and_scorching_ray_blocks_shield_after_drop() {
+    fn luring_song_reaches_unconscious_creatures() {
+        // SRD 5.2.1 p. 297: "each Humanoid and Giant" in the Emanation, conscious or not.
         let level = open_level(
             vec!["vesper", "curogana"],
             vec![("harpy-1", "harpy", "Harpy 1")],
@@ -1550,14 +1558,63 @@ mod playtest_r37_bugfix_tests {
         let mut arena = WebArena::new(level, 1, 0, "c".into(), "e".into()).unwrap();
         arena.start().unwrap();
         let f = arena.fight.as_mut().unwrap();
-        let vesper = f.units.iter().position(|u| u.id == "vesper").unwrap();
-        let curo = f.units.iter().position(|u| u.id == "curogana").unwrap();
-        let harpy = f.units.iter().position(|u| u.id == "harpy-1").unwrap();
+        let at = |id: &str| f.units.iter().position(|u| u.id == id).unwrap();
+        let (vesper, curo, harpy) = (at("vesper"), at("curogana"), at("harpy-1"));
         f.units[vesper].hp = 0;
         f.units[vesper].add_status(St::Unconscious);
-        let tgts = f.luring_song_targets(harpy);
-        assert!(!tgts.contains(&vesper), "Unconscious hero must not be targeted by Luring Song");
-        assert!(tgts.contains(&curo), "Conscious hero must still be targeted by Luring Song");
+        assert_eq!(f.luring_song_targets(harpy), vec![vesper, curo]);
+    }
+
+    fn scorching_rays(f: &mut Fight, caster: usize, target: usize) {
+        f.do_spell(caster, &crate::spells::Cast {
+            spell: crate::content::SpellId::ScorchingRay, at_level: 2, free: false, targets: vec![target; 3], multi: true,
+            point: None, mm: None, heightened_target: None, dt: None, cmd: None, hex_ability: None,
+        });
+    }
+
+    /// Rays resolve one after the other (SRD 5.2.1 p. 159): a wizard with 1 HP who
+    /// was hit by the first ray is down and cannot answer the later ones with Shield.
+    /// A caster who becomes Incapacitated casts no further ray.
+    #[test]
+    fn scorching_ray_no_shield_after_the_drop_and_no_ray_from_an_incapacitated_caster() {
+        let (mut dropped_first, mut shielded) = (0, 0);
+        for seed in 0..60 {
+            let level = open_level(
+                vec!["curogana", "wizard_l5"],
+                vec![("goblin_warrior-1", "goblin_warrior", "Goblin 1")],
+                vec![
+                    Placement { id: "curogana".into(), x: 2, y: 2 },
+                    Placement { id: "wizard_l5".into(), x: 6, y: 2 },
+                    Placement { id: "goblin_warrior-1".into(), x: 8, y: 4 },
+                ],
+            );
+            let mut arena = WebArena::new(level, seed, 0, "c".into(), "e".into()).unwrap();
+            arena.start().unwrap();
+            let f = arena.fight.as_mut().unwrap();
+            f.web_human_reactions = false;
+            let at = |id: &str| f.units.iter().position(|u| u.id == id).unwrap();
+            let (caster, wizard, goblin) = (at("curogana"), at("wizard_l5"), at("goblin_warrior-1"));
+            f.units[wizard].hp = 1;
+            f.units[wizard].reaction = 1;
+            f.web_events = Some(Vec::new());
+            scorching_rays(f, caster, wizard);
+            let events = f.web_events.take().unwrap();
+            let shield = events.iter().any(|e| matches!(e, crate::web_events::WebEv::ShieldCast { .. }));
+            let first_hit = events.iter().find_map(|e| match e {
+                crate::web_events::WebEv::AttackOutcome { hit, .. } => Some(*hit),
+                _ => None,
+            });
+            shielded += i32::from(shield);
+            if first_hit == Some(true) {
+                dropped_first += 1;
+                assert!(!shield, "seed {seed}: Shield cast by an Unconscious wizard");
+            }
+            f.units[caster].add_status(St::Stunned);
+            let hp = f.units[goblin].hp;
+            scorching_rays(f, caster, goblin);
+            assert_eq!(f.units[goblin].hp, hp, "seed {seed}: an Incapacitated caster shot a ray");
+        }
+        assert!(dropped_first > 5 && shielded > 5, "{dropped_first} {shielded}");
     }
 
     #[test]
@@ -1828,7 +1885,7 @@ mod playtest_r37_bugfix_tests {
         );
     }
 
-    /// Command must bind a monster whichever AI plays it (SRD 5.2.1 p. 117). The tactical
+    /// Command must bind a monster whichever AI plays it (SRD 5.2.1 p. 116). The tactical
     /// AIs used to ignore it: the log said "must obey" and the monster attacked anyway.
     #[test]
     fn command_binds_native_and_tactical_monsters_for_all_five_words() {
@@ -1893,5 +1950,150 @@ mod playtest_r37_bugfix_tests {
                 }
             }
         }
+    }
+
+    fn commanded_ghoul(rows: &[&str], ghoul: Pos, word: crate::reactions::CommandWord, own_turn: bool) -> Fight {
+        let grid = std::sync::Arc::new(crate::map::Grid::from_rows(rows).unwrap());
+        let ids: Vec<String> = vec!["curogana".into(), "ghoul-1".into()];
+        let placements = [
+            Placement { id: "curogana".into(), x: 2, y: 2 },
+            Placement { id: "ghoul-1".into(), x: ghoul.0, y: ghoul.1 },
+        ];
+        for seed in 1..60 {
+            let trace = crate::trace::Trace::free(seed);
+            let mut f = Fight::on_map(crate::content::ContentPool::global(), grid.clone(), &ids, &placements, 50, trace).unwrap();
+            f.set_rule_version(crate::engine::CURRENT_RULE_VERSION);
+            f.start();
+            f.order = vec![0, 1];
+            f.turn_idx = 0;
+            if own_turn {
+                f.arena_end_turn();
+            }
+            f.units[0].action = 1;
+            let cast = crate::spells::Cast {
+                spell: SpellId::Command, at_level: 1, free: false, targets: vec![1], multi: false,
+                point: None, mm: None, heightened_target: None, dt: None, cmd: Some(word), hex_ability: None,
+            };
+            f.execute_action_inner(0, &Act::Spell(Box::new(cast)));
+            if f.commanded(1) {
+                return f;
+            }
+        }
+        panic!("no seed fails the save");
+    }
+
+    /// "The shortest and most direct route" (SRD 5.2.1 p. 116): around the wall, where the
+    /// squares straight towards the caster are a dead end.
+    #[test]
+    fn command_approach_walks_around_a_wall() {
+        let rows = ["HHHHHHHHH", "H...H...H", "H...H...H", "H...H...H", "H.......H", "HHHHHHHHH"];
+        let mut f = commanded_ghoul(&rows, (5, 1), crate::reactions::CommandWord::Approach, false);
+        f.arena_end_turn();
+        for _ in 0..8 {
+            let Some(act) = f.move_for(1) else { break };
+            f.execute_action_inner(1, &act);
+        }
+        assert_eq!(f.dist(0, 1), 1, "ghoul at {:?}", f.units[1].pos);
+    }
+
+    /// A Command received during the creature's own turn binds its next one (SRD 5.2.1 p. 116).
+    #[test]
+    fn command_on_its_own_turn_binds_the_next_turn() {
+        let rows = ["HHHHHHHHH", "H.......H", "H.......H", "H.......H", "HHHHHHHHH"];
+        let mut f = commanded_ghoul(&rows, (6, 2), crate::reactions::CommandWord::Halt, true);
+        assert!(f.move_for(1).is_some(), "the current turn goes on");
+        f.arena_end_turn();
+        assert!(f.commanded(1));
+        f.arena_end_turn();
+        assert_eq!(f.current(), 1);
+        assert!(f.move_for(1).is_none(), "the next turn is lost");
+    }
+
+    fn plain_fight(rows: &[&str], units: &[(&str, i32, i32)], seed: u64) -> Fight {
+        let grid = std::sync::Arc::new(crate::map::Grid::from_rows(rows).unwrap());
+        let ids: Vec<String> = units.iter().map(|u| u.0.to_string()).collect();
+        let places: Vec<Placement> = units.iter().map(|&(id, x, y)| Placement { id: id.into(), x, y }).collect();
+        let trace = crate::trace::Trace::free(seed);
+        let mut f = Fight::on_map(crate::content::ContentPool::global(), grid, &ids, &places, 50, trace).unwrap();
+        f.set_rule_version(crate::engine::CURRENT_RULE_VERSION);
+        f.start();
+        f.order = (0..units.len()).collect();
+        f.turn_idx = 0;
+        f.units[0].action = 1;
+        f.units[0].bonus = 1;
+        f
+    }
+
+    fn cast_at(f: &mut Fight, u: usize, spell: SpellId, at_level: i32, targets: Vec<usize>) {
+        f.units[u].action = 1;
+        f.units[u].bonus = 1;
+        let cast = crate::spells::Cast {
+            spell, at_level: at_level as _, free: false, multi: targets.len() > 1, targets, point: None, mm: None,
+            heightened_target: None, dt: None, cmd: None, hex_ability: None,
+        };
+        f.execute_action_inner(u, &Act::Spell(Box::new(cast)));
+    }
+
+    const ROOM: [&str; 5] = ["HHHHHHHHHHHH", "H..........H", "H..........H", "H..........H", "HHHHHHHHHHHH"];
+
+    /// "An attack roll or a damaging spell" (SRD 5.2.1 p. 159): the caster saves, and a
+    /// failure loses the spell. Command deals no damage, so Sanctuary does not stop it.
+    #[test]
+    fn sanctuary_wards_against_damaging_spells_only() {
+        let (mut lost, mut landed, mut commanded) = (0, 0, 0);
+        for seed in 1..60 {
+            let mut f = plain_fight(&ROOM, &[("elion", 2, 2), ("curogana", 3, 2), ("ghoul-1", 8, 2)], seed);
+            f.units[0].team = f.units[2].team; // Elion guards the ghoul
+            cast_at(&mut f, 0, SpellId::Sanctuary, 1, vec![2]);
+            assert!(f.has_effect(2, crate::effects::EffKey::TargetingWard));
+            let mut command = f.clone();
+            let (hp, slots) = (f.units[2].hp, f.units[1].slots[1]);
+            cast_at(&mut f, 1, SpellId::MagicMissile, 1, vec![2, 2, 2]);
+            assert_eq!(f.units[1].slots[1], slots - 1, "the slot is spent either way");
+            if f.units[2].hp < hp { landed += 1 } else { lost += 1 }
+            command.units[1].last_slot_turn = None;
+            let cast = crate::spells::Cast {
+                spell: SpellId::Command, at_level: 1, free: false, targets: vec![2], multi: false, point: None, mm: None,
+                heightened_target: None, dt: None, cmd: Some(crate::reactions::CommandWord::Halt), hex_ability: None,
+            };
+            command.units[1].action = 1;
+            command.execute_action_inner(1, &Act::Spell(Box::new(cast)));
+            commanded += i32::from(command.commanded(2));
+        }
+        assert!(lost > 5 && landed > 5, "lost {lost}, landed {landed}");
+        assert!(commanded > lost / 2 + 5, "Command ignores the ward: {commanded}");
+    }
+
+    /// An Opportunity Attack needs sight of the mover where it leaves the reach (SRD 5.2.1 p. 185).
+    #[test]
+    fn no_opportunity_attack_on_a_mover_unseen_in_the_dark() {
+        let dark = ["HHHHHHHHHHHH", "HDDDDDDDDDDH", "HDDDDDDDDDDH", "HDDDDDDDDDDH", "HHHHHHHHHHHH"];
+        for (rows, attacks) in [(&ROOM, 1), (&dark, 0)] {
+            // Guy is human: no Darkvision
+            let f = plain_fight(rows, &[("skeleton-1", 4, 2), ("guy", 3, 2)], 4);
+            assert_eq!(f.opportunity_attacks(0, &[(4, 2), (5, 2)]).len(), attacks);
+        }
+    }
+
+    /// One spell slot per turn (SRD 5.2.1 p. 105), Reactions on the own turn included.
+    #[test]
+    fn no_hellish_rebuke_after_a_slot_was_spent_this_turn() {
+        for spent in [false, true] {
+            let mut f = plain_fight(&ROOM, &[("cassian_l5", 3, 2), ("ogre-1", 5, 2)], 4);
+            let slots = f.units[0].slots.iter().sum::<i32>();
+            f.units[0].last_slot_turn = spent.then_some((f.round, f.turn_idx));
+            f.r36_try_hellish_rebuke(0, 1);
+            assert_eq!(f.units[0].slots.iter().sum::<i32>(), slots - i32::from(!spent), "spent: {spent}");
+        }
+    }
+
+    /// Aid raises the Hit Point maximum of any creature (SRD 5.2.1 p. 107), not only of heroes.
+    #[test]
+    fn aid_raises_the_maximum_of_an_npc_ally() {
+        let mut f = plain_fight(&ROOM, &[("cleric_l5", 3, 2), ("wolf-1", 5, 2)], 4);
+        f.units[1].team = f.units[0].team;
+        let (hp, max) = (f.units[1].hp, f.max_hp_of(1));
+        cast_at(&mut f, 0, SpellId::Aid, 2, vec![1]);
+        assert_eq!((f.units[1].hp, f.max_hp_of(1)), (hp + 5, max + 5));
     }
 }

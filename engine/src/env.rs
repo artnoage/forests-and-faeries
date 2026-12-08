@@ -146,7 +146,7 @@ pub enum Forced {
     Lure,
     /// Releasing a dead/unconscious/non-hostile grappled creature (rows: drop_grapple, End Turn).
     DropGrapple,
-    /// An active Command (SRD 5.2.1 p. 117): the Dash or step the word demands.
+    /// An active Command (SRD 5.2.1 p. 116): the Dash or step the word demands.
     Command,
     /// End Turn is the only row.
     EndTurn,

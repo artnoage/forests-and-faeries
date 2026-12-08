@@ -730,7 +730,7 @@ impl Fight {
 
     /// SRD cover is directional. Cover sources never add their bonuses together.
     pub fn cover_bonus_from(&self, origin: Pos, target: usize) -> i32 {
-        self.known_cover(origin, target, 0)
+        self.known_cover(None, origin, target, 0)
     }
 
     pub fn cover_bonus_between(&self, src: usize, target: usize) -> i32 {
@@ -779,21 +779,23 @@ impl Fight {
     }
 
     #[inline]
-    pub(crate) fn known_cover(&self, origin: Pos, target: usize, hidden: u32) -> i32 {
+    /// `src` is the creature attacking from `origin` (Spiritual Weapon: its caster);
+    /// its own body never covers the target (`ac_utils.cover_calculation`).
+    pub(crate) fn known_cover(&self, src: Option<usize>, origin: Pos, target: usize, hidden: u32) -> i32 {
         if self.rule_version < 17 { return self.known_point_cover(origin, target, hidden); }
         if !self.any_large {
-            return self.single_pair_cover(origin, self.units[target].pos, hidden, None, Some(target));
+            return self.single_pair_cover(origin, self.units[target].pos, hidden, src, Some(target));
         }
-        self.known_cover_multisquare(origin, target, hidden)
+        self.known_cover_multisquare(src, origin, target, hidden)
     }
 
     #[cold]
     #[inline(never)]
-    pub(super) fn known_cover_multisquare(&self, origin: Pos, target: usize, hidden: u32) -> i32 {
+    pub(super) fn known_cover_multisquare(&self, src: Option<usize>, origin: Pos, target: usize, hidden: u32) -> i32 {
         if self.effective_token_size(target) == 1 {
-            return self.single_pair_cover(origin, self.units[target].pos, hidden, None, Some(target));
+            return self.single_pair_cover(origin, self.units[target].pos, hidden, src, Some(target));
         }
-        self.known_cover_squares(UnitCells::new(origin, 1), None, target, hidden)
+        self.known_cover_squares(UnitCells::new(origin, 1), src, target, hidden)
     }
 
     #[inline]
@@ -833,8 +835,8 @@ impl Fight {
         else { 0 }
     }
 
-    pub(crate) fn attack_ac(&self, origin: Pos, target: usize) -> i32 {
-        self.armor_class(target) + self.cover_bonus_from(origin, target)
+    pub(crate) fn attack_ac(&self, src: Option<usize>, origin: Pos, target: usize) -> i32 {
+        self.armor_class(target) + self.known_cover(src, origin, target, 0)
     }
 
     pub(crate) fn attack_ac_from_unit(&self, src: usize, target: usize) -> i32 {

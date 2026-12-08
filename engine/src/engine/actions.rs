@@ -396,6 +396,11 @@ impl Fight {
                                     changed = true;
                                 }
                             }
+                            if self.r34_can_dismiss_sacred_weapon(i) {
+                                fx.push("attack_roll_bonus:1".to_string());
+                                fx.push("light_override:1".to_string());
+                                changed = true;
+                            }
                             if self.fog_clouds.iter().any(|z| z.caster == i) {
                                 fx.push("fog_cloud:1".to_string());
                                 changed = true;
@@ -449,7 +454,7 @@ impl Fight {
                         let mut m = std::collections::BTreeMap::new();
                         if let Some(c) = caster {
                             for (s, name) in c.free_casts.iter().zip(c.free_cast_pools.iter()) {
-                                if u.pools_init
+                                if self.rule_version >= 37 || u.pools_init
                                     || (self.rule_version >= 37 && matches!(*name, "paladins_smite" | "faithful_steed"))
                                     || (self.rule_version >= 37 && *name == "favored_enemy")
                                 {
@@ -463,7 +468,7 @@ impl Fight {
                                     m.insert(name.to_string(), count);
                                 }
                             }
-                            if u.pools_init {
+                            if self.rule_version >= 37 || u.pools_init {
                                 for &(name, val) in &c.inert_pools {
                                     m.insert(name.to_string(), val);
                                 }
@@ -1710,7 +1715,7 @@ impl Fight {
         let gt = self.gt();
         (0..self.units.len())
             .filter(|&o| {
-                if o == src || self.units[o].dead() || (self.rule_version >= 37 && self.units[o].unconscious()) {
+                if o == src || self.units[o].dead() {
                     return false;
                 }
                 if self.dist(src, o) * 5 > cfg.range {

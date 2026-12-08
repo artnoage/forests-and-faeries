@@ -1724,25 +1724,38 @@ impl Fight {
                 if caster >= self.units.len() || self.dist(u, caster) <= 1 {
                     return None;
                 }
-                let cpos = self.units[caster].pos;
-                let mut best_d: Option<i32> = None;
+                let route = self.command_approach_route(u, caster);
+                let steps = |p: Pos| route[self.grid.index(p.0, p.1)];
+                let mut best_d = steps(self.units[u].pos);
                 let mut best: Option<Act> = None;
                 for a in cands {
                     if let Act::Move(path) = a {
-                        if path.len() >= 2 {
-                            if let Some(&end) = path.last() {
-                                let d = (end.0 - cpos.0).abs().max((end.1 - cpos.1).abs());
-                                if best_d.map_or(true, |bd| d < bd) {
-                                    best_d = Some(d);
-                                    best = Some(a.clone());
-                                }
-                            }
+                        if let Some(&end) = path.last().filter(|&&p| steps(p) < best_d) {
+                            best_d = steps(end);
+                            best = Some(a.clone());
                         }
                     }
                 }
                 best
             }
         }
+    }
+
+    /// Command (Approach), "the shortest and most direct route" (SRD 5.2.1 p. 116): steps
+    /// from each square to the nearest free one within 5 feet of the caster, around walls
+    /// and creatures; to the caster itself when all of those are taken or cut off.
+    fn command_approach_route(&self, u: usize, caster: usize) -> Vec<u16> {
+        let occupied = self.pursuit_occupied(u);
+        let goals: Vec<Pos> = (0..self.grid.cells()).map(|i| self.grid.pos_of(i))
+            .filter(|&p| self.dist_at(u, p, caster) == 1 && self.placeable(u, p)
+                && self.token_at(p).map_or(true, |o| o == u))
+            .collect();
+        let route = self.pursuit_distances(u, &goals, &occupied);
+        let here = self.units[u].pos;
+        if route[self.grid.index(here.0, here.1)] < u16::MAX {
+            return route;
+        }
+        self.pursuit_distances(u, &[self.units[caster].pos], &occupied)
     }
 
     /// Filter human / manual-monster candidates when under Command (Flee / Approach / etc.)
@@ -1773,14 +1786,10 @@ impl Fight {
                     acts.clear();
                     return;
                 }
-                let cpos = self.units[caster].pos;
-                let cur_d = self.dist(u, caster);
-                acts.retain(|a| match a {
-                    Act::Move(path) => path.last().is_some_and(|&end| {
-                        (end.0 - cpos.0).abs().max((end.1 - cpos.1).abs()) < cur_d
-                    }),
-                    _ => false,
-                });
+                let route = self.command_approach_route(u, caster);
+                let steps = |p: Pos| route[self.grid.index(p.0, p.1)];
+                let here = steps(self.units[u].pos);
+                acts.retain(|a| matches!(a, Act::Move(path) if path.last().is_some_and(|&p| steps(p) < here)));
             }
         }
     }
@@ -1810,7 +1819,10 @@ impl Fight {
                     return None;
                 }
                 let paths = crate::batch::movement_paths(self, u, 0, false, None);
-                if paths.iter().any(|p| p.last().is_some_and(|&end| (end.0 - cpos.0).abs().max((end.1 - cpos.1).abs()) < cur_d)) {
+                let route = self.command_approach_route(u, caster);
+                let steps = |p: Pos| route[self.grid.index(p.0, p.1)];
+                let here = steps(self.units[u].pos);
+                if paths.iter().any(|p| p.last().is_some_and(|&end| steps(end) < here)) {
                     return Some("You must obey Command (Approach): move toward the caster before ending the turn.");
                 }
                 None

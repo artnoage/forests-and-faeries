@@ -246,11 +246,11 @@ mod srd_level_tests {
     fn cover_from_creatures_and_wall_edges_uses_the_effect_origin() {
         let mut f = fight(&["....."; 5], &[("guy",(0,2)), ("goblin_warrior-1",(2,2)), ("specter-1",(4,2))]);
         assert_eq!(f.cover_bonus_from((0,2), 2), 2);
-        assert_eq!(f.attack_ac((0,2), 2), f.armor_class(2) + 2);
+        assert_eq!(f.attack_ac(None, (0,2), 2), f.armor_class(2) + 2);
         assert_eq!(f.save_cover((0,2), 2, Ability::Dex), 2);
         assert_eq!(f.save_cover((0,2), 2, Ability::Con), 0);
         assert_eq!(f.cover_bonus_from((3,2), 2), 0);
-        assert_eq!(f.known_cover((0,2), 2, 1 << 1), 0);
+        assert_eq!(f.known_cover(None, (0,2), 2, 1 << 1), 0);
         f.units[1].hp = 0;
         f.units[1].add_status(St::Dead);
         assert_eq!(f.cover_bonus_from((0,2), 2), 0);
@@ -272,9 +272,9 @@ mod srd_level_tests {
         let mut f = fight(&["...."; 4], &[("mara", src), ("goblin_boss-1", dst),
             ("guy", (1, 2)), ("animated_armor-1", (2, 1))]);
         assert_eq!(f.known_point_cover(src, 1, 0), 2);
-        assert_eq!(f.attack_ac(src, 1), f.armor_class(1));
+        assert_eq!(f.attack_ac(None, src, 1), f.armor_class(1));
         f.set_rule_version(17);
-        assert_eq!(f.attack_ac(src, 1), f.armor_class(1));
+        assert_eq!(f.attack_ac(None, src, 1), f.armor_class(1));
 
         for (side, visible) in [("....", true), (".H..", false)] {
             let f = fight(&["....", "..H.", side, "...."], &[("mara", src), ("goblin_boss-1", dst)]);

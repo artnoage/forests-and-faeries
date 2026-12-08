@@ -848,6 +848,16 @@ impl Fight {
         if let Some(occ) = blind_occupant {
             self.emit_web(crate::web_events::WebEv::BlindHitTarget { target: occ });
         }
+        // Uncanny Dodge is chosen on the hit, before any more damage dice; against a
+        // Paladin after the smite (`attack_action.py`, `paladin_hit`).
+        let uncanny_window = self.rule_version >= 37 && !def.no_damage && def.save_attack.is_none();
+        let mut uncanny = false;
+        if uncanny_window && t.lay_on_hands_max == 0 {
+            match self.try_uncanny_dodge_ex(src, tgt) {
+                crate::reactions::UncannyOutcome::Pending => return,
+                outcome => uncanny = outcome == crate::reactions::UncannyOutcome::Yes,
+            }
+        }
         // Savage Attacker: the first weapon hit of each turn rolls the weapon
         // dice again (Great Weapon Fighting applied) and keeps the higher sum.
         let key = (self.round, self.turn_idx);
@@ -1055,49 +1065,25 @@ impl Fight {
         } else {
             None
         };
-        let mut dodged = false;
         let mut uncanny_before: Option<i32> = None;
-        if self.rule_version >= 37 && !def.no_damage && (weapon_amount + sneak_damage) > 0 && def.save_attack.is_none() {
-            let rider_total: i32 = if self.rule_version >= 37 {
-                riders.iter().map(|rider| rider.0).sum()
-            } else {
-                0
-            };
-            let base_before = weapon_amount + sneak_damage;
-            let raw_total = base_before + rider_total;
-            let halved_total = weapon_amount / 2
-                + sneak_damage / 2
-                + if self.rule_version >= 37 {
-                    riders.iter().map(|rider| rider.0 / 2).sum()
-                } else {
-                    0
-                };
-            match self.try_uncanny_dodge_with_halved(src, tgt, raw_total, halved_total) {
+        if uncanny_window && t.lay_on_hands_max > 0 {
+            match self.try_uncanny_dodge_ex(src, tgt) {
                 crate::reactions::UncannyOutcome::Pending => return,
-                crate::reactions::UncannyOutcome::Yes => {
-                    dodged = true;
-                    let raw_before = raw_total;
-                weapon_amount /= 2;
-                sneak_damage /= 2;
-                for r in riders.iter_mut() {
-                    r.0 /= 2;
-                }
-                    if self.web_replay_version >= 40 {
-                        let raw_after = weapon_amount + sneak_damage + if self.rule_version >= 37 {
-                            riders.iter().map(|rider| rider.0).sum()
-                        } else {
-                            0
-                        };
-                        uncanny_before = Some(base_before);
-                        self.emit_web(crate::web_events::WebEv::UncannyDodge {
-                            tgt,
-                            src,
-                            before: raw_before,
-                            after: raw_after,
-                        });
-                    }
-                }
-                crate::reactions::UncannyOutcome::No => {}
+                outcome => uncanny = outcome == crate::reactions::UncannyOutcome::Yes,
+            }
+        }
+        if uncanny {
+            let base_before = weapon_amount + sneak_damage;
+            let before = base_before + riders.iter().map(|rider| rider.0).sum::<i32>();
+            weapon_amount /= 2;
+            sneak_damage /= 2;
+            for r in riders.iter_mut() {
+                r.0 /= 2;
+            }
+            if self.web_replay_version >= 40 {
+                let after = weapon_amount + sneak_damage + riders.iter().map(|rider| rider.0).sum::<i32>();
+                uncanny_before = Some(base_before);
+                self.emit_web(crate::web_events::WebEv::UncannyDodge { tgt, src, before, after });
             }
         }
         let mut hs = HitState { kill_at_zero: def.kill_at_zero, pool_concentration: self.rule_version >= 37, ..HitState::default() };
@@ -1136,7 +1122,7 @@ impl Fight {
             && !deflect_res.is_some_and(|d| d.remaining_total == 0)
         {
             let extra = self.r37_roll_hit_riders(src, tgt, effective_damage_type, crit, def.name != "unarmed_attack");
-            riders.extend(extra.into_iter().map(|(value, dt, detail)| (if dodged { value / 2 } else { value }, dt, detail)));
+            riders.extend(extra.into_iter().map(|(value, dt, detail)| (if uncanny { value / 2 } else { value }, dt, detail)));
         }
         let combined = self.rule_version >= 17 && !def.no_damage && !riders.is_empty();
         let mut rider_applied = Vec::new();
@@ -1680,7 +1666,7 @@ impl Fight {
         } else if face == 20 || (weapon && self.units[attacker].t.improved_critical && face >= 19) {
             true
         } else {
-            total >= self.attack_ac(origin, tgt)
+            total >= self.attack_ac(Some(attacker), origin, tgt)
         };
         if (self.rule_version < 17 && !would_hit) || (spec.requires_sight && !self.can_see(tgt, attacker)) {
             return None;

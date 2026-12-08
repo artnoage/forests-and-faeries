@@ -1101,6 +1101,33 @@ impl Fight {
 
     /// Shortest placeable one-square path to a visible enemy or its last known square.
     /// Start at the targets so a single traversal covers every candidate, including detours.
+    /// Squares of creatures `u` cannot walk through.
+    pub(crate) fn pursuit_occupied(&self, u: usize) -> crate::map::Bits {
+        let mut occupied = crate::map::Bits::new(self.grid.cells());
+        if !self.any_large {
+            for (i, other) in self.units.iter().enumerate() {
+                if i != u && self.token_at(other.pos) == Some(i)
+                    && (self.rule_version < 17 || !self.passable(u, other.pos))
+                {
+                    occupied.set(self.grid.index(other.pos.0, other.pos.1));
+                }
+            }
+        } else {
+            for (i, other) in self.units.iter().enumerate() {
+                if i != u && self.token_at(other.pos) == Some(i)
+                    && (self.rule_version < 17 || !self.unit_can_pass_other(u, i))
+                {
+                    for c in self.unit_cells(i) {
+                        if self.grid.in_bounds(c.0, c.1) {
+                            occupied.set(self.grid.index(c.0, c.1));
+                        }
+                    }
+                }
+            }
+        }
+        occupied
+    }
+
     pub(crate) fn pursuit_distances(&self, u: usize, targets: &[Pos], occupied: &crate::map::Bits) -> Vec<u16> {
         let mut distances = vec![u16::MAX; self.grid.cells()];
         let mut queue = VecDeque::new();
@@ -1212,10 +1239,15 @@ impl Fight {
     ) {
         use std::cmp::Reverse;
         let grid = &self.grid;
-        let full_clear = |p: Pos| {
-            self.footprint_terrain_clear(u, p)
-                && !crate::engine::UnitCells::new(p, base_sz).any(|c| occupied.get(grid.index(c.0, c.1)))
+        // Only terrain makes a creature squeeze (SRD 5.2.1), never another creature:
+        // where the full footprint fits the terrain, all of it must be free.
+        let free = |p: Pos, size: u8| !crate::engine::UnitCells::new(p, size).any(|c| occupied.get(grid.index(c.0, c.1)));
+        let squeezes = |p: Pos| {
+            !self.footprint_terrain_clear(u, p)
+                && self.footprint_terrain_clear_size(u, p, i32::from(base_sz) - 1)
+                && free(p, base_sz - 1)
         };
+        let enterable = |p: Pos| if self.footprint_terrain_clear(u, p) { free(p, base_sz) } else { squeezes(p) };
         let mut heap: std::collections::BinaryHeap<Reverse<(u16, usize)>> =
             queue.drain(..).map(|i| Reverse((distances[i], i))).collect();
         while let Some(Reverse((d, i))) = heap.pop() {
@@ -1223,7 +1255,7 @@ impl Fight {
                 continue;
             }
             let (x, y) = grid.pos_of(i);
-            let next = d + if full_clear((x, y)) { 1 } else { 2 };
+            let next = d + if squeezes((x, y)) { 2 } else { 1 };
             for nx in x - 1..=x + 1 {
                 for ny in y - 1..=y + 1 {
                     if !grid.in_bounds(nx, ny)
@@ -1233,7 +1265,7 @@ impl Fight {
                         continue;
                     }
                     let j = grid.index(nx, ny);
-                    if next < distances[j] && !occupied.get(j) {
+                    if next < distances[j] && enterable((nx, ny)) {
                         distances[j] = next;
                         heap.push(Reverse((next, j)));
                     }
@@ -1321,28 +1353,7 @@ impl Fight {
             && cands.iter().any(|a| matches!(a, Act::Dash | Act::Move(_)));
         let exploring = sense_pursuit && targets.is_empty();
         if pursuit {
-            let mut occupied = crate::map::Bits::new(self.grid.cells());
-            if !self.any_large {
-                for (i, other) in self.units.iter().enumerate() {
-                    if i != u && self.token_at(other.pos) == Some(i)
-                        && (self.rule_version < 17 || !self.passable(u, other.pos))
-                    {
-                        occupied.set(self.grid.index(other.pos.0, other.pos.1));
-                    }
-                }
-            } else {
-                for (i, other) in self.units.iter().enumerate() {
-                    if i != u && self.token_at(other.pos) == Some(i)
-                        && (self.rule_version < 17 || !self.unit_can_pass_other(u, i))
-                    {
-                        for c in self.unit_cells(i) {
-                            if self.grid.in_bounds(c.0, c.1) {
-                                occupied.set(self.grid.index(c.0, c.1));
-                            }
-                        }
-                    }
-                }
-            }
+            let occupied = self.pursuit_occupied(u);
             if exploring {
                 let unvisited: Vec<_> = (0..self.grid.cells()).map(|i| self.grid.pos_of(i))
                     .filter(|&p| {
@@ -1932,9 +1943,11 @@ impl Fight {
             row_of.reserve(keyed.len());
             let mut row = 0;
             let extra_row = |a: &Act| match a {
-                Act::BlindAttack { square, .. } => (Some(*square), None),
-                Act::Spell(c) if self.rule_version >= 37 && c.spell == crate::content::SpellId::Hex => (None, c.hex_ability),
-                _ => (None, None),
+                Act::BlindAttack { square, .. } => (Some(*square), None, None),
+                Act::Spell(c) if self.rule_version >= 37 && c.spell == crate::content::SpellId::Hex => (None, c.hex_ability, None),
+                // the plain attack and each Sacred Weapon variant are separate choices
+                Act::SacredWeaponAttack { choice, .. } => (None, None, Some((choice.weapon.copy, choice.key()))),
+                _ => (None, None, None),
             };
             for i in 0..keyed.len() {
                 if i > 0 && (keyed[i].0 != keyed[i - 1].0 || extra_row(&keyed[i].1) != extra_row(&keyed[i - 1].1)) {

@@ -950,7 +950,7 @@ impl Fight {
     pub fn max_hp_of(&self, u: usize) -> i32 {
         let unit = &self.units[u];
         let base = (unit.t.max_hp - unit.max_hp_reduction).max(0);
-        if unit.t.pc {
+        if unit.t.pc || self.rule_version >= 37 {
             if let Some(obj) = self.last_effect(u, EffKey::HitPointMaxOverride) {
                 if let ObjKind::Aid { bonus, .. } = self.objs[obj as usize].kind {
                     if !self.objs[obj as usize].ended {

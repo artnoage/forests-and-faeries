@@ -1528,7 +1528,7 @@ impl WebArena {
                         } else if self.replay_version >= 40 && from_actor {
                             f.known_cover_from_unit(actor, t, hidden)
                         } else {
-                            f.known_cover(origin, t, hidden)
+                            f.known_cover((!area).then_some(actor), origin, t, hidden)
                         };
                         if bonus > 0 && hidden & (1 << t) == 0 { bonuses.insert(id.to_owned(), json!(bonus)); }
                     }

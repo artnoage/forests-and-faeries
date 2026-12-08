@@ -804,7 +804,7 @@ impl Fight {
         let dc = self.spell_dc_for(src, SpellId::EnsnaringStrike);
         let large_adv = self.units[tgt].t.size_rank >= 3;
         let (save_total, save_fmt) =
-            self.save_with_dc(tgt, Ability::Str, dc, large_adv, 0, true, false, false);
+            self.save_with_dc(tgt, Ability::Str, dc, false, 0, true, false, large_adv);
         EnsnaringOffer::Cast(PendingEnsnaringStrike {
             slot_level: slot_level as i32,
             dc,
@@ -1077,6 +1077,11 @@ mod tests {
         f.r35_push_away(0, 1, 2);
         assert_eq!(f.units[1].pos, (6, 5));
         assert!(f.units[1].hp <= hp_before - 4, "2 squares of 2d4 piercing >= 4 damage");
+        // Cunning Strike Withdraw walks: every square of thorns hurts (SRD 5.2.1 p. 164).
+        let (hp_before, moved_before) = (f.units[1].hp, f.units[1].movement_used_ft);
+        f.do_cunning_strike_withdraw(1, &[(6, 5), (6, 6), (6, 5), (6, 6)]);
+        assert!(f.units[1].hp <= hp_before - 6, "3 squares of 2d4 piercing >= 6 damage");
+        assert_eq!(f.units[1].movement_used_ft, moved_before + 15);
     }
 
     #[test]

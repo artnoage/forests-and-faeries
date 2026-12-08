@@ -158,6 +158,14 @@ pub enum TargetTypes {
 }
 
 impl SpellId {
+    /// Spells that damage the creatures they target (no areas): Sanctuary wards against them.
+    pub(crate) fn damages_its_targets(self) -> bool {
+        use SpellId::*;
+        matches!(self, SacredFlame | GuidingBolt | SpiritualWeapon | Firebolt | RayOfFrost | ChromaticOrb
+            | MagicMissile | ScorchingRay | RayOfSickness | ViciousMockery | StarryWisp | PoisonSpray
+            | SorcerousBurst | ShockingGrasp | EldritchBlast | IceKnife | ProduceFlame)
+    }
+
     pub fn key(self) -> &'static str {
         use SpellId::*;
         match self {
@@ -659,7 +667,7 @@ impl Fight {
 
     pub(crate) fn spell_attack_estimate_from(&self, caster: usize, t: usize, wk: WeaponKind, origin: Pos) -> (f64, f64) {
         let modifier = self.units[caster].t.caster.as_ref().map_or(0, |c| c.spell_attack);
-        let ac = self.attack_ac(origin, t);
+        let ac = self.attack_ac(Some(caster), origin, t);
         let (adv, dis) = self.advantage_flags(caster, t, wk);
         let net = adv as i32 - dis as i32;
         let offsets = self.bless_offsets(caster);
@@ -802,7 +810,7 @@ impl Fight {
         let t = self.redirect_window(caster, t, face, total, false, origin).unwrap_or(t);
         self.last_attack_target = Some(t);
         self.r37_note_attacked(caster, t);
-        let ac = self.attack_ac(origin, t);
+        let ac = self.attack_ac(Some(caster), origin, t);
         self.resolve_trigger(caster, HookEv::AttackResolved);
         let items = self.resolve_trigger(t, HookEv::AfterAttackRollTarget);
         let nat20 = face == 20 && mode != RollMode::Disadvantage || (mode == RollMode::Disadvantage && face == 20);
@@ -890,6 +898,14 @@ impl Fight {
                 && hit
                 && (self.units[t].has(St::Paralyzed) || self.units[t].unconscious())
                 && self.dist(caster, t) * 5 <= 5);
+        // Uncanny Dodge is chosen on the hit, before the damage roll (`evaluate_spell_attack`).
+        if hit {
+            match self.try_uncanny_dodge_ex(caster, t) {
+                crate::reactions::UncannyOutcome::Pending => return (false, false, Vec::new(), t, None),
+                crate::reactions::UncannyOutcome::Yes => self.spell_uncanny = Some((caster, t)),
+                crate::reactions::UncannyOutcome::No => {}
+            }
+        }
         (hit, crit, items, t, atk_fmt)
     }
 
@@ -1524,7 +1540,7 @@ impl Fight {
                     crate::trace::RollMode::Normal
                 };
                 let atk_mod = self.units[u].t.caster.as_ref().map_or(0, |cs| cs.spell_attack);
-                let ac = self.attack_ac(self.units[u].pos, t);
+                let ac = self.attack_ac(Some(u), self.units[u].pos, t);
                 let p_hit = crate::dice::prob_at_least(20, atk_mod, ac, mode);
                 p_hit * crate::dice::expected(1, 10, cha_mod)
             }
@@ -2631,7 +2647,47 @@ impl Fight {
         } else { None };
     }
 
+    /// Sanctuary against a spell aimed at warded creatures (SRD 5.2.1 p. 159,
+    /// `targeting_ward.filter_spell_targets`): the caster saves once per warded target and
+    /// cannot target the ones it fails against. `None`: every target is gone, the spell is lost.
+    fn sanctuary_spell_targets(&mut self, u: usize, c: &Cast) -> Option<Cast> {
+        let mut kept = c.clone();
+        let mut checked: Vec<usize> = Vec::new();
+        for &t in &c.targets {
+            if checked.contains(&t) || !self.opposing(u, t) {
+                continue;
+            }
+            checked.push(t);
+            let Some(&ObjKind::Sanctuary { dc, .. }) =
+                self.last_effect(t, EffKey::TargetingWard).map(|obj| &self.objs[obj as usize].kind)
+            else {
+                continue;
+            };
+            let total = self.save_throw(u, Ability::Wis);
+            self.emit_web(crate::web_events::WebEv::SanctuarySave { attacker: u, warded: t, total, dc });
+            if total < dc {
+                kept.targets.retain(|&x| x != t);
+            }
+        }
+        (!kept.targets.is_empty()).then_some(kept)
+    }
+
     pub fn do_spell(&mut self, u: usize, c: &Cast) {
+        if self.rule_version >= 37
+            && c.spell.damages_its_targets()
+            && self.pending_rays(u).is_none()
+            && c.targets.iter().any(|&t| self.opposing(u, t) && self.has_effect(t, EffKey::TargetingWard))
+        {
+            match self.sanctuary_spell_targets(u, c) {
+                Some(kept) => self.do_spell_unwarded(u, &kept),
+                None => self.consume_spell(u, c),
+            }
+            return;
+        }
+        self.do_spell_unwarded(u, c);
+    }
+
+    fn do_spell_unwarded(&mut self, u: usize, c: &Cast) {
         use SpellId::*;
         if matches!(c.spell, MagicWeapon | FindSteed) || c.spell.is_post_hit_smite() || (self.rule_version < 37 && matches!(c.spell, DivineFavor | Heroism)) {
             return;
@@ -2811,7 +2867,7 @@ impl Fight {
                 }
                 for t in uniq {
                     let current = self.aid_effect(t);
-                    if self.units[t].dead() || !self.units[t].t.pc || current.map_or(false, |b| b >= bonus) {
+                    if self.units[t].dead() || (self.rule_version < 37 && !self.units[t].t.pc) || current.map_or(false, |b| b >= bonus) {
                         // `aid_spell.py:124-126`: emits a `spell_miss` (`attack_name: 'aid'`) when unaffected
                         items.push(Item::SpellMiss { t, save: None, save_info: None, atk_roll_fmt: None });
                         continue;
@@ -3065,25 +3121,20 @@ impl Fight {
             return;
         }
         if self.rule_version >= 37 && c.spell == ScorchingRay {
-            // SRD 5.2.1 p. 161: resolve each ray sequentially so earlier damage/unconsciousness/death
+            // SRD 5.2.1 p. 159: resolve each ray sequentially so earlier damage/unconsciousness/death
             // and Shield reactions take effect before subsequent rays roll.
             let mut rerolls_left = if c.mm == Some(Mm::Empowered) {
                 ability_mod(self.units[u].t.abil[Ability::Cha.idx()]).max(1) as usize
             } else { 0 };
             let mut paid_empowered = false;
             for &orig_t in &c.targets {
-                if self.units[u].dead() {
+                if self.units[u].dead() || self.units[u].incapacitated() {
                     break;
                 }
                 let mut t = orig_t;
                 if self.units[t].dead() {
                     if let Some(new_t) = self.scorching_ray_retarget(u, t) {
-                        let old_name = self.units[t].prompt_name().to_string();
-                        self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
-                            src: u,
-                            tgt: new_t,
-                            message: format!("is targeted by a redirected Scorching Ray from {{src}} ({old_name} already fell)"),
-                        });
+                        self.emit_web(crate::web_events::WebEv::SpellRayRetarget { src: u, from: t, to: new_t });
                         t = new_t;
                     }
                 }
@@ -3141,78 +3192,6 @@ impl Fight {
         cands.first().copied()
     }
 
-    fn apply_retargeted_scorching_ray(
-        &mut self,
-        u: usize,
-        old_t: usize,
-        new_t: usize,
-        spell_atk_name: &'static str,
-        spell_style_name: &'static str,
-    ) {
-        let (hit, nat20, dismiss, new_t, atk_fmt) = self.evaluate_spell_attack(
-            u,
-            new_t,
-            SpellId::ScorchingRay,
-            WeaponKind::spell_ranged(120),
-        );
-        self.emit_web(crate::web_events::WebEv::SpellRayRetarget { src: u, from: old_t, to: new_t });
-        for d in dismiss {
-            self.dismiss_effect(d.0, d.1);
-        }
-        if hit {
-            let n = if nat20 { 4 } else { 2 };
-            let faces = self.roll_dice(u, "spells.scorching_ray", n, 6);
-            let amount: i32 = faces.iter().sum();
-            let dmg_fmt = self.web_events.is_some().then(|| {
-                crate::web_events::fmt_dice_roll(6, &faces, 0, false, amount)
-            });
-            let mut h = HitState::default();
-            self.spell_damage_with_web(
-                u,
-                new_t,
-                amount,
-                false,
-                false,
-                Dmg::Fire,
-                nat20,
-                true,
-                None,
-                None,
-                spell_atk_name,
-                spell_style_name,
-                atk_fmt,
-                dmg_fmt,
-                &mut h,
-            );
-        } else {
-            let sp = self.units[u].pos;
-            let tp = self.units[new_t].pos;
-            self.emit_web(crate::web_events::WebEv::AttackOutcome {
-                src: u,
-                tgt: Some(new_t),
-                src_pos: sp,
-                tgt_pos: tp,
-                attack_name: spell_atk_name,
-                spell_style: Some(spell_style_name),
-                ranged_weapon: false,
-                hit: false,
-                crit: false,
-                reaction: false,
-                save: None,
-                save_info: None,
-                dt: None,
-                raw_damage: 0,
-                applied_damage: 0,
-                resisted: false,
-                immune: false,
-                vulnerable: false,
-                rage_bonus: 0,
-                atk_roll_fmt: atk_fmt,
-                dmg_roll_fmt: None,
-            });
-        }
-    }
-
     pub(crate) fn commit_spell_items(&mut self, u: usize, c: &Cast, items: Vec<Item>, rolls: &mut [RollObj], spell_obj: Option<u32>) {
         use SpellId::*;
         let spell_atk_name = crate::web_events::spell_attack_name(c.spell);
@@ -3256,19 +3235,6 @@ impl Fight {
                     );
                 }
                 Item::RDamage(d) => {
-                    // Rule 32 (Joseph 8296f66a wizard_spells.py:389-472): if an earlier ray killed d.t,
-                    // retarget to the nearest living visible enemy within 120 ft (tiebreak: unit id)
-                    // and make a fresh attack + damage roll.
-                    if self.rule_version >= 37
-                        && c.spell == ScorchingRay
-                        && self.units[d.t].dead()
-                        && !self.units[u].dead()
-                    {
-                        if let Some(new_t) = self.scorching_ray_retarget(u, d.t) {
-                            self.apply_retargeted_scorching_ray(u, d.t, new_t, spell_atk_name, spell_style_name);
-                            continue;
-                        }
-                    }
                     // Shared simultaneous-save damage rolls apply Cutting Words once before halving (SRD 5.2.1 p. 16 & p. 35).
                     let orig = Fight::canonical_roll(rolls, d.droll);
                     if !cw_checked[orig] {
@@ -3301,18 +3267,6 @@ impl Fight {
                     );
                 }
                 Item::SpellMiss { t, save, save_info, atk_roll_fmt } => {
-                    // Rule 32 (Joseph 8296f66a wizard_spells.py:389-472): a rolled miss ALSO retargets
-                    // when its original target is already dead at application time!
-                    if self.rule_version >= 37
-                        && c.spell == ScorchingRay
-                        && self.units[t].dead()
-                        && !self.units[u].dead()
-                    {
-                        if let Some(new_t) = self.scorching_ray_retarget(u, t) {
-                            self.apply_retargeted_scorching_ray(u, t, new_t, spell_atk_name, spell_style_name);
-                            continue;
-                        }
-                    }
                     let sp = self.units[u].pos;
                     let tp = self.units[t].pos;
                     self.emit_web(crate::web_events::WebEv::AttackOutcome {
@@ -3891,6 +3845,18 @@ impl Fight {
         self.take_damage(t, amount, dt, crit, Some(hs), Some(src))
     }
 
+    /// The damage of a spell attack that hit, halved if its target chose Uncanny Dodge.
+    pub(crate) fn halve_for_uncanny_dodge(&mut self, src: usize, t: usize, amount: i32) -> i32 {
+        if self.spell_uncanny != Some((src, t)) || amount <= 0 {
+            return amount;
+        }
+        self.spell_uncanny = None;
+        if self.web_replay_version >= 40 {
+            self.emit_web(crate::web_events::WebEv::UncannyDodge { tgt: t, src, before: amount, after: amount / 2 });
+        }
+        amount / 2
+    }
+
     pub(crate) fn spell_damage_with_web(
         &mut self,
         src: usize,
@@ -3927,19 +3893,7 @@ impl Fight {
             && spell_style != "magic_missile"
             && amount > 0
         {
-            match self.try_uncanny_dodge_ex(src, t, amount) {
-                crate::reactions::UncannyOutcome::Pending => return None,
-                crate::reactions::UncannyOutcome::Yes => {
-                    let before = amount;
-                    amount /= 2;
-                    if self.web_replay_version >= 40 {
-                        self.emit_web(crate::web_events::WebEv::UncannyDodge {
-                            tgt: t, src, before, after: amount,
-                        });
-                    }
-                }
-                crate::reactions::UncannyOutcome::No => {}
-            }
+            amount = self.halve_for_uncanny_dodge(src, t, amount);
         }
         let sp = self.units[src].pos;
         let tp = self.units[t].pos;

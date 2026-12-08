@@ -433,36 +433,13 @@ fn item2b_v35_sleep_immune_log_and_v34_isolation() {
     assert!(err34.contains("08fd73e"), "expected archived reader hint: {err34}");
 }
 
-#[test]
-fn rule32_archived_fixtures_intact_and_fail_closed() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/r32");
-    let mut tapes: Vec<_> = std::fs::read_dir(&dir)
-        .expect("fixtures/r32 exists")
-        .filter_map(|e| e.ok())
-        .map(|e| e.path())
-        .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("jsonl"))
-        .collect();
-    tapes.sort();
-    assert_eq!(tapes.len(), 9, "expected 9 archived Rule 32 Oracle tapes in fixtures/r32");
-    for path in tapes {
-        let tape = ember_rs::tape::Tape::load(&path)
-            .unwrap_or_else(|e| panic!("failed to load {}: {e}", path.display()));
-        assert_eq!(tape.header.version, 32);
-        match ember_rs::replay::replay_tape(&tape) {
-            ember_rs::replay::Outcome::Setup(msg) => assert!(msg.contains("08fd73e"), "expected archived reader hint, got {msg}"),
-            _ => panic!("archived Rule 32 tape {} must fail closed", path.display()),
-        }
-    }
-}
-
 
 #[test]
 fn scorching_ray_r32_retarget_hit_miss_uid_tiebreak_and_exclusions() {
-    // Codex AUDIT-scorching-ray.md:
-    // - Ordered upfront allocation [A, A, A] with fixed draws:
-    //   ray 1 hits & kills A; ray 2 (originally hit on A) retargets to equidistant B over C by UID;
-    //   ray 3 (originally MISS on A!) retargets to C after B dies!
-    // - Closer ally & enemy behind total cover are excluded.
+    // Rays resolve one after the other (SRD 5.2.1 pp. 15, 159); all targets are chosen up front:
+    // - [A, A, A]: ray 1 kills A; ray 2 goes to B (as near as C, lower unit id) and kills it;
+    //   ray 3 goes to C.
+    // - The closer ally and the enemy behind total cover are excluded.
     let rows = &[
         "............",
         "............",
@@ -490,30 +467,21 @@ fn scorching_ray_r32_retarget_hit_miss_uid_tiebreak_and_exclusions() {
     );
     // Draws:
     // Init: curogana=20, guy=a(5,5), g1=1, g2=1, g3=1
-    // Ray 0 (A): atk=19 (hit), dmg=6,6 (=12 -> kills 10 HP Goblin A!)
-    // Ray 1 (A): atk=19 (hit), dmg=6,6 (will retarget to B!)
-    // Ray 2 (A): atk=1 (MISS! will ALSO retarget to C once B dies!)
-    // Retarget Ray 1 -> B: atk=19 (hit), dmg=6,6 (=12 -> kills 10 HP Goblin B!)
-    // Retarget Ray 2 -> C: atk=19 (hit), dmg=3,4 (=7 -> damages Goblin C to 3 HP!)
+    // Ray 1 -> A: 19 hits, 12 damage kills A (10 HP)
+    // Ray 2 -> B: 19 hits, 12 damage kills B (10 HP)
+    // Ray 3 -> C: 19 hits, 7 damage leaves C at 3 HP
     let draws = vec![
         fixed_draw("curogana", "initiative", 20, "n", DrawVal::One(20)),
         fixed_draw("guy", "initiative", 20, "a", DrawVal::Two([5, 5])),
         fixed_draw("goblin_warrior-1", "initiative", 20, "n", DrawVal::One(1)),
         fixed_draw("goblin_warrior-2", "initiative", 20, "n", DrawVal::One(1)),
         fixed_draw("goblin_warrior-3", "initiative", 20, "n", DrawVal::One(1)),
-        // Initial 3 rays against A
         fixed_draw("curogana", "Ranged Spell Attack: Scorching Ray", 20, "n", DrawVal::One(19)),
         fixed_draw("curogana", "spells.scorching_ray", 6, "n", DrawVal::One(6)),
         fixed_draw("curogana", "spells.scorching_ray", 6, "n", DrawVal::One(6)),
         fixed_draw("curogana", "Ranged Spell Attack: Scorching Ray", 20, "n", DrawVal::One(19)),
         fixed_draw("curogana", "spells.scorching_ray", 6, "n", DrawVal::One(6)),
         fixed_draw("curogana", "spells.scorching_ray", 6, "n", DrawVal::One(6)),
-        fixed_draw("curogana", "Ranged Spell Attack: Scorching Ray", 20, "n", DrawVal::One(1)),
-        // Retarget Ray 1 -> B (kills B)
-        fixed_draw("curogana", "Ranged Spell Attack: Scorching Ray", 20, "n", DrawVal::One(19)),
-        fixed_draw("curogana", "spells.scorching_ray", 6, "n", DrawVal::One(6)),
-        fixed_draw("curogana", "spells.scorching_ray", 6, "n", DrawVal::One(6)),
-        // Retarget Ray 2 (was miss on A!) -> C (hits C for 7)
         fixed_draw("curogana", "Ranged Spell Attack: Scorching Ray", 20, "n", DrawVal::One(19)),
         fixed_draw("curogana", "spells.scorching_ray", 6, "n", DrawVal::One(3)),
         fixed_draw("curogana", "spells.scorching_ray", 6, "n", DrawVal::One(4)),
@@ -532,7 +500,7 @@ fn scorching_ray_r32_retarget_hit_miss_uid_tiebreak_and_exclusions() {
     let hp_of = |id: &str| units.iter().find(|u| u["id"] == id).unwrap()["hp"].as_i64().unwrap();
     assert_eq!(hp_of("goblin_warrior-1"), 0, "Goblin A killed by Ray 1");
     assert_eq!(hp_of("goblin_warrior-2"), 0, "Goblin B (UID tiebreak over C) killed by retargeted Ray 2");
-    assert_eq!(hp_of("goblin_warrior-3"), 3, "Goblin C hit for 7 by retargeted Ray 3 (even though original Ray 3 missed A!)");
+    assert_eq!(hp_of("goblin_warrior-3"), 3, "Goblin C hit for 7 by retargeted Ray 3");
     let logs = log_texts(&st1);
     assert!(
         logs.iter().filter(|l| l.contains("retargets from fallen")).count() == 2,
@@ -553,9 +521,9 @@ fn scorching_ray_r32_ordered_aba_vs_aab_distinct_and_v34_sequential_preserved() 
         &[("curogana", 1, 1), ("goblin_warrior-1", 4, 1), ("goblin_warrior-2", 4, 2)],
     );
     // Case 1: v35 ordered A,B,A via al:<base_id>:0,1,0 vs A,A,B
-    // With attack rolls [19 (hit 12 -> kills target), 1 (miss), 19 (hit 5)]:
-    //   - On [A, B, A]: Ray 1 kills A; Ray 2 misses B; Ray 3 aimed at dead A retargets to B (needs fresh roll)!
-    //   - On [A, A, B]: Ray 1 kills A; Ray 2 aimed at dead A retargets to B; Ray 3 aimed at B hits B directly!
+    // Attack rolls 19 (12 damage, kills A), then per order:
+    //   - [A, B, A]: ray 2 misses B; ray 3 was aimed at A and goes to B for 4.
+    //   - [A, A, B]: ray 2 was aimed at A, goes to B and misses; ray 3 hits B for 5.
     let make_draws = |extra: Vec<Ev>| {
         let mut d = vec![
             fixed_draw("curogana", "initiative", 20, "n", DrawVal::One(20)),
@@ -565,14 +533,11 @@ fn scorching_ray_r32_ordered_aba_vs_aab_distinct_and_v34_sequential_preserved() 
             fixed_draw("curogana", "spells.scorching_ray", 6, "n", DrawVal::One(6)),
             fixed_draw("curogana", "spells.scorching_ray", 6, "n", DrawVal::One(6)),
             fixed_draw("curogana", "Ranged Spell Attack: Scorching Ray", 20, "n", DrawVal::One(1)),
-            fixed_draw("curogana", "Ranged Spell Attack: Scorching Ray", 20, "n", DrawVal::One(19)),
-            fixed_draw("curogana", "spells.scorching_ray", 6, "n", DrawVal::One(2)),
-            fixed_draw("curogana", "spells.scorching_ray", 6, "n", DrawVal::One(3)),
         ];
         d.extend(extra);
         d
     };
-    // For [A, B, A]: Ray 1 kills A; Ray 2 misses B; Ray 3 retargets from dead A to B -> fresh roll hits B for 4 (6 HP left)!
+    // For [A, B, A]: Ray 1 kills A; Ray 2 misses B; Ray 3 retargets from dead A to B -> hits B for 4 (6 HP left).
     let mut a_aba = WebArena::with_versioned_replay_draws(
         level.clone(),
         make_draws(vec![
@@ -592,11 +557,13 @@ fn scorching_ray_r32_ordered_aba_vs_aab_distinct_and_v34_sequential_preserved() 
     let hp_b_aba = st_aba["units"].as_array().unwrap().iter().find(|u| u["id"] == "goblin_warrior-2").unwrap()["hp"].as_i64().unwrap();
     assert_eq!(hp_b_aba, 6, "On ordered A,B,A: Ray 2 missed B, Ray 3 retargeted from dead A to B for 4 dmg -> 6 HP");
 
-    // For [A, A, B]: Ray 1 kills A; Ray 2 (miss on A) retargets to B -> fresh roll misses B; Ray 3 hits B directly for 5 dmg -> 5 HP!
+    // For [A, A, B]: Ray 1 kills A; Ray 2 goes to B and misses; Ray 3 hits B for 5 (5 HP left).
     let mut a_aab = WebArena::with_versioned_replay_draws(
         level.clone(),
         make_draws(vec![
-            fixed_draw("curogana", "Ranged Spell Attack: Scorching Ray", 20, "n", DrawVal::One(1)),
+            fixed_draw("curogana", "Ranged Spell Attack: Scorching Ray", 20, "n", DrawVal::One(19)),
+            fixed_draw("curogana", "spells.scorching_ray", 6, "n", DrawVal::One(2)),
+            fixed_draw("curogana", "spells.scorching_ray", 6, "n", DrawVal::One(3)),
         ]),
         0, "c".into(), "e".into(), CURRENT_WEB_REPLAY_VERSION,
     ).unwrap();

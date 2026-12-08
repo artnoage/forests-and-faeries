@@ -801,6 +801,8 @@ pub struct Fight {
     /// Last resolved attack target (weapon or spell attack roll, post-Redirect Attack)
     /// for the current action, used by Rule 33 Ready (`ally_attacks`).
     pub(crate) last_attack_target: Option<usize>,
+    /// (attacker, target) of a spell attack hit answered with Uncanny Dodge whose damage is still to come.
+    pub(crate) spell_uncanny: Option<(usize, usize)>,
     /// Rule 33: enable interactive human reaction prompts (Web v36 / external RL).
     pub web_human_reactions: bool,
     /// Rule 33: whether monsters are also human-controlled (manual mode).
@@ -1080,6 +1082,7 @@ impl Fight {
             pending_decision: None,
             reaction_replay_queue: std::collections::VecDeque::new(),
             last_attack_target: None,
+            spell_uncanny: None,
             web_human_reactions: false,
             web_manual_monsters: false,
             next_window_id: 0,

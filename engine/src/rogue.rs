@@ -151,14 +151,16 @@ impl Fight {
     pub fn do_cunning_strike_withdraw(&mut self, src: usize, path: &[Pos]) {
         self.units[src].cunning_strike_withdraw_ft = 0;
         if path.len() >= 2 {
-            let dest = *path.last().unwrap();
-            self.move_to(src, dest);
-            if self.rule_version >= 37 {
+            // Square by square: Spike Growth hurts for every 5 feet travelled (SRD 5.2.1 p. 164).
+            for step in path.windows(2) {
+                self.move_to(src, step[1]);
                 // Moving via Withdraw counts as having moved this turn (blocks Steady Aim, SRD 5.2.1 p. 62).
-                self.units[src].movement_used_ft += ((path.len() - 1) as i32) * 5;
-            }
-            for &p in &path[1..] {
-                self.units[src].trail.push(p);
+                self.units[src].movement_used_ft += 5;
+                self.units[src].trail.push(step[1]);
+                self.r37_on_movement_step(src, step[0], step[1]);
+                if self.units[src].dead() || self.units[src].unconscious() {
+                    break;
+                }
             }
         }
     }
@@ -263,20 +265,12 @@ impl Fight {
     }
 
     pub fn try_uncanny_dodge(&mut self, src: usize, tgt: usize) -> bool {
-        matches!(self.try_uncanny_dodge_ex(src, tgt, 0), crate::reactions::UncannyOutcome::Yes)
+        matches!(self.try_uncanny_dodge_ex(src, tgt), crate::reactions::UncannyOutcome::Yes)
     }
 
-    pub fn try_uncanny_dodge_ex(&mut self, src: usize, tgt: usize, raw_damage: i32) -> crate::reactions::UncannyOutcome {
-        self.try_uncanny_dodge_with_halved(src, tgt, raw_damage, raw_damage / 2)
-    }
-
-    pub fn try_uncanny_dodge_with_halved(
-        &mut self,
-        src: usize,
-        tgt: usize,
-        raw_damage: i32,
-        halved: i32,
-    ) -> crate::reactions::UncannyOutcome {
+    /// Asked when the attack hits, before its damage is known (SRD 5.2.1 p. 63:
+    /// "When an attacker that you can see hits you with an attack roll").
+    pub fn try_uncanny_dodge_ex(&mut self, src: usize, tgt: usize) -> crate::reactions::UncannyOutcome {
         use crate::reactions::{DecisionClass, PendingDecision, PendingWindowKind, ReactionOption, ReactionPref, UncannyOutcome};
         if self.rule_version < 37 || src == tgt {
             return UncannyOutcome::No;
@@ -299,11 +293,7 @@ impl Fight {
                 }
             } else if self.is_interactive_reactor(tgt) && pref == ReactionPref::Ask {
                 let aname = self.units[src].prompt_name().to_string();
-                let prompt = if raw_damage > 0 {
-                    format!("{aname} hits for {raw_damage} damage. Spend your Reaction for Uncanny Dodge to halve damage to {halved}?")
-                } else {
-                    format!("{aname} hits you with an attack. Spend your Reaction for Uncanny Dodge to halve the damage?")
-                };
+                let prompt = format!("{aname} hits you with an attack. Spend your Reaction for Uncanny Dodge to halve the damage?");
                 let dec = PendingDecision {
                     window_id: 0,
                     window_key: "uncanny_dodge".into(),
@@ -315,11 +305,7 @@ impl Fight {
                     trigger_unit: Some(src),
                     options: vec![ReactionOption {
                         id: "uncanny_dodge".into(),
-                        label: if raw_damage > 0 {
-                            format!("Uncanny Dodge (Halve {raw_damage} -> {halved})")
-                        } else {
-                            "Uncanny Dodge (Halve Damage)".into()
-                        },
+                        label: "Uncanny Dodge (Halve Damage)".into(),
                         detail: "Spend your Reaction to halve this attack's damage".into(),
                         blocks_attack: None,
                         kind: "uncanny_dodge".into(),
@@ -329,7 +315,6 @@ impl Fight {
                     kind: PendingWindowKind::UncannyDodge {
                         attacker: src,
                         defender: tgt,
-                        raw_damage,
                     },
                 };
                 self.open_pending_decision(dec);

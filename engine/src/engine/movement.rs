@@ -450,10 +450,17 @@ impl Fight {
                     entered[e] = true;
                 } else if entered[e] {
                     let prov_vis = if self.rule_version >= 37 && index > 0 {
+                        // The reactor must see the mover where it leaves its reach (SRD 5.2.1 p. 185).
                         let prev = path[index - 1];
-                        self.grid.los(self.units[e].pos, prev)
-                            && !self.units[mover].hidden()
-                            && (!self.units[mover].invisible() || self.can_see(e, mover))
+                        if prev == self.units[mover].pos {
+                            self.can_see(e, mover)
+                        } else if self.grid.light_level(prev) < 2 || self.units[e].has(St::Blinded) {
+                            self.clone().can_see_at(e, mover, prev)
+                        } else {
+                            self.grid.los(self.units[e].pos, prev)
+                                && !self.units[mover].hidden()
+                                && (!self.units[mover].invisible() || self.can_see(e, mover))
+                        }
                     } else {
                         true
                     };
