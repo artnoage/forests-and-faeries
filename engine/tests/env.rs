@@ -329,7 +329,7 @@ fn forced_steps_are_counted_not_offered() {
             assert_eq!(env.last.native_actions, 0);
             calls += 1;
         }
-        assert_eq!(sum, env.counts.forced_flee + env.counts.forced_end_turn);
+        assert_eq!(sum, env.counts.forced_flee + env.counts.forced_end_turn + env.counts.forced_command);
         forced += sum;
     }
     assert!(calls > 0 && forced > 0);
