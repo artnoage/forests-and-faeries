@@ -326,3 +326,146 @@ def test_sandbox_refuses_overlapping_props_and_rugs_on_walls():
     for props in ([rug, {'kind': 'rug', 'x': 3, 'y': 3, 'width': 2, 'depth': 2}], [dict(rug, x=6)]):
         with pytest.raises(sandbox.SandboxError):
             build(*props)
+
+
+def test_sandbox_accepts_chasm_tiles_and_normalizes_legacy_chasm(ff_app):
+    # Direct 'C' tiles in rows: accepted, populates scene.chasm for 3D rendering, playable on ember_rs.
+    chasm_rows = [
+        'HHHHHHHHHH',
+        'H...CC...H',
+        'H...CC...H',
+        'H........H',
+        'H........H',
+        'HHHHHHHHHH',
+    ]
+    direct = small_map(
+        name='Chasm Direct',
+        rows=chasm_rows,
+        scene={'wall_height': 1.1, 'props': [], 'chasm': []},
+        heroes=[{'id': 'curogana', 'x': 2, 'y': 1}],
+        monsters=[{'content': 'skeleton', 'x': 7, 'y': 1}],
+    )
+    lvl = sandbox.build_sandbox_level(direct)
+    assert lvl.rows == chasm_rows
+    assert sorted(lvl.scene['chasm']) == [[4, 1], [4, 2], [5, 1], [5, 2]]
+
+    # Legacy form ('H' in rows + scene.chasm) is read as 'C' and still preserves scene.chasm.
+    legacy_rows = [r.replace('C', 'H') for r in chasm_rows]
+    legacy = dict(direct, name='Chasm Legacy', rows=legacy_rows,
+                  scene={'wall_height': 1.1, 'props': [], 'chasm': [[4, 1], [5, 1], [4, 2], [5, 2]]})
+    lvl_legacy = sandbox.build_sandbox_level(legacy)
+    assert lvl_legacy.rows == chasm_rows
+    assert sorted(lvl_legacy.scene['chasm']) == [[4, 1], [4, 2], [5, 1], [5, 2]]
+
+    # Play on ember_rs: hero sees and can target monster with ranged spell across the chasm!
+    client = ff_app.test_client()
+    state = client.get('/api/state').get_json()
+    resp = post(client, '/api/sandbox/play', state, {
+        'map': direct,
+        'monster_control': 'manual',
+        'seed': 5,
+        'quick_start': True,
+    })
+    assert resp.status_code == 200, resp.get_json()
+    body = resp.get_json()
+    assert sorted(body['map']['scene']['chasm']) == [[4, 1], [4, 2], [5, 1], [5, 2]]
+    assert body['map']['tiles'][1][4] == '#', 'wire map tiles keep chasm non-placeable for existing UI'
+
+    # Floor disconnected by chasm is rejected on foot.
+    split_rows = [
+        'HHHHHHHH',
+        'H..CC..H',
+        'H..CC..H',
+        'H..CC..H',
+        'H..CC..H',
+        'HHHHHHHH',
+    ]
+    with pytest.raises(sandbox.SandboxError, match='connected'):
+        sandbox.build_sandbox_level(small_map(rows=split_rows))
+
+    # Placing a hero or prop onto 'C' is rejected.
+    with pytest.raises(sandbox.SandboxError):
+        sandbox.build_sandbox_level(dict(direct, heroes=[{'id': 'guy', 'x': 4, 'y': 1}]))
+    with pytest.raises(sandbox.SandboxError):
+        sandbox.build_sandbox_level(dict(direct, scene={'wall_height': 1.1, 'props': [{'kind': 'brazier', 'x': 4, 'y': 1}], 'chasm': []}))
+
+
+def test_sandbox_catalog_lists_prop_light_radii(ff_app):
+    client = ff_app.test_client()
+    cat = client.get('/api/sandbox/catalog').get_json()
+    by_kind = {p['kind']: p for p in cat['props']}
+    for p in cat['props']:
+        assert 'bright_ft' in p and 'dim_ft' in p
+    # SRD 5.2.1: Torch (p. 100) = 20 ft bright / 20 ft dim; Hooded Lantern (p. 98) = 30 ft bright / 30 ft dim.
+    assert (by_kind['brazier']['bright_ft'], by_kind['brazier']['dim_ft']) == (20, 20)
+    assert (by_kind['kiln']['bright_ft'], by_kind['kiln']['dim_ft']) == (20, 20)
+    assert (by_kind['lantern_post']['bright_ft'], by_kind['lantern_post']['dim_ft']) == (30, 30)
+    for non_lamp in ('pillar', 'altar', 'sarcophagus', 'table', 'crate', 'barrel', 'rug'):
+        assert (by_kind[non_lamp]['bright_ft'], by_kind[non_lamp]['dim_ft']) == (0, 0)
+
+
+def test_sandbox_lamps_illuminate_with_los_and_never_darken():
+    # 18-wide dark hall with a lamp at x=1, y=2 (wall cell) shining east across open floor and chasm.
+    # Distances east of x=1: x=5 is 4 sq (20 ft), x=7 is 6 sq (30 ft), x=9 is 8 sq (40 ft),
+    # x=10 is 9 sq (45 ft), x=13 is 12 sq (60 ft), x=14 is 13 sq (65 ft).
+    base_rows = [
+        'HHHHHHHHHHHHHHHHHH',
+        'HDDDDDDDDDDDDDDDDH',
+        'HHDDCCDDDDDDDDDDDH',
+        'HDDDDDDDDDDDDDDDDH',
+        'HDDDDDDDDDDDDDDDDH',
+        'HHHHHHHHHHHHHHHHHH',
+    ]
+    # Brazier and Kiln: Torch radii (20 ft bright = 4 sq, +20 ft dim = 8 sq), shining right across 'C'!
+    for kind in ('brazier', 'kiln'):
+        lit = sandbox.apply_lamp_light(base_rows, [{'kind': kind, 'x': 1, 'y': 2}])
+        assert lit[2][1] == 'H', 'lamp tile itself stays wall'
+        assert lit[2][4] == 'C' and lit[2][5] == 'C', 'chasm tiles stay C'
+        assert lit[2][2] == '.' and lit[2][3] == '.'       # 5-10 ft -> bright
+        assert lit[1][5] == '.'                            # 20 ft (4 sq) -> bright
+        assert lit[2][6] == 'd'                            # 25 ft (5 sq) across chasm -> dim
+        assert lit[2][9] == 'd'                            # 40 ft (8 sq) across chasm -> dim
+        assert lit[2][10] == 'D'                           # 45 ft (9 sq) -> stays dark
+
+    # Lantern post: Hooded Lantern radii (30 ft bright = 6 sq, +30 ft dim = 12 sq).
+    lit_l = sandbox.apply_lamp_light(base_rows, [{'kind': 'lantern_post', 'x': 1, 'y': 2}])
+    assert lit_l[2][7] == '.'     # 30 ft (6 sq) across chasm -> bright
+    assert lit_l[2][8] == 'd'     # 35 ft (7 sq) -> dim
+    assert lit_l[2][13] == 'd'    # 60 ft (12 sq) -> dim
+    assert lit_l[2][14] == 'D'    # 65 ft (13 sq) -> dark
+
+    # Opaque wall blocks lamp light; bright/dim squares never become darker.
+    walled_rows = [
+        'HHHHHHHHHHHH',
+        'H..dHDDDDDDH',
+        'HHdDHDDDDDDH',
+        'H...HDDDDDDH',
+        'H..........H',
+        'HHHHHHHHHHHH',
+    ]
+    lit_w = sandbox.apply_lamp_light(walled_rows, [{'kind': 'lantern_post', 'x': 1, 'y': 2}])
+    assert lit_w[1][1] == '.' and lit_w[1][3] == '.'       # already bright stays bright; dim becomes bright
+    assert lit_w[2][2] == '.' and lit_w[2][3] == '.'       # west of wall is lit
+    assert lit_w[1][5] == 'D' and lit_w[2][5] == 'D'       # behind solid wall stays dark
+
+    # End-to-end build_sandbox_level applies lamp light; catalogue.load() does NOT alter Campaign/Practice maps.
+    lvl = sandbox.build_sandbox_level(small_map(
+        rows=[
+            'HHHHHHHHHHHH',
+            'HDDDDDDDDDDH',
+            'HHDDDDDDDDDH',
+            'HDDDDDDDDDDH',
+            'HDDDDDDDDDDH',
+            'HHHHHHHHHHHH',
+        ],
+        scene={'wall_height': 1.1, 'props': [{'kind': 'brazier', 'x': 1, 'y': 2}], 'chasm': []},
+        heroes=[{'id': 'guy', 'x': 2, 'y': 1}],
+        monsters=[{'content': 'skeleton', 'x': 10, 'y': 1}],
+    ))
+    assert lvl.rows[2][5] == '.' and lvl.rows[2][6] == 'd' and lvl.rows[2][10] == 'D'
+
+    from game import catalogue
+    for level in catalogue.load().values():
+        # Campaign/Practice maps keep their exact raw map rows from disk (no lamp rewrite).
+        raw_rows, _, _ = catalogue._load_map(level.encounter['map'], level.private)
+        assert level.rows == raw_rows

@@ -196,8 +196,8 @@ def validate_rows(rows, name='map'):
     width = len(rows[0])
     if not (1 <= width <= MAX_SIZE) or any(len(r) != width for r in rows):
         raise CatalogueError(f'{name}: rows must be rectangular within 1..{MAX_SIZE}')
-    if any(ch not in '.dDHT' for r in rows for ch in r):
-        raise CatalogueError(f'{name}: expected H (wall), T (tree), . (bright), d (dim) or D (dark)')
+    if any(ch not in '.dDHTC' for r in rows for ch in r):
+        raise CatalogueError(f'{name}: expected H (wall), T (tree), C (chasm), . (bright), d (dim) or D (dark)')
     if not _connected_floor(rows):
         raise CatalogueError(f'{name}: floor must be one connected component')
 
@@ -415,7 +415,7 @@ class Level:
             x, y = item['x'], item['y']
             cells = [(x, y)] if item['id'] in self._custom_by_id else _footprint_cells(item['id'], x, y)
             for cx, cy in cells:
-                if not (0 <= cx < width and 0 <= cy < height) or self.rows[cy][cx] in ('H', 'T'):
+                if not (0 <= cx < width and 0 <= cy < height) or self.rows[cy][cx] not in '.dD':
                     raise CatalogueError(f'{self.encounter_id}/{self.preset_id}: {item["id"]} not on floor at {(cx, cy)}')
                 if (cx, cy) in occupied:
                     raise CatalogueError(f'{self.encounter_id}/{self.preset_id}: duplicate placement at {(cx, cy)}')
@@ -483,8 +483,8 @@ def _read(path):
 def _check_scene(scene, rows, name):
     width, height = len(rows[0]), len(rows)
     for x, y in scene.get('chasm', []):
-        if not (0 <= x < width and 0 <= y < height and rows[y][x] == 'H'):
-            raise CatalogueError(f'{name}: chasm cell {(x, y)} is not a wall')
+        if not (0 <= x < width and 0 <= y < height and rows[y][x] in ('H', 'C')):
+            raise CatalogueError(f'{name}: chasm cell {(x, y)} is not a wall or chasm')
     for prop in scene.get('props', []):
         kind = prop.get('kind')
         if kind not in PROP_KINDS:

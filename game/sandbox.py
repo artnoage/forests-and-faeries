@@ -44,24 +44,30 @@ PUBLIC_THEMES = (
 
 SANDBOX_ALLOWED_KEYS = frozenset({'name', 'theme', 'rows', 'scene', 'heroes', 'custom_heroes', 'monsters'})
 
+# SRD 5.2.1 light sources (Adventuring Gear table p. 95):
+# - brazier, kiln: Torch (p. 100) — 20 ft bright light, 20 ft additional dim light.
+# - lantern_post: Hooded Lantern (p. 98) — 30 ft bright light, 30 ft additional dim light.
 SANDBOX_PROPS = (
-    {'kind': 'pillar', 'label': 'Pillar', 'surface': 'wall', 'icon': '🏛'},
-    {'kind': 'brazier', 'label': 'Brazier', 'surface': 'wall', 'icon': '🔥'},
-    {'kind': 'lantern_post', 'label': 'Lantern', 'surface': 'wall', 'icon': '🏮'},
-    {'kind': 'altar', 'label': 'Altar', 'surface': 'wall', 'icon': '⛩'},
-    {'kind': 'sarcophagus', 'label': 'Sarcophagus', 'surface': 'wall', 'icon': '⚰'},
-    {'kind': 'table', 'label': 'Table', 'surface': 'wall', 'icon': '🪑'},
-    {'kind': 'crate', 'label': 'Crate', 'surface': 'wall', 'icon': '📦'},
-    {'kind': 'barrel', 'label': 'Barrel', 'surface': 'wall', 'icon': '🛢'},
-    {'kind': 'shelf', 'label': 'Shelf', 'surface': 'wall', 'icon': '📚'},
-    {'kind': 'bench', 'label': 'Bench', 'surface': 'wall', 'icon': '🪵'},
-    {'kind': 'bell', 'label': 'Bell', 'surface': 'wall', 'icon': '🔔'},
-    {'kind': 'kiln', 'label': 'Kiln', 'surface': 'wall', 'icon': '🧱'},
-    {'kind': 'ore_vein', 'label': 'Ore Vein', 'surface': 'wall', 'icon': '💎'},
-    {'kind': 'water_lock', 'label': 'Water Lock', 'surface': 'wall', 'icon': '🌊'},
-    {'kind': 'rug', 'label': 'Rug (floor)', 'surface': 'floor', 'icon': '🟥'},
+    {'kind': 'pillar', 'label': 'Pillar', 'surface': 'wall', 'icon': '🏛', 'bright_ft': 0, 'dim_ft': 0},
+    {'kind': 'brazier', 'label': 'Brazier', 'surface': 'wall', 'icon': '🔥', 'bright_ft': 20, 'dim_ft': 20},
+    {'kind': 'lantern_post', 'label': 'Lantern', 'surface': 'wall', 'icon': '🏮', 'bright_ft': 30, 'dim_ft': 30},
+    {'kind': 'altar', 'label': 'Altar', 'surface': 'wall', 'icon': '⛩', 'bright_ft': 0, 'dim_ft': 0},
+    {'kind': 'sarcophagus', 'label': 'Sarcophagus', 'surface': 'wall', 'icon': '⚰', 'bright_ft': 0, 'dim_ft': 0},
+    {'kind': 'table', 'label': 'Table', 'surface': 'wall', 'icon': '🪑', 'bright_ft': 0, 'dim_ft': 0},
+    {'kind': 'crate', 'label': 'Crate', 'surface': 'wall', 'icon': '📦', 'bright_ft': 0, 'dim_ft': 0},
+    {'kind': 'barrel', 'label': 'Barrel', 'surface': 'wall', 'icon': '🛢', 'bright_ft': 0, 'dim_ft': 0},
+    {'kind': 'shelf', 'label': 'Shelf', 'surface': 'wall', 'icon': '📚', 'bright_ft': 0, 'dim_ft': 0},
+    {'kind': 'bench', 'label': 'Bench', 'surface': 'wall', 'icon': '🪵', 'bright_ft': 0, 'dim_ft': 0},
+    {'kind': 'bell', 'label': 'Bell', 'surface': 'wall', 'icon': '🔔', 'bright_ft': 0, 'dim_ft': 0},
+    {'kind': 'kiln', 'label': 'Kiln', 'surface': 'wall', 'icon': '🧱', 'bright_ft': 20, 'dim_ft': 20},
+    {'kind': 'ore_vein', 'label': 'Ore Vein', 'surface': 'wall', 'icon': '💎', 'bright_ft': 0, 'dim_ft': 0},
+    {'kind': 'water_lock', 'label': 'Water Lock', 'surface': 'wall', 'icon': '🌊', 'bright_ft': 0, 'dim_ft': 0},
+    {'kind': 'rug', 'label': 'Rug (floor)', 'surface': 'floor', 'icon': '🟥', 'bright_ft': 0, 'dim_ft': 0},
 )
 SANDBOX_PROP_KINDS = frozenset(p['kind'] for p in SANDBOX_PROPS)
+SANDBOX_PROP_LIGHT = {p['kind']: (p['bright_ft'], p['dim_ft']) for p in SANDBOX_PROPS}
+_LIGHT_TO_CHAR = ('D', 'd', '.')
+_CHAR_TO_LIGHT = {'D': 0, 'd': 1, '.': 2}
 
 # Built-in SRD hero roster covering all 12 SRD 5.2.1 classes with their fixed 3D models.
 SANDBOX_HERO_SPECS = (
@@ -339,6 +345,94 @@ def sandbox_heroes() -> tuple[dict[str, Any], ...]:
     return tuple(out)
 
 
+def _lamp_has_los(rows: list[str], origin: tuple[int, int], target: tuple[int, int]) -> bool:
+    """True when any corner-to-corner ray from origin to target avoids opaque walls (H/T).
+
+    Mirrors ``Grid::corner_cover_grade < 4``: chasms ('C') and the lamp's own origin square
+    never block its light.
+    """
+    h, w = len(rows), len(rows[0])
+
+    def is_wall(x: int, y: int) -> bool:
+        return x < 0 or y < 0 or x >= w or y >= h or rows[y][x] in ('H', 'T')
+
+    ox, oy = origin
+    tx, ty = target
+    dx, dy = abs(tx - ox), abs(ty - oy)
+    if max(dx, dy) <= 1:
+        return not (dx == 1 and dy == 1 and is_wall(ox, ty) and is_wall(tx, oy))
+
+    scale = 4 * (dx + dy + 1) + 4
+    corners = ((1, 1), (scale - 1, 1), (1, scale - 1), (scale - 1, scale - 1))
+    for cox, coy in corners:
+        sx0, sy0 = ox * scale + cox, oy * scale + coy
+        for ctx, cty in corners:
+            ex, ey = tx * scale + ctx, ty * scale + cty
+            rdx, rdy = ex - sx0, ey - sy0
+            step_x = 1 if rdx > 0 else (-1 if rdx < 0 else 0)
+            step_y = 1 if rdy > 0 else (-1 if rdy < 0 else 0)
+            adx, ady = abs(rdx), abs(rdy)
+            nx = (scale - (sx0 % scale)) if step_x > 0 else (sx0 % scale)
+            ny = (scale - (sy0 % scale)) if step_y > 0 else (sy0 % scale)
+            px, py = ox, oy
+            blocked = False
+            while (px, py) != (tx, ty):
+                cross = nx * ady - ny * adx
+                if cross == 0 and is_wall(px + step_x, py) and is_wall(px, py + step_y):
+                    blocked = True
+                    break
+                if cross <= 0:
+                    px += step_x
+                    nx += scale
+                if cross >= 0:
+                    py += step_y
+                    ny += scale
+                if (px, py) != (tx, ty) and is_wall(px, py):
+                    blocked = True
+                    break
+            if not blocked:
+                return True
+    return False
+
+
+def apply_lamp_light(rows: list[str], props: list[dict[str, Any]]) -> list[str]:
+    """Illuminate dark ('D') and dim ('d') floor squares from Sandbox lamp props.
+
+    Follows SRD 5.2.1 light radii (Torch p. 100 for brazier/kiln: 20 ft bright + 20 ft dim;
+    Hooded Lantern p. 98 for lantern_post: 30 ft bright + 30 ft dim) with line of sight
+    through opaque walls ('H'/'T'); chasms ('C') do not block light, and squares only
+    become lighter, never darker.
+    """
+    if not rows or not props:
+        return list(rows)
+    h, w = len(rows), len(rows[0])
+    grid = [list(r) for r in rows]
+    for prop in props:
+        bright_ft, dim_ft = SANDBOX_PROP_LIGHT.get(prop.get('kind', ''), (0, 0))
+        if bright_ft <= 0 and dim_ft <= 0:
+            continue
+        bright_sq = bright_ft // 5
+        total_sq = (bright_ft + dim_ft) // 5
+        px, py = int(prop['x']), int(prop['y'])
+        pw, pd = int(prop.get('width', 1)), int(prop.get('depth', 1))
+        for ly in range(py, py + pd):
+            for lx in range(px, px + pw):
+                if not (0 <= lx < w and 0 <= ly < h):
+                    continue
+                y0, y1 = max(0, ly - total_sq), min(h - 1, ly + total_sq)
+                x0, x1 = max(0, lx - total_sq), min(w - 1, lx + total_sq)
+                for ty in range(y0, y1 + 1):
+                    for tx in range(x0, x1 + 1):
+                        cur = _CHAR_TO_LIGHT.get(grid[ty][tx])
+                        if cur is None or cur >= 2:
+                            continue
+                        dist = max(abs(tx - lx), abs(ty - ly))
+                        shed = 2 if dist <= bright_sq else 1
+                        if shed > cur and _lamp_has_los(rows, (lx, ly), (tx, ty)):
+                            grid[ty][tx] = _LIGHT_TO_CHAR[shed]
+    return [''.join(r) for r in grid]
+
+
 def sandbox_catalog(*, include_private: bool = False) -> dict[str, Any]:
     """Static catalog payload for the Sandbox Map Editor."""
     themes = list(catalogue.THEMES if include_private else PUBLIC_THEMES)
@@ -478,24 +572,42 @@ def build_sandbox_level(spec: Any, *, include_private: bool = False) -> catalogu
                     clean_props.append(entry)
                 scene['props'] = clean_props
 
+            row_grid = [list(r) for r in rows]
+            clean_chasm: list[list[int]] = []
+            seen_chasm: set[tuple[int, int]] = set()
+            for cy, row in enumerate(rows):
+                for cx, ch in enumerate(row):
+                    if ch == 'C':
+                        seen_chasm.add((cx, cy))
+                        clean_chasm.append([cx, cy])
+
             raw_chasm = raw_scene.get('chasm', [])
-            if not isinstance(raw_chasm, list) or len(raw_chasm) > MAX_CHASM:
+            if not isinstance(raw_chasm, list):
                 err('scene', f'At most {MAX_CHASM} chasm cells allowed.')
             else:
-                clean_chasm = []
-                seen_chasm = set()
                 for cell in raw_chasm:
                     if not isinstance(cell, list) or len(cell) != 2 or type(cell[0]) is not int or type(cell[1]) is not int:
                         err('scene', 'Each chasm entry must be [x, y] integers.')
                         continue
                     cx, cy = cell
-                    if not (0 <= cx < width and 0 <= cy < height) or rows[cy][cx] != 'H':
-                        err('scene', f'Chasm cell ({cx}, {cy}) must sit on a wall square.')
+                    if not (0 <= cx < width and 0 <= cy < height) or rows[cy][cx] not in ('H', 'C'):
+                        err('scene', f'Chasm cell ({cx}, {cy}) must sit on a wall or chasm square.')
                         continue
                     if (cx, cy) not in seen_chasm:
                         seen_chasm.add((cx, cy))
                         clean_chasm.append([cx, cy])
+                    row_grid[cy][cx] = 'C'
+            if len(clean_chasm) > MAX_CHASM:
+                err('scene', f'At most {MAX_CHASM} chasm cells allowed.')
+            else:
                 scene['chasm'] = clean_chasm
+                rows = [''.join(r) for r in row_grid]
+    else:
+        clean_chasm = [[cx, cy] for cy, row in enumerate(rows) for cx, ch in enumerate(row) if ch == 'C']
+        if len(clean_chasm) > MAX_CHASM:
+            err('scene', f'At most {MAX_CHASM} chasm cells allowed.')
+        else:
+            scene['chasm'] = clean_chasm
 
     if not errors:
         try:
@@ -626,6 +738,8 @@ def build_sandbox_level(spec: Any, *, include_private: bool = False) -> catalogu
 
     if errors:
         raise SandboxError(errors)
+
+    rows = apply_lamp_light(rows, scene['props'])
 
     encounter = {
         'id': 'sandbox',
