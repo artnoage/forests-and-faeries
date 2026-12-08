@@ -565,6 +565,7 @@
       ],
       "roster": [
         "goblin_boss",
+        "kobold_warrior",
         "goblin_minion"
       ],
       "placements": {
@@ -579,6 +580,10 @@
         "goblin_boss-1": [
           4,
           1
+        ],
+        "kobold_warrior-1": [
+          4,
+          7
         ],
         "goblin_minion-1": [
           4,
@@ -654,7 +659,7 @@
         "goblin_minion",
         "goblin_minion",
         "kobold_warrior",
-        "skeleton"
+        "kobold_warrior"
       ],
       "placements": {
         "curogana": [
@@ -693,9 +698,9 @@
           6,
           9
         ],
-        "skeleton-1": [
-          1,
-          5
+        "kobold_warrior-2": [
+          7,
+          9
         ]
       },
       "story": "claude"

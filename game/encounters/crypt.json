@@ -572,7 +572,7 @@
       "id": "mummies_tomb_bell",
       "name": "The Mummies' Tomb",
       "difficulty": "Medium",
-      "blurb": "Two mummies, a wight, a ghast and a zombie, against four heroes with Chruna the berserker.",
+      "blurb": "Two mummies, a wight and a zombie, against four heroes with Chruna the berserker.",
       "theme": "reliquary",
       "party": [
         "guy",

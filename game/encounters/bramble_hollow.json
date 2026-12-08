@@ -269,8 +269,7 @@
       ],
       "roster": [
         "will_o_wisp",
-        "bugbear_warrior",
-        "bugbear_warrior",
+        "will_o_wisp",
         "dryad"
       ],
       "placements": {
@@ -290,13 +289,9 @@
           13,
           4
         ],
-        "bugbear_warrior-1": [
+        "will_o_wisp-2": [
           14,
-          6
-        ],
-        "bugbear_warrior-2": [
-          13,
-          7
+          5
         ],
         "dryad-1": [
           12,

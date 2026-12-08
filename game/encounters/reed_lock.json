@@ -560,6 +560,7 @@
       "roster": [
         "mummy",
         "mummy",
+        "mummy",
         "mummy"
       ],
       "placements": {
@@ -586,6 +587,10 @@
         "mummy-3": [
           9,
           3
+        ],
+        "mummy-4": [
+          4,
+          9
         ]
       },
       "variant_of": "reed_lock/l3_the_sunken_toll_v3",
@@ -636,6 +641,7 @@
       ],
       "roster": [
         "ghast",
+        "skeleton",
         "skeleton"
       ],
       "placements": {
@@ -657,6 +663,10 @@
         ],
         "skeleton-1": [
           6,
+          9
+        ],
+        "skeleton-2": [
+          10,
           9
         ]
       },

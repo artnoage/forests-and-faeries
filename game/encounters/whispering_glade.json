@@ -110,6 +110,7 @@
       ],
       "roster": [
         "satyr",
+        "satyr",
         "giant_wasp",
         "giant_wasp"
       ],
@@ -129,6 +130,10 @@
         "satyr-1": [
           12,
           4
+        ],
+        "satyr-2": [
+          12,
+          5
         ],
         "giant_wasp-1": [
           12,

@@ -557,6 +557,7 @@
         "animated_armor",
         "animated_armor",
         "animated_armor",
+        "animated_armor",
         "specter"
       ],
       "placements": {
@@ -587,6 +588,10 @@
         "animated_armor-4": [
           12,
           7
+        ],
+        "animated_armor-5": [
+          13,
+          4
         ],
         "specter-1": [
           10,

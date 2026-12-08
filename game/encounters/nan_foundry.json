@@ -23,9 +23,6 @@
         "orrin_valecourt",
         "flesh_golem",
         "animated_armor",
-        "animated_armor",
-        "animated_armor",
-        "homunculus",
         "homunculus",
         "homunculus"
       ],
@@ -66,14 +63,6 @@
           5,
           5
         ],
-        "animated_armor-2": [
-          11,
-          5
-        ],
-        "animated_armor-3": [
-          6,
-          4
-        ],
         "homunculus-1": [
           2,
           2
@@ -81,10 +70,6 @@
         "homunculus-2": [
           15,
           2
-        ],
-        "homunculus-3": [
-          1,
-          4
         ]
       },
       "story": "twentyfive",

@@ -572,6 +572,8 @@
         "goblin_warrior",
         "kobold_warrior",
         "goblin_minion",
+        "goblin_minion",
+        "goblin_minion",
         "goblin_minion"
       ],
       "placements": {
@@ -591,6 +593,14 @@
           9,
           3
         ],
+        "goblin_warrior-1": [
+          12,
+          6
+        ],
+        "kobold_warrior-1": [
+          11,
+          8
+        ],
         "goblin_minion-1": [
           10,
           8
@@ -599,13 +609,13 @@
           9,
           2
         ],
-        "kobold_warrior-1": [
-          11,
-          8
-        ],
-        "goblin_warrior-1": [
-          12,
+        "goblin_minion-3": [
+          10,
           6
+        ],
+        "goblin_minion-4": [
+          11,
+          3
         ]
       },
       "story": "bell"
@@ -623,6 +633,7 @@
       ],
       "roster": [
         "mummy",
+        "shadow",
         "shadow"
       ],
       "placements": {
@@ -645,6 +656,10 @@
         "shadow-1": [
           4,
           8
+        ],
+        "shadow-2": [
+          3,
+          9
         ]
       },
       "story": "claude"
