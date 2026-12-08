@@ -633,6 +633,7 @@
       img.hidden = true;
       card.classList.add('is-cover-missing');
     }, { once: true });
+    img.loading = 'eager';   // a hidden lazy image never loads
     img.src = versioned(new URL(cover, base).href);
   }
 
