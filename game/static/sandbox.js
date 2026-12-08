@@ -44,7 +44,9 @@
     sanctum:     { label: "Sanctum",     fullLabel: "Twilight Sanctum",  floorA: [74, 72, 108], floorB: [54, 52, 84], floorC: [92, 84, 128],  wallTop: "#504770", wallSide: "#292340", wallHi: "#706598", chasmBg: "#090714", chasmRim: "#342c52", chasmGlow: "rgba(154,114,224,0.24)", edge: "rubble", fireRgb: "216, 168, 255", cardBg: "#0a0915" },
     caverns:     { label: "Caverns",     fullLabel: "Deep Caverns",      floorA: [74, 100, 118], floorB: [52, 74, 90], floorC: [88, 116, 134], wallTop: "#506a7d", wallSide: "#293c4a", wallHi: "#6f8da3", chasmBg: "#071018", chasmRim: "#294050", chasmGlow: "rgba(92,186,214,0.22)", edge: "scree",  fireRgb: "157, 232, 248", cardBg: "#08121a" },
     reliquary:   { label: "Reliquary",   fullLabel: "Dusk Reliquary",    floorA: [74, 82, 94],  floorB: [54, 60, 70], floorC: [88, 96, 108],  wallTop: "#615b50", wallSide: "#36322c", wallHi: "#82796a", chasmBg: "#07090d", chasmRim: "#323740", chasmGlow: null, edge: "rubble", fireRgb: "245, 196, 98",  cardBg: "#0c0d16" },
-    forged_hall: { label: "Forged Hall", fullLabel: "Forged Hall",       floorA: [112, 104, 88], floorB: [88, 82, 68], floorC: [126, 118, 98], wallTop: "#7d725f", wallSide: "#474034", wallHi: "#9e917a", chasmBg: "#0a0e12", chasmRim: "#3d3930", chasmGlow: null, edge: "rubble", fireRgb: "245, 173, 78",  cardBg: "#0d1114" }
+    forged_hall: { label: "Forged Hall", fullLabel: "Forged Hall",       floorA: [112, 104, 88], floorB: [88, 82, 68], floorC: [126, 118, 98], wallTop: "#7d725f", wallSide: "#474034", wallHi: "#9e917a", chasmBg: "#0a0e12", chasmRim: "#3d3930", chasmGlow: null, edge: "rubble", fireRgb: "245, 173, 78",  cardBg: "#0d1114" },
+    winter:      { label: "Winter Wood", fullLabel: "Winter Wood",       floorA: [176, 194, 214], floorB: [122, 146, 174], floorC: [208, 222, 236], wallTop: "#b8cce0", wallSide: "#586d85", wallHi: "#dce8f4", chasmBg: "#050b14", chasmRim: "#3e5773", chasmGlow: "rgba(116,174,224,0.22)", edge: "snow", fireRgb: "255, 180, 76", cardBg: "#0b131f" },
+    frost:       { label: "Frozen Pass", fullLabel: "Frozen Pass",       floorA: [104, 118, 134], floorB: [74, 88, 106], floorC: [164, 184, 204], wallTop: "#9ab0c6", wallSide: "#414e5e", wallHi: "#d0e0f0", chasmBg: "#050a14", chasmRim: "#354962", chasmGlow: "rgba(110,168,218,0.24)", edge: "frost", fireRgb: "255, 180, 76", cardBg: "#0d141e" }
   };
 
   const DEFAULT_PROP_LIGHT = {
@@ -1359,6 +1361,14 @@
       } else if (themeId === "crucible") {
         g.fillStyle = r > 0.86 ? "rgba(242, 118, 42, 0.28)" : "rgba(18, 10, 8, 0.22)";
         g.beginPath(); g.arc(gx, gy, Math.max(1.2, s * (0.03 + r * 0.045)), 0, Math.PI * 2); g.fill();
+      } else if (themeId === "winter" || themeId === "frost") {
+        if (r > 0.72) {
+          g.fillStyle = themeId === "winter" ? "rgba(232, 242, 252, 0.34)" : "rgba(218, 232, 246, 0.24)";
+          g.beginPath(); g.ellipse(gx, gy, Math.max(1.8, s * (0.07 + r * 0.08)), Math.max(1.0, s * 0.032), -0.25, 0, Math.PI * 2); g.fill();
+        } else {
+          g.fillStyle = themeId === "winter" ? "rgba(74, 102, 134, 0.16)" : "rgba(26, 38, 52, 0.20)";
+          g.beginPath(); g.arc(gx, gy, Math.max(1.0, s * (0.025 + r * 0.035)), 0, Math.PI * 2); g.fill();
+        }
       } else {
         g.fillStyle = r > 0.5 ? "rgba(255, 248, 228, 0.065)" : "rgba(8, 10, 14, 0.12)";
         g.beginPath(); g.arc(gx, gy, Math.max(1.0, s * (0.025 + r * 0.035)), 0, Math.PI * 2); g.fill();
@@ -1401,7 +1411,7 @@
     g.drawImage(propAtlas.img, tile.sx, tile.sy, tile.sw, tile.sh, cx - drawSz * 0.5, cy - drawSz * 0.52, drawSz, drawSz);
   }
 
-  function drawTreeSprite(g, lx, ly, dx, dy, dw, dh, s, rotated) {
+  function drawTreeSprite(g, lx, ly, dx, dy, dw, dh, s, rotated, snowy = false) {
     const variant = "tree" + Math.floor(hash2D(lx, ly, 62) * 4);
     const turn = (Math.floor(hash2D(lx, ly, 63) * 4) + (rotated ? 3 : 0)) % 4;
     const tile = getPropTile(variant, turn);
@@ -1418,16 +1428,30 @@
 
     g.save();
     const sh = g.createRadialGradient(cx + s * 0.12, cy + s * 0.24, s * 0.12, cx + s * 0.12, cy + s * 0.24, s * 0.64 * scale);
-    sh.addColorStop(0, "rgba(6, 14, 6, 0.42)");
-    sh.addColorStop(1, "rgba(6, 14, 6, 0)");
+    sh.addColorStop(0, snowy ? "rgba(24, 44, 72, 0.40)" : "rgba(6, 14, 6, 0.42)");
+    sh.addColorStop(1, snowy ? "rgba(24, 44, 72, 0)" : "rgba(6, 14, 6, 0)");
     g.fillStyle = sh;
     g.beginPath(); g.ellipse(cx + s * 0.12, cy + s * 0.24, s * 0.64 * scale, s * 0.46 * scale, 0, 0, Math.PI * 2); g.fill();
     if ("filter" in g) {
-      const hue = Math.round((hash2D(lx, ly, 67) - 0.5) * 20);
-      const bright = (0.88 + hash2D(lx, ly, 68) * 0.24).toFixed(2);
-      g.filter = "hue-rotate(" + hue + "deg) brightness(" + bright + ")";
+      if (snowy) {
+        const bright = (1.02 + hash2D(lx, ly, 68) * 0.16).toFixed(2);
+        g.filter = "saturate(0.16) hue-rotate(115deg) brightness(" + bright + ")";
+      } else {
+        const hue = Math.round((hash2D(lx, ly, 67) - 0.5) * 20);
+        const bright = (0.88 + hash2D(lx, ly, 68) * 0.24).toFixed(2);
+        g.filter = "hue-rotate(" + hue + "deg) brightness(" + bright + ")";
+      }
     }
     g.drawImage(propAtlas.img, tile.sx, tile.sy, tile.sw, tile.sh, cx - drawSz * 0.5, cy - drawSz * 0.56, drawSz, drawSz);
+    if (snowy) {
+      if ("filter" in g) g.filter = "none";
+      const cap = g.createRadialGradient(cx - s * 0.06, cy - s * 0.14, s * 0.04, cx, cy - s * 0.08, s * 0.46 * scale);
+      cap.addColorStop(0, "rgba(232, 242, 252, 0.84)");
+      cap.addColorStop(0.55, "rgba(196, 214, 234, 0.52)");
+      cap.addColorStop(1, "rgba(180, 202, 226, 0)");
+      g.fillStyle = cap;
+      g.beginPath(); g.ellipse(cx - s * 0.03, cy - s * 0.10, s * 0.42 * scale, s * 0.34 * scale, -0.2, 0, Math.PI * 2); g.fill();
+    }
     g.restore();
   }
 
@@ -1611,11 +1635,12 @@
       }
     }
 
+    const isSnowTheme = targetMap.theme === "winter" || targetMap.theme === "frost";
     for (let dy = 0; dy < dh; dy++) {
       for (let dx = 0; dx < dw; dx++) {
         if (isTreeD(dx, dy)) {
           const [lx, ly] = displayToLogical(dx, dy, targetMap, rotated);
-          drawTreeSprite(g, lx, ly, dx, dy, dw, dh, s, rotated);
+          drawTreeSprite(g, lx, ly, dx, dy, dw, dh, s, rotated, isSnowTheme);
         } else {
           const p = propD(dx, dy);
           if (p && p.kind !== "rug") drawPropSprite(g, p.kind, (dx + 0.5) * s, (dy + 0.5) * s, s, p.facing, rotated);

@@ -18,6 +18,8 @@ export const THEME_CATALOG = Object.freeze([
   { id: 'crucible',    label: 'Infernal Crucible',    preset: 'whole_crypt',    moteColor: '#ff8538' },
   { id: 'forged_hall', label: 'Dwarven Forged Hall',  preset: 'vault',          moteColor: '#f2be6b' },
   { id: 'woodland',    label: 'Whispering Woodland',  preset: null,             moteColor: '#e2f2a0' },
+  { id: 'winter',      label: 'Winter Wood',          preset: null,             moteColor: '#eef6ff' },
+  { id: 'frost',       label: 'Frozen Pass',          preset: null,             moteColor: '#e2f0ff' },
   { id: 'mausoleum',       label: 'Gothic Mausoleum',  preset: null, moteColor: '#c48fff' },
   { id: 'mausoleum_crypt', label: 'Violet Ossuary',    preset: null, moteColor: '#c9a6ff' },
   { id: 'mausoleum_caves', label: 'Violet Caverns',    preset: null, moteColor: '#b98cff' },
@@ -117,6 +119,28 @@ export const THEMES = {
     torchColor: '#ffd478', crystalColor: null, moteColor: '#e2f2a0',
     flame: Object.freeze({ ember: '#f5a638', outer: '#ffd875', core: '#fff7d1' }),
     floorRoughness: 0.90, floorMetalness: 0.02, bumpScale: 0.046,
+  },
+  winter: {
+    id: 'winter',
+    bg: '#09111d', fog: '#0d1726',
+    slab: '#121b27', rim: '#6b8098', frame: '#1c2838',
+    wallCap: '#c2d3e6', wallJoint: '#233042', pillarBody: '#596778', pillarTrim: '#8ea4bc',
+    hemiSky: '#b4cbe4', hemiGround: '#324a68', keyColor: '#c4daf2', fillColor: '#4c729e',
+    torchColor: '#ffa236', crystalColor: null, moteColor: '#eef6ff',
+    snowfall: true,
+    flame: Object.freeze({ ember: '#f59424', outer: '#ffcf64', core: '#fff7d6' }),
+    floorRoughness: 0.90, floorMetalness: 0.01, bumpScale: 0.044,
+  },
+  frost: {
+    id: 'frost',
+    bg: '#080e18', fog: '#0c1524',
+    slab: '#121922', rim: '#6d8299', frame: '#1c2633',
+    wallCap: '#b8cbe0', wallJoint: '#1f2936', pillarBody: '#5b6878', pillarTrim: '#8aa0b8',
+    hemiSky: '#bad2ec', hemiGround: '#293d58', keyColor: '#c8dcf2', fillColor: '#4a7ba8',
+    torchColor: '#ffa236', crystalColor: null, moteColor: '#e4f1ff',
+    snowfall: true,
+    flame: Object.freeze({ ember: '#f28c22', outer: '#ffcc5c', core: '#fff5d1' }),
+    floorRoughness: 0.68, floorMetalness: 0.08, bumpScale: 0.048,
   },
 };
 
@@ -418,6 +442,82 @@ export function buildThemeFloorMaterial(theme, renderer, textures, cache) {
       ctx.strokeStyle = 'rgba(20, 25, 17, 0.56)';
       ctx.lineWidth = 6;
       ctx.strokeRect(3, 3, S - 6, S - 6);
+    } else if (look === 'winter') {
+      // Deep soft winter snow with cool blue shadows and wind-sculpted snow pillows
+      // Value kept around mid-high (#9cb2c8..#d2e0ee) so moonlight, warm lanterns, grid & labels stay crisp.
+      ctx.fillStyle = '#aebfd2';
+      ctx.fillRect(0, 0, S, S);
+      // Soft blue shadow hollows across snowdrifts
+      for (let d = 0; d < 26; d++) {
+        const dx = h2(d, 3, 307) * S, dy = h2(d, 7, 311) * S, dr = 44 + h2(d, 11, 313) * 96;
+        const dg = ctx.createRadialGradient(dx, dy, 6, dx, dy, dr);
+        if (d % 2 === 0) {
+          dg.addColorStop(0, 'rgba(104, 132, 166, 0.44)');
+          dg.addColorStop(1, 'rgba(104, 132, 166, 0)');
+        } else {
+          dg.addColorStop(0, 'rgba(222, 236, 248, 0.52)');
+          dg.addColorStop(1, 'rgba(222, 236, 248, 0)');
+        }
+        ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(dx, dy, dr, 0, Math.PI * 2); ctx.fill();
+      }
+      // Curved wind-swept snow ripples
+      ctx.lineCap = 'round';
+      for (let w = 0; w < 14; w++) {
+        const wy = h2(w, 2, 317) * S;
+        const wx0 = h2(w, 5, 331) * S * 0.4;
+        const wlen = 90 + h2(w, 8, 337) * 180;
+        ctx.strokeStyle = w % 2 === 0 ? 'rgba(232, 242, 252, 0.34)' : 'rgba(92, 118, 152, 0.28)';
+        ctx.lineWidth = 6 + (w % 4) * 3;
+        ctx.beginPath();
+        ctx.moveTo(wx0, wy);
+        ctx.quadraticCurveTo(wx0 + wlen * 0.5, wy + (h2(w, 9, 347) - 0.5) * 34, wx0 + wlen, wy + (h2(w, 11, 349) - 0.5) * 20);
+        ctx.stroke();
+      }
+      // Subtle frosted twigs / wind-blown pine needles peeking out
+      for (let tw = 0; tw < 26; tw++) {
+        const tx = h2(tw, 3, 353) * S, ty = h2(tw, 7, 359) * S;
+        const len = 6 + h2(tw, 9, 367) * 10, ang = h2(tw, 13, 373) * Math.PI;
+        ctx.strokeStyle = 'rgba(66, 76, 92, 0.36)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + Math.cos(ang) * len, ty + Math.sin(ang) * len); ctx.stroke();
+      }
+      addFineStoneGrain(ctx, S, 0.06, 0.12, 2000);
+      // Soft cool-blue tactical square edge so deep snow flows naturally while staying easy to count
+      ctx.strokeStyle = 'rgba(72, 100, 134, 0.28)';
+      ctx.lineWidth = 3.5;
+      ctx.strokeRect(2, 2, S - 4, S - 4);
+    } else if (look === 'frost') {
+      // Cold weathered mountain flagstones drifted with snow and glazed frost
+      ctx.fillStyle = '#25303d';
+      ctx.fillRect(0, 0, S, S);
+      const slabs = [
+        [8, 8, 242, 242], [262, 8, 242, 152], [262, 172, 242, 166],
+        [8, 262, 164, 242], [184, 262, 164, 242], [360, 350, 144, 154], [262, 350, 86, 154],
+      ];
+      slabs.forEach(([sx, sy, sw, sh], idx) => {
+        const shade = 86 + Math.floor(h2(idx, 3, 401) * 24);
+        ctx.fillStyle = `rgb(${shade - 4},${shade + 4},${shade + 16})`;
+        ctx.fillRect(sx, sy, sw, sh);
+        // Subtle bevel highlight & frost rime along flagstone edge
+        ctx.strokeStyle = 'rgba(196, 220, 242, 0.24)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx + 2, sy + 2, sw - 4, sh - 4);
+      });
+      // Soft snow drifts gathered into stone corners and seams
+      for (let d = 0; d < 24; d++) {
+        const dx = h2(d, 5, 409) * S, dy = h2(d, 9, 419) * S, dr = 28 + h2(d, 13, 421) * 68;
+        const dg = ctx.createRadialGradient(dx, dy, 3, dx, dy, dr);
+        dg.addColorStop(0, 'rgba(206, 222, 238, 0.62)');
+        dg.addColorStop(0.55, 'rgba(176, 200, 224, 0.28)');
+        dg.addColorStop(1, 'rgba(176, 200, 224, 0)');
+        ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(dx, dy, dr, 0, Math.PI * 2); ctx.fill();
+      }
+      addFineStoneGrain(ctx, S, 0.14, 0.10, 2200);
+      drawCracks(ctx, S, 6, 'rgba(186, 222, 246, 0.42)', 1.8);
+      drawCracks(ctx, S, 4, 'rgba(18, 26, 36, 0.68)', 2.4);
+      ctx.strokeStyle = 'rgba(24, 34, 48, 0.82)';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, S - 8, S - 8);
     } else {
       // forged_hall: Dressed granite herringbone / coursed blocks + iron corner bosses
       ctx.fillStyle = '#4e5452';
@@ -475,9 +575,29 @@ export function buildThemeFloorMaterial(theme, renderer, textures, cache) {
       ctx.strokeStyle = '#383838';
       ctx.lineWidth = 8;
       ctx.strokeRect(4, 4, S - 8, S - 8);
+    } else if (look === 'winter') {
+      ctx.fillStyle = '#b4b4b4';
+      ctx.fillRect(0, 0, S, S);
+      // Gentle snowdrift pillows (soft height relief)
+      for (let d = 0; d < 24; d++) {
+        const dx = h2(d, 3, 307) * S, dy = h2(d, 7, 311) * S, dr = 38 + h2(d, 11, 313) * 84;
+        const dg = ctx.createRadialGradient(dx, dy, 4, dx, dy, dr);
+        dg.addColorStop(0, d % 2 === 0 ? 'rgba(85,85,85,0.34)' : 'rgba(242,242,242,0.44)');
+        dg.addColorStop(1, 'rgba(180,180,180,0)');
+        ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(dx, dy, dr, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.strokeStyle = '#585858';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, S - 6, S - 6);
+    } else if (look === 'frost') {
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.moveTo(0, 256); ctx.lineTo(S, 256);
+      ctx.moveTo(256, 0); ctx.lineTo(256, S);
+      ctx.stroke();
     }
-    addFineStoneGrain(ctx, S, 0.22, 0.18, 2600);
-    if (look !== 'woodland') drawCracks(ctx, S, 6, '#141414', 3.0);
+    addFineStoneGrain(ctx, S, look === 'winter' ? 0.10 : 0.22, 0.18, 2200);
+    if (look !== 'woodland' && look !== 'winter') drawCracks(ctx, S, 6, '#141414', 3.0);
   });
 
   // Roughness map (dark = wet/polished specular glint, bright = matte rough dust/moss)
@@ -488,8 +608,8 @@ export function buildThemeFloorMaterial(theme, renderer, textures, cache) {
     for (let p = 0; p < 24; p++) {
       const px = h2(p, 5, 61) * S, py = h2(p, 9, 67) * S, pr = 24 + h2(p, 3, 71) * 56;
       const g = ctx.createRadialGradient(px, py, 4, px, py, pr);
-      const shiny = look === 'catacombs' || look === 'caverns' || look === 'reliquary';
-      g.addColorStop(0, shiny ? 'rgba(45,45,45,0.65)' : 'rgba(240,240,240,0.35)');
+      const shiny = look === 'catacombs' || look === 'caverns' || look === 'reliquary' || look === 'frost';
+      g.addColorStop(0, shiny ? 'rgba(55,55,55,0.62)' : 'rgba(240,240,240,0.35)');
       g.addColorStop(1, 'rgba(128,128,128,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
     }
@@ -558,6 +678,32 @@ export function buildThemeWallMaterial(theme, renderer, textures, cache) {
         baseMoss.addColorStop(1, 'rgba(30, 50, 22, 0)');
         ctx.fillStyle = baseMoss; ctx.fillRect(0, S * 0.62, S, S * 0.38);
       }
+    } else if (look === 'winter') {
+      // Cold weathered dark-slate winter crag rock with snow-packed top ledges & frost crevices
+      ctx.fillStyle = isBump ? '#a2a2a2' : '#3d4958';
+      ctx.fillRect(0, 0, S, S);
+      for (let f = 0; f < 26; f++) {
+        const fx = h2(f, 3, 211) * S, fy = h2(f, 7, 223) * S, fr = 28 + h2(f, 11, 227) * 68;
+        const fg = ctx.createRadialGradient(fx, fy, 4, fx, fy, fr);
+        const hi = f % 2 === 0;
+        fg.addColorStop(0, isBump
+          ? (hi ? 'rgba(235,235,235,0.40)' : 'rgba(42,42,42,0.42)')
+          : (hi ? 'rgba(116,134,156,0.34)' : 'rgba(22,30,42,0.50)'));
+        fg.addColorStop(1, 'rgba(60,72,88,0)');
+        ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(fx, fy, fr, 0, Math.PI * 2); ctx.fill();
+      }
+      drawCracks(ctx, S, 10, isBump ? '#1a1a1a' : 'rgba(18, 26, 38, 0.78)', isBump ? 5 : 3.2);
+      if (!isBump) {
+        const topSnow = ctx.createLinearGradient(0, 0, 0, S * 0.42);
+        topSnow.addColorStop(0, 'rgba(216, 232, 246, 0.88)');
+        topSnow.addColorStop(0.55, 'rgba(184, 206, 228, 0.44)');
+        topSnow.addColorStop(1, 'rgba(184, 206, 228, 0)');
+        ctx.fillStyle = topSnow; ctx.fillRect(0, 0, S, S * 0.42);
+        const baseDrift = ctx.createLinearGradient(0, S, 0, S * 0.68);
+        baseDrift.addColorStop(0, 'rgba(188, 208, 228, 0.64)');
+        baseDrift.addColorStop(1, 'rgba(188, 208, 228, 0)');
+        ctx.fillStyle = baseDrift; ctx.fillRect(0, S * 0.68, S, S * 0.32);
+      }
     } else if (look === 'caverns') {
       // Jagged stratified cavern rock wall (no brick courses!)
       ctx.fillStyle = isBump ? '#9e9e9e' : '#32414a';
@@ -589,7 +735,7 @@ export function buildThemeWallMaterial(theme, renderer, textures, cache) {
       // Weathered stone masonry courses tailored to theme
       const bodyMap = {
         ossuary: '#4d4c45', catacombs: '#3b453b', sanctum: '#282336',
-        crucible: '#332624', forged_hall: '#454a48',
+        crucible: '#332624', forged_hall: '#454a48', frost: '#4d5866',
       };
       ctx.fillStyle = isBump ? '#cccccc' : (bodyMap[look] || '#454a48');
       ctx.fillRect(0, 0, S, S);
@@ -620,6 +766,18 @@ export function buildThemeWallMaterial(theme, renderer, textures, cache) {
         g.addColorStop(0, 'rgba(38, 66, 32, 0.72)');
         g.addColorStop(1, 'rgba(38, 66, 32, 0)');
         ctx.fillStyle = g; ctx.fillRect(0, S * 0.45, S, S * 0.55);
+      } else if (!isBump && look === 'frost') {
+        // Snow caps drifted along the stone parapet top + frost rime along mortar & base
+        const topSnow = ctx.createLinearGradient(0, 0, 0, S * 0.36);
+        topSnow.addColorStop(0, 'rgba(214, 230, 245, 0.86)');
+        topSnow.addColorStop(0.55, 'rgba(182, 206, 228, 0.36)');
+        topSnow.addColorStop(1, 'rgba(182, 206, 228, 0)');
+        ctx.fillStyle = topSnow; ctx.fillRect(0, 0, S, S * 0.36);
+        const baseFrost = ctx.createLinearGradient(0, S, 0, S * 0.66);
+        baseFrost.addColorStop(0, 'rgba(186, 210, 232, 0.55)');
+        baseFrost.addColorStop(1, 'rgba(186, 210, 232, 0)');
+        ctx.fillStyle = baseFrost; ctx.fillRect(0, S * 0.66, S, S * 0.34);
+        drawCracks(ctx, S, 5, 'rgba(188, 224, 248, 0.32)', 1.8);
       }
     }
     addFineStoneGrain(ctx, S, 0.18, 0.08, 2000);
@@ -636,6 +794,136 @@ export function buildThemeWallMaterial(theme, renderer, textures, cache) {
   const bumpMap = makeTex(renderer, textures, S, false, ctx => drawWallPattern(ctx, true));
   const mat = new THREE.MeshStandardMaterial({
     map, bumpMap, bumpScale: 0.05, roughness: 0.84, metalness: 0.06,
+  });
+  cache.set(key, mat);
+  return mat;
+}
+
+// Trodden snow footpath variant for Winter Wood: packed icy-grey & frozen-loam tracks through snow.
+export function buildWinterTroddenFloorMaterial(theme, renderer, textures, cache) {
+  const key = `pbr-floor-trodden:${theme.id}`;
+  if (cache.has(key)) return cache.get(key);
+  const S = 512;
+  const map = makeTex(renderer, textures, S, true, ctx => {
+    ctx.fillStyle = '#90a4b8';
+    ctx.fillRect(0, 0, S, S);
+    // Packed frozen-loam & compressed grey-taupe footpath through snowdrifts
+    const belt = ctx.createRadialGradient(S * 0.5, S * 0.5, 22, S * 0.5, S * 0.5, S * 0.54);
+    belt.addColorStop(0, 'rgba(92, 88, 84, 0.78)');
+    belt.addColorStop(0.54, 'rgba(112, 118, 128, 0.52)');
+    belt.addColorStop(1, 'rgba(144, 164, 184, 0)');
+    ctx.fillStyle = belt;
+    ctx.fillRect(0, 0, S, S);
+    // Boot scuffs, compressed snow depressions & frozen grit along the track
+    for (let i = 0; i < 42; i++) {
+      const px = S * 0.12 + h2(i, 3, 503) * S * 0.76;
+      const py = S * 0.12 + h2(i, 7, 509) * S * 0.76;
+      const rx = 10 + h2(i, 11, 521) * 18, ry = 7 + h2(i, 13, 523) * 12;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(66, 62, 58, 0.38)' : 'rgba(84, 104, 130, 0.30)';
+      ctx.beginPath();
+      ctx.ellipse(px, py, rx, ry, h2(i, 17, 541) * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Soft snow banks framing the corners
+    for (const [cx, cy] of [[0, 0], [S, 0], [0, S], [S, S]]) {
+      const cg = ctx.createRadialGradient(cx, cy, 8, cx, cy, S * 0.36);
+      cg.addColorStop(0, 'rgba(210, 224, 238, 0.60)');
+      cg.addColorStop(1, 'rgba(210, 224, 238, 0)');
+      ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(cx, cy, S * 0.36, 0, Math.PI * 2); ctx.fill();
+    }
+    addFineStoneGrain(ctx, S, 0.10, 0.10, 2000);
+    ctx.strokeStyle = 'rgba(66, 90, 120, 0.30)';
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(2, 2, S - 4, S - 4);
+  });
+  const bumpMap = makeTex(renderer, textures, S, false, ctx => {
+    ctx.fillStyle = '#9a9a9a';
+    ctx.fillRect(0, 0, S, S);
+    for (let i = 0; i < 32; i++) {
+      const px = S * 0.14 + h2(i, 3, 503) * S * 0.72;
+      const py = S * 0.14 + h2(i, 7, 509) * S * 0.72;
+      ctx.fillStyle = 'rgba(52,52,52,0.45)';
+      ctx.beginPath(); ctx.arc(px, py, 12 + (i % 5) * 4, 0, Math.PI * 2); ctx.fill();
+    }
+    addFineStoneGrain(ctx, S, 0.14, 0.14, 1800);
+    ctx.strokeStyle = '#484848'; ctx.lineWidth = 6; ctx.strokeRect(3, 3, S - 6, S - 6);
+  });
+  const mat = new THREE.MeshStandardMaterial({
+    map, bumpMap, bumpScale: 0.044, roughness: 0.86, metalness: 0.03,
+  });
+  cache.set(key, mat);
+  return mat;
+}
+
+// Cracked blue-grey lake ice slabs over dark water for the Frozen Mere.
+export function buildFrozenIceFloorMaterial(theme, renderer, textures, cache) {
+  const key = `pbr-floor-ice:${theme.id}`;
+  if (cache.has(key)) return cache.get(key);
+  const S = 512;
+  const map = makeTex(renderer, textures, S, true, ctx => {
+    // Deep cold lake water visible between fractured ice plates
+    ctx.fillStyle = '#182b3f';
+    ctx.fillRect(0, 0, S, S);
+    // Translucent fractured blue-grey ice plates (echoing c8c.webp & map.webp!)
+    const plates = [
+      [[10, 10], [268, 16], [244, 248], [16, 224]],
+      [[282, 14], [502, 10], [498, 256], [260, 240]],
+      [[14, 238], [248, 260], [270, 500], [10, 502]],
+      [[264, 254], [500, 270], [502, 502], [284, 496]],
+    ];
+    plates.forEach((pts, idx) => {
+      const grad = ctx.createLinearGradient(pts[0][0], pts[0][1], pts[2][0], pts[2][1]);
+      grad.addColorStop(0, idx % 2 === 0 ? '#9ab7cf' : '#89a7c2');
+      grad.addColorStop(0.55, idx % 2 === 0 ? '#7494b0' : '#6888a6');
+      grad.addColorStop(1, '#557594');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+      ctx.closePath();
+      ctx.fill();
+      // Frosted pale bevel rim along each ice plate
+      ctx.strokeStyle = 'rgba(218, 238, 252, 0.52)';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+    });
+    // Wind-blown thin snow patches clinging to the ice surface
+    for (let d = 0; d < 18; d++) {
+      const dx = h2(d, 4, 601) * S, dy = h2(d, 8, 607) * S, dr = 22 + h2(d, 11, 613) * 54;
+      const dg = ctx.createRadialGradient(dx, dy, 2, dx, dy, dr);
+      dg.addColorStop(0, 'rgba(216, 234, 248, 0.44)');
+      dg.addColorStop(1, 'rgba(216, 234, 248, 0)');
+      ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(dx, dy, dr, 0, Math.PI * 2); ctx.fill();
+    }
+    // Crisp internal ice pressure fractures (bright pale frost + deep dark sub-cracks)
+    drawCracks(ctx, S, 8, 'rgba(226, 244, 255, 0.56)', 1.7);
+    drawCracks(ctx, S, 6, 'rgba(14, 28, 46, 0.66)', 2.2);
+    addFineStoneGrain(ctx, S, 0.08, 0.12, 1600);
+    // Clear tactical tile rim
+    ctx.strokeStyle = 'rgba(22, 40, 62, 0.72)';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, S - 6, S - 6);
+  });
+  const bumpMap = makeTex(renderer, textures, S, false, ctx => {
+    ctx.fillStyle = '#d4d4d4';
+    ctx.fillRect(0, 0, S, S);
+    drawCracks(ctx, S, 9, '#2a2a2a', 3.4);
+    ctx.strokeStyle = '#1c1c1c'; ctx.lineWidth = 10; ctx.strokeRect(4, 4, S - 8, S - 8);
+    addFineStoneGrain(ctx, S, 0.12, 0.12, 1400);
+  });
+  const roughnessMap = makeTex(renderer, textures, S, false, ctx => {
+    // Low roughness (~0.28) for glossy ice sheen, higher patches for frosted snow dustings
+    ctx.fillStyle = 'rgb(74, 74, 74)';
+    ctx.fillRect(0, 0, S, S);
+    for (let d = 0; d < 18; d++) {
+      const dx = h2(d, 4, 601) * S, dy = h2(d, 8, 607) * S, dr = 22 + h2(d, 11, 613) * 54;
+      const dg = ctx.createRadialGradient(dx, dy, 2, dx, dy, dr);
+      dg.addColorStop(0, 'rgba(210, 210, 210, 0.72)');
+      dg.addColorStop(1, 'rgba(74, 74, 74, 0)');
+      ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(dx, dy, dr, 0, Math.PI * 2); ctx.fill();
+    }
+  });
+  const mat = new THREE.MeshStandardMaterial({
+    map, bumpMap, bumpScale: 0.036, roughnessMap, roughness: 1.0, metalness: 0.14,
   });
   cache.set(key, mat);
   return mat;

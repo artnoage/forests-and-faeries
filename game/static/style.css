@@ -1158,6 +1158,9 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
 .th-sanctum { background: linear-gradient(135deg, #9f63ff, #1e192b); }
 .th-crucible { background: linear-gradient(135deg, #ff6a1f, #291b18); }
 .th-forged_hall { background: linear-gradient(135deg, #8f6d3f, #454b49); }
+.th-woodland { background: linear-gradient(135deg, #628442, #25331d); }
+.th-winter { background: linear-gradient(135deg, #dce8f5, #4d6785); }
+.th-frost { background: linear-gradient(135deg, #b8cde2, #384658); }
 .th-mausoleum { background: linear-gradient(135deg, #8d6cc2, #14101c); }
 .th-mausoleum_crypt { background: linear-gradient(135deg, #9a8fae, #1a1622); }
 .th-mausoleum_caves { background: linear-gradient(135deg, #b366ff, #140f1e); }

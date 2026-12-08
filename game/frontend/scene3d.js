@@ -10,6 +10,7 @@ import {
 import {
   THEME_CATALOG, PRESET_DEFAULT_THEME, resolveTheme,
   buildThemeFloorMaterial, buildThemeWallMaterial, buildDarkTimberTextures,
+  buildWinterTroddenFloorMaterial, buildFrozenIceFloorMaterial,
 } from './dungeon-themes.js';
 import { applyTextureSet, loadTexture, loadPropModel } from './assets.js';
 
@@ -122,6 +123,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
   const stepPuffs = [];
   const wildShapeFx = [];
   const motes = [];
+  let snowMesh = null, snowMat = null, snowFlakes = [];
   const boardTrees = [];
   let activeThemeId = 'forged_hall';
   let state = null, boardKey = '', width = 10, height = 8;
@@ -470,29 +472,85 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
   function isTree(map, x, y) { return map.tiles?.[y]?.[x] === 'T'; }
   function blocked(map, x, y) { return isWall(map, x, y) || isTree(map, x, y); }
 
+  function addWarmSnowPool(parent, x, z, radius = 3.2, opacity = 0.34) {
+    const key = `warm-snow-pool:${opacity.toFixed(2)}`;
+    if (!materials.has(key)) {
+      const tex = makeTexture((ctx, w, h) => {
+        const g = ctx.createRadialGradient(w / 2, h / 2, w * 0.04, w / 2, h / 2, w * 0.5);
+        g.addColorStop(0, 'rgba(255, 198, 92, 1.0)');
+        g.addColorStop(0.38, 'rgba(255, 154, 48, 0.62)');
+        g.addColorStop(0.72, 'rgba(242, 118, 28, 0.18)');
+        g.addColorStop(1, 'rgba(242, 118, 28, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+      }, 128, 128);
+      materials.set(key, new THREE.MeshBasicMaterial({
+        map: tex, transparent: true, opacity,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+    }
+    const disc = new THREE.Mesh(planeGeometry, materials.get(key));
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.set(x, 0.036, z);
+    disc.scale.set(radius, radius, 1);
+    disc.castShadow = false;
+    disc.receiveShadow = false;
+    disc.userData.keep = true;
+    parent.add(disc);
+    return disc;
+  }
+
+  let frostedFoliageTex = null;
+  function frostedFoliageTexture() {
+    if (!frostedFoliageTex) {
+      const tex = makeTexture((ctx, w, h) => {
+        ctx.fillStyle = '#314456';
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 420; i++) {
+          const x = ((i * 73 + 17) % w);
+          const y = ((i * 131 + 43) % h);
+          const r = 4 + (i % 7) * 2.2;
+          ctx.fillStyle = i % 5 === 0 ? 'rgba(182, 206, 228, 0.36)'
+            : (i % 2 === 0 ? 'rgba(34, 49, 64, 0.55)' : 'rgba(66, 88, 108, 0.45)');
+          ctx.beginPath();
+          ctx.ellipse(x, y, r, r * 0.68, (i % 8) * 0.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }, 256, 256);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 2);
+      frostedFoliageTex = tex;
+    }
+    return frostedFoliageTex;
+  }
+
   function addWoodlandLantern(x, y, baseY, theme, addLight) {
     const g = new THREE.Group();
     g.position.set(x, baseY, y);
     board.add(g);
     const fc = flameColorsForTheme(theme);
-    const mossStone = material('#384036', 0.04, 0.92);
-    const woodPost = timber('#4c3623');
-    mesh(g, rock, mossStone, 0, 0.05, 0, 0.14, 0.08, 0.13);
+    const snowy = (theme.base || theme.id) === 'winter' || (theme.base || theme.id) === 'frost';
+    const baseStone = snowy ? material('#566578', 0.04, 0.90) : material('#384036', 0.04, 0.92);
+    const woodPost = snowy ? timber('#3d322b') : timber('#4c3623');
+    const roofMat = snowy ? material('#cfddeb', 0.02, 0.92) : material('#324426', 0.02, 0.90);
+    mesh(g, rock, baseStone, 0, 0.05, 0, 0.14, 0.08, 0.13);
     mesh(g, cylinder, woodPost, 0, 0.17, 0, 0.028, 0.24, 0.028);
-    const bulb = mesh(g, sphere, glow(fc.outer, 0.90), 0, 0.30, 0, 0.072, 0.082, 0.072);
+    const bulb = mesh(g, sphere, glow(fc.outer, 0.94), 0, 0.30, 0, 0.075, 0.085, 0.075);
     bulb.castShadow = false;
-    mesh(g, sphere, glow(fc.core, 0.95), 0, 0.30, 0, 0.036, 0.044, 0.036).castShadow = false;
-    mesh(g, cone, material('#324426', 0.02, 0.90), 0, 0.39, 0, 0.115, 0.07, 0.115);
+    mesh(g, sphere, glow(fc.core, 0.98), 0, 0.30, 0, 0.038, 0.046, 0.038).castShadow = false;
+    mesh(g, cone, roofMat, 0, 0.39, 0, 0.118, 0.072, 0.118);
     let light = null;
+    const baseIntensity = snowy ? 5.2 : 1.65;
     if (addLight) {
-      light = new THREE.PointLight('#ffbf5e', 1.65, 6.2, 1.9);
+      light = new THREE.PointLight(snowy ? '#ff9d2e' : '#ffbf5e', baseIntensity, snowy ? 8.6 : 6.2, 1.65);
       light.position.set(0, 0.62, 0);
       g.add(light);
     }
-    torchFlames.push({ flame: bulb, light, baseY: 0.30, baseScaleY: 0.082, baseIntensity: 1.65, phase: x * 2.1 + y * 3.7 });
+    if (snowy) addWarmSnowPool(board, x, y, 3.0, 0.30);
+    torchFlames.push({ flame: bulb, light, baseY: 0.30, baseScaleY: 0.085, baseIntensity, phase: x * 2.1 + y * 3.7 });
   }
 
-  function addTree(x, y) {
+  function addTree(x, y, theme = null) {
     const g = new THREE.Group();
     g.position.set(x, 0.03, y);
     const seed = x * 19 + y * 37;
@@ -501,26 +559,30 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     g.scale.setScalar(sc);
     board.add(g);
 
+    const snowy = Boolean(theme && ((theme.base || theme.id) === 'winter' || (theme.base || theme.id) === 'frost'));
     const shadow = ring(g, planeGeometry, contactMaterial, 0.004);
-    shadow.scale.set(1.06, 1.06, 1);
+    shadow.scale.set(snowy ? 0.72 : 1.06, snowy ? 0.72 : 1.06, 1);
     shadow.userData.keep = true;
 
     // Immediate procedural tabletop oak fallback while props/oak_tree.glb streams in
-    const bark = timber('#5a432d');
-    const moss = material('#425e32', 0.0, 0.92);
-    const leafDark = material('#2e4c26', 0.0, 0.90).clone();
-    const leafMid = material('#436631', 0.0, 0.88).clone();
-    const leafHi = material('#5c7e3b', 0.0, 0.88).clone();
+    const bark = snowy ? timber('#3d322b') : timber('#5a432d');
+    const baseRingMat = snowy ? material('#b4c8dc', 0.0, 0.94) : material('#425e32', 0.0, 0.92);
+    const leafDark = material(snowy ? '#2b3d4e' : '#2e4c26', 0.0, 0.92).clone();
+    const leafMid = material(snowy ? '#3e5468' : '#436631', 0.0, 0.90).clone();
+    const leafHi = material(snowy ? '#d0e0f0' : '#5c7e3b', 0.0, 0.90).clone();
     const fallbackCanopyMeshes = [];
-    mesh(g, cylinder, moss, 0, 0.04, 0, 0.38, 0.08, 0.38);
+    mesh(g, snowy ? rock : cylinder, baseRingMat, 0, 0.035, 0, snowy ? 0.38 : 0.38, snowy ? 0.055 : 0.08, snowy ? 0.36 : 0.38);
     mesh(g, cylinder, bark, 0, 0.62, 0, 0.15, 1.18, 0.15);
     for (let i = 0; i < 4; i++) {
       const a = i * (Math.PI / 2) + 0.3;
       beam(g, bark, [0, 0.96, 0], [Math.cos(a) * 0.32, 1.44, Math.sin(a) * 0.32], 0.055);
-      fallbackCanopyMeshes.push(mesh(g, sphere, i % 2 ? leafMid : leafDark, Math.cos(a) * 0.28, 1.52, Math.sin(a) * 0.28, 0.27, 0.20, 0.27));
+      fallbackCanopyMeshes.push(mesh(g, rock, i % 2 ? leafMid : leafDark, Math.cos(a) * 0.28, 1.52, Math.sin(a) * 0.28, 0.28, 0.20, 0.26));
+      if (snowy) {
+        fallbackCanopyMeshes.push(mesh(g, rock, leafHi, Math.cos(a) * 0.26, 1.64, Math.sin(a) * 0.26, 0.21, 0.065, 0.19));
+      }
     }
-    fallbackCanopyMeshes.push(mesh(g, sphere, leafMid, 0, 1.68, 0, 0.36, 0.27, 0.36));
-    fallbackCanopyMeshes.push(mesh(g, sphere, leafHi, 0.05, 1.88, -0.04, 0.26, 0.19, 0.26));
+    fallbackCanopyMeshes.push(mesh(g, rock, leafMid, 0, 1.66, 0, 0.36, 0.26, 0.35));
+    fallbackCanopyMeshes.push(mesh(g, rock, leafHi, 0.05, 1.82, -0.04, 0.24, 0.08, 0.22));
 
     const treeRec = {
       x, y, scale: sc, group: g,
@@ -543,6 +605,9 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       treeRec.canopyMaterials = [];
       treeRec.trunkMaterials = [];
       const cloned = new Map();
+      const canopyBox = new THREE.Box3();
+      const foliageTex = snowy ? frostedFoliageTexture() : null;
+      model.updateMatrixWorld(true);
       model.traverse(child => {
         if (!child.isMesh || !child.material) return;
         const mats = Array.isArray(child.material) ? child.material : [child.material];
@@ -550,6 +615,20 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         const ownMats = mats.map(src => {
           if (!cloned.has(src)) {
             const m = src.clone();
+            if (snowy) {
+              if (isCanopy) {
+                // Dark frosted winter pine-slate foliage with organic textured needles (zero summer green)
+                m.map = foliageTex;
+                m.color.set('#b8cde0');
+                m.roughness = 0.94;
+                m.metalness = 0.0;
+                m.needsUpdate = true;
+              } else {
+                // Cold weathered winter bark
+                m.color.multiply(new THREE.Color('#6a727c'));
+                m.roughness = Math.max(m.roughness ?? 0.85, 0.92);
+              }
+            }
             cloned.set(src, m);
             (isCanopy ? treeRec.canopyMaterials : treeRec.trunkMaterials).push(m);
           }
@@ -557,33 +636,78 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         });
         child.material = Array.isArray(child.material) ? ownMats : ownMats[0];
         (isCanopy ? treeRec.canopyMeshes : treeRec.trunkMeshes).push(child);
+        if (snowy && isCanopy) {
+          child.geometry.computeBoundingBox();
+          if (child.geometry.boundingBox) {
+            const bb = child.geometry.boundingBox.clone().applyMatrix4(child.matrixWorld);
+            canopyBox.union(bb);
+          }
+        }
       });
+      if (snowy) {
+        // Craggy, organic snow ledges nestled into upper oak boughs (never smooth round domes!)
+        const snowCapMat = new THREE.MeshStandardMaterial({ color: '#d0e0f0', roughness: 0.95, metalness: 0.0, flatShading: true });
+        const snowShadeMat = new THREE.MeshStandardMaterial({ color: '#acc3da', roughness: 0.96, metalness: 0.0, flatShading: true });
+        treeRec.canopyMaterials.push(snowCapMat, snowShadeMat);
+        let topY = 1.66, midX = 0, midZ = 0, radX = 0.42, radZ = 0.42;
+        if (!canopyBox.isEmpty()) {
+          const inv = new THREE.Matrix4().copy(g.matrixWorld).invert();
+          canopyBox.applyMatrix4(inv);
+          topY = canopyBox.max.y - 0.18;
+          midX = (canopyBox.min.x + canopyBox.max.x) * 0.5;
+          midZ = (canopyBox.min.z + canopyBox.max.z) * 0.5;
+          radX = Math.max(0.28, (canopyBox.max.x - canopyBox.min.x) * 0.38);
+          radZ = Math.max(0.28, (canopyBox.max.z - canopyBox.min.z) * 0.38);
+        }
+        const ledges = [
+          [midX + 0.04, topY + 0.02, midZ - 0.03, radX * 0.62, 0.085, radZ * 0.56, snowCapMat, 0.2],
+          [midX + radX * 0.56, topY - 0.14, midZ + radZ * 0.24, radX * 0.48, 0.070, radZ * 0.44, snowCapMat, 1.1],
+          [midX - radX * 0.54, topY - 0.12, midZ + radZ * 0.32, radX * 0.46, 0.072, radZ * 0.42, snowCapMat, 2.0],
+          [midX + radX * 0.18, topY - 0.15, midZ - radZ * 0.54, radX * 0.46, 0.068, radZ * 0.42, snowShadeMat, 2.9],
+          [midX - radX * 0.42, topY - 0.18, midZ - radZ * 0.38, radX * 0.42, 0.065, radZ * 0.40, snowShadeMat, 3.8],
+          [midX + radX * 0.28, topY - 0.24, midZ + radZ * 0.52, radX * 0.36, 0.060, radZ * 0.34, snowShadeMat, 4.7],
+        ];
+        ledges.forEach(([px, py, pz, sx, sy, sz, sm, yawOff], idx) => {
+          const jitter = ((seed + idx * 7) % 5 - 2) * 0.022;
+          const p = mesh(model, rock, sm, px + jitter, py + jitter * 0.5, pz - jitter, sx, sy, sz);
+          p.rotation.set(0.08 * (idx % 2 ? 1 : -1), yawOff + (seed % 6) * 0.4, 0.06 * (idx % 3 - 1));
+          p.castShadow = false;
+          treeRec.canopyMeshes.push(p);
+        });
+        const rootDriftMat = new THREE.MeshStandardMaterial({ color: '#b4c9de', roughness: 0.95, metalness: 0.0, flatShading: true });
+        treeRec.trunkMaterials.push(rootDriftMat);
+        const drift = mesh(model, rock, rootDriftMat, 0.02, 0.032, -0.02, 0.40, 0.052, 0.36);
+        drift.rotation.y = (seed % 7) * 0.8;
+        drift.castShadow = false;
+        treeRec.trunkMeshes.push(drift);
+      }
       treeRec.occlusionInit = false;
     });
   }
 
-  function woodlandRockMaterial(wallMat) {
-    const key = 'woodland-crag-rock';
+  function woodlandRockMaterial(wallMat, snowy = false) {
+    const key = snowy ? 'winter-crag-rock' : 'woodland-crag-rock';
     if (!materials.has(key)) {
       const m = wallMat.clone();
       m.flatShading = true;
       m.roughness = 0.92;
       m.metalness = 0.04;
+      if (snowy) m.color = new THREE.Color('#78899c');
       m.needsUpdate = true;
       materials.set(key, m);
     }
     return materials.get(key);
   }
 
-  function addWoodlandBoulderCluster(x, y, cragMat, seed) {
+  function addWoodlandBoulderCluster(x, y, cragMat, seed, snowy = false) {
     const g = new THREE.Group();
     g.position.set(x, 0.035, y);
     board.add(g);
     const shadow = ring(g, planeGeometry, contactMaterial, 0.003);
     shadow.scale.set(1.04, 1.04, 1);
-    const mossDark = material('#2a4221', 0.0, 0.94);
-    const mossMid = material('#375229', 0.0, 0.92);
-    const bark = timber('#4f3a26');
+    const capDark = snowy ? material('#aec4da', 0.0, 0.94) : material('#2a4221', 0.0, 0.94);
+    const capMid = snowy ? material('#d4e2f0', 0.0, 0.92) : material('#375229', 0.0, 0.92);
+    const bark = snowy ? timber('#473c36') : timber('#4f3a26');
     const yaw = (seed % 8) * (Math.PI / 4);
     const hMain = 0.44 + (seed % 4) * 0.045;
     const main = mesh(g, rock, cragMat, 0.02, hMain * 0.62, -0.02, 0.43, hMain, 0.37);
@@ -592,17 +716,20 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     sub1.rotation.set(-0.22, yaw + 1.1, 0.20);
     const sub2 = mesh(g, rock, cragMat, 0.25, 0.15, 0.19, 0.22, 0.18, 0.21);
     sub2.rotation.set(0.18, yaw + 2.3, -0.24);
-    // Low organic moss tuft nestled into upper rock shoulder (subtle, dark woodland olive)
-    const cap = mesh(g, rock, mossMid, 0.01, hMain * 1.06, -0.02, 0.28, 0.085, 0.24);
+    // Low organic moss tuft (woodland) or thick snow pillow (winter/frost) nestled onto rock shoulders
+    const cap = mesh(g, rock, capMid, 0.01, hMain * 1.06, -0.02, snowy ? 0.33 : 0.28, snowy ? 0.11 : 0.085, snowy ? 0.29 : 0.24);
     cap.rotation.y = yaw + 0.4;
-    mesh(g, rock, mossDark, -0.23, 0.32, 0.19, 0.15, 0.06, 0.14);
+    mesh(g, rock, capDark, -0.23, 0.32, 0.19, snowy ? 0.19 : 0.15, snowy ? 0.08 : 0.06, snowy ? 0.17 : 0.14);
+    if (snowy) {
+      mesh(g, rock, capDark, 0.24, 0.25, 0.18, 0.16, 0.065, 0.15);
+    }
     const root1 = mesh(g, cylinder, bark, -0.14, 0.07, -0.27, 0.042, 0.38, 0.042);
     root1.rotation.set(1.22, 0.3, 0.55);
     batchProp(g);
     return hMain * 1.18;
   }
 
-  function addWoodlandFallenTrunk(x1, y1, x2, y2, cragMat, seed) {
+  function addWoodlandFallenTrunk(x1, y1, x2, y2, cragMat, seed, snowy = false) {
     const horizontal = y1 === y2;
     const cx = (x1 + x2) / 2, cz = (y1 + y2) / 2;
     const g = new THREE.Group();
@@ -611,12 +738,12 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     g.rotation.y = (horizontal ? 0 : Math.PI / 2) + skew;
     board.add(g);
 
-    const bark = timber('#5d4530');
-    const darkBark = timber('#3d2c1e');
-    const heartwood = material('#73583b', 0.0, 0.92);
-    const mossDark = material('#2a4221', 0.0, 0.94);
-    const mossMid = material('#39542b', 0.0, 0.92);
-    const fungus = material('#c4b48a', 0.0, 0.88);
+    const bark = snowy ? timber('#473c36') : timber('#5d4530');
+    const darkBark = snowy ? timber('#312a27') : timber('#3d2c1e');
+    const heartwood = snowy ? material('#6f6861', 0.0, 0.92) : material('#73583b', 0.0, 0.92);
+    const capDark = snowy ? material('#b4c9de', 0.0, 0.94) : material('#2a4221', 0.0, 0.94);
+    const capMid = snowy ? material('#d6e4f2', 0.0, 0.92) : material('#39542b', 0.0, 0.92);
+    const fungus = snowy ? material('#ceddeb', 0.0, 0.90) : material('#c4b48a', 0.0, 0.88);
 
     const sh = ring(g, planeGeometry, contactMaterial, 0.003);
     sh.scale.set(2.05, 0.96, 1);
@@ -636,10 +763,10 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     b1.rotation.set(0.55, 0.2, -0.42);
     const b2 = mesh(g, cylinder, darkBark, -0.26, 0.40, -0.17, 0.052, 0.24, 0.052);
     b2.rotation.set(-0.62, -0.15, 0.35);
-    // Low velvety dark forest moss hugging the damp bark crown
-    mesh(g, rock, mossMid, -0.18, 0.49, 0.02, 0.38, 0.07, 0.20);
-    mesh(g, rock, mossDark, 0.38, 0.47, -0.02, 0.34, 0.065, 0.19);
-    mesh(g, rock, mossDark, -0.66, 0.51, 0.04, 0.24, 0.07, 0.20);
+    // Low moss (woodland) or thick snow ridge (winter/frost) along the fallen trunk
+    mesh(g, rock, capMid, -0.18, 0.49, 0.02, snowy ? 0.44 : 0.38, snowy ? 0.095 : 0.07, snowy ? 0.24 : 0.20);
+    mesh(g, rock, capDark, 0.38, 0.47, -0.02, snowy ? 0.40 : 0.34, snowy ? 0.085 : 0.065, snowy ? 0.22 : 0.19);
+    mesh(g, rock, capMid, -0.66, 0.51, 0.04, snowy ? 0.28 : 0.24, snowy ? 0.085 : 0.07, snowy ? 0.23 : 0.20);
     const rock1 = mesh(g, rock, cragMat, 0.48, 0.15, 0.27, 0.20, 0.16, 0.18);
     rock1.rotation.set(0.2, 0.8, 0.1);
     for (const [mx, my, mz, mr] of [[-0.05, 0.30, 0.25, 0.07], [0.06, 0.25, 0.26, 0.055], [0.56, 0.32, -0.24, 0.065]]) {
@@ -649,7 +776,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     return 0.56;
   }
 
-  function addWoodlandBoulderPair(x1, y1, x2, y2, cragMat, seed) {
+  function addWoodlandBoulderPair(x1, y1, x2, y2, cragMat, seed, snowy = false) {
     const horizontal = y1 === y2;
     const cx = (x1 + x2) / 2, cz = (y1 + y2) / 2;
     const g = new THREE.Group();
@@ -657,8 +784,8 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     if (!horizontal) g.rotation.y = Math.PI / 2;
     board.add(g);
 
-    const mossDark = material('#2a4221', 0.0, 0.94);
-    const mossMid = material('#375229', 0.0, 0.92);
+    const capDark = snowy ? material('#aec4da', 0.0, 0.94) : material('#2a4221', 0.0, 0.94);
+    const capMid = snowy ? material('#d4e2f0', 0.0, 0.92) : material('#375229', 0.0, 0.92);
     const sh = ring(g, planeGeometry, contactMaterial, 0.003);
     sh.scale.set(2.02, 0.98, 1);
 
@@ -668,15 +795,15 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     r2.rotation.set(-0.16, seed * 1.3 + 0.8, 0.20);
     const r3 = mesh(g, rock, cragMat, 0.02, 0.21, 0.16, 0.31, 0.25, 0.24);
     r3.rotation.set(0.24, seed * 0.5 + 1.5, 0.10);
-    mesh(g, rock, mossMid, -0.34, 0.61, -0.02, 0.32, 0.09, 0.25);
-    mesh(g, rock, mossDark, 0.36, 0.51, 0.04, 0.29, 0.08, 0.23);
-    mesh(g, rock, mossDark, 0.02, 0.36, 0.14, 0.20, 0.065, 0.17);
+    mesh(g, rock, capMid, -0.34, 0.61, -0.02, snowy ? 0.38 : 0.32, snowy ? 0.115 : 0.09, snowy ? 0.30 : 0.25);
+    mesh(g, rock, capDark, 0.36, 0.51, 0.04, snowy ? 0.34 : 0.29, snowy ? 0.10 : 0.08, snowy ? 0.27 : 0.23);
+    mesh(g, rock, capMid, 0.02, 0.36, 0.14, snowy ? 0.24 : 0.20, snowy ? 0.08 : 0.065, snowy ? 0.20 : 0.17);
     batchProp(g);
     return 0.64;
   }
 
-  function buildWoodlandObstacles(map, theme, wallMat, replacements, chasm, interiorWalls) {
-    const cragMat = woodlandRockMaterial(wallMat);
+  function buildWoodlandObstacles(map, theme, wallMat, replacements, chasm, interiorWalls, snowy = false) {
+    const cragMat = woodlandRockMaterial(wallMat, snowy);
     const rimCurbs = [], rimRocks = [], rimMoss = [], rimRoots = [];
     const consumed = new Set();
     const isInteriorWall = (x, y) => {
@@ -685,9 +812,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       return isWall(map, x, y) && !replacements.has(k) && !chasm.has(k) && !consumed.has(k);
     };
 
-    // 1. Continuous organic craggy mossy woodland bank along the outer perimeter
-    // Overlapping varied-width angular granite boulders + moss cushions + weathered roots
-    // (never identical round beads marching cell-by-cell!)
+    // 1. Continuous organic craggy bank along the outer perimeter (mossy in woodland, snowdrifts in winter)
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
       const rim = x === 0 || y === 0 || x === width - 1 || y === height - 1;
       const k = `${x},${y}`;
@@ -715,11 +840,11 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
           (s % 7) * 0.9 + 0.4,
         ]);
       }
-      // Subtle low dark forest moss drapes on ~55% of rim stones
-      if ((s % 5) < 3) {
+      // Subtle low moss drapes (woodland) or snow banks (winter/frost) on rim stones
+      if (snowy ? ((s % 5) < 4) : ((s % 5) < 3)) {
         rimMoss.push([
           x + ox * 0.6, 0.21 + mainH * 0.88, y + oz * 0.6,
-          (alongX ? mainLen : mainWid) * 0.64, 0.055, (alongX ? mainWid : mainLen) * 0.64,
+          (alongX ? mainLen : mainWid) * (snowy ? 0.78 : 0.64), snowy ? 0.085 : 0.055, (alongX ? mainWid : mainLen) * (snowy ? 0.76 : 0.64),
           (s % 9) * 0.7,
         ]);
       }
@@ -728,12 +853,12 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         rimRoots.push([x - ox, 0.24, y - oz, 0.20, 0.16, 0.20, (s % 5) * 0.6]);
       }
     }
-    instanced(box, material('#20291b', 0.02, 0.94), rimCurbs);
+    instanced(box, material(snowy ? '#6c839e' : '#20291b', 0.02, 0.94), rimCurbs);
     instanced(rock, cragMat, rimRocks);
-    instanced(rock, material('#314b25', 0.0, 0.94), rimMoss);
-    instanced(cylinder, timber('#4b3724'), rimRoots);
+    instanced(rock, material(snowy ? '#d2e0ee' : '#314b25', 0.0, 0.94), rimMoss);
+    instanced(cylinder, timber(snowy ? '#473c36' : '#4b3724'), rimRoots);
 
-    // 2. Interior 'HH' pairs -> alternating moss-draped fallen logs & mossy crag boulder pairs
+    // 2. Interior 'HH' pairs -> alternating fallen logs & crag boulder pairs
     let pairCount = 0;
     for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
       if (!isInteriorWall(x, y)) continue;
@@ -744,21 +869,21 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         consumed.add(`${x},${y}`);
         consumed.add(`${nx},${ny}`);
         const seed = x * 13 + y * 29 + pairCount;
-        // Alternate fallen tree trunks and mossy boulder outcrops so every map gets rich variety
+        // Alternate fallen tree trunks and boulder outcrops so every map gets rich variety
         const useTrunk = (pairCount % 2 === 0);
         pairCount++;
         const topH = useTrunk
-          ? addWoodlandFallenTrunk(x, y, nx, ny, cragMat, seed)
-          : addWoodlandBoulderPair(x, y, nx, ny, cragMat, seed);
+          ? addWoodlandFallenTrunk(x, y, nx, ny, cragMat, seed, snowy)
+          : addWoodlandBoulderPair(x, y, nx, ny, cragMat, seed, snowy);
         interiorWalls.push({ x: (x + nx) / 2, y: (y + ny) / 2, h: topH });
       }
     }
 
-    // 3. Isolated interior 'H' cells -> moss-capped woodland boulder clusters
+    // 3. Isolated interior 'H' cells -> boulder clusters
     for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
       if (!isInteriorWall(x, y)) continue;
       consumed.add(`${x},${y}`);
-      const topH = addWoodlandBoulderCluster(x, y, cragMat, x * 23 + y * 41);
+      const topH = addWoodlandBoulderCluster(x, y, cragMat, x * 23 + y * 41, snowy);
       interiorWalls.push({ x, y, h: topH });
     }
   }
@@ -785,12 +910,15 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     fl.castShadow = false;
     mesh(g, cone, glow(fc.core), 0.02, 0.35, 0.01, 0.055, 0.18, 0.055).castShadow = false;
     let light = null;
+    const isCold = (theme.base || theme.id) === 'winter' || (theme.base || theme.id) === 'frost';
+    const baseIntensity = isCold ? 6.4 : 4.8;
     if (addLight) {
-      light = new THREE.PointLight(theme.torchColor, 4.8, 7.2, 1.9);
+      light = new THREE.PointLight(isCold ? '#ff9d2e' : theme.torchColor, baseIntensity, isCold ? 8.6 : 7.2, isCold ? 1.65 : 1.9);
       light.position.set(0, 0.52, 0);
       g.add(light);
     }
-    torchFlames.push({ flame: fl, light, baseY: 0.42, baseScaleY: 0.34, baseIntensity: 4.8, phase: x * 2.1 + y * 3.7 });
+    if (isCold) addWarmSnowPool(board, x, y, 3.6, 0.28);
+    torchFlames.push({ flame: fl, light, baseY: 0.42, baseScaleY: 0.34, baseIntensity, phase: x * 2.1 + y * 3.7 });
   }
 
   function clearMotes() {
@@ -799,11 +927,70 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       m.mat.dispose();
     }
     motes.length = 0;
+    if (snowMesh) {
+      snowMesh.removeFromParent();
+      snowMesh.dispose();
+      snowMesh = null;
+    }
+    if (snowMat) {
+      snowMat.dispose();
+      snowMat = null;
+    }
+    snowFlakes = [];
+  }
+
+  function updateSnowfall(now) {
+    if (!snowMesh || !snowFlakes.length) return;
+    const t = now * 0.001;
+    for (let i = 0; i < snowFlakes.length; i++) {
+      const f = snowFlakes[i];
+      const maxH = 3.8;
+      const y = maxH - ((f.y0 + t * f.fallSpeed) % maxH);
+      const x = f.x0 + Math.sin(t * f.swayFreq + f.phase) * f.swayAmp;
+      const z = f.z0 + Math.cos(t * f.swayFreq * 0.8 + f.phase) * f.swayAmp * 0.7;
+      scratch.position.set(x, 0.14 + y, z);
+      scratch.rotation.set(0, 0, 0);
+      scratch.scale.setScalar(f.size);
+      scratch.updateMatrix();
+      snowMesh.setMatrixAt(i, scratch.matrix);
+    }
+    snowMesh.instanceMatrix.needsUpdate = true;
   }
 
   function spawnThemeMotes(theme) {
     clearMotes();
     if (reducedMotion) return;
+    if (theme.snowfall) {
+      // Single instanced mesh for cheap, gentle falling snow (1 draw call, off with reduced motion)
+      const count = 48;
+      snowMat = new THREE.MeshBasicMaterial({
+        color: theme.moteColor || '#e4eef8',
+        transparent: true,
+        opacity: 0.62,
+        depthWrite: false,
+      });
+      snowMesh = new THREE.InstancedMesh(sphere, snowMat, count);
+      snowMesh.castShadow = false;
+      snowMesh.receiveShadow = false;
+      snowMesh.frustumCulled = false;
+      snowFlakes = [];
+      for (let i = 0; i < count; i++) {
+        const x0 = (((i * 73 + 19) % 1000) / 1000) * (width + 1.0) - 0.8;
+        const z0 = (((i * 137 + 41) % 1000) / 1000) * (height + 1.0) - 0.8;
+        const y0 = (((i * 53 + 7) % 100) / 100) * 3.8;
+        snowFlakes.push({
+          x0, z0, y0,
+          fallSpeed: 0.24 + (i % 5) * 0.055,
+          swayFreq: 0.55 + (i % 4) * 0.16,
+          swayAmp: 0.18 + (i % 3) * 0.08,
+          phase: i * 1.47,
+          size: 0.018 + (i % 4) * 0.006,
+        });
+      }
+      updateSnowfall(performance.now());
+      board.add(snowMesh);
+      return;
+    }
     const count = 34;
     for (let i = 0; i < count; i++) {
       const rx = ((i * 73 + 19) % 1000) / 1000 * (width - 0.4) - 0.3;
@@ -946,12 +1133,17 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       mesh(group, cylinder, iron, lx + Math.cos(a) * 0.095, ly + 0.01, Math.sin(a) * 0.095, 0.012, 0.19, 0.012);
     }
     let pLight = null;
+    const isCold = (theme.base || theme.id) === 'winter' || (theme.base || theme.id) === 'frost';
+    const baseIntensity = isCold ? 7.4 : 5.4;
     if (addLight) {
-      pLight = new THREE.PointLight(warmAmber, 5.4, 7.6, 1.9);
+      pLight = new THREE.PointLight(isCold ? '#ff9c2c' : warmAmber, baseIntensity, isCold ? 9.2 : 7.6, isCold ? 1.6 : 1.9);
       pLight.position.set(lx, ly, 0);
       group.add(pLight);
     }
-    torchFlames.push({ flame: core, light: pLight, baseY: ly + 0.01, baseScaleY: 0.065, baseIntensity: 5.4, phase: prop.x * 2.3 + prop.y * 1.7 });
+    if (isCold) {
+      addWarmSnowPool(board, prop.x + lx * 0.7, prop.y, 4.4, 0.34);
+    }
+    torchFlames.push({ flame: core, light: pLight, baseY: ly + 0.01, baseScaleY: 0.065, baseIntensity, phase: prop.x * 2.3 + prop.y * 1.7 });
   }
 
   // Lantern Mine: craggy uncut rock boulder studded with glowing mineral crystal veins.
@@ -1099,19 +1291,22 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
   // A lancet window on the floor-facing side of a wall cell: an emissive pane.
   function stainedGlass(prop, theme, wallH) {
     const facing = { s: [0, 0.5, 0], n: [0, -0.5, Math.PI], e: [0.5, 0, -Math.PI / 2], w: [-0.5, 0, Math.PI / 2] }[prop.facing || 's'];
+    const isColdTheme = (theme.base || theme.id) === 'winter' || (theme.base || theme.id) === 'frost';
     const key = `glass:${theme.id}`;
     if (!materials.has(key)) {
       const procedural = makeTexture((ctx, w, h) => {
-        ctx.fillStyle = '#05030a'; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = isColdTheme ? '#100a04' : '#05030a'; ctx.fillRect(0, 0, w, h);
         ctx.save(); ctx.beginPath(); ctx.moveTo(w * 0.2, h); ctx.lineTo(w * 0.2, h * 0.32);
         ctx.quadraticCurveTo(w * 0.2, h * 0.05, w * 0.5, h * 0.02); ctx.quadraticCurveTo(w * 0.8, h * 0.05, w * 0.8, h * 0.32);
         ctx.lineTo(w * 0.8, h); ctx.closePath(); ctx.clip();
-        const colours = ['#7d3cff', '#c47bff', '#ffb347', '#5a2bb8', '#e0a0ff'];
+        const colours = isColdTheme
+          ? ['#ffcf6b', '#ffb03b', '#ffe6a3', '#f59c2f', '#fff4cc']
+          : ['#7d3cff', '#c47bff', '#ffb347', '#5a2bb8', '#e0a0ff'];
         for (let i = 0; i < 42; i++) {
           ctx.fillStyle = colours[i % colours.length];
           ctx.fillRect(w * 0.2 + (i % 6) * w * 0.1, (Math.floor(i / 6)) * h * 0.14, w * 0.1, h * 0.14);
         }
-        ctx.strokeStyle = '#120a18'; ctx.lineWidth = 5;
+        ctx.strokeStyle = isColdTheme ? '#24180d' : '#120a18'; ctx.lineWidth = 5;
         for (let x = 0.2; x <= 0.8; x += 0.1) { ctx.beginPath(); ctx.moveTo(w * x, 0); ctx.lineTo(w * x, h); ctx.stroke(); }
         for (let y = 0; y <= 1; y += 0.14) { ctx.beginPath(); ctx.moveTo(0, h * y); ctx.lineTo(w, h * y); ctx.stroke(); }
         ctx.restore();
@@ -1132,6 +1327,12 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     const pane = mesh(board, planeGeometry, materials.get(key), prop.x + facing[0] * 1.002, 0.06 + paneH / 2, prop.y + facing[1] * 1.002,
       0.62, paneH, 1);
     pane.rotation.y = facing[2]; pane.castShadow = false; pane.receiveShadow = false;
+    if (isColdTheme) {
+      const warmSpill = new THREE.PointLight('#ffa030', 6.4, 8.6, 1.6);
+      warmSpill.position.set(prop.x + facing[0] * 1.35, 0.56, prop.y + facing[1] * 1.35);
+      board.add(warmSpill);
+      addWarmSnowPool(board, prop.x + facing[0] * 1.55, prop.y + facing[1] * 1.55, 4.6, 0.38);
+    }
   }
 
   function placePropModel(group, prop, kind, onAttached = null) {
@@ -1177,18 +1378,25 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
 
     const floorMat = buildThemeFloorMaterial(theme, renderer, textures, materials);
     const wallMat = buildThemeWallMaterial(theme, renderer, textures, materials);
+    const isWoodland = (theme.base || theme.id) === 'woodland';
+    const isWinter = (theme.base || theme.id) === 'winter';
+    const isFrost = (theme.base || theme.id) === 'frost';
+    const isCold = isWinter || isFrost;
+    const isFrozenMere = isFrost && (map.scene?.surface === 'ice' || /\b(mere|ice|lake)\b/i.test(map.name || ''));
     const altKey = `pbr-floor-alt:${theme.id}`;
     if (!materials.has(altKey)) materials.set(altKey, floorMat.clone());
-    const floorAltMat = materials.get(altKey);
+    const floorAltMat = isWinter
+      ? buildWinterTroddenFloorMaterial(theme, renderer, textures, materials)
+      : (isFrozenMere ? buildFrozenIceFloorMaterial(theme, renderer, textures, materials) : materials.get(altKey));
     const capKey = `pbr-cap:${theme.id}`;
     if (!materials.has(capKey)) {
       materials.set(capKey, new THREE.MeshStandardMaterial({
         map: wallMat.map,
         bumpMap: wallMat.bumpMap,
         bumpScale: 0.038,
-        color: new THREE.Color('#c8c4bc'),
-        roughness: 0.78,
-        metalness: 0.08,
+        color: new THREE.Color(isCold ? '#d4e2f0' : '#c8c4bc'),
+        roughness: isCold ? 0.92 : 0.78,
+        metalness: isCold ? 0.02 : 0.08,
       }));
     }
     const wallCapMat = materials.get(capKey);
@@ -1208,13 +1416,26 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     const tint = new THREE.Color();
     const floorCells = [], altCells = [], dimCells = [], darkCells = [];
     const dimSet = new Set();
-    const isWoodland = (theme.base || theme.id) === 'woodland';
+    const props = (map.scene?.props || []).filter(p => PROP_KINDS.has(p.kind));
+    const warmAnchors = props.filter(p => ['lantern_post', 'pillar', 'brazier'].includes(p.kind));
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
       if (chasm.has(`${x},${y}`)) continue;
       const ch = map.tiles?.[y]?.[x] || '.';
       if (ch === 'd') { dimCells.push([x, y]); dimSet.add(`${x},${y}`); }
       else if (ch === 'D') { darkCells.push([x, y]); dimSet.add(`${x},${y}`); }
-      const alt = theme.textures?.floorAlt && ((x * 7 + y * 13) % 8 === 3) && !blocked(map, x, y);
+      let alt = false;
+      if (isFrozenMere) {
+        const onRim = x === 0 || y === 0 || x === width - 1 || y === height - 1;
+        alt = !onRim;
+      } else if (isWinter && !blocked(map, x, y)) {
+        // Gentle trodden snow road winding across the clearing + packed snow around landmarks
+        const roadY = cz + Math.sin(x * 0.42 + 0.5) * 1.15;
+        const nearRoad = Math.abs(y - roadY) < 0.92;
+        const nearAnchor = warmAnchors.some(p => Math.hypot(x - p.x, y - p.y) <= 1.75);
+        alt = nearRoad || nearAnchor;
+      } else if (theme.textures?.floorAlt && ((x * 7 + y * 13) % 8 === 3) && !blocked(map, x, y)) {
+        alt = true;
+      }
       (alt ? altCells : floorCells).push([x, y]);
     }
     for (const [cells, mat] of [[floorCells, floorMat], [altCells, floorAltMat]]) {
@@ -1223,16 +1444,18 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       cells.forEach(([x, y], index) => {
         scratch.position.set(x, -0.015, y);
         scratch.scale.set(0.976, 0.09, 0.976);
-        scratch.rotation.set(0, mat === floorMat ? ((x * 7 + y * 3) % 4) * Math.PI / 2 : 0, 0);
+        scratch.rotation.set(0, (mat === floorMat || isFrozenMere) ? ((x * 7 + y * 3) % 4) * Math.PI / 2 : 0, 0);
         scratch.updateMatrix(); floor.setMatrixAt(index, scratch.matrix);
         const l = 0.90 + ((x * 13 + y * 7) % 5) * 0.042;
         const ch = map.tiles?.[y]?.[x] || '.';
         if (ch === 'd') {
           tint.setRGB(l * 0.44, l * 0.52, l * 0.68);
         } else if (ch === 'D') {
-          tint.setRGB(l * 0.26, l * 0.30, l * 0.44);
+          tint.setRGB(l * 0.24, l * 0.29, l * 0.44);
         } else if (isWoodland) {
           tint.setRGB(l * 1.04, l * 1.04, l * 0.95);
+        } else if (isCold) {
+          tint.setRGB(l * 0.97, l * 1.00, l * 1.05);
         } else {
           tint.setRGB(l, l, l * ((theme.base || theme.id) === 'caverns' ? 1.04 : 0.99));
         }
@@ -1244,7 +1467,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     // Readable dim-light ('d') and dark ('D') canopy-shade overlays & twilight boundary edges
     // Placed at y = 0.032..0.035, cleanly below unit plinths (0.04+) and move highlights (0.058).
     if (dimCells.length) {
-      const dimShadeMat = new THREE.MeshBasicMaterial({ color: '#0c1c30', transparent: true, opacity: 0.28, depthWrite: false });
+      const dimShadeMat = new THREE.MeshBasicMaterial({ color: isCold ? '#0d2038' : '#0c1c30', transparent: true, opacity: isCold ? 0.34 : 0.28, depthWrite: false });
       const dimInst = new THREE.InstancedMesh(planeGeometry, dimShadeMat, dimCells.length);
       dimCells.forEach(([x, y], i) => {
         scratch.position.set(x, 0.032, y); scratch.scale.set(0.985, 0.985, 1); scratch.rotation.set(-Math.PI / 2, 0, 0);
@@ -1253,7 +1476,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       dimInst.castShadow = false; dimInst.receiveShadow = false; board.add(dimInst);
     }
     if (darkCells.length) {
-      const darkShadeMat = new THREE.MeshBasicMaterial({ color: '#050b18', transparent: true, opacity: 0.48, depthWrite: false });
+      const darkShadeMat = new THREE.MeshBasicMaterial({ color: isCold ? '#050c1a' : '#050b18', transparent: true, opacity: isCold ? 0.56 : 0.48, depthWrite: false });
       const darkInst = new THREE.InstancedMesh(planeGeometry, darkShadeMat, darkCells.length);
       darkCells.forEach(([x, y], i) => {
         scratch.position.set(x, 0.032, y); scratch.scale.set(0.985, 0.985, 1); scratch.rotation.set(-Math.PI / 2, 0, 0);
@@ -1275,7 +1498,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         }
       }
       if (edges.length) {
-        const edgeMat = glow('#85b6db', 0.58);
+        const edgeMat = glow(isCold ? '#4f7ea8' : '#85b6db', isCold ? 0.66 : 0.58);
         const edgeInst = new THREE.InstancedMesh(planeGeometry, edgeMat, edges.length);
         edges.forEach(([ex, ey, ez, sx, _, sz], i) => {
           scratch.position.set(ex, ey, ez); scratch.scale.set(sx, sz, 1); scratch.rotation.set(-Math.PI / 2, 0, 0);
@@ -1285,37 +1508,36 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       }
     }
     if (chasm.size) {
-      // The chasm: a dark pit with a faint violet glow at its rim.
+      // The chasm: a dark pit with theme-appropriate gorge mist (glacial blue on winter/frost).
       const pit = [...chasm].map(k => k.split(',').map(Number));
-      instanced(box, material('#050308', 0, 1), pit.map(([x, y]) => [x, -0.62, y, 1.0, 0.1, 1.0]), false);
-      const glowMat = glow(theme.torchColor || '#8c3dff', 0.16);
+      instanced(box, material(isCold ? '#040912' : '#050308', 0, 1), pit.map(([x, y]) => [x, -0.62, y, 1.0, 0.1, 1.0]), false);
+      const glowMat = glow(isCold ? '#5c98cc' : (theme.torchColor || '#8c3dff'), isCold ? 0.14 : 0.16);
       const rims = pit.filter(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !chasm.has(`${x + dx},${y + dy}`) && !blocked(map, x + dx, y + dy)));
       instanced(box, glowMat, rims.map(([x, y]) => [x, -0.3, y, 0.98, 0.5, 0.98]), false);
     }
 
-    const props = (map.scene?.props || []).filter(p => PROP_KINDS.has(p.kind));
     const replacements = new Set();
     for (const prop of props) if (prop.kind !== 'rug' && prop.kind !== 'stained_glass') {
       for (let dy = 0; dy < (prop.depth || 1); dy++) for (let dx = 0; dx < (prop.width || 1); dx++) replacements.add(`${prop.x + dx},${prop.y + dy}`);
     }
 
-    // Real 3D oak trees on every 'T' cell (works on any theme, shines on woodland!)
+    // Real 3D oak trees on every 'T' cell (frosted with sculpted snow caps on winter & frost!)
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
       if (isTree(map, x, y) && !replacements.has(`${x},${y}`) && !chasm.has(`${x},${y}`)) {
-        addTree(x, y);
+        addTree(x, y, theme);
       }
     }
 
     const wallHeight = Math.max(0.25, Math.min(1.6, Number(map.scene?.wall_height) || 1.1));
     const interiorWalls = [], wallBodies = [], wallCaps = [], wallJoints = [];
     const crystals = [];
-    if (isWoodland) {
-      buildWoodlandObstacles(map, theme, wallMat, replacements, chasm, interiorWalls);
+    if (isWoodland || isWinter || isFrozenMere) {
+      buildWoodlandObstacles(map, theme, wallMat, replacements, chasm, interiorWalls, isCold);
     } else {
       for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
         if (!isWall(map, x, y) || replacements.has(`${x},${y}`) || chasm.has(`${x},${y}`)) continue;
         const rim = x === 0 || y === 0 || x === width - 1 || y === height - 1;
-        const jitter = ['caverns', 'catacombs'].includes(theme.base || theme.id) && !rim ? (((x * 17 + y * 31) % 5) - 2) * 0.045 : 0;
+        const jitter = ['caverns', 'catacombs', 'frost'].includes(theme.base || theme.id) && !rim ? (((x * 17 + y * 31) % 5) - 2) * 0.045 : 0;
         const h = (rim ? Math.min(wallHeight, 0.42) : Math.min(wallHeight, 0.86)) + jitter;
         wallBodies.push([x, h / 2 + 0.04, y, 0.978, h, 0.978]);
         wallCaps.push([x, h + 0.075, y, 1.018, 0.095, 1.018]);
@@ -1406,7 +1628,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         const c = candidates[(i * 7 + 3) % candidates.length];
         if (chosen.every(o => Math.hypot(c.x - o.x, c.y - o.y) >= minSep)) {
           chosen.push(c);
-          if (isWoodland) addWoodlandLantern(c.x, c.y, c.h, theme, lights++ < 3);
+          if (isWoodland || isWinter || isFrozenMere) addWoodlandLantern(c.x, c.y, c.h, theme, lights++ < 3);
           else addDungeonSconce(c.x, c.y, c.h, theme, lights++ < 3);
         }
       }
@@ -3423,6 +3645,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         const fade = Math.sin((cycle / 2.15) * Math.PI);
         mt.mat.opacity = 0.12 + fade * 0.42;
       }
+      if (snowMesh) updateSnowfall(now);
       tickUnitAmbientFx(now);
     }
 
@@ -3558,7 +3781,10 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
   }
   function motionChanged(event) {
     reducedMotion = event.matches;
-    if (reducedMotion) idleLoop = false;
+    if (reducedMotion) {
+      idleLoop = false;
+      clearMotes();
+    }
     combatEffects.setReducedMotion(reducedMotion);
     if (reducedMotion) cancelPlayback();
     requestRender();

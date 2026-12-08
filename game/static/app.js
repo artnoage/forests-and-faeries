@@ -304,6 +304,8 @@
     { id: 'crucible', label: 'Infernal Crucible', desc: 'Volcanic rock and magma' },
     { id: 'forged_hall', label: 'Dwarven Forged Hall', desc: 'Granite and iron' },
     { id: 'woodland', label: 'Whispering Woodland', desc: 'Mossy earth, roots and oaks' },
+    { id: 'winter', label: 'Winter Wood', desc: 'Deep snow, frosted oaks and moonlight' },
+    { id: 'frost', label: 'Frozen Pass', desc: 'Cold mountain stone, snow drifts and ice' },
     { id: 'mausoleum', label: 'Gothic Mausoleum', desc: 'Carved stone, violet light' },
     { id: 'mausoleum_crypt', label: 'Violet Ossuary', desc: 'Old stone, violet light' },
     { id: 'mausoleum_caves', label: 'Violet Caverns', desc: 'Rock and violet crystal' },
@@ -1080,7 +1082,7 @@
       viewer.setSuspended?.(covered);
       if (!covered && state) {
         syncViewer(true);
-        viewer.setBiome?.(themeFor());
+        viewer?.setBiome?.(themeFor());
       }
     } else if (!covered && state) {
       syncViewer(true);

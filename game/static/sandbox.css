@@ -355,6 +355,8 @@
 .sandbox-step .diorama-card[data-theme="reliquary"] { --card-bg: #0c0d16; }
 .sandbox-step .diorama-card[data-theme="forged_hall"] { --card-bg: #0d1114; }
 .sandbox-step .diorama-card[data-theme="ossuary"] { --card-bg: #0c1013; }
+.sandbox-step .diorama-card[data-theme="winter"] { --card-bg: #0b131f; }
+.sandbox-step .diorama-card[data-theme="frost"] { --card-bg: #0d141e; }
 
 .sandbox-step .diorama-card:hover,
 .sandbox-step .diorama-card:focus-within {

@@ -80,6 +80,34 @@ test('forest maps use woodland theme and oak_tree.glb prop is valid and versione
   assert.ok(read('static/app.js').includes("id: 'woodland'"), 'woodland is in THEME_SWATCHES');
 });
 
+test('winter and frost public themes are wired everywhere and used by The Fourteenth Chair', () => {
+  const ids = new Set(THEME_CATALOG.map(t => t.id));
+  for (const id of ['winter', 'frost']) {
+    assert.ok(THEMES[id] && ids.has(id), `${id} theme exists in catalog`);
+    assert.ok(THEMES[id].snowfall === true, `${id} enables snowfall`);
+    assert.equal(resolveTheme({ theme: id }, null).id, id, `encounter theme resolves to ${id}`);
+    assert.equal(resolveTheme({ scene: { theme: id } }, null).id, id, `scene.theme resolves to ${id}`);
+    assert.equal(resolveTheme({ theme: 'woodland' }, id).id, id, `explicit override resolves to ${id}`);
+    assert.ok(read('catalogue.py').includes(`'${id}'`), `${id} is in catalogue THEMES`);
+    assert.ok(read('sandbox.py').includes(`'${id}'`), `${id} is in sandbox PUBLIC_THEMES`);
+    assert.ok(read('static/app.js').includes(`id: '${id}'`), `${id} is in THEME_SWATCHES`);
+    assert.ok(read('static/style.css').includes(`.th-${id}`), `.th-${id} swatch is in style.css`);
+    assert.ok(read('static/sandbox.js').includes(`${id}:`), `${id} is in sandbox.js THEMES`);
+    assert.ok(read('static/sandbox.css').includes(`[data-theme="${id}"]`), `${id} is in sandbox.css`);
+  }
+  for (const encId of ['fth_road', 'fth_tracks', 'fth_milestone']) {
+    assert.equal(json(`encounters/${encId}.json`).theme, 'winter', `${encId} uses winter`);
+  }
+  for (const encId of ['fth_ridge', 'fth_mere', 'fth_bridge', 'fth_gorge']) {
+    assert.equal(json(`encounters/${encId}.json`).theme, 'frost', `${encId} uses frost`);
+  }
+  assert.equal(json('encounters/fth_mere.json').scene?.surface, 'ice', 'fth_mere uses frozen ice surface');
+  for (const file of readdirSync(path.join(ff, 'encounters')).filter(f => f.startsWith('fth_') && f.endsWith('.json'))) {
+    const enc = json(`encounters/${file}`);
+    assert.ok(!String(enc.theme).startsWith('mausoleum'), `${file} must not use private mausoleum themes`);
+  }
+});
+
 test('the mausoleum texture paths are the ones the server allows', () => {
   const server = read('assets.py');
   for (const set of Object.values(THEMES.mausoleum.textures)) {

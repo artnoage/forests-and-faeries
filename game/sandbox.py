@@ -40,6 +40,8 @@ PUBLIC_THEMES = (
     'crucible',
     'forged_hall',
     'woodland',
+    'winter',
+    'frost',
 )
 
 SANDBOX_ALLOWED_KEYS = frozenset({'name', 'theme', 'rows', 'scene', 'heroes', 'custom_heroes', 'monsters'})

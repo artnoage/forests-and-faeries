@@ -114,6 +114,7 @@ def test_sandbox_catalog_exposes_srd_roster_and_hides_private_themes(ff_app):
     assert len(cat['monsters']) == 36
     assert len(cat['templates']) == 4
     assert 'woodland' in cat['themes'] and 'ossuary' in cat['themes']
+    assert 'winter' in cat['themes'] and 'frost' in cat['themes']
     assert not any(t.startswith('mausoleum') for t in cat['themes'])
     assert 'otherworldly_steed' not in {m['id'] for m in cat['monsters']}
     ogre = next(m for m in cat['monsters'] if m['id'] == 'ogre')
