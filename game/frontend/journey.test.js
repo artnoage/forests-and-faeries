@@ -120,3 +120,17 @@ test('reconciles forged unlocks, forged gates, forged finished, bad shrines, and
   assert.equal(out.finished, false);
   assert.equal(out.monsterAi, undefined);
 });
+
+test('forged n5_4 cleared without prior bosses cannot mark journey finished', () => {
+  const forgedEnd = validateSavedProgress({
+    party: ['guy', 'chruna', 'rogue', 'ilyra'],
+    cleared: { n5_4: true },
+    finished: true,
+    unlockedRegion: 4,
+    level: 5
+  }, SAMPLE_ROAD);
+  assert.ok(forgedEnd);
+  assert.equal(forgedEnd.unlockedRegion, 0);
+  assert.equal(forgedEnd.level, 1);
+  assert.equal(forgedEnd.finished, false);
+});

@@ -150,7 +150,7 @@
     const level = Math.max(1, Math.min(5, unlockedRegion + 1));
 
     const lastBoss = regions.length ? regionBoss(regions[regions.length - 1]) : '';
-    const finished = Boolean(lastBoss && cleared[lastBoss]);
+    const finished = Boolean(unlockedRegion === regions.length - 1 && lastBoss && cleared[lastBoss]);
 
     // Validate activeLand and currentNode inside unlocked regions
     const rawLand = Number.isInteger(raw.activeLand) ? raw.activeLand : unlockedRegion;
@@ -265,6 +265,7 @@
   const lineup = {
     hoveredIdx: -1,
     focusedIdx: 0,
+    touchedIdx: -1,
     stepAnim: [],
     dust: [],
     rafId: null,
@@ -904,25 +905,26 @@
     const mobile = w < 720;
     const positions = [];
     if (mobile) {
+      const figBase = Math.min(138, Math.max(114, w * 0.34, h * 0.165));
       const rows = [
-        { count: 4, y: h * 0.465, scale: 0.78, spread: w * 0.78 },
-        { count: 5, y: h * 0.590, scale: 0.86, spread: w * 0.86 },
-        { count: 4, y: h * 0.715, scale: 0.94, spread: w * 0.78 }
+        { count: 4, y: h * 0.445, scale: 0.84, spread: w * 0.78 },
+        { count: 5, y: h * 0.575, scale: 0.90, spread: w * 0.84 },
+        { count: 4, y: h * 0.705, scale: 0.96, spread: w * 0.78 }
       ];
       let idx = 0;
       for (const row of rows) {
         for (let i = 0; i < row.count && idx < roadData.heroes.length; i++) {
           const t = row.count === 1 ? 0.5 : i / (row.count - 1);
           const x = w * 0.5 + (t - 0.5) * row.spread;
-          const arcY = Math.sin(t * Math.PI) * -6;
-          positions.push({ idx, x, baseY: row.y + arcY, scale: row.scale, stepDy: 20, figBase: Math.min(106, w * 0.25) });
+          const arcY = Math.sin(t * Math.PI) * -5;
+          positions.push({ idx, x, baseY: row.y + arcY, scale: row.scale, stepDy: 16, figBase });
           idx++;
         }
       }
     } else {
       const backCount = Math.min(7, roadData.heroes.length);
       const frontCount = Math.max(0, roadData.heroes.length - backCount);
-      const figBase = Math.min(172, Math.max(130, h * 0.228));
+      const figBase = Math.min(172, Math.max(122, h * 0.228));
       for (let i = 0; i < backCount; i++) {
         const t = backCount > 1 ? i / (backCount - 1) : 0.5;
         const x = w * 0.11 + t * (w * 0.78);
@@ -979,13 +981,14 @@
       const step = lineup.stepAnim[p.idx] || 0;
       const selPos = state.draftParty.indexOf(hero.id);
       const isSelected = selPos >= 0;
-      const isActive = lineup.hoveredIdx === p.idx || lineup.focusedIdx === p.idx;
+      const isActive = lineup.hoveredIdx === p.idx || lineup.touchedIdx === p.idx || lineup.focusedIdx === p.idx;
       const y = p.baseY + step * p.stepDy;
       const sc = p.scale * (1 + step * 0.16) * (isActive && !isSelected ? 1.05 : 1);
       return { ...p, hero, y, sc, step, selPos, isSelected, isActive };
     });
     items.sort((a, b) => a.y - b.y);
 
+    const nameplates = [];
     for (const it of items) {
       const figSize = it.figBase * it.sc;
       const alpha = (state.draftParty.length === 4 && !it.isSelected && !it.isActive) ? 0.94 : 1.0;
@@ -1017,21 +1020,32 @@
       drawPaintedFigure(ctx, it.hero.figure, it.x, it.y + 2, figSize, flip, GRADE_GLADE);
 
       if (it.isSelected || it.isActive) {
-        const label = it.hero.name.split(' ')[0];
-        ctx.font = '700 12px "Iowan Old Style", Georgia, serif';
-        const tw = ctx.measureText(label).width;
-        const ly = it.y + 16;
-        ctx.fillStyle = it.isSelected ? 'rgba(21, 42, 29, 0.92)' : 'rgba(10, 20, 15, 0.82)';
-        ctx.strokeStyle = it.isSelected ? '#f3d078' : 'rgba(243, 208, 120, 0.48)';
-        ctx.lineWidth = 1.2;
-        roundRect(ctx, it.x - tw * 0.5 - 8, ly - 9, tw + 16, 18, 6);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff2c6';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(label, it.x, ly);
+        nameplates.push(it);
       }
+      ctx.restore();
+    }
+
+    // Draw selected/focused hero nameplates above all figures so front rows never cover them
+    for (const it of nameplates) {
+      ctx.save();
+      const isPrimaryFocus = lineup.hoveredIdx === it.idx || lineup.touchedIdx === it.idx;
+      const label = isPrimaryFocus && w < 720
+        ? `${it.hero.name.split(' ')[0]} · ${it.hero.class_label}`
+        : it.hero.name.split(' ')[0];
+      ctx.font = '700 12px "Iowan Old Style", Georgia, serif';
+      const tw = ctx.measureText(label).width;
+      const ly = it.y + 16;
+      const bx = Math.max(6, Math.min(w - tw - 22, it.x - tw * 0.5 - 8));
+      ctx.fillStyle = it.isSelected ? 'rgba(21, 42, 29, 0.95)' : 'rgba(10, 20, 15, 0.90)';
+      ctx.strokeStyle = it.isSelected ? '#f3d078' : 'rgba(243, 208, 120, 0.58)';
+      ctx.lineWidth = 1.2;
+      roundRect(ctx, bx, ly - 9, tw + 16, 18, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff2c6';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, bx + tw * 0.5 + 8, ly);
       ctx.restore();
     }
 
@@ -1184,7 +1198,8 @@
       }
       els['jr-party-slots'].appendChild(li);
     }
-    updateSpotlight(lineup.hoveredIdx >= 0 ? lineup.hoveredIdx : -1);
+    const spotIdx = lineup.hoveredIdx >= 0 ? lineup.hoveredIdx : lineup.touchedIdx;
+    updateSpotlight(spotIdx >= 0 ? spotIdx : -1);
   }
 
   /* ==================== VIEW 2: PAINTED OVERWORLD RENDERER ==================== */
@@ -1990,8 +2005,12 @@
     }
   }
 
+  function isBlockingCeremony() {
+    return Boolean(world.ceremony && world.ceremony.kind !== 'gate');
+  }
+
   function walkToNode(targetId) {
-    if (world.walkPts || world.ceremony || state.launching) return;
+    if (world.walkPts || isBlockingCeremony() || state.launching) return;
     if (targetId === state.currentNode) {
       els['jr-node-sheet'].classList.remove('is-collapsed');
       els['jr-btn-sheet-toggle'].setAttribute('aria-expanded', 'true');
@@ -2043,7 +2062,7 @@
   }
 
   function stepByDirection(dx, dy, isRepeat = false) {
-    if (world.walkPts || world.ceremony || state.launching) return;
+    if (world.walkPts || isBlockingCeremony() || state.launching) return;
     const curNode = roadData.nodeById[state.currentNode];
     if (!curNode || curNode.region !== state.activeLand) return;
     const ll = landLayout(state.activeLand);
@@ -2093,7 +2112,13 @@
   /* ==================== LAND SWITCHING, HUD & COMPACT CARD ==================== */
   async function switchToLand(regionIdx, movePartyToLand = false, landNodeId = null) {
     if (regionIdx < 0 || regionIdx > state.unlockedRegion) return;
-    await loadLandImages(regionIdx + 1);
+    try {
+      await loadLandImages(regionIdx + 1);
+    } catch {
+      const rname = roadData.regions[regionIdx]?.name || `Part ${regionIdx + 1}`;
+      showToast(`Could not load ${rname} — check your connection and try again.`);
+      return;
+    }
     state.activeLand = regionIdx;
     const ll = landLayout(regionIdx);
 
@@ -2295,11 +2320,12 @@
     const node = roadData.nodeById[placeId];
     if (!node || node.kind === 'shrine') return null;
 
-    // Ensure in-memory state matches saved progress (e.g. after mid-fight reload)
-    if (state.party.length !== 4) {
-      const saved = loadSaved();
-      if (!saved) return null;
-      applySavedToState(saved);
+    // Reload freshest saved progress from localStorage first (safe across multiple tabs!)
+    const freshSaved = loadSaved();
+    if (freshSaved) {
+      applySavedToState(freshSaved);
+    } else if (state.party.length !== 4) {
+      return null;
     }
     if (signal) lastVerifiedSignal = signal;
 
@@ -2492,6 +2518,10 @@
 
   function showToast(msg) {
     if (!els['jr-world-toast']) return;
+    if (els['jr-land-banner']) {
+      clearTimeout(bannerTimer);
+      els['jr-land-banner'].hidden = true;
+    }
     els['jr-world-toast'].textContent = msg;
     els['jr-world-toast'].hidden = false;
     clearTimeout(toastTimer);
@@ -2542,7 +2572,14 @@
     }
 
     state.view = 'world';
-    await loadLandImages(state.activeLand + 1);
+    try {
+      await loadLandImages(state.activeLand + 1);
+    } catch {
+      returnToSelection();
+      els['jr-spot-name'].textContent = 'Could not load the road map';
+      els['jr-spot-meta'].textContent = 'You appear to be offline. Reconnect and press Continue to resume.';
+      return;
+    }
     setWorldOverlay(null);
     els['jr-select-view'].hidden = true;
     els['jr-world-view'].hidden = false;
@@ -2690,6 +2727,7 @@
       const hit = hitTestLineup(e.clientX - rect.left, e.clientY - rect.top);
       if (hit >= 0) {
         lineup.focusedIdx = hit;
+        lineup.touchedIdx = hit;
         toggleDraftHero(hit);
       }
     });
@@ -2745,7 +2783,7 @@
     const wc = els['jr-world-canvas'];
     let drag = { active: false, moved: false, sx: 0, sy: 0, startU: 0, startV: 0 };
     wc.addEventListener('pointerdown', e => {
-      if (world.ceremony || !assets.ready) return;
+      if (isBlockingCeremony() || !assets.ready) return;
       wc.setPointerCapture(e.pointerId);
       drag = { active: true, moved: false, sx: e.clientX, sy: e.clientY, startU: world.camU, startV: world.camV };
     });
@@ -2764,7 +2802,7 @@
         }
         return;
       }
-      if (e.pointerType === 'mouse' && !world.ceremony) {
+      if (e.pointerType === 'mouse' && !isBlockingCeremony()) {
         const hit = hitTestWorldNode(e.clientX - rect.left, e.clientY - rect.top);
         if (hit !== world.hoveredNode) {
           world.hoveredNode = hit;
@@ -2776,7 +2814,7 @@
     const endTap = e => {
       if (!drag.active) return;
       drag.active = false;
-      if (!drag.moved && !world.ceremony && assets.ready) {
+      if (!drag.moved && !isBlockingCeremony() && assets.ready) {
         const rect = wc.getBoundingClientRect();
         const hit = hitTestWorldNode(e.clientX - rect.left, e.clientY - rect.top);
         if (hit) walkToNode(hit);
@@ -2850,6 +2888,33 @@
         stopLoops();
       } else if (state.open && state.view === 'world' && !reducedMotion()) {
         startWorldLoop();
+      }
+    });
+
+    // Two-tab synchronization: pull validated updates written by another tab so progress is never clobbered
+    window.addEventListener('storage', e => {
+      if (e.key !== STORAGE_KEY || !roadData.raw) return;
+      const latest = loadSaved();
+      if (!latest) {
+        if (state.open && state.view === 'select') updateSelectionUI();
+        return;
+      }
+      applySavedToState(latest);
+      if (state.open && state.view === 'world') {
+        loadLandImages(state.activeLand + 1).then(() => {
+          const ll = landLayout(state.activeLand);
+          const pt = ll && (ll.nodes[state.currentNode] || ll.nodes[roadData.regions[state.activeLand].startNode]);
+          if (pt && !world.walkPts) {
+            world.partyU = pt.u; world.partyV = pt.v; world.partyS = pt.s;
+            world.camU = pt.u; world.camV = pt.v;
+            world.targetU = pt.u; world.targetV = pt.v;
+          }
+          updateWorldHUD();
+          renderNodeSheet();
+          renderWorld(performance.now());
+        }).catch(() => {});
+      } else if (state.open && state.view === 'select') {
+        updateSelectionUI();
       }
     });
   }

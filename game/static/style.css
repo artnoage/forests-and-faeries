@@ -3379,59 +3379,75 @@ dialog h2, dialog h3 { font-family: var(--font-display); color: var(--vellum); }
 }
 
 @media (max-width: 720px) and (orientation: portrait) {
-  .glade-picture { height: 66vh; min-height: 520px; bottom: auto; }
+  .glade-picture { height: 60vh; min-height: 440px; bottom: auto; }
   .glade-art { object-position: 50% 16%; }
   .glade-veil {
-    background: linear-gradient(180deg, rgba(7, 14, 10, 0.36) 0%, rgba(7, 14, 10, 0.0) 10%, rgba(7, 14, 10, 0.0) 39%, rgba(8, 16, 12, 0.72) 49%, rgba(8, 16, 12, 0.96) 58%, rgba(8, 16, 12, 1) 66%);
+    background: linear-gradient(180deg, rgba(7, 14, 10, 0.36) 0%, rgba(7, 14, 10, 0.0) 10%, rgba(7, 14, 10, 0.0) 36%, rgba(8, 16, 12, 0.74) 47%, rgba(8, 16, 12, 0.96) 56%, rgba(8, 16, 12, 1) 64%);
   }
   .start-screen:not([data-step="mode"]) .glade-picture { height: 100%; bottom: 0; }
   .top-chrome { top: max(10px, env(safe-area-inset-top, 10px)); left: 14px; }
-  .home-view { align-items: flex-end; padding: clamp(270px, 34.5vh, 308px) 18px 8px; }
-  .title-column { width: 100%; gap: 8px; }
-  .wm-emblem-stacked { width: min(244px, 65vw); }
-  .tagline { margin-top: 6px; font-size: 12.5px; line-height: 1.38; max-width: none; }
+  .home-view { align-items: flex-end; padding: clamp(112px, 23vh, 210px) 18px 6px; }
+  .title-column { width: 100%; gap: 6px; }
+  .wm-emblem-stacked { width: min(226px, 59vw); }
+  .tagline { margin-top: 4px; font-size: 12.5px; line-height: 1.34; max-width: none; }
   .menu-stack { width: 100%; }
-  .primary-cta { min-height: 48px; padding: 8px 15px; margin-bottom: 5px; }
+  .primary-cta { min-height: 46px; padding: 7px 15px; margin-bottom: 4px; }
   .cta-title { font-size: 16px; }
-  .menu-row, .menu-row-half { min-height: 44px; padding-top: 7px; padding-bottom: 7px; font-size: 14px; }
+  .menu-row, .menu-row-half { min-height: 44px; padding-top: 6px; padding-bottom: 6px; font-size: 14px; }
   .menu-row .row-meta { display: none; }
   .menu-row .row-state { display: inline; }
-  .home-colophon { margin-top: 7px; font-size: 11.5px; }
+  .home-colophon { margin-top: 5px; font-size: 11px; }
   .subview-panel { padding: 14px 16px 22px; }
   .wm-mini { width: 148px; }
   .book-shelf { grid-template-columns: 1fr; gap: 14px; }
-  .promo-banner { flex: 0 0 52px; height: 52px; padding: 0 12px max(0px, env(safe-area-inset-bottom, 0px)); justify-content: flex-start; gap: 8px; }
+  .promo-banner { flex: 0 0 48px; height: 48px; padding: 0 12px max(0px, env(safe-area-inset-bottom, 0px)); justify-content: flex-start; gap: 8px; }
   .promo-label { display: none; }
-  .promo-pill { min-height: 44px; padding: 0 12px; font-size: 12px; }
+  .promo-pill { min-height: 36px; padding: 0 12px; font-size: 12px; }
   .promo-desc { display: none; }
+}
+
+@media (max-width: 720px) and (orientation: portrait) and (max-height: 740px) {
+  .glade-picture { height: 48vh; min-height: 300px; }
+  .metaskepsis-link { min-height: 38px; padding: 0 12px 0 10px; font-size: 12px; }
+  .home-view { padding: clamp(56px, 11vh, 84px) 16px 4px; }
+  .title-column { gap: 4px; }
+  .wm-emblem-stacked { width: min(172px, 46vw); }
+  .tagline { margin-top: 2px; font-size: 11.5px; line-height: 1.24; }
+  .primary-cta { min-height: 44px; padding: 6px 14px; margin-bottom: 3px; }
+  .cta-title { font-size: 15px; }
+  .menu-row, .menu-row-half { min-height: 41px; padding-top: 5px; padding-bottom: 5px; font-size: 13.5px; }
+  .home-colophon { margin-top: 4px; font-size: 10.5px; }
+  .promo-banner { flex: 0 0 44px; height: 44px; }
+  .promo-pill { min-height: 34px; padding: 0 10px; font-size: 11.5px; }
 }
 
 @media (max-height: 500px) and (orientation: landscape) {
   .glade-art { object-position: 66% 36%; }
   .glade-veil {
     background:
-      linear-gradient(90deg, rgba(7, 15, 11, 0.95) 0%, rgba(8, 16, 12, 0.88) 40%, rgba(8, 16, 12, 0.56) 56%, rgba(8, 16, 12, 0.14) 70%, rgba(8, 16, 12, 0.0) 82%),
+      linear-gradient(90deg, rgba(7, 15, 11, 0.95) 0%, rgba(8, 16, 12, 0.88) 46%, rgba(8, 16, 12, 0.56) 62%, rgba(8, 16, 12, 0.14) 76%, rgba(8, 16, 12, 0.0) 88%),
       linear-gradient(180deg, rgba(7, 14, 10, 0.34) 0%, rgba(7, 14, 10, 0.0) 24%, rgba(6, 13, 9, 0.72) 100%);
   }
   .top-chrome { top: 6px; left: 14px; }
-  .home-view { align-items: center; padding: 52px 18px 6px; }
-  .title-column { width: min(468px, 58vw); gap: 8px; }
+  .metaskepsis-link { min-height: 36px; padding: 0 12px 0 10px; font-size: 12px; }
+  .home-view { align-items: center; padding: 44px 18px 4px; }
+  .title-column { width: min(560px, 68vw); gap: 5px; }
   .wm-emblem-stacked { display: none; }
-  .wm-emblem-inline { display: block; width: min(320px, 52vw); height: auto; }
-  .tagline { margin-top: 4px; font-size: 12px; line-height: 1.3; max-width: 440px; }
+  .wm-emblem-inline { display: block; width: min(260px, 38vw); height: auto; }
+  .tagline { margin-top: 2px; font-size: 11.5px; line-height: 1.24; max-width: 480px; }
   .menu-stack { width: 100%; }
-  .primary-cta { min-height: 45px; padding: 7px 14px; margin-bottom: 5px; }
-  .cta-title { font-size: 15.5px; }
-  .quiet-menu { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
-  .menu-row { min-height: 44px; padding: 6px 4px; font-size: 13.5px; }
+  .primary-cta { min-height: 42px; padding: 5px 14px; margin-bottom: 4px; }
+  .cta-title { font-size: 15px; }
+  .quiet-menu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 12px; }
+  .menu-row { min-height: 40px; padding: 5px 4px; font-size: 13px; }
   .menu-row::before, .row-meta, .home-colophon { display: none; }
   .row-state { display: inline; }
   .menu-row-split { display: contents; }
-  .menu-row-half { border-bottom: 1px solid var(--hairline); padding: 6px 4px; }
+  .menu-row-half { border-bottom: 1px solid var(--hairline); padding: 5px 4px; }
   .menu-row-half + .menu-row-half { border-left: 0; padding-left: 4px; }
-  .promo-banner { flex: 0 0 46px; height: 46px; padding: 0 12px; justify-content: flex-start; }
+  .promo-banner { flex: 0 0 44px; height: 44px; padding: 0 12px; justify-content: flex-start; }
   .promo-label, .promo-desc { display: none; }
-  .promo-pill { min-height: 44px; padding: 0 11px; font-size: 11.5px; }
+  .promo-pill { min-height: 34px; padding: 0 10px; font-size: 11.5px; }
   .book-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .book-cover, .book-cover:nth-child(n + 5) { grid-column: auto; height: auto; aspect-ratio: 1.46 / 1; }
 }

@@ -2884,6 +2884,11 @@
       try {
         const fresh = await api('state');
         await presentState(fresh, err.status === 410, true);
+        if (err.status === 409 && journeyRun && fresh?.level?.encounter !== `journey_${journeyRun.place}`) {
+          // Another tab or campaign switched the server session to a different fight: drop stale journeyRun safely.
+          journeyRun = null;
+          reconstructJourneyRunFromState();
+        }
         if (err.status === 410) {
           startScreenOpen = true;
           const run = storyRun;
@@ -3234,6 +3239,9 @@
   const gradedCount = () => DIFFICULTIES.filter(d => d.id !== 'Classic').reduce((n, d) => n + levelsForDifficulty(d.id).length, 0);
   const isMetaskepsisPath = () => window.location.pathname.startsWith('/forests-and-faeries/');
 
+  const JOURNEY_BOSS_IDS = ['n1_4', 'n2_4', 'n3_4', 'n4_4', 'n5_4'];
+  const JOURNEY_PLACE_RE = /^n[1-5]_(?:1|2a|2b|3|3s|4)$/;
+
   // Lightweight hardened reader of Green Road save so Title Screen Continue knows a running walk without loading journey.js.
   function readJourneyHomeSummary() {
     if (window.FFJourney?.summary) return window.FFJourney.summary();
@@ -3248,17 +3256,23 @@
         if (typeof h !== 'string' || !JOURNEY_HERO_IDS.has(h) || seen.has(h)) return null;
         seen.add(h);
       }
-      const cleared = (d.cleared && typeof d.cleared === 'object' && !Array.isArray(d.cleared))
-        ? Object.keys(d.cleared).filter(k => d.cleared[k] === true).length : 0;
-      const land = Number.isInteger(d.activeLand) && d.activeLand >= 0 && d.activeLand < JOURNEY_REGION_NAMES.length
-        ? d.activeLand : 0;
-      const lvl = Number.isInteger(d.level) && d.level >= 1 && d.level <= 5 ? d.level : 1;
+      const clearedMap = (d.cleared && typeof d.cleared === 'object' && !Array.isArray(d.cleared)) ? d.cleared : {};
+      const clearedKeys = Object.keys(clearedMap).filter(k => JOURNEY_PLACE_RE.test(k) && clearedMap[k] === true);
+      let unlocked = 0;
+      for (let r = 0; r < 4; r++) {
+        if (clearedMap[JOURNEY_BOSS_IDS[r]] === true) unlocked = r + 1;
+        else break;
+      }
+      const rawLand = Number.isInteger(d.activeLand) ? d.activeLand : unlocked;
+      const land = Math.max(0, Math.min(unlocked, rawLand));
+      const lvl = Math.max(1, Math.min(5, unlocked + 1));
+      const finished = unlocked === 4 && clearedMap.n5_4 === true;
       return {
         level: lvl,
         regionName: JOURNEY_REGION_NAMES[land],
-        cleared: Math.min(25, cleared),
+        cleared: Math.min(25, clearedKeys.length),
         total: 25,
-        finished: Boolean(d.finished && d.cleared?.n5_4 === true),
+        finished,
         party: d.party.slice(),
         choices: (d.choices && typeof d.choices === 'object' && !Array.isArray(d.choices)) ? d.choices : {},
       };
@@ -3700,13 +3714,17 @@
         link.rel = 'stylesheet';
         link.href = `./journey.css?v=${ver}`;
         link.dataset.journeyCss = '1';
+        link.onerror = () => link.remove();
         document.head.appendChild(link);
       }
       const script = document.createElement('script');
       script.src = `./journey.js?v=${ver}`;
       script.defer = true;
       script.onload = () => (window.FFJourney ? resolve(window.FFJourney) : reject(new Error('Green Road script failed to initialize.')));
-      script.onerror = () => reject(new Error('Could not load The Green Road.'));
+      script.onerror = () => {
+        script.remove();
+        reject(new Error('Could not load The Green Road. Check your connection and try again.'));
+      };
       document.head.appendChild(script);
     }).catch(err => {
       journeyLoadPromise = null;
@@ -3715,14 +3733,17 @@
     return journeyLoadPromise;
   }
 
-  function showModeStep() {
+  function showModeStep(opts = {}) {
     window.FFSandbox?.onClose?.();
     window.FFJourney?.onClose?.();
-    if ($('error-banner')) $('error-banner').hidden = true;
+    if ($('error-banner') && !opts.keepError) $('error-banner').hidden = true;
     startStep = 'mode';
     startScreenOpen = true;
     renderStartScreen();
     window.FFSandbox?.refreshHomeBadge?.();
+    if (!opts.fromPopstate && window.history?.state?.ffView === 'journey') {
+      try { window.history.replaceState(null, ''); } catch {}
+    }
     $('home-primary-cta')?.focus();
   }
 
@@ -3755,10 +3776,14 @@
 
   async function showJourneyStep(opts = {}) {
     window.FFSandbox?.onClose?.();
+    if (window.FFStory?.isOpen?.()) window.FFStory.exit();
     if ($('error-banner')) $('error-banner').hidden = true;
     clearTimer(); watching = false;
     startStep = 'journey';
     startScreenOpen = true;
+    if (!opts.fromPopstate && window.history?.state?.ffView !== 'journey') {
+      try { window.history.pushState({ ffView: 'journey' }, ''); } catch {}
+    }
     renderStartScreen();
     try {
       const mod = await loadJourneyModule();
@@ -3766,8 +3791,8 @@
         await mod.onOpen(opts);
       }
     } catch (err) {
-      showError(err?.message || 'Could not load The Green Road.');
-      showModeStep();
+      showModeStep({ keepError: true });
+      showError(err?.message || 'Could not load The Green Road. Check your connection and try again.');
     }
   }
 
@@ -4012,6 +4037,9 @@
       activeCustomHeroes = null;
       themeManualOverride = false;
       selectedTheme = fresh.level?.theme || 'auto';
+      if (window.history?.state?.ffView !== 'journey-battle') {
+        try { window.history.pushState({ ffView: 'journey-battle' }, ''); } catch {}
+      }
       await presentState(fresh, true, false);
       viewer?.setBiome?.(fresh.level?.theme || themeFor());
       applyCameraPreset('tactical');
@@ -5571,6 +5599,21 @@
   document.addEventListener('ff:journey-progress', () => {
     setLastAdventureMode('journey');
     if (startScreenOpen) syncHomePrimaryCta();
+  });
+  window.addEventListener('storage', e => {
+    if (e.key === JOURNEY_STORAGE_KEY && startScreenOpen) syncHomePrimaryCta();
+  });
+  window.addEventListener('popstate', e => {
+    const view = e.state?.ffView;
+    if (!startScreenOpen && journeyRun && state?.level?.encounter === `journey_${journeyRun.place}`) {
+      if (view !== 'journey-battle') {
+        showJourneyStep({ fromBattle: true, quiet: true, fromPopstate: true });
+      }
+      return;
+    }
+    if (startScreenOpen && startStep === 'journey' && view !== 'journey') {
+      showModeStep({ fromPopstate: true });
+    }
   });
   $('mode-grid').addEventListener('click', e => {
     if (e.target.closest('[data-mode="practice"]')) showDifficultyStep();
