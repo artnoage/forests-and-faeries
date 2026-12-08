@@ -29,7 +29,6 @@ MAX_PROPS = 48
 MAX_CHASM = 96
 
 MAX_NAME = 48
-UNIT_NAME_RE = re.compile(r"^[A-Za-z0-9 '\-\.,]{1,32}$")
 
 PUBLIC_THEMES = (
     'ossuary',
@@ -727,7 +726,7 @@ def build_sandbox_level(spec: Any, *, include_private: bool = False) -> catalogu
                 continue
             if 'name' in item and item['name'] is not None:
                 mname = item['name'].strip() if isinstance(item['name'], str) else ''
-                if not mname or not UNIT_NAME_RE.match(mname):
+                if not builder.name_ok(mname):
                     err('monsters', f'Invalid custom name for {uid}.')
                     continue
                 monster_names[uid] = mname

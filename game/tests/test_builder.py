@@ -560,7 +560,7 @@ def test_spell_sources_point_buy_and_caster_guards():
     assert by_id['chromatic_orb'].get('sorcerer_spell') is True
     assert by_id['magic_missile'].get('sorcerer_spell') is None
 
-    # Cross-list attack-mod parity guard: Wizard INT 12 (+1) with MI(Cleric) Guiding Bolt & WIS 16 (+3) rejected
+    # SRD: INT, WIS or CHA may be chosen for Magic Initiate, so a lower class ability is legal (with a note)
     cross_bad = base_wizard(
         level=1,
         versatile_feat='magic_initiate_cleric',
@@ -569,9 +569,15 @@ def test_spell_sources_point_buy_and_caster_guards():
         mi_cleric_cantrips=['guidance', 'spare_the_dying'],
         mi_cleric_spell='guiding_bolt',
     )
-    with pytest.raises(builder.BuilderError) as e_cb:
-        builder.validate_and_derive(cross_bad)
-    assert any('casting ability' in x['message'] for x in e_cb.value.errors)
+    cross = builder.validate_and_derive(cross_bad)
+    assert any('Guiding Bolt uses your class ability (INT +1)' in w for w in cross['warnings'])
+
+    # Names: every alphabet, no control or markup characters
+    for good in ('Jürgen', 'Βάιος', 'Ó Súilleabháin', 'Наташа 2', 'D’Artagnan'):
+        assert builder.validate_and_derive(base_fighter(name=good))['summary']['name'] == good
+    for bad in ('', '   ', '<b>', 'a\u202eb', 'x' * 33, 'tab\tname'):
+        with pytest.raises(builder.BuilderError):
+            builder.validate_and_derive(base_fighter(name=bad))
 
     # Point Buy: < 27 accepted with warning, > 27 rejected, < 8 / > 15 rejected
     pb_under = builder.validate_and_derive(base_fighter(
@@ -875,9 +881,8 @@ def test_codex_audit_1633_four_rules_fixes():
     )
     assert builder.validate_and_derive(legit_l2_l3)['summary']['level'] == 3
 
-    # 4. Abyssal Tiefling + Acolyte + Thaumaturge explicitly gated (needs 7 Cleric cantrips, Step 1 has 6),
-    #    while Abyssal Tiefling + Acolyte + Protector and Abyssal Tiefling + Criminal + Thaumaturge succeed.
-    bad_tief_thau = base_cleric(
+    # 4. Thaumaturge + Magic Initiate (Cleric) can need 7 Cleric cantrips; the game has 6, so the hero knows all 6.
+    tief_thau = base_cleric(
         level=1,
         species='tiefling',
         lineage='abyssal',
@@ -885,11 +890,17 @@ def test_codex_audit_1633_four_rules_fixes():
         versatile_feat=None,
         divine_order='thaumaturge',
         mi_cleric_cantrips=['guidance', 'resistance'],
-        class_cantrips=['sacred_flame', 'spare_the_dying', 'mending', 'thaumaturgy'],
+        class_cantrips=['sacred_flame', 'spare_the_dying', 'mending'],
     )
-    with pytest.raises(builder.BuilderError) as e_tief:
-        builder.validate_and_derive(bad_tief_thau)
-    assert any(x['field'] == 'divine_order' and '7 distinct Cleric cantrips' in x['message'] for x in e_tief.value.errors)
+    assert builder.validate_and_derive(tief_thau)['summary']['level'] == 1
+    l4_thau = {
+        **base_cleric(level=3, divine_order='thaumaturge', mi_cleric_cantrips=['guidance', 'resistance'],
+                      class_cantrips=['sacred_flame', 'spare_the_dying', 'mending', 'thaumaturgy']),
+        'level': 4, 'l4_asi_mode': '2', 'l4_asi': {'wis': 2},
+    }
+    l4_thau['class_prepared'] = [s for s in builder._spells_for_class('cleric', 1) + builder._spells_for_class('cleric', 2)
+                                 if s not in builder.CLASSES['cleric']['always_prepared_l3'] and s != l4_thau['mi_cleric_spell']][:builder.CLASSES['cleric']['prepared_counts'][4]]
+    assert builder.validate_and_derive(l4_thau)['summary']['level'] == 4
 
     ok_tief_prot = base_cleric(
         level=1,

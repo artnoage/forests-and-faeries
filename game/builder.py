@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from typing import Any
 
 import ember_rs
@@ -1055,7 +1056,7 @@ EXTRA_SHOP_ITEMS: dict[str, dict[str, Any]] = {
 }
 
 PACK_ITEM_LABELS: dict[str, str] = {
-    'flail': 'Flail (sheet item; not equippable in Step 1)',
+    'flail': 'Flail (can’t be equipped)',
     'longbow': 'Longbow (sheet item; no Practice action)',
     'shortbow': 'Shortbow (sheet item; no Practice action)',
     'arrows': 'Arrows',
@@ -1212,7 +1213,12 @@ RECIPE_ALLOWED_KEYS = frozenset({
 # Reaction spells cannot yet pay from a Magic Initiate free-cast pool in Rust (deferred to a future rule version).
 MI_WIZARD_EXCLUDED_L1 = frozenset({'shield'})
 
-NAME_RE = re.compile(r"^[A-Za-z0-9 '\-\.,]{1,32}$")
+def name_ok(name: str) -> bool:
+    """1-32 letters of any script (with their accents), digits, spaces and ' ’ - . ,"""
+    return 1 <= len(name) <= 32 and all(ch in " '’-.," or unicodedata.category(ch) in _NAME_CATEGORIES for ch in name)
+
+
+_NAME_CATEGORIES = frozenset({'Lu', 'Ll', 'Lt', 'Lm', 'Lo', 'Mn', 'Mc', 'Nd'})
 
 
 class BuilderError(ValueError):
@@ -1437,8 +1443,8 @@ def validate_and_derive(
 
     raw_name = recipe.get('name', '')
     name = raw_name.strip() if isinstance(raw_name, str) else ''
-    if not name or not NAME_RE.match(name):
-        err('name', 'Name must be 1–32 printable characters (letters, digits, spaces, apostrophe, hyphen, period, comma).')
+    if not name_ok(name):
+        err('name', 'Name must be 1–32 characters: letters, digits, spaces, apostrophe, hyphen, period or comma.')
 
     level = recipe.get('level', 1)
     if type(level) is not int or not (1 <= level <= 5):
@@ -1471,7 +1477,7 @@ def validate_and_derive(
         raise BuilderError(errors)
     sp = SPECIES[species_id]
     if sp['caster_only'] and not is_caster:
-        err('species', f"{sp['name']} spellcasting lineages are restricted to spellcasting classes in Step 1.")
+        err('species', f"{sp['name']} spellcasting lineages are restricted to spellcasting classes.")
 
     lineage_id = recipe.get('lineage')
     if sp['lineages']:
@@ -1496,7 +1502,7 @@ def validate_and_derive(
         raise BuilderError(errors)
     bg = BACKGROUNDS[bg_id]
     if bg['caster_only'] and not is_caster:
-        err('background', f"{bg['name']} ({ORIGIN_FEATS[bg['feat']]['name']}) is restricted to spellcasting classes in Step 1.")
+        err('background', f"{bg['name']} ({ORIGIN_FEATS[bg['feat']]['name']}) is restricted to spellcasting classes.")
 
     feats: list[str] = [bg['feat']]
     versatile_feat = recipe.get('versatile_feat')
@@ -1505,7 +1511,7 @@ def validate_and_derive(
             err('versatile_feat', 'Human Versatile requires choosing a supported Origin feat.')
         else:
             if ORIGIN_FEATS[versatile_feat]['caster_only'] and not is_caster:
-                err('versatile_feat', f"{ORIGIN_FEATS[versatile_feat]['name']} is restricted to spellcasting classes in Step 1.")
+                err('versatile_feat', f"{ORIGIN_FEATS[versatile_feat]['name']} is restricted to spellcasting classes.")
             elif versatile_feat == bg['feat']:
                 err('versatile_feat', f"Cannot take {ORIGIN_FEATS[versatile_feat]['name']} twice (take Magic Initiate with a different spell list or another Origin feat).")
             else:
@@ -1644,13 +1650,6 @@ def validate_and_derive(
     if class_id == 'cleric':
         if not isinstance(divine_order, str) or divine_order not in DIVINE_ORDERS:
             err('divine_order', 'Cleric must choose Protector or Thaumaturge.')
-        elif divine_order == 'thaumaturge' and species_id == 'tiefling' and 'magic_initiate_cleric' in feats:
-            err(
-                'divine_order',
-                'Abyssal Tiefling with Magic Initiate (Cleric) and Thaumaturge requires 7 distinct Cleric cantrips '
-                '(Thaumaturgy + 2 Magic Initiate + 4 class), while Step 1 supports 6 (Light is excluded due to illumination rules). '
-                'Choose Protector, another background, or another species.',
-            )
     elif divine_order not in (None, ''):
         err('divine_order', 'Only Clerics choose a Divine Order.')
 
@@ -1950,7 +1949,7 @@ def validate_and_derive(
             if arm['category'] not in armor_profs:
                 err('equipped_armor', f"{cls['name']} does not have {arm['category']} armor training.")
             if arm['min_str'] and final_scores['str'] < arm['min_str']:
-                err('equipped_armor', f"{arm['name']} requires Strength {arm['min_str']} to equip in Step 1 (full-speed limitation; you still own it in your pack).")
+                err('equipped_armor', f"{arm['name']} requires Strength {arm['min_str']} to wear at full speed (you still own it in your pack).")
 
     eq_shield = bool(recipe.get('equipped_shield', False))
     if type(recipe.get('equipped_shield', False)) is not bool:
@@ -1972,7 +1971,7 @@ def validate_and_derive(
     valid_eq_weapons: list[str] = []
     for wid in eq_weapons:
         if wid not in WEAPONS:
-            err('equipped_weapons', f'{_item_display_name(wid)} cannot be equipped in Practice in Step 1.')
+            err('equipped_weapons', f'{_item_display_name(wid)} cannot be equipped.')
             continue
         w = WEAPONS[wid]
         if owned.get(wid, 0) < 1:
@@ -2002,7 +2001,7 @@ def validate_and_derive(
             if not has_non_thrown_offhand:
                 err(
                     'equipped_weapons',
-                    f"{w['name']} (Versatile + Thrown) requires an equipped Shield or non-thrown off-hand weapon in Step 1 "
+                    f"{w['name']} (Versatile + Thrown) requires an equipped Shield or non-thrown off-hand weapon "
                     'so its thrown attack always uses the SRD 1d6 die (you still own it in your pack).',
                 )
 
@@ -2095,7 +2094,7 @@ def validate_and_derive(
             if isinstance(miw_s, str) and miw_s in MI_WIZARD_EXCLUDED_L1:
                 err(
                     'mi_wizard_spell',
-                    'Shield is excluded from Magic Initiate (Wizard) in Step 1 because reaction free-cast payment is '
+                    'Shield is excluded from Magic Initiate (Wizard) because reaction free-cast payment is '
                     'deferred to a future rule version (the Wizard and Sorcerer classes can still cast Shield with spell slots).',
                 )
             elif not isinstance(miw_s, str) or miw_s not in valid_w1:
@@ -2122,6 +2121,9 @@ def validate_and_derive(
         class_cantrips = _clean_str_list(recipe.get('class_cantrips'), 'class_cantrips', errors, max_len=10)
         cantrip_list_cls = 'cleric' if blessed else ('druid' if druidic_w else class_id)
         valid_cls_c0 = set(_spells_for_class(cantrip_list_cls, 0))
+        # Nobody has to learn more than the game has: a level 4 Thaumaturge with Magic Initiate
+        # (Cleric) would need 7 Cleric cantrips, so that hero knows all 6.
+        need_cantrips = min(need_cantrips, len(valid_cls_c0 - origin_spell_ids))
         if len(class_cantrips) != need_cantrips or len(set(class_cantrips)) != need_cantrips:
             err('class_cantrips', f"{cls['name']} must choose {need_cantrips} distinct cantrips.")
         else:
@@ -2152,8 +2154,9 @@ def validate_and_derive(
         def always_source(s: str) -> str:
             return 'Paladin’s Smite' if s == 'divine_smite' and class_id == 'paladin' else cls['subclass_name']
 
+        mi_picks = {*(mic_c if has_mi_cleric else ()), *(miw_c if has_mi_wizard else ())} | {s for s, pool in free_cast_sources if pool.startswith('magic_initiate')}
         for s in always_prepared:
-            if s in origin_spell_ids:
+            if s in mi_picks:
                 err('mi_wizard_spell' if has_mi_wizard else 'mi_cleric_spell',
                     f'{SPELLS[s]["name"]} is always prepared by {always_source(s)}; swap your Magic Initiate spell via Spell Change.')
 
@@ -2257,6 +2260,8 @@ def validate_and_derive(
 
         # Class Prepared Spells
         need_prep = cls['prepared_counts'][level]
+        if class_id != 'wizard':
+            need_prep = min(need_prep, len(valid_cls_leveled - origin_spell_ids - set(always_prepared)))
         class_prepared = _clean_str_list(recipe.get('class_prepared'), 'class_prepared', errors, max_len=12)
         if len(class_prepared) != need_prep or len(set(class_prepared)) != need_prep:
             err('class_prepared', f"{cls['name']} level {level} must prepare {need_prep} distinct class spells.")
@@ -2271,18 +2276,13 @@ def validate_and_derive(
                 elif s in origin_spell_ids:
                     err('class_prepared', f'{SPELLS[s]["name"]} is already granted by your species/Origin feat; pick another class spell (or swap via Magic Initiate Spell Change on level-up).')
 
-        # Natural20 entity.py:4013 cross-list attack-modifier parity guard:
-        # For any attack-roll spell granted by an origin (Magic Initiate / lineage),
-        # class casting modifier must be >= the modifier of every native mental ability
-        # of that spell so Natural20 and Rust compute identical spell_attack & DC.
+        # SRD 5.2.1 lets you choose INT, WIS or CHA for lineage and Magic Initiate spells.
+        # Heroes here always use the ability of their class, so say so when another is higher.
         cast_mod = mods[cast_ab]
         for s in list(origin_cantrips) + list(origin_l1_spells):
             sp_info = SPELLS.get(s)
-            if sp_info and sp_info.get('combat') and sp_info.get('attack_roll'):
-                for nat_ab in sp_info.get('native_abilities', ()):
-                    if mods[nat_ab] > cast_mod:
-                        err('base_abilities',
-                            f"Cross-list origin attack spell {sp_info['name']} requires your class casting ability ({cast_ab.upper()} {_fmt_mod(cast_mod)}) to be at least as high as {nat_ab.upper()} ({_fmt_mod(mods[nat_ab])}) in Step 1.")
+            if sp_info and sp_info.get('combat') and sp_info.get('attack_roll') and any(mods[ab] > cast_mod for ab in sp_info.get('native_abilities', ())):
+                warnings.append(f"{sp_info['name']} uses your class ability ({cast_ab.upper()} {_fmt_mod(cast_mod)}).")
     else:
         class_cantrips = []
         class_prepared = []
@@ -2292,10 +2292,10 @@ def validate_and_derive(
         for fld in ('class_cantrips', 'class_prepared', 'wizard_spellbook', 'prior_spellbook',
                     'evocation_savant', 'mi_cleric_cantrips', 'mi_wizard_cantrips'):
             if recipe.get(fld) not in (None, []):
-                err(fld, f"{cls['name']} does not use spell choices in Step 1.")
+                err(fld, f"{cls['name']} does not use spell choices.")
         for fld in ('high_elf_cantrip', 'mi_cleric_spell', 'mi_wizard_spell'):
             if recipe.get(fld) not in (None, ''):
-                err(fld, f"{cls['name']} does not use spell choices in Step 1.")
+                err(fld, f"{cls['name']} does not use spell choices.")
 
     # Warlock: Eldritch Invocations (SRD 5.2.1 pp. 70-74)
     invocations: list[str] = []

@@ -4680,7 +4680,7 @@
     return out.join(', ');
   }
 
-  async function builderApi(endpoint, body) {
+  async function builderApi(endpoint, body, retried = false) {
     if (body !== undefined && !state?.csrf_token) {
       state = await api('state');
     }
@@ -4692,6 +4692,11 @@
     });
     let data = null;
     try { data = await res.json(); } catch { data = null; }
+    if (!retried && body !== undefined && (res.status === 410 || res.status === 403)) {
+      // The session ended (a long break or a server restart): start a new one and keep the hero.
+      state = await api('state');
+      return builderApi(endpoint, body, true);
+    }
     return { ok: res.ok, status: res.status, data };
   }
 
@@ -4900,9 +4905,7 @@
       ? (builderOptions.hunters_prey_options?.[r.hunters_prey] ? r.hunters_prey : 'colossus_slayer')
       : null;
     if (r.class_id === 'cleric') {
-      const thauBlocked = r.species === 'tiefling' && feats.includes('magic_initiate_cleric');
-      r.divine_order = (builderOptions.divine_orders[r.divine_order] && !(thauBlocked && r.divine_order === 'thaumaturge'))
-        ? r.divine_order : 'protector';
+      r.divine_order = builderOptions.divine_orders[r.divine_order] ? r.divine_order : 'protector';
     } else {
       r.divine_order = null;
     }
@@ -5016,6 +5019,7 @@
     // Equipment packages & legal default loadout
     if (!cls.starting_equipment[r.class_equip_choice]) r.class_equip_choice = 'A';
     if (!bg.equipment[r.bg_equip_choice]) r.bg_equip_choice = 'A';
+    while ((r.purchases || []).length && computeOwnedAndPurse(r).remaining < 0) r.purchases = r.purchases.slice(0, -1);
     const { owned } = computeOwnedAndPurse(r);
     const fin = finalAbilitiesOf(r);
     const armorProfs = new Set(cls.armor_training);
@@ -5043,7 +5047,8 @@
     if (resetEquip || (r.equipped_shield && !(owned.shield >= 1 && armorProfs.has('shield')))) {
       r.equipped_shield = Boolean(resetEquip && owned.shield >= 1 && armorProfs.has('shield'));
     }
-    if (resetEquip) {
+    const usable = (r.equipped_weapons || []).filter(canWep).slice(0, 2);
+    if (resetEquip || (!usable.length && (r.equipped_weapons || []).length)) {
       let slots = r.equipped_shield ? 1.0 : 0.0;
       let lights = 0;
       const picked = [];
@@ -5066,7 +5071,7 @@
       }
       r.equipped_weapons = picked;
     } else {
-      r.equipped_weapons = (r.equipped_weapons || []).filter(id => owned[id] >= 1 && wepsById.has(id)).slice(0, 2);
+      r.equipped_weapons = usable;
     }
 
     // Spells
@@ -5092,18 +5097,6 @@
       }
       return out;
     };
-    if (r.species === 'elf' && r.lineage === 'high_elf') {
-      const w0 = spellsFor('wizard', 0);
-      r.high_elf_cantrip = pickFrom(r.high_elf_cantrip ? [r.high_elf_cantrip] : ['prestidigitation'], w0, 1, originUsed)[0] || null;
-      if (r.high_elf_cantrip) originUsed.add(r.high_elf_cantrip);
-      if (r.level >= 3) originUsed.add('detect_magic');
-    } else {
-      r.high_elf_cantrip = null;
-    }
-    if (r.species === 'tiefling' && r.lineage === 'abyssal') {
-      originUsed.add('poison_spray'); originUsed.add('thaumaturgy');
-      if (r.level >= 3) originUsed.add('ray_of_sickness');
-    }
     const landInfoRec = (r.class_id === 'druid' && r.level >= 3) ? builderOptions.land_terrains?.[r.land_terrain || 'temperate'] : null;
     const alwaysPrep = new Set([
       ...(cls.always_prepared_l1 || []),
@@ -5113,9 +5106,22 @@
       ...(landInfoRec ? (landInfoRec.l3 || []) : []),
       ...(landInfoRec && r.level >= 5 ? (landInfoRec.l5 || []) : []),
     ]);
+    const withPrep = () => new Set([...originUsed, ...alwaysPrep]);
+    if (r.species === 'elf' && r.lineage === 'high_elf') {
+      const w0 = spellsFor('wizard', 0);
+      r.high_elf_cantrip = pickFrom(r.high_elf_cantrip ? [r.high_elf_cantrip] : ['prestidigitation'], w0, 1, withPrep())[0] || null;
+      if (r.high_elf_cantrip) originUsed.add(r.high_elf_cantrip);
+      if (r.level >= 3) originUsed.add('detect_magic');
+    } else {
+      r.high_elf_cantrip = null;
+    }
+    if (r.species === 'tiefling' && r.lineage === 'abyssal') {
+      originUsed.add('poison_spray'); originUsed.add('thaumaturgy');
+      if (r.level >= 3) originUsed.add('ray_of_sickness');
+    }
     if (feats.includes('magic_initiate_cleric')) {
       const c0 = spellsFor('cleric', 0), c1 = spellsFor('cleric', 1);
-      r.mi_cleric_cantrips = pickFrom(r.mi_cleric_cantrips, c0.filter(s => !s.combat).concat(c0.filter(s => s.combat)), 2, originUsed);
+      r.mi_cleric_cantrips = pickFrom(r.mi_cleric_cantrips, c0.filter(s => !s.combat).concat(c0.filter(s => s.combat)), 2, withPrep());
       r.mi_cleric_cantrips.forEach(s => originUsed.add(s));
       const avoidL1 = new Set([...originUsed, ...alwaysPrep]);
       r.mi_cleric_spell = pickFrom(r.mi_cleric_spell ? [r.mi_cleric_spell] : ['bless'], c1, 1, avoidL1)[0] || null;
@@ -5129,7 +5135,7 @@
         .concat(w0Raw.filter(s => s.combat))
         .concat(w0Raw.filter(s => s.id === 'mending'));
       const w1 = spellsFor('wizard', 1).filter(s => !s.mi_excluded);
-      r.mi_wizard_cantrips = pickFrom(r.mi_wizard_cantrips, w0Ordered, 2, originUsed);
+      r.mi_wizard_cantrips = pickFrom(r.mi_wizard_cantrips, w0Ordered, 2, withPrep());
       r.mi_wizard_cantrips.forEach(s => originUsed.add(s));
       const avoidL1 = new Set([...originUsed, ...alwaysPrep]);
       r.mi_wizard_spell = pickFrom(r.mi_wizard_spell ? [r.mi_wizard_spell] : ['magic_missile'], w1, 1, avoidL1)[0] || null;
@@ -5403,7 +5409,7 @@
     $('builder-status-msg').textContent = builderState.loading
       ? 'Checking SRD 5.2.1 rules…'
       : builderState.errors.length
-        ? `${builderState.errors.length} rule issue(s) to resolve before saving.`
+        ? (builderState.errors.map(e => builderTodo(e)).find(Boolean) || `${builderState.errors.length} rule ${builderState.errors.length === 1 ? 'issue' : 'issues'} to resolve before saving`) + '.'
         : 'Valid SRD 5.2.1 hero.';
   }
 
@@ -5434,7 +5440,7 @@
       const levelList = Array.from({ length: maxLv }, (_, idx) => idx + 1);
       pane.innerHTML = `<div class="builder-section">
         <div class="builder-field">
-          <div class="builder-field-head"><label class="builder-label" for="builder-name">Hero Name</label><span class="builder-hint">1–32 printable characters</span></div>
+          <div class="builder-field-head"><label class="builder-label" for="builder-name">Hero Name</label><span class="builder-hint">Up to 32 letters, any alphabet</span></div>
           <input type="text" id="builder-name" class="builder-input" maxlength="32" value="${escape(r.name)}" placeholder="e.g. Lyra Songweaver">
         </div>
         <div class="builder-field">
@@ -5498,7 +5504,7 @@
 
       pane.innerHTML = `<div class="builder-section">
         <div class="builder-field">
-          <div class="builder-field-head"><span class="builder-label">Species</span><span class="builder-hint">${isCaster ? 'All Step 1 species available' : 'Spellcasting lineages require a spellcasting class in Step 1'}</span></div>
+          <div class="builder-field-head"><span class="builder-label">Species</span><span class="builder-hint">${isCaster ? 'All species available' : 'Spellcasting lineages require a spellcasting class in Step 1'}</span></div>
           <div class="builder-grid">${Object.values(builderOptions.species).map(s => {
             const dis = (s.caster_only && !isCaster) || (isLvUp && s.id !== r.species);
             const lin = Object.values(s.lineages || {})[0];
@@ -5598,7 +5604,7 @@
             ? `<div class="builder-ability-ctrl">
                 <button type="button" class="builder-step-btn" data-pb-step="${a}" data-dir="-1" ${base <= 8 ? 'disabled' : ''}>−</button>
                 <span>Base <b>${base}</b> <small>(${PB_COSTS[base] ?? '?'}pt)</small></span>
-                <button type="button" class="builder-step-btn" data-pb-step="${a}" data-dir="1" ${base >= 15 ? 'disabled' : ''}>+</button>
+                <button type="button" class="builder-step-btn" data-pb-step="${a}" data-dir="1" ${base >= 15 || (PB_COSTS[base + 1] ?? 99) - (PB_COSTS[base] ?? 0) > rem ? 'disabled' : ''}>+</button>
               </div>`
             : `<select class="builder-select" data-sa-pick="${a}">${builderOptions.standard_array.map(v => `<option value="${v}" ${base === v ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
           return `<div class="builder-ability-box">
@@ -5644,12 +5650,10 @@
         </div>`);
       }
       if (r.class_id === 'cleric') {
-        const thauBlocked = r.species === 'tiefling' && feats.includes('magic_initiate_cleric');
         blocks.push(`<div class="builder-field">
-          <div class="builder-field-head"><span class="builder-label">Divine Order</span>${thauBlocked ? '<span class="builder-hint">Thaumaturge requires 7 Cleric cantrips with Abyssal Tiefling + Acolyte (Step 1 has 6)</span>' : ''}</div>
+          <div class="builder-field-head"><span class="builder-label">Divine Order</span></div>
           <div class="builder-grid two-col">${Object.values(builderOptions.divine_orders).map(d => {
-            const dis = thauBlocked && d.id === 'thaumaturge';
-            return `<button type="button" class="builder-card ${r.divine_order === d.id ? 'is-selected' : ''}" data-set-divine="${d.id}" ${dis ? 'disabled' : ''}><strong>${escape(d.name)}</strong><small>${escape(dis ? 'Unavailable with Abyssal Tiefling + Acolyte in Step 1.' : d.summary)}</small></button>`;
+            return `<button type="button" class="builder-card ${r.divine_order === d.id ? 'is-selected' : ''}" data-set-divine="${d.id}"><strong>${escape(d.name)}</strong><small>${escape(d.summary)}</small></button>`;
           }).join('')}</div>
         </div>`);
       }
@@ -5877,8 +5881,7 @@
     if (builderState.tab === 'spells' && isCaster) {
       const blessed = r.class_id === 'paladin' && r.fighting_style === 'blessed_warrior';
       const druidic = r.class_id === 'ranger' && r.fighting_style === 'druidic_warrior';
-      const needC0 = (blessed || druidic) ? 2 : cls.cantrip_counts[String(r.level)] + (r.class_id === 'cleric' && r.divine_order === 'thaumaturge' ? 1 : 0) + (r.class_id === 'druid' && r.primal_order === 'magician' ? 1 : 0);
-      const needPrep = cls.prepared_counts[String(r.level)];
+      const c0List = spellsFor(blessed ? 'cleric' : (druidic ? 'druid' : r.class_id), 0);
       const maxSpLv = cls.spell_slots ? cls.spell_slots[String(r.level)].length - 1 : (r.level >= 5 ? 3 : (r.level >= 3 ? 2 : 1));
       const originIds = new Set([
         ...(r.high_elf_cantrip ? [r.high_elf_cantrip] : []),
@@ -5898,10 +5901,16 @@
       ];
       const alwaysSet = new Set(alwaysPrep);
       const blocks = [];
+      // Never ask for more picks than the game has left (game/builder.py counts the same way).
+      const leveled = [1, 2, 3].filter(lv => lv <= maxSpLv).flatMap(lv => spellsFor(r.class_id, lv));
+      const needC0 = Math.min(c0List.filter(s => !originIds.has(s.id)).length,
+        (blessed || druidic) ? 2 : cls.cantrip_counts[String(r.level)] + (r.class_id === 'cleric' && r.divine_order === 'thaumaturge' ? 1 : 0) + (r.class_id === 'druid' && r.primal_order === 'magician' ? 1 : 0));
+      const needPrep = Math.min(cls.prepared_counts[String(r.level)],
+        r.class_id === 'wizard' ? Infinity : leveled.filter(s => !originIds.has(s.id) && !alwaysSet.has(s.id)).length);
 
       if (needC0) blocks.push(`<div class="builder-field">
         <div class="builder-field-head"><span class="builder-label">${escape(blessed ? 'Blessed Warrior' : (druidic ? 'Druidic Warrior' : cls.name))} Cantrips (${(r.class_cantrips || []).length}/${needC0})</span><span class="builder-hint">Cast with ${cls.casting_ability.toUpperCase()}</span></div>
-        <div class="builder-pill-row">${spellsFor(blessed ? 'cleric' : (druidic ? 'druid' : r.class_id), 0).map(s => {
+        <div class="builder-pill-row">${c0List.map(s => {
           const on = (r.class_cantrips || []).includes(s.id);
           const takenOrigin = originIds.has(s.id);
           return `<button type="button" class="builder-pill ${on ? 'is-selected' : ''} ${takenOrigin ? 'is-locked' : ''}" data-toggle-list="class_cantrips" data-val="${s.id}" data-max="${needC0}" ${takenOrigin ? 'disabled' : ''}>${escape(s.name)}${takenOrigin ? '<span class="builder-badge free">Origin</span>' : ''}${spellBadgesHtml(s)}</button>`;
@@ -5969,6 +5978,19 @@
     }
   }
 
+  // "Choose 1 more class skill" for a list that is only short of picks; null for a real rule problem.
+  const BUILDER_PICK_WORDS = {
+    class_skills: 'class skill', skilled_skills: 'Skilled skill', lore_skills: 'College of Lore skill', expertise: 'Expertise skill',
+    class_cantrips: 'cantrip', class_prepared: 'prepared spell', mi_cleric_cantrips: 'Magic Initiate (Cleric) cantrip',
+    mi_wizard_cantrips: 'Magic Initiate (Wizard) cantrip', wizard_spellbook: 'spellbook spell', evocation_savant: 'Evocation Savant spell',
+    weapon_masteries: 'Weapon Mastery', eldritch_invocations: 'Eldritch Invocation',
+  };
+  function builderTodo(e, r = builderState.recipe) {
+    const word = BUILDER_PICK_WORDS[e.field], need = Number(/(\d+) distinct/.exec(e.message || '')?.[1]);
+    const left = need - (Array.isArray(r?.[e.field]) ? r[e.field].length : 0);
+    return word && left > 0 ? `Choose ${left} more ${left === 1 ? word : word.replace(/y$/, 'ie') + 's'}` : null;
+  }
+
   function renderBuilderPreview() {
     const pane = $('builder-preview-pane');
     const r = builderState.recipe;
@@ -5976,7 +5998,9 @@
     const sum = builderState.preview;
     const errs = builderState.errors;
     const warns = builderState.warnings;
-    const errHtml = errs.length ? `<div class="builder-errors"><strong>Resolve before saving:</strong><ul>${errs.map(e => `<li><b>${escape(niceName(e.field))}:</b> ${escape(e.message)}</li>`).join('')}</ul></div>` : '';
+    const todo = errs.map(e => builderTodo(e)).filter(Boolean), real = errs.filter(e => !builderTodo(e));
+    const errHtml = (todo.length ? `<div class="builder-warnings builder-todo"><strong>Still to choose:</strong><ul>${todo.map(t => `<li>${escape(t)}</li>`).join('')}</ul></div>` : '')
+      + (real.length ? `<div class="builder-errors"><strong>Resolve before saving:</strong><ul>${real.map(e => `<li><b>${escape(niceName(e.field))}:</b> ${escape(e.message)}</li>`).join('')}</ul></div>` : '');
     const warnHtml = warns.length ? `<div class="builder-warnings"><strong>Notes:</strong><ul>${warns.map(w => `<li>${escape(w)}</li>`).join('')}</ul></div>` : '';
     if (!sum) {
       pane.innerHTML = `<div class="builder-preview-head">${portrait({ team: 'heroes', base_id: r.model_key, name: r.name })}<div><h3>${escape(r.name || 'Unnamed Hero')}</h3><p class="builder-preview-sub">Level ${escape(r.level)} ${escape(niceName(r.class_id))}</p></div></div>${errHtml}${warnHtml}<p class="builder-hint">${builderState.loading ? 'Validating with server…' : 'Fix the items above to see live combat stats.'}</p>`;
@@ -6033,6 +6057,19 @@
     if (reconcile) builderState.recipe = reconcileRecipe(builderState.recipe, { resetEquip });
     renderBuilder();
     scheduleBuilderPreview(false);
+  }
+
+  // Two hands: put away the oldest weapon, then the shield, until the new one fits.
+  function freeHands(r, keep = null) {
+    const size = new Map(builderOptions.shop.filter(i => i.group === 'weapon').map(i => [i.id, i.hand_slots]));
+    const used = () => (r.equipped_shield ? 1 : 0) + r.equipped_weapons.reduce((n, id) => n + (size.get(id) || 0), 0);
+    r.equipped_weapons = [...(r.equipped_weapons || [])];
+    while (used() > 2 + 1e-9) {
+      const old = r.equipped_weapons.find(id => id !== keep);
+      if (old !== undefined) r.equipped_weapons = r.equipped_weapons.filter(id => id !== old);
+      else if (keep && r.equipped_shield) r.equipped_shield = false;
+      else break;
+    }
   }
 
   async function saveBuilderHero() {
@@ -6345,12 +6382,20 @@
       }, { reconcile: true });
     } else if (b.dataset.setField) {
       const fld = b.dataset.setField, val = b.dataset.val;
-      const needsRec = ['mi_cleric_spell', 'mi_wizard_spell', 'species_skill'].includes(fld);
+      const needsRec = ['mi_cleric_spell', 'mi_wizard_spell', 'species_skill', 'fighting_style'].includes(fld);
       updateBuilderRecipe(r => { r[fld] = val; }, { reconcile: needsRec });
     } else if (b.dataset.toggleList) {
       const fld = b.dataset.toggleList, val = b.dataset.val, max = Number(b.dataset.max) || 1;
+      const now = Array.isArray(builderState.recipe?.[fld]) ? builderState.recipe[fld] : [];
+      const adding = !now.includes(val);
+      const locked = new Set([...$('builder-form-pane').querySelectorAll(`button.is-selected[disabled][data-toggle-list="${fld}"]`)].map(x => x.dataset.val));
+      const oldest = adding && now.length >= max && builderState.mode !== 'levelup' ? now.find(v => !locked.has(v)) : undefined;
       updateBuilderRecipe(r => {
-        const arr = Array.isArray(r[fld]) ? [...r[fld]] : [];
+        const arr = now.filter(v => v !== oldest);
+        if (oldest !== undefined && (fld === 'class_skills' || fld === 'skilled_skills')) {
+          r.expertise = (r.expertise || []).filter(s => s !== oldest);
+          if (r.scholar_skill === oldest) r.scholar_skill = null;
+        }
         const i = arr.indexOf(val);
         if (i >= 0) {
           arr.splice(i, 1);
@@ -6375,22 +6420,34 @@
           }
         }
         r[fld] = arr;
-      });
+      }, { reconcile: adding && now.length - (oldest !== undefined) + 1 >= max });
     } else if (b.dataset.toggleSb) {
       const val = b.dataset.toggleSb;
+      let bookFull = false;
       updateBuilderRecipe(r => {
         if (r.level >= 3 && Array.isArray(r.prior_spellbook) && r.prior_spellbook.includes(val)) return;
         const max = builderOptions.classes.wizard.spellbook_counts[String(r.level)];
         const arr = Array.isArray(r.wizard_spellbook) ? [...r.wizard_spellbook] : [];
         const i = arr.indexOf(val);
+        if (i < 0 && arr.length >= max && builderState.mode !== 'levelup') {
+          const lv = id => builderOptions.spells[id]?.level;
+          const free = arr.filter(id => !(r.prior_spellbook || []).includes(id) && !(r.evocation_savant || []).includes(id));
+          const oldest = free.find(id => lv(id) === lv(val)) || free[0];
+          if (oldest) {
+            arr.splice(arr.indexOf(oldest), 1);
+            r.class_prepared = (r.class_prepared || []).filter(s => s !== oldest);
+          }
+        }
         if (i >= 0) {
           arr.splice(i, 1);
           r.class_prepared = (r.class_prepared || []).filter(s => s !== val);
           r.evocation_savant = (r.evocation_savant || []).filter(s => s !== val);
         } else if (arr.length < max) {
           arr.push(val);
+          bookFull = arr.length >= max;
         }
         r.wizard_spellbook = arr;
+        if (bookFull) Object.assign(r, reconcileRecipe(r));
       });
     } else if (b.dataset.setEquipCls) {
       updateBuilderRecipe(r => { r.class_equip_choice = b.dataset.setEquipCls; }, { reconcile: true, resetEquip: true });
@@ -6411,15 +6468,16 @@
         r.purchases = list;
       }, { reconcile: true });
     } else if (b.hasAttribute('data-toggle-shield')) {
-      updateBuilderRecipe(r => { r.equipped_shield = !r.equipped_shield; });
+      updateBuilderRecipe(r => { r.equipped_shield = !r.equipped_shield; if (r.equipped_shield) freeHands(r); });
     } else if (b.dataset.toggleWep) {
       const wid = b.dataset.toggleWep;
       updateBuilderRecipe(r => {
         const arr = Array.isArray(r.equipped_weapons) ? [...r.equipped_weapons] : [];
         const i = arr.indexOf(wid);
         if (i >= 0) arr.splice(i, 1);
-        else if (arr.length < 2) arr.push(wid);
-        r.equipped_weapons = arr;
+        else arr.push(wid);
+        r.equipped_weapons = arr.slice(-2);
+        if (i < 0) freeHands(r, wid);
       });
     }
   });
