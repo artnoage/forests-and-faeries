@@ -22,12 +22,16 @@
     { id: 'claude-tall-country', label: 'Giant tale' },
     { id: 'colours', label: 'Hearth tale' },
     { id: 'twentyfive', label: 'Love story' },
+    { id: 'fourteenth', label: 'Winter mystery' },
   ];
+  const DEFAULT_CHAPTERS = { claude: 8, bell: 8, 'claude-faery': 8, 'claude-tall-country': 5, colours: 7, twentyfive: 10, fourteenth: 12 };
   const listed = id => STORIES.some(s => s.id === id);
-  // A story has MIN_CHAPTERS..MAX_CHAPTERS chapters (its manifest says how many); 8 until it has loaded.
+  // A story has MIN_CHAPTERS..MAX_CHAPTERS chapters (its manifest says how many).
   const MIN_CHAPTERS = 3, MAX_CHAPTERS = 12;
   const chapterCounts = new Map();   // id -> number of chapters in the loaded manifest
-  const chaptersOf = id => chapterCounts.get(id) ?? 8;
+  const chaptersOf = id => chapterCounts.get(id) ?? DEFAULT_CHAPTERS[id] ?? 8;
+  const svgIco = (id, cls = 'ico ico-hud') => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"></use></svg>`;
+  const soundBtnHtml = (on, text) => `${svgIco(on ? 'ico-sound-on' : 'ico-sound-off')}<span>${text}</span>`;
   const NUMBER_WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
   const SOUND_KEY = 'ff-story-sound-v2';
   const base = new URL('./', window.location.href);
@@ -431,7 +435,7 @@
   document.addEventListener('ff:story-sound', () => {
     const headBtn = layer.querySelector('.story-head [data-act="sound"]');
     if (headBtn) {
-      headBtn.textContent = soundOn ? '🔊 Sound on' : '🔇 Sound off';
+      headBtn.innerHTML = soundBtnHtml(soundOn, soundOn ? 'Sound on' : 'Sound off');
       headBtn.setAttribute('aria-pressed', String(soundOn));
     }
     syncMapMusic();
@@ -591,7 +595,12 @@
 
   // --- Manifests -----------------------------------------------------------------------------
   const manifests = new Map();   // id -> Promise<manifest | null>
-  function loadManifest(id) {
+  function loadManifest(id, { force = false } = {}) {
+    const avail = window.FFGame?.availableStories?.();
+    if (!force) {
+      if (Array.isArray(avail) && !avail.includes(id)) return Promise.resolve(null);
+      if (avail === null && id === 'fourteenth') return Promise.resolve(null);
+    }
     if (!manifests.has(id)) {
       manifests.set(id, (async () => {
         try {
@@ -607,6 +616,26 @@
     return manifests.get(id);
   }
 
+  function cleanStoryTagline(tagline) {
+    return String(tagline || '').replace(/\s+(?:[A-Z][a-z-]+|\d+)\s+chapters?\.?\s*$/i, '').trim();
+  }
+
+  function ensureCardCover(card) {
+    const cover = card?.dataset?.cover;
+    const img = card?.querySelector('.book-art');
+    if (!cover || !img || img.dataset.coverTried) return;
+    img.dataset.coverTried = '1';
+    img.addEventListener('load', () => {
+      img.hidden = false;
+      card.classList.remove('is-cover-missing');
+    }, { once: true });
+    img.addEventListener('error', () => {
+      img.hidden = true;
+      card.classList.add('is-cover-missing');
+    }, { once: true });
+    img.src = versioned(new URL(cover, base).href);
+  }
+
   async function decorateModeCards() {
     const lastId = readStore('ff-story-last');
     let currentId = null;
@@ -615,39 +644,72 @@
       if (!card) continue;
       const m = await loadManifest(story.id);
       const status = card.querySelector('[data-story-status]');
+      const cue = card.querySelector('[data-story-cue]');
+      const pips = card.querySelector('[data-story-pips]');
+      const n = chaptersOf(story.id);
       card.classList.toggle('is-soon', !m);
-      if (!m) { if (status) status.textContent = 'Coming soon'; continue; }
+      card.classList.toggle('is-unavailable', !m);
+      if (!m) {
+        if (pips) pips.innerHTML = Array.from({ length: n }, () => '<span class="chapter-pip"></span>').join('');
+        if (status) status.textContent = `${n} chapters`;
+        if (cue) cue.textContent = 'Coming soon';
+        continue;
+      }
+      if (card.dataset.cover) ensureCardCover(card);
       const titleEl = card.querySelector('[data-story-title]');
       if (titleEl) titleEl.textContent = m.title || story.label;
       const descEl = card.querySelector('[data-story-desc]');
-      if (descEl && m.tagline) descEl.textContent = m.tagline;
-      const done = progressOf(story.id).completed.length, n = chaptersOf(story.id);
+      const cleaned = cleanStoryTagline(m.tagline);
+      if (descEl && cleaned) descEl.textContent = cleaned;
+      const done = progressOf(story.id).completed.length;
       const finished = done >= n;
       if (done > 0 && !finished && (!currentId || story.id === lastId)) currentId = story.id;
       if (status) {
         status.textContent = finished
-          ? `Finished · ${n} of ${n} chapters`
-          : done ? `Chapter ${done + 1} of ${n}` : `${NUMBER_WORDS[n] || n} chapters`;
+          ? `Finished · ${n} of ${n}`
+          : done ? `Chapter ${done + 1} of ${n}` : `${n} chapters`;
+      }
+      if (cue) {
+        cue.textContent = finished ? 'Revisit' : done > 0 ? 'Continue' : 'Open';
       }
       const pct = Math.round((Math.min(done, n) / Math.max(1, n)) * 100);
-      const pips = card.querySelector('[data-story-pips]');
       if (pips) {
-        pips.innerHTML = Array.from({ length: n }, (_, idx) => `<i class="${idx < done ? 'is-done' : ''}"></i>`).join('');
+        pips.innerHTML = Array.from({ length: n }, (_, idx) => {
+          const cls = idx < done ? 'is-done' : (idx === done && done > 0 && !finished ? 'is-current' : '');
+          return `<span class="chapter-pip ${cls}"></span>`;
+        }).join('');
       }
       card.dataset.progressPct = String(pct);
       card.classList.toggle('is-finished', finished);
+      card.classList.toggle('state-complete', finished);
       card.classList.toggle('is-started', done > 0);
+      card.classList.toggle('state-active', done > 0 && !finished);
     }
     for (const story of STORIES) {
       const card = document.querySelector(`#mode-grid [data-story="${story.id}"]`);
       if (!card) continue;
       const isCur = story.id === currentId;
+      const done = progressOf(story.id).completed.length, n = chaptersOf(story.id);
+      const finished = done >= n && !card.classList.contains('is-soon');
       card.classList.toggle('is-current', isCur);
+      card.classList.toggle('state-current', isCur);
       const rib = card.querySelector('[data-story-ribbon]');
       if (rib) {
-        const done = progressOf(story.id).completed.length, n = chaptersOf(story.id);
-        rib.hidden = !isCur;
-        if (isCur) rib.textContent = `Chapter ${done + 1} of ${n}`;
+        if (isCur) {
+          rib.hidden = false;
+          rib.className = 'book-ribbon is-current';
+          rib.textContent = `Chapter ${done + 1} of ${n}`;
+        } else if (finished) {
+          rib.hidden = false;
+          rib.className = 'book-ribbon is-done';
+          rib.textContent = 'Completed';
+        } else if (done > 0 && !card.classList.contains('is-soon')) {
+          rib.hidden = false;
+          rib.className = 'book-ribbon is-active';
+          rib.textContent = `Chapter ${done + 1} of ${n}`;
+        } else {
+          rib.hidden = true;
+        }
       }
     }
     document.dispatchEvent(new CustomEvent('ff:story-progress', { detail: { summary: storySummary() } }));
@@ -661,12 +723,14 @@
     layer.hidden = false;
     layer.dataset.story = id;
     document.body.classList.add('story-open');
+    window.FFGame?.setBoardCovered?.(true);
   }
   function closeLayer() {
     layer.hidden = true;
     layer.innerHTML = '';
     delete layer.dataset.story;
     document.body.classList.remove('story-open');
+    window.FFGame?.setBoardCovered?.(false);
   }
   function renderLoading(title = 'Loading…') {
     layer.innerHTML = `<div class="story-loading" role="status" aria-live="polite"><div class="story-loading-card"><p class="story-loading-eyebrow">Preparing chapter</p><h2>${escape(title)}</h2><p class="story-loading-sub">Setting the board and rolling initiative…</p></div></div>`;
@@ -789,6 +853,7 @@
     if (ok) {
       layer.hidden = true;
       document.body.classList.remove('story-open');
+      window.FFGame?.setBoardCovered?.(false);
     } else if (active === story) {
       // The error banner explains; the player gets the story back.
       openLayer(story.id);
@@ -808,6 +873,7 @@
       window.FFGame.closeStartScreen();
       layer.hidden = true;
       document.body.classList.remove('story-open');
+      window.FFGame?.setBoardCovered?.(false);
     });
     return true;
   }
@@ -871,8 +937,8 @@
           <option value="tactical"${ai === 'tactical' ? ' selected' : ''}>AI: Medium</option>
           <option value="tactical_preview"${ai === 'tactical_preview' ? ' selected' : ''}>AI: Hard</option>
         </select>
-        <button type="button" class="button quiet" data-act="sound" aria-pressed="${soundOn}">${soundOn ? '🔊 Sound on' : '🔇 Sound off'}</button>
-        <button type="button" class="button quiet" data-act="exit">← Home</button>
+        <button type="button" class="button quiet" data-act="sound" aria-pressed="${soundOn}">${soundBtnHtml(soundOn, soundOn ? 'Sound on' : 'Sound off')}</button>
+        <button type="button" class="button quiet" data-act="exit">${svgIco('ico-arrow-left', 'ico ico-xs')}<span>Home</span></button>
       </div></header>`;
   }
 
@@ -903,7 +969,7 @@
     const nodes = m.chapters.map(c => (Array.isArray(c.node) ? c.node.map(clamp01) : [0.5, 0.5]));
     const route = Array.isArray(map.route) && map.route.length > 1 ? map.route.map(p => p.map(clamp01)) : nodes;
     const battle = window.FFGame?.battle();
-    layer.innerHTML = `${header(m, battle && battle.phase !== 'finished' && battle.story === active.id ? '<button type="button" class="button primary" data-act="battle">⚔ Back to the battle</button>' : '')}
+    layer.innerHTML = `${header(m, battle && battle.phase !== 'finished' && battle.story === active.id ? `<button type="button" class="button primary" data-act="battle">${svgIco('ico-swords')}<span>Back to the battle</span></button>` : '')}
       <div class="story-body">
         <div class="story-map-wrap"><div class="story-map" id="story-map">
           ${map.image ? `<img class="story-map-img" src="${escape(storyURL(active.id, map.image))}" alt="${escape(map.alt || 'The world map')}" draggable="false">` : ''}
@@ -953,7 +1019,7 @@
       if (!entry.unlocked) {
         return `<li class="story-song-row is-locked" data-song-id="${escape(entry.id)}" data-song-locked="true">
           <div class="story-song-meta">
-            <span class="story-song-name">🔒 ${escape(entry.lockedTitle)}</span>
+            <span class="story-song-name">${svgIco('ico-lock', 'ico ico-xs')} <span>${escape(entry.lockedTitle)}</span></span>
             <small class="story-song-hint">${escape(entry.lockLabel)}</small>
           </div>
           <button type="button" class="button quiet story-song-btn" disabled aria-disabled="true">Locked</button>
@@ -962,19 +1028,19 @@
       const isPlaying = activeId === entry.id;
       return `<li class="story-song-row${isPlaying ? ' is-playing' : ''}" data-song-id="${escape(entry.id)}" data-song-locked="false">
         <div class="story-song-meta">
-          <span class="story-song-name">♪ ${escape(entry.title)}</span>
+          <span class="story-song-name">${svgIco('ico-music', 'ico ico-xs')} <span>${escape(entry.title)}</span></span>
           <small class="story-song-hint">${entry.kind === 'ending' ? 'Ending song' : 'Bonus song'}</small>
         </div>
         <div class="story-song-actions">
-          <button type="button" class="button quiet story-song-btn" data-act="song-toggle" data-song-id="${escape(entry.id)}" aria-pressed="${isPlaying}">${isPlaying ? '■ Stop' : '▶ Play'}</button>
-          ${entry.kind === 'ending' ? `<button type="button" class="button quiet story-song-btn" data-act="song-credits" data-song-id="${escape(entry.id)}">▷ Credits</button>` : ''}
+          <button type="button" class="button quiet story-song-btn" data-act="song-toggle" data-song-id="${escape(entry.id)}" aria-pressed="${isPlaying}">${svgIco(isPlaying ? 'ico-stop' : 'ico-play', 'ico ico-xs')}<span>${isPlaying ? 'Stop' : 'Play'}</span></button>
+          ${entry.kind === 'ending' ? `<button type="button" class="button quiet story-song-btn" data-act="song-credits" data-song-id="${escape(entry.id)}">${svgIco('ico-play', 'ico ico-xs')}<span>Credits</span></button>` : ''}
         </div>
       </li>`;
     }).join('');
     return `<section class="story-songs" id="story-songs" aria-label="Campaign songs">
       <div class="story-songs-head">
         <span class="eyebrow">SONGS</span>
-        ${mapSong?.title ? `<span class="story-map-theme-tag">♪ Map theme: ${escape(mapSong.title)}</span>` : ''}
+        ${mapSong?.title ? `<span class="story-map-theme-tag">${svgIco('ico-music', 'ico ico-xs')} Map theme: ${escape(mapSong.title)}</span>` : ''}
       </div>
       ${rows ? `<ul class="story-song-list">${rows}</ul>` : ''}
       <div class="story-song-player" id="story-song-player" ${activeId ? '' : 'hidden'}>
@@ -999,7 +1065,7 @@
       row.classList.toggle('is-playing', playing);
       const btn = row.querySelector('[data-act="song-toggle"]');
       if (btn) {
-        btn.textContent = playing ? '■ Stop' : '▶ Play';
+        btn.innerHTML = `${svgIco(playing ? 'ico-stop' : 'ico-play', 'ico ico-xs')}<span>${playing ? 'Stop' : 'Play'}</span>`;
         btn.setAttribute('aria-pressed', String(playing));
       }
     }
@@ -1053,14 +1119,14 @@
       ${unlocked ? `<p class="story-blurb">${escape(c.blurb || '')}</p>
         ${party.length ? `<p class="story-party"><b>Party:</b> ${escape(party.join(', '))}${c.hero_level ? ` · level ${escape(c.hero_level)}` : level?.hero_level ? ` · level ${escape(level.hero_level)}` : ''}</p>` : ''}
         <div class="story-panel-actions">
-          <button type="button" class="button primary" data-act="play" data-chapter="${i}">${won ? '⚔ Play this chapter again' : '⚔ Begin the chapter'}</button>
-          ${c.before ? `<button type="button" class="button quiet" data-act="scene" data-scene="${escape(c.before)}">▷ Opening scene</button>` : ''}
-          ${won && c.after ? `<button type="button" class="button quiet" data-act="scene" data-scene="${escape(c.after)}">▷ Closing scene</button>` : ''}
+          <button type="button" class="button primary" data-act="play" data-chapter="${i}">${svgIco('ico-swords')}<span>${won ? 'Play this chapter again' : 'Begin the chapter'}</span></button>
+          ${c.before ? `<button type="button" class="button quiet" data-act="scene" data-scene="${escape(c.before)}">${svgIco('ico-play', 'ico ico-xs')}<span>Opening scene</span></button>` : ''}
+          ${won && c.after ? `<button type="button" class="button quiet" data-act="scene" data-scene="${escape(c.after)}">${svgIco('ico-play', 'ico ico-xs')}<span>Closing scene</span></button>` : ''}
         </div>`
       : '<p class="story-blurb story-locked">Win the chapter before this one to open it.</p>'}
       <div class="story-panel-foot">
-        ${m.prologue ? `<button type="button" class="button quiet" data-act="scene" data-scene="${escape(m.prologue)}">▷ Prologue</button>` : ''}
-        ${finished && m.epilogue ? `<button type="button" class="button quiet" data-act="scene" data-scene="${escape(m.epilogue)}">▷ The ending</button>` : ''}
+        ${m.prologue ? `<button type="button" class="button quiet" data-act="scene" data-scene="${escape(m.prologue)}">${svgIco('ico-play', 'ico ico-xs')}<span>Prologue</span></button>` : ''}
+        ${finished && m.epilogue ? `<button type="button" class="button quiet" data-act="scene" data-scene="${escape(m.epilogue)}">${svgIco('ico-play', 'ico ico-xs')}<span>The ending</span></button>` : ''}
         <button type="button" class="button quiet danger" data-act="reset">Reset progress</button>
       </div>
       ${finished ? `<p class="story-the-end">${escape(m.ending_note || 'The story is complete. Every chapter stays open.')}</p>` : ''}
@@ -1123,14 +1189,14 @@
     host.setAttribute('aria-label', `${m.title}: ${song.title}`);
     host.innerHTML = `${m.map?.image ? `<img class="credits-backdrop" src="${escape(storyURL(story.id, m.map.image))}" alt="" aria-hidden="true">` : ''}
       <div class="credits-controls">
-        <button type="button" class="button quiet" data-credits-act="sound" aria-pressed="${soundOn}">${soundOn ? '🔊' : '🔇'}<span class="sr-only"> Sound</span></button>
-        <button type="button" class="button quiet" data-credits-act="close">Skip / Close ✕</button>
+        <button type="button" class="button quiet" data-credits-act="sound" aria-pressed="${soundOn}">${svgIco(soundOn ? 'ico-sound-on' : 'ico-sound-off')}<span class="sr-only"> Sound</span></button>
+        <button type="button" class="button quiet" data-credits-act="close"><span>Skip / Close</span>${svgIco('ico-close')}</button>
       </div>
       <div class="credits-inner">
         <header class="credits-header">
           <span class="eyebrow">${escape(STORIES.find(s => s.id === story.id)?.label || 'STORY')} · CREDITS</span>
           <h1>${escape(m.title)}</h1>
-          <p class="credits-song-title">♪ ${escape(song.title)}</p>
+          <p class="credits-song-title">${escape(song.title)}</p>
           ${m.ending_note ? `<p class="credits-note">${escape(m.ending_note)}</p>` : ''}
         </header>
         <div class="credits-captions" aria-live="polite">
@@ -1141,7 +1207,7 @@
         <div class="credits-footer">
           <div class="credits-bar" id="credits-bar" role="presentation"><span class="credits-fill" id="credits-fill"></span></div>
           <div class="credits-transport">
-            <button type="button" class="button quiet" data-credits-act="toggle" aria-pressed="true">❚❚ Pause</button>
+            <button type="button" class="button quiet" data-credits-act="toggle" aria-pressed="true">${svgIco('ico-pause', 'ico ico-xs')}<span>Pause</span></button>
             <span class="credits-time" id="credits-time">0:00 / 0:00</span>
             <button type="button" class="button primary" data-credits-act="close">Return to map</button>
           </div>
@@ -1186,7 +1252,7 @@
         nextEl.textContent = snap.cue.next || '';
         fillEl.style.setProperty('--song-p', `${(snap.progress * 100).toFixed(2)}%`);
         timeEl.textContent = `${formatTime(snap.t)} / ${formatTime(snap.duration)}`;
-        toggleBtn.textContent = snap.playing ? '❚❚ Pause' : '▶ Play';
+        toggleBtn.innerHTML = `${svgIco(snap.playing ? 'ico-pause' : 'ico-play', 'ico ico-xs')}<span>${snap.playing ? 'Pause' : 'Play'}</span>`;
         toggleBtn.setAttribute('aria-pressed', String(snap.playing));
       },
       onEnded: () => {
@@ -1261,7 +1327,8 @@
     const handle = {
       close,
       syncSound: () => {
-        if (soundBtn?.firstChild) soundBtn.firstChild.textContent = soundOn ? '🔊' : '🔇';
+        const useEl = soundBtn?.querySelector('use');
+        if (useEl) useEl.setAttribute('href', soundOn ? '#ico-sound-on' : '#ico-sound-off');
         soundBtn?.setAttribute('aria-pressed', String(soundOn));
         session.syncSound();
       },
@@ -1288,7 +1355,7 @@
     }
     const act = btn.dataset.act;
     if (act === 'exit') exitStory();
-    else if (act === 'sound') { sound.set(!soundOn); btn.textContent = soundOn ? '🔊 Sound on' : '🔇 Sound off'; btn.setAttribute('aria-pressed', String(soundOn)); }
+    else if (act === 'sound') { sound.set(!soundOn); btn.innerHTML = soundBtnHtml(soundOn, soundOn ? 'Sound on' : 'Sound off'); btn.setAttribute('aria-pressed', String(soundOn)); }
     else if (act === 'battle') returnToBattle();
     else if (act === 'play') beginChapter(Number(btn.dataset.chapter));
     else if (act === 'scene') playScene(btn.dataset.scene).then(() => { if (active && !active.mod) renderMap({ selected: currentSelection() }); });
@@ -1348,9 +1415,9 @@
       <div class="scene-caption" aria-live="polite"><span class="scene-label">${escape(label)}</span><h2 class="scene-title" hidden></h2><p class="scene-speaker" hidden></p><p class="scene-text"></p></div>
       <div class="scene-controls">
         <span class="scene-dots" aria-hidden="true">${shots.map(() => '<i></i>').join('')}</span>
-        <button type="button" class="button quiet sound-switch ${soundOn ? 'is-on' : ''}" data-scene-act="sound" aria-pressed="${soundOn}"><span class="sound-switch-ico" aria-hidden="true">${soundOn ? '🔊' : '🔇'}</span><span class="sound-switch-label">${soundOn ? 'Sound: on' : 'Sound: off'}</span><span class="sound-switch-track" aria-hidden="true"><i></i></span></button>
-        <button type="button" class="button quiet" data-scene-act="next">Next ›</button>
-        <button type="button" class="button quiet" data-scene-act="skip">Skip scene ⏭</button>
+        <button type="button" class="button quiet sound-switch ${soundOn ? 'is-on' : ''}" data-scene-act="sound" aria-pressed="${soundOn}"><span class="sound-switch-ico" aria-hidden="true">${svgIco(soundOn ? 'ico-sound-on' : 'ico-sound-off')}</span><span class="sound-switch-label">${soundOn ? 'Sound: on' : 'Sound: off'}</span><span class="sound-switch-track" aria-hidden="true"><i></i></span></button>
+        <button type="button" class="button quiet" data-scene-act="next"><span>Next</span>${svgIco('ico-arrow-right', 'ico ico-xs')}</button>
+        <button type="button" class="button quiet" data-scene-act="skip"><span>Skip scene</span>${svgIco('ico-skip')}</button>
       </div>`;
     layer.appendChild(host);
     const stage = host.querySelector('.scene-stage');
@@ -1468,7 +1535,7 @@
         sbtn.setAttribute('aria-pressed', String(soundOn));
         const ico = sbtn.querySelector('.sound-switch-ico');
         const lbl = sbtn.querySelector('.sound-switch-label');
-        if (ico) ico.textContent = soundOn ? '🔊' : '🔇';
+        if (ico) ico.innerHTML = svgIco(soundOn ? 'ico-sound-on' : 'ico-sound-off');
         if (lbl) lbl.textContent = soundOn ? 'Sound: on' : 'Sound: off';
       }
       if (video) video.muted = !soundOn;
@@ -1507,6 +1574,12 @@
   });
   layer.addEventListener('keydown', e => {
     if (e.key === 'Escape' && !scenePlayer && !creditsPlayer) { e.preventDefault(); exitStory(); }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !layer.hidden && !scenePlayer && !creditsPlayer && !active?.mod) {
+      e.preventDefault();
+      exitStory();
+    }
   });
 
   window.FFStory = {

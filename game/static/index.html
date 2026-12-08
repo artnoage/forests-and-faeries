@@ -604,6 +604,17 @@
       <symbol id="ico-wing" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18C6 11 11 6 20 5C18 11 14 15 8 17"/><path d="M7 14C10 11 14 9 18 8"/></symbol>
       <symbol id="ico-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9L12 4L17 9"/><path d="M4 17V19C4 19.6 4.4 20 5 20H19C19.6 20 20 19.6 20 19V17"/></symbol>
       <symbol id="ico-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4V16M7 11L12 16L17 11"/><path d="M4 17V19C4 19.6 4.4 20 5 20H19C19.6 20 20 19.6 20 19V17"/></symbol>
+      <symbol id="ico-skip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 6.2L13.5 12L5.5 17.8V6.2Z" fill="currentColor"/><path d="M17.5 6V18"/></symbol>
+      <symbol id="ico-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5.5" width="3.8" height="13" rx="1"/><rect x="13.7" y="5.5" width="3.8" height="13" rx="1"/></symbol>
+      <symbol id="ico-stop" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.8"/></symbol>
+      <symbol id="ico-swords" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19L19 5M14.5 5H19V9.5"/><path d="M19 19L5 5M9.5 5H5V9.5"/><path d="M7.2 14.5L9.5 16.8M16.8 14.5L14.5 16.8"/></symbol>
+      <symbol id="ico-dice" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle cx="15" cy="9" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="9" cy="15" r="1.2" fill="currentColor"/><circle cx="15" cy="15" r="1.2" fill="currentColor"/></symbol>
+      <symbol id="ico-map" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5L9 4.5L15 6.5L20.5 4.5V17.5L15 19.5L9 17.5L3.5 19.5V6.5Z"/><path d="M9 4.5V17.5M15 6.5V19.5"/></symbol>
+      <symbol id="ico-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7H10M14 7H20M4 12H14M18 12H20M4 17H8M12 17H20"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+      <symbol id="ico-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12A7.5 7.5 0 1 1 17.3 6.7"/><path d="M19.5 4.5V9H15"/></symbol>
+      <symbol id="ico-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V7.5A4 4 0 0 1 16 7.5V10.5"/></symbol>
+      <symbol id="ico-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="3.6"/><path d="M5.2 19.5C6.2 16 8.8 14.2 12 14.2C15.2 14.2 17.8 16 18.8 19.5"/></symbol>
+      <symbol id="ico-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5L19 6.3V12.2C19 16.4 16 19.6 12 21C8 19.6 5 16.4 5 12.2V6.3L12 3.5Z"/></symbol>
       <symbol id="crest-fallback" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 5.5C6.5 9 8.5 10 12 10C15.5 10 17.5 9 17.5 5.5"/><path d="M7.5 10.2C7.5 14.8 9.2 18.5 12 18.5C14.8 18.5 16.5 14.8 16.5 10.2"/><circle cx="10" cy="13" r="1" fill="currentColor"/><circle cx="14" cy="13" r="1" fill="currentColor"/></symbol>
     </defs>
   </svg>
@@ -631,7 +642,6 @@
         <div class="glade-sunwash"></div>
         <canvas class="mote-canvas" id="mote-canvas"></canvas>
       </div>
-      <canvas class="mote-canvas-fg" id="mote-canvas-fg" aria-hidden="true"></canvas>
 
       <div class="home-shell" id="start-modal">
         <!-- Floating top-left return link (shown only under /forests-and-faeries/ on title screen) -->
@@ -735,9 +745,9 @@
           </section>
         </main>
 
-        <!-- VIEW: CAMPAIGNS (six painted book covers over faint darkened glade painting) -->
+        <!-- VIEW: CAMPAIGNS (seven painted book covers over faint darkened glade painting) -->
         <section class="campaigns-step subview-panel" id="campaigns-step" aria-labelledby="campaigns-heading" hidden>
-          <div class="subview-inner">
+          <div class="subview-inner campaigns-inner">
             <header class="subview-head">
               <div class="subview-head-left">
                 <button type="button" class="back-btn" id="campaigns-back-btn">
@@ -753,108 +763,156 @@
                   <h2 class="section-heading" id="campaigns-heading">Campaigns</h2>
                 </div>
               </div>
-              <p class="subview-summary">Six illustrated tales told across painted maps and tactical battles.</p>
+              <p class="subview-summary">Seven illustrated tales told across painted maps and tactical battles.</p>
             </header>
 
-            <div class="book-shelf" id="mode-grid" role="list" aria-label="Six story campaigns">
-              <button type="button" class="book-card" data-story="claude" role="listitem">
-                <div class="book-cover-wrap">
-                  <img class="book-cover" src="./ui/cover-off-the-map.webp?v=ff1" alt="" loading="lazy" decoding="async">
-                  <div class="book-cover-fade"></div>
-                  <span class="book-ribbon" data-story-ribbon hidden></span>
-                  <span class="book-eyebrow">Story</span>
-                </div>
-                <div class="book-body">
+            <div class="book-shelf" id="mode-grid" role="list" aria-label="Seven story campaigns">
+              <button type="button" class="book-cover" data-story="claude" role="listitem">
+                <img class="book-art pos-map" src="./ui/cover-off-the-map.webp?v=ff1" alt="" loading="lazy" decoding="async">
+                <div class="book-wash" aria-hidden="true"></div>
+                <span class="book-ribbon" data-story-ribbon hidden></span>
+                <div class="book-jacket">
+                  <span class="book-genre">Story</span>
                   <h3 class="book-title" data-story-title>Off the Map</h3>
-                  <p class="book-desc" data-story-desc>Eight fights on a world map, with the story told between them.</p>
-                  <div class="book-foot">
-                    <div class="book-pips" data-story-pips aria-hidden="true"></div>
-                    <span class="book-status" data-story-status>Eight chapters</span>
+                  <p class="book-blurb" data-story-desc>A surveyor, a blank on the map, and a road the dead still walk.</p>
+                  <div class="book-progress">
+                    <div class="chapter-pips" data-story-pips aria-hidden="true"></div>
+                    <div class="book-progress-row">
+                      <span class="book-progress-text" data-story-status>8 chapters</span>
+                      <span class="book-open-cue">
+                        <span data-story-cue>Open</span>
+                        <svg class="ico ico-cue" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
+                      </span>
+                    </div>
                   </div>
                 </div>
               </button>
 
-              <button type="button" class="book-card" data-story="bell" role="listitem">
-                <div class="book-cover-wrap">
-                  <img class="book-cover" src="./ui/cover-unrung-bell.webp?v=ff1" alt="" loading="lazy" decoding="async">
-                  <div class="book-cover-fade"></div>
-                  <span class="book-ribbon" data-story-ribbon hidden></span>
-                  <span class="book-eyebrow">Bell Tale</span>
-                </div>
-                <div class="book-body">
+              <button type="button" class="book-cover" data-story="bell" role="listitem">
+                <img class="book-art pos-bell" src="./ui/cover-unrung-bell.webp?v=ff1" alt="" loading="lazy" decoding="async">
+                <div class="book-wash" aria-hidden="true"></div>
+                <span class="book-ribbon" data-story-ribbon hidden></span>
+                <div class="book-jacket">
+                  <span class="book-genre">Bell tale</span>
                   <h3 class="book-title" data-story-title>The Unrung Bell</h3>
-                  <p class="book-desc" data-story-desc>Eight fights in Alderreach Valley, with the story told between them.</p>
-                  <div class="book-foot">
-                    <div class="book-pips" data-story-pips aria-hidden="true"></div>
-                    <span class="book-status" data-story-status>Eight chapters</span>
+                  <p class="book-blurb" data-story-desc>A silent bell, a goblin called Rattlecap, and two founders who will not lie down.</p>
+                  <div class="book-progress">
+                    <div class="chapter-pips" data-story-pips aria-hidden="true"></div>
+                    <div class="book-progress-row">
+                      <span class="book-progress-text" data-story-status>8 chapters</span>
+                      <span class="book-open-cue">
+                        <span data-story-cue>Open</span>
+                        <svg class="ico ico-cue" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
+                      </span>
+                    </div>
                   </div>
                 </div>
               </button>
 
-              <button type="button" class="book-card" data-story="claude-faery" role="listitem">
-                <div class="book-cover-wrap">
-                  <img class="book-cover" src="./ui/cover-unsung-wood.webp?v=ff1" alt="" loading="lazy" decoding="async">
-                  <div class="book-cover-fade"></div>
-                  <span class="book-ribbon" data-story-ribbon hidden></span>
-                  <span class="book-eyebrow">Faery Tale</span>
-                </div>
-                <div class="book-body">
+              <button type="button" class="book-cover" data-story="claude-faery" role="listitem">
+                <img class="book-art pos-wood" src="./ui/cover-unsung-wood.webp?v=ff1" alt="" loading="lazy" decoding="async">
+                <div class="book-wash" aria-hidden="true"></div>
+                <span class="book-ribbon" data-story-ribbon hidden></span>
+                <div class="book-jacket">
+                  <span class="book-genre">Faery tale</span>
                   <h3 class="book-title" data-story-title>The Unsung Wood</h3>
-                  <p class="book-desc" data-story-desc>Eight fights in an old forest, with the story told between them.</p>
-                  <div class="book-foot">
-                    <div class="book-pips" data-story-pips aria-hidden="true"></div>
-                    <span class="book-status" data-story-status>Eight chapters</span>
+                  <p class="book-blurb" data-story-desc>A stolen song, a sprite called Tansy, and three sisters in the fen.</p>
+                  <div class="book-progress">
+                    <div class="chapter-pips" data-story-pips aria-hidden="true"></div>
+                    <div class="book-progress-row">
+                      <span class="book-progress-text" data-story-status>8 chapters</span>
+                      <span class="book-open-cue">
+                        <span data-story-cue>Open</span>
+                        <svg class="ico ico-cue" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
+                      </span>
+                    </div>
                   </div>
                 </div>
               </button>
 
-              <button type="button" class="book-card" data-story="claude-tall-country" role="listitem">
-                <div class="book-cover-wrap">
-                  <img class="book-cover" src="./ui/cover-tall-country.webp?v=ff1" alt="" loading="lazy" decoding="async">
-                  <div class="book-cover-fade"></div>
-                  <span class="book-ribbon" data-story-ribbon hidden></span>
-                  <span class="book-eyebrow">Giant Tale</span>
-                </div>
-                <div class="book-body">
+              <button type="button" class="book-cover" data-story="claude-tall-country" role="listitem">
+                <img class="book-art pos-tall" src="./ui/cover-tall-country.webp?v=ff1" alt="" loading="lazy" decoding="async">
+                <div class="book-wash" aria-hidden="true"></div>
+                <span class="book-ribbon" data-story-ribbon hidden></span>
+                <div class="book-jacket">
+                  <span class="book-genre">Giant tale</span>
                   <h3 class="book-title" data-story-title>The Tall Country</h3>
-                  <p class="book-desc" data-story-desc>Five fights in the giants&rsquo; high country, with the story told between them.</p>
-                  <div class="book-foot">
-                    <div class="book-pips" data-story-pips aria-hidden="true"></div>
-                    <span class="book-status" data-story-status>Five chapters</span>
+                  <p class="book-blurb" data-story-desc>Ogres in the valley, owlbears in the orchard, and a goblin with a cart-chain.</p>
+                  <div class="book-progress">
+                    <div class="chapter-pips" data-story-pips aria-hidden="true"></div>
+                    <div class="book-progress-row">
+                      <span class="book-progress-text" data-story-status>5 chapters</span>
+                      <span class="book-open-cue">
+                        <span data-story-cue>Open</span>
+                        <svg class="ico ico-cue" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
+                      </span>
+                    </div>
                   </div>
                 </div>
               </button>
 
-              <button type="button" class="book-card" data-story="colours" role="listitem">
-                <div class="book-cover-wrap">
-                  <img class="book-cover" src="./ui/cover-her-own-colours.webp?v=ff1" alt="" loading="lazy" decoding="async">
-                  <div class="book-cover-fade"></div>
-                  <span class="book-ribbon" data-story-ribbon hidden></span>
-                  <span class="book-eyebrow">Hearth Tale</span>
-                </div>
-                <div class="book-body">
+              <button type="button" class="book-cover" data-story="colours" role="listitem">
+                <img class="book-art pos-colours" src="./ui/cover-her-own-colours.webp?v=ff1" alt="" loading="lazy" decoding="async">
+                <div class="book-wash" aria-hidden="true"></div>
+                <span class="book-ribbon" data-story-ribbon hidden></span>
+                <div class="book-jacket">
+                  <span class="book-genre">Hearth tale</span>
                   <h3 class="book-title" data-story-title>Her Own Colours</h3>
-                  <p class="book-desc" data-story-desc>Seven fights on the road south from the high fells and home again.</p>
-                  <div class="book-foot">
-                    <div class="book-pips" data-story-pips aria-hidden="true"></div>
-                    <span class="book-status" data-story-status>Seven chapters</span>
+                  <p class="book-blurb" data-story-desc>One woman leaves the fells alone. Seven come back.</p>
+                  <div class="book-progress">
+                    <div class="chapter-pips" data-story-pips aria-hidden="true"></div>
+                    <div class="book-progress-row">
+                      <span class="book-progress-text" data-story-status>7 chapters</span>
+                      <span class="book-open-cue">
+                        <span data-story-cue>Open</span>
+                        <svg class="ico ico-cue" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
+                      </span>
+                    </div>
                   </div>
                 </div>
               </button>
 
-              <button type="button" class="book-card" data-story="twentyfive" role="listitem">
-                <div class="book-cover-wrap">
-                  <img class="book-cover" src="./ui/cover-twentyfive-words.webp?v=ff1" alt="" loading="lazy" decoding="async">
-                  <div class="book-cover-fade"></div>
-                  <span class="book-ribbon" data-story-ribbon hidden></span>
-                  <span class="book-eyebrow">Love Story</span>
-                </div>
-                <div class="book-body">
+              <button type="button" class="book-cover" data-story="twentyfive" role="listitem">
+                <img class="book-art pos-words" src="./ui/cover-twentyfive-words.webp?v=ff1" alt="" loading="lazy" decoding="async">
+                <div class="book-wash" aria-hidden="true"></div>
+                <span class="book-ribbon" data-story-ribbon hidden></span>
+                <div class="book-jacket">
+                  <span class="book-genre">Love story</span>
                   <h3 class="book-title" data-story-title>Twenty-Five Words</h3>
-                  <p class="book-desc" data-story-desc>Ten fights between a brass town and an old wood, with the story told between them.</p>
-                  <div class="book-foot">
-                    <div class="book-pips" data-story-pips aria-hidden="true"></div>
-                    <span class="book-status" data-story-status>Ten chapters</span>
+                  <p class="book-blurb" data-story-desc>A girl who takes things, a boy who talks to badgers, a much-loved uncle and one very brave frog.</p>
+                  <div class="book-progress">
+                    <div class="chapter-pips" data-story-pips aria-hidden="true"></div>
+                    <div class="book-progress-row">
+                      <span class="book-progress-text" data-story-status>10 chapters</span>
+                      <span class="book-open-cue">
+                        <span data-story-cue>Open</span>
+                        <svg class="ico ico-cue" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </button>
+
+              <button type="button" class="book-cover is-cover-missing" data-story="fourteenth" data-cover="./ui/cover-fourteenth-chair.webp" role="listitem">
+                <img class="book-art pos-fourteenth" alt="" loading="lazy" decoding="async" hidden>
+                <div class="book-missing-emblem" aria-hidden="true">
+                  <svg class="ico ico-book-emblem"><use href="#ico-spark"></use></svg>
+                </div>
+                <div class="book-wash" aria-hidden="true"></div>
+                <span class="book-ribbon" data-story-ribbon hidden></span>
+                <div class="book-jacket">
+                  <span class="book-genre">Winter mystery</span>
+                  <h3 class="book-title" data-story-title>The Fourteenth Chair</h3>
+                  <p class="book-blurb" data-story-desc>A candlelit house in the snow, an extra place laid at table, and a winter mystery to unravel.</p>
+                  <div class="book-progress">
+                    <div class="chapter-pips" data-story-pips aria-hidden="true"></div>
+                    <div class="book-progress-row">
+                      <span class="book-progress-text" data-story-status>12 chapters</span>
+                      <span class="book-open-cue">
+                        <span data-story-cue>Open</span>
+                        <svg class="ico ico-cue" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
+                      </span>
+                    </div>
                   </div>
                 </div>
               </button>
@@ -1099,10 +1157,10 @@
           <svg viewBox="0 0 36 42" aria-hidden="true"><path d="m20 2-5 15 7-4 8 12-12 15L5 26l9-15-2 15 6 5 6-7-7-5Z" fill="currentColor"/></svg>
           <span>FORESTS AND FAERIES<small id="render-status">3D tabletop</small></span>
         </a>
-        <button class="icon-btn gold-accent" id="open-levels-btn">✦ Levels</button>
-        <button class="icon-btn" id="new-button" title="Start this level again">↻ Restart</button>
-        <button class="icon-btn" id="help-button" aria-controls="help-dialog" aria-label="How to play">?</button>
-        <button class="icon-btn sound-btn" id="sound-button" aria-controls="sound-pod" aria-expanded="false" aria-label="Sound settings">🔊</button>
+        <button class="icon-btn gold-accent" id="open-levels-btn"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-spark"></use></svg><span class="btn-label">Levels</span></button>
+        <button class="icon-btn" id="new-button" title="Start this level again"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-refresh"></use></svg><span>Restart</span></button>
+        <button class="icon-btn" id="help-button" aria-controls="help-dialog" aria-label="How to play"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-help"></use></svg></button>
+        <button class="icon-btn sound-btn" id="sound-button" aria-controls="sound-pod" aria-expanded="false" aria-label="Sound settings"><svg class="ico ico-hud" aria-hidden="true"><use class="hud-sound-svg-use" href="#ico-sound-on"></use></svg></button>
         <div class="sound-pod" id="sound-pod" role="group" aria-label="Sound" hidden>
           <label class="sound-row sound-master"><input type="checkbox" id="sound-on" checked> Sound</label>
           <label class="sound-row"><span>Music</span><input type="range" id="sound-music" min="0" max="100" step="1" value="45"></label>
@@ -1110,7 +1168,7 @@
           <label class="sound-row"><span>Voices</span><input type="range" id="sound-voice" min="0" max="100" step="1" value="90"></label>
           <p class="sound-note">Music and effects made for this game; hero lines are shown as captions too.</p>
         </div>
-        <button class="icon-btn view-toggle" id="view-toggle" aria-controls="camera-pod" aria-expanded="false">⚙ View</button>
+        <button class="icon-btn view-toggle" id="view-toggle" aria-controls="camera-pod" aria-expanded="false"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-settings"></use></svg><span>View</span></button>
       </div>
 
       <section class="hud-pod initiative-ribbon" aria-label="Initiative order">
@@ -1121,7 +1179,7 @@
 
       <div class="hud-pod camera-pod" id="camera-pod" role="toolbar" aria-label="Camera and view">
         <div class="cam-modes" role="group" aria-label="Camera overview">
-          <button class="cam-btn is-on" id="overview-toggle" data-cam="tactical" aria-pressed="true" title="Toggle overview (V)">🗺 Overview</button>
+          <button class="cam-btn is-on" id="overview-toggle" data-cam="tactical" aria-pressed="true" title="Toggle overview (V)"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-map"></use></svg><span>Overview</span></button>
         </div>
         <div class="world-toggles">
           <select id="biome-select" class="hud-select" aria-label="Board theme"></select>
@@ -1130,10 +1188,10 @@
             <option value="minimal">Labels: minimal</option>
             <option value="off">Labels: off</option>
           </select>
-          <button class="cam-btn" id="drawer-left-toggle" aria-pressed="true" aria-controls="left-drawer">🎲 Dice and log</button>
-          <button class="cam-btn" id="drawer-right-toggle" aria-pressed="false" aria-controls="right-drawer">🛡 Inspector</button>
-          <button class="cam-btn" id="minimap-toggle" aria-pressed="false" title="2D map (M)">🧭 2D map</button>
-          <button class="cam-btn" id="anim-toggle" aria-pressed="false" title="Animation: figures breathe, torches flicker (uses more power)">✨ Animation</button>
+          <button class="cam-btn" id="drawer-left-toggle" aria-pressed="true" aria-controls="left-drawer"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-dice"></use></svg><span>Dice and log</span></button>
+          <button class="cam-btn" id="drawer-right-toggle" aria-pressed="false" aria-controls="right-drawer"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-shield"></use></svg><span>Inspector</span></button>
+          <button class="cam-btn" id="minimap-toggle" aria-pressed="false" title="2D map (M)"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-compass"></use></svg><span>2D map</span></button>
+          <button class="cam-btn" id="anim-toggle" aria-pressed="false" title="Animation: figures breathe, torches flicker (uses more power)"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-spark"></use></svg><span>Animation</span></button>
         </div>
       </div>
     </header>
@@ -1141,7 +1199,7 @@
     <div class="error-banner" id="error-banner" role="alert" hidden>
       <span id="error-message"></span>
       <button class="button quiet" id="retry-button">Reconnect</button>
-      <button class="button quiet" id="dismiss-error" aria-label="Dismiss">✕</button>
+      <button class="button quiet" id="dismiss-error" aria-label="Dismiss"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-close"></use></svg></button>
     </div>
 
     <!-- LEFT DRAWER: dice and log -->
@@ -1150,8 +1208,8 @@
         <div class="drawer-head">
           <span class="eyebrow">DICE (THE ENGINE'S ROLLS)</span>
           <span>
-            <button class="mini-action-btn" id="spin-dice-btn" aria-label="Roll the dice animation again">🎲 Again</button>
-            <button class="mini-action-btn drawer-close" data-close-drawer="left" aria-label="Close the dice and log">✕</button>
+            <button class="mini-action-btn" id="spin-dice-btn" aria-label="Roll the dice animation again"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-dice"></use></svg><span>Again</span></button>
+            <button class="mini-action-btn drawer-close" data-close-drawer="left" aria-label="Close the dice and log"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-close"></use></svg></button>
           </span>
         </div>
         <div class="dice-canvas-wrap" id="dice-canvas-wrap">
@@ -1167,7 +1225,7 @@
             <span class="map-tag" id="map-name"></span>
           </div>
           <div class="log-head-actions">
-            <button class="mini-action-btn" id="log-size-toggle" title="Expand or restore battle log (or drag edges/corner)" aria-label="Toggle battle log size">⤢</button>
+            <button class="mini-action-btn" id="log-size-toggle" title="Expand or restore battle log (or drag edges/corner)" aria-label="Toggle battle log size"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-fit"></use></svg></button>
           </div>
         </div>
         <div class="log-filters" id="log-filters" role="group" aria-label="Filter battle log">
@@ -1190,8 +1248,8 @@
         <div class="drawer-head">
           <span class="eyebrow">INSPECTOR</span>
           <span>
-            <button class="mini-action-btn" id="zoom-inspected-btn">⚔ Close-up</button>
-            <button class="mini-action-btn drawer-close" data-close-drawer="right" aria-label="Close the inspector">✕</button>
+            <button class="mini-action-btn" id="zoom-inspected-btn"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-swords"></use></svg><span>Close-up</span></button>
+            <button class="mini-action-btn drawer-close" data-close-drawer="right" aria-label="Close the inspector"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-close"></use></svg></button>
           </span>
         </div>
         <div id="inspect-content"></div>
@@ -1207,12 +1265,12 @@
       <h2 id="result-title"></h2>
       <p id="result-detail"></p>
       <div class="result-actions" id="practice-result-actions">
-        <button class="button quiet" id="result-levels-button">✦ Another level</button>
-        <button class="button primary" id="again-button">⚔ Play this level again</button>
+        <button class="button quiet" id="result-levels-button"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-spark"></use></svg><span>Another level</span></button>
+        <button class="button primary" id="again-button"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-swords"></use></svg><span>Play this level again</span></button>
       </div>
       <div class="result-actions" id="story-result-actions" hidden>
-        <button class="button quiet" id="story-map-button">✦ Story map</button>
-        <button class="button primary" id="story-retry-button">⚔ Retry the battle</button>
+        <button class="button quiet" id="story-map-button"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-map"></use></svg><span>Story map</span></button>
+        <button class="button primary" id="story-retry-button"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-swords"></use></svg><span>Retry the battle</span></button>
         <button class="button primary" id="story-continue-button">Continue the story →</button>
       </div>
       <div class="result-actions" id="sandbox-result-actions" hidden>
@@ -1244,7 +1302,7 @@
           <div class="setup-controls-row">
             <label for="setup-preset" class="toolbar-label">Level</label>
             <select id="setup-preset" class="hud-select lg"></select>
-            <button class="button quiet" id="setup-suggested">✦ Suggested layout</button>
+            <button class="button quiet" id="setup-suggested"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-spark"></use></svg><span>Suggested layout</span></button>
             <select id="setup-monster-control" class="hud-select lg" aria-label="Who plays the monsters">
               <option value="ai">Monsters: engine</option>
               <option value="manual">Monsters: you</option>
@@ -1254,7 +1312,7 @@
               <option value="tactical">AI: Medium</option>
               <option value="tactical_preview">AI: Hard</option>
             </select>
-            <button class="button primary start-cta" id="start-button" disabled>⚔ Roll initiative and start →</button>
+            <button class="button primary start-cta" id="start-button" disabled><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-swords"></use></svg><span>Roll initiative and start →</span></button>
           </div>
         </div>
         <div id="setup-roster" class="setup-roster" aria-label="Figures to place"></div>
@@ -1266,7 +1324,7 @@
           <div id="action-options" class="action-options"></div>
           <div id="target-options" class="target-options" aria-label="Choices"></div>
           <button class="mini-action-btn info-toggle" id="ability-info-toggle" aria-expanded="false" aria-controls="ability-info-inline" title="What this action does"><span class="info-i" aria-hidden="true">i</span>About</button>
-          <button class="mini-action-btn" id="chooser-back" title="Clear the selected action (Esc)">✕ Clear</button>
+          <button class="mini-action-btn" id="chooser-back" title="Clear the selected action (Esc)"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-close"></use></svg><span>Clear</span></button>
           <div id="ability-info-inline" class="ability-info inline" role="note" hidden></div>
         </div>
         <div class="hotbar-main hero-card-hidden" id="hotbar-main">
@@ -1276,7 +1334,7 @@
           </div>
           <div class="hotbar-center">
             <div class="hotbar-top-strip">
-              <button type="button" class="mini-action-btn hero-card-toggle" id="hero-card-toggle" aria-controls="active-actor-pod" aria-pressed="false" aria-expanded="false" title="Show or hide the active hero card">👤 Hero</button>
+              <button type="button" class="mini-action-btn hero-card-toggle" id="hero-card-toggle" aria-controls="active-actor-pod" aria-pressed="false" aria-expanded="false" title="Show or hide the active hero card"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-user"></use></svg><span>Hero</span></button>
               <div class="cat-tabs" id="cat-tabs" role="group" aria-label="Action categories"></div>
               <span id="action-hint" class="hotbar-hint" role="status"></span>
             </div>
@@ -1289,9 +1347,9 @@
           <div class="turn-crest-pod" id="live-encounter-controls">
             <button class="button end-turn-crest" id="end-button" disabled><span>END TURN</span><small>Next creature →</small></button>
             <div class="ai-mini-controls">
-              <button class="mini-action-btn" id="watch-button" aria-pressed="false" disabled>▷ Watch</button>
-              <button class="mini-action-btn" id="pause-button" aria-label="Pause" disabled>⏸</button>
-              <button class="mini-action-btn" id="step-button" aria-label="Play one turn" title="Play one turn" disabled>⏭</button>
+              <button class="mini-action-btn" id="watch-button" aria-pressed="false" disabled><svg class="ico ico-hud" aria-hidden="true"><use class="btn-ico-use" href="#ico-play"></use></svg><span class="btn-label">Watch</span></button>
+              <button class="mini-action-btn" id="pause-button" aria-label="Pause" disabled><svg class="ico ico-hud" aria-hidden="true"><use class="btn-ico-use" href="#ico-pause"></use></svg></button>
+              <button class="mini-action-btn" id="step-button" aria-label="Play one turn" title="Play one turn" disabled><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-skip"></use></svg></button>
             </div>
           </div>
         </div>
@@ -1303,7 +1361,7 @@
   <dialog id="sheet-dialog" aria-labelledby="sheet-title">
     <div class="dialog-heading">
       <span class="eyebrow">CHARACTER SHEET</span>
-      <button class="button quiet" id="close-sheet" aria-label="Close">✕</button>
+      <button class="button quiet" id="close-sheet" aria-label="Close"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-close"></use></svg></button>
     </div>
     <div id="sheet-units" class="sheet-units" role="group" aria-label="Figures"></div>
     <div id="sheet-body" class="sheet-body"></div>
@@ -1316,7 +1374,7 @@
         <span class="eyebrow" id="builder-eyebrow">PRACTICE CHARACTER BUILDER · SRD 5.2.1</span>
         <h2 id="builder-title">Create a Hero</h2>
       </div>
-      <button type="button" class="button quiet" id="close-builder" aria-label="Close builder">✕</button>
+      <button type="button" class="button quiet" id="close-builder" aria-label="Close builder"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-close"></use></svg></button>
     </div>
     <div class="builder-levelup-banner" id="builder-levelup-banner" hidden></div>
     <nav class="builder-tabs" id="builder-tabs" role="tablist" aria-label="Character builder sections"></nav>
@@ -1341,7 +1399,7 @@
   <dialog id="help-dialog" aria-labelledby="help-title">
     <div class="dialog-heading">
       <span class="eyebrow">FORESTS AND FAERIES · HOW TO PLAY</span>
-      <button class="button quiet" id="close-help" aria-label="Close">✕</button>
+      <button class="button quiet" id="close-help" aria-label="Close"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-close"></use></svg></button>
     </div>
     <h2 id="help-title">How to play</h2>
     <ol class="manual">

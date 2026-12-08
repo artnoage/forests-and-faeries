@@ -141,7 +141,7 @@ def create_app():
     if ui != 'ff':
         raise RuntimeError("EMBER_UI must be 'ff'.")
 
-    from game import builder, catalogue, sandbox
+    from game import builder, catalogue, sandbox, stories
     from game.arena import FFArena
 
     app = Flask(__name__, static_folder=None)
@@ -218,7 +218,8 @@ def create_app():
     @app.get('/api/encounters')
     def encounters():
         return jsonify(encounters=catalogue.catalogue_view(include_private=private),
-                       heroes=catalogue.practice_heroes())
+                       heroes=catalogue.practice_heroes(),
+                       stories=list(stories.story_ids()))
 
     @app.get('/api/sandbox/catalog')
     def sandbox_catalog_endpoint():
