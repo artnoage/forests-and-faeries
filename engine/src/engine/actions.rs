@@ -1266,6 +1266,14 @@ impl Fight {
         if unit.poisoned() || (self.rule_version >= 37 && unit.aversion_to_fire_turns > 0) {
             dis = true;
         }
+        let ability = match skill {
+            "athletics" => Ability::Str,
+            "acrobatics" => Ability::Dex,
+            _ => Ability::Wis,
+        };
+        if self.r36_hex_disadvantage_on_check(u, ability) {
+            dis = true;
+        }
         if unit.frightened_by.iter().any(|&(f, until, _)| gt < until && !self.units[f].dead() && self.can_see(u, f))
             || unit.source_fear.iter().any(|&(f, _, _)| !self.units[f].dead() && self.can_see(u, f))
         {

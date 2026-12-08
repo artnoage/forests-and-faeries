@@ -2807,6 +2807,26 @@ impl Fight {
         is_magic_missile: bool,
         record_dec: bool,
     ) -> crate::reactions::ShieldOutcome {
+        let outcome = self.decide_shield_reaction(attacker, t, total, ac, nat20, nat1, is_magic_missile, record_dec);
+        if self.rule_version >= 37 && matches!(outcome, crate::reactions::ShieldOutcome::Cast { .. }) {
+            // Casting Shield is casting a spell: it ends Invisibility (SRD 5.2.1 p. 143).
+            self.resolve_trigger(t, HookEv::SpellCast);
+        }
+        outcome
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn decide_shield_reaction(
+        &mut self,
+        attacker: usize,
+        t: usize,
+        total: i32,
+        ac: i32,
+        nat20: bool,
+        nat1: bool,
+        is_magic_missile: bool,
+        record_dec: bool,
+    ) -> crate::reactions::ShieldOutcome {
         use crate::reactions::{DecisionClass, PendingDecision, PendingWindowKind, ReactionOption, ReactionPref, ShieldOutcome};
         let knows = self.units[t].t.caster.as_ref().map_or(false, |c| c.reaction_spells.contains(&SpellId::Shield));
         if !knows {
@@ -2817,6 +2837,7 @@ impl Fight {
             && !self.units[t].incapacitated()
             && !self.has_spell_effect(t, EffKey::AcBonus, SpellId::Shield)
             && (self.rule_version < 17 || !self.spent_slot_this_turn(t))
+            && !self.r37_in_silence(t)
             && self.next_slot(t, 1).is_some();
 
         if self.rule_version >= 37 {
@@ -2952,6 +2973,7 @@ impl Fight {
             && self.units[t].conscious()
             && !self.has_spell_effect(t, EffKey::AcBonus, SpellId::Shield)
             && (self.rule_version < 17 || !self.spent_slot_this_turn(t))
+            && !self.r37_in_silence(t)
             && self.next_slot(t, 1).is_some();
         // not offered on a natural 20 (still hits) or a natural 1 (N20-011)
         if nat20 || nat1 {

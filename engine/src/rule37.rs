@@ -6,6 +6,7 @@ use crate::content::{Ability, Dmg, SpellId};
 use crate::effects::{EffKey, HookEv, HookKind, ObjKind};
 use crate::engine::{Act, Fight, HitState};
 use crate::map::Pos;
+use crate::reactions::{AttackContinuation, DecisionClass, PendingDecision, PendingWindowKind, ReactionOption};
 use crate::spells::Cast;
 
 /// Hunter L3 Hunter's Prey choice (SRD 5.2.1 p. 61).
@@ -23,13 +24,13 @@ pub struct RangerState {
     pub hm_dropped_ready: bool,
     /// `(round, active_turn_unit)` when Colossus Slayer was last used this turn.
     pub colossus_slayer_turn: Option<(i32, usize)>,
-    /// Targets attacked with a weapon on the Ranger's current turn (for Horde Breaker).
+    /// Targets attacked on the creature's current turn (for Horde Breaker).
     pub attacked_turn: Option<(i32, usize)>,
     pub attacked_units: Vec<usize>,
     /// `(round, active_turn_unit)` when Horde Breaker follow-up was used.
     pub horde_breaker_used_turn: Option<(i32, usize)>,
-    /// Active Horde Breaker window: `(round, active_turn_unit, atk_idx, eligible_targets)`.
-    pub horde_breaker_window: Option<(i32, usize, usize, Vec<usize>)>,
+    /// Active Horde Breaker window: `(round, active_turn_unit, atk_idx, original_target)`.
+    pub horde_breaker_window: Option<(i32, usize, usize, usize)>,
 }
 
 /// Resolved post-hit Ensnaring Strike waiting to commit right after the triggering weapon damage.
@@ -40,6 +41,20 @@ pub(crate) struct PendingEnsnaringStrike {
     pub dice: i32,
     pub save_passed: bool,
     pub save_fmt: String,
+}
+
+pub(crate) enum EnsnaringOffer {
+    Declined,
+    Pending,
+    Cast(PendingEnsnaringStrike),
+}
+
+/// How one multi-type hit landed: Hit Points lost to the base damage and to each rider, and the
+/// damage taken before Temporary Hit Points.
+pub(crate) struct TypedHit {
+    pub base_applied: i32,
+    pub rider_applied: Vec<i32>,
+    pub total: i32,
 }
 
 impl Fight {
@@ -167,10 +182,7 @@ impl Fight {
             }
         }
         if self.web_events.is_some() {
-            let msg = format!(
-                "{} shifts Hunter's Mark to {}.",
-                self.units[u].t.name, self.units[target].t.name
-            );
+            let msg = "is now marked by {src}'s Hunter's Mark".to_string();
             self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
                 src: u,
                 tgt: target,
@@ -198,9 +210,7 @@ impl Fight {
     /// Cast Hunter's Mark (SRD 5.2.1 p. 141): Bonus Action, 90 ft, Concentration 1h, +1d6 Force on any attack-roll hit.
     pub(crate) fn r37_cast_hunters_mark(&mut self, u: usize, c: &Cast) {
         let Some(&target) = c.targets.first() else { return };
-        if let Some(old) = self.units[u].concentration {
-            self.dismiss_effect(u, old);
-        }
+        self.r36_replace_concentration(u);
         let obj_id = self.new_obj(
             SpellId::HuntersMark,
             ObjKind::HuntersMark { target },
@@ -214,10 +224,7 @@ impl Fight {
         rs.hm_target = Some(target);
         rs.hm_dropped_ready = false;
         if self.web_events.is_some() {
-            let msg = format!(
-                "{} marks {} with Hunter's Mark.",
-                self.units[u].t.name, self.units[target].t.name
-            );
+            let msg = "is marked by {src}'s Hunter's Mark".to_string();
             self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
                 src: u,
                 tgt: target,
@@ -231,9 +238,7 @@ impl Fight {
     pub(crate) fn r37_cast_spike_growth(&mut self, u: usize, c: &Cast) {
         let Some(center) = c.point else { return };
         let squares = self.squares_in_radius(center, 20, false);
-        if let Some(old) = self.units[u].concentration {
-            self.dismiss_effect(u, old);
-        }
+        self.r36_replace_concentration(u);
         let expires_at = self.gt() + 600;
         let obj_id = self.new_obj(
             SpellId::SpikeGrowth,
@@ -248,10 +253,7 @@ impl Fight {
         self.units[u].concentration = Some(obj_id);
         self.register_effect(u, EffKey::SpikeGrowth, obj_id, Some(600));
         if self.web_events.is_some() {
-            let msg = format!(
-                "{} sprouts Spike Growth at ({}, {}).",
-                self.units[u].t.name, center.0, center.1
-            );
+            let msg = format!("covers the ground around [{}, {}] with Spike Growth", center.0, center.1);
             self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
                 src: u,
                 tgt: u,
@@ -265,9 +267,7 @@ impl Fight {
     pub(crate) fn r37_cast_silence(&mut self, u: usize, c: &Cast) {
         let Some(center) = c.point else { return };
         let squares = self.squares_in_radius(center, 20, false);
-        if let Some(old) = self.units[u].concentration {
-            self.dismiss_effect(u, old);
-        }
+        self.r36_replace_concentration(u);
         let expires_at = self.gt() + 600;
         let obj_id = self.new_obj(
             SpellId::Silence,
@@ -283,10 +283,7 @@ impl Fight {
         self.register_effect(u, EffKey::SilenceZone, obj_id, Some(600));
         self.r37_sync_silence_wards(obj_id);
         if self.web_events.is_some() {
-            let msg = format!(
-                "{} casts Silence at ({}, {}).",
-                self.units[u].t.name, center.0, center.1
-            );
+            let msg = format!("fills the area around [{}, {}] with Silence", center.0, center.1);
             self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
                 src: u,
                 tgt: u,
@@ -416,37 +413,49 @@ impl Fight {
         }
     }
 
-    /// Fired per 5-ft step (`from -> to`) on BOTH voluntary movement and forced movement (pushes).
-    /// Applies 2d4 Piercing from each active Spike Growth zone containing `to`, and updates Silence ward.
+    /// Walk `seg` (which starts on the mover's square) square by square. A creature that drops to
+    /// 0 HP on the way stops there: `seg` is cut at that square and the result is true.
+    pub(crate) fn r37_walk(&mut self, u: usize, seg: &mut Vec<Pos>) -> bool {
+        for i in 1..seg.len() {
+            self.move_to(u, seg[i]);
+            self.r37_on_movement_step(u, seg[i - 1], seg[i]);
+            if !self.units[u].conscious() {
+                seg.truncate(i + 1);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Zone effects for each square of a push or drag; `trail` starts on the square it left.
+    pub(crate) fn r37_forced_steps(&mut self, u: usize, trail: &[Pos]) {
+        for step in trail.windows(2) {
+            self.r37_on_movement_step(u, step[0], step[1]);
+        }
+    }
+
+    /// One 5-ft step, willing or forced. Spike Growth (SRD 5.2.1 p. 164): "When a creature moves
+    /// into or within the area, it takes 2d4 Piercing damage for every 5 feet it travels." The
+    /// ground grows the spikes, so flyers are safe; overlapping castings don't combine (p. 106).
     pub(crate) fn r37_on_movement_step(&mut self, u: usize, from: Pos, to: Pos) {
         if self.rule_version < 37 || from == to || self.units[u].dead() {
             return;
         }
         let gt = self.gt();
-        let sources: Vec<usize> = self
-            .objs
-            .iter()
-            .filter_map(|o| {
-                if o.ended {
-                    return None;
-                }
-                match &o.kind {
-                    ObjKind::SpikeGrowth { squares, expires_at }
-                        if gt <= *expires_at && squares.contains(&to) =>
-                    {
-                        Some(o.source)
-                    }
-                    _ => None,
-                }
+        let cells = self.unit_cells_at(u, to);
+        let spikes = if self.units[u].t.fly {
+            None
+        } else {
+            self.objs.iter().filter(|o| !o.ended).find_map(|o| match &o.kind {
+                ObjKind::SpikeGrowth { squares, expires_at }
+                    if gt <= *expires_at && cells.into_iter().any(|c| squares.contains(&c)) => Some(o.source),
+                _ => None,
             })
-            .collect();
-        for src in sources {
-            if self.units[u].dead() {
-                break;
-            }
+        };
+        if let Some(src) = spikes {
             let rolls = self.roll_dice(src, "spells.spike_growth", 2, 4);
             let raw: i32 = rolls.iter().sum();
-            let applied = self.take_damage(u, raw, Dmg::Piercing, false, None, Some(src));
+            let event_at = self.web_events.as_ref().map(Vec::len);
             if self.web_events.is_some() {
                 let dmg_fmt = crate::web_events::fmt_dice_roll(4, &rolls, 0, false, raw);
                 self.emit_web(crate::web_events::WebEv::AttackOutcome {
@@ -464,7 +473,7 @@ impl Fight {
                     save_info: None,
                     dt: Some(Dmg::Piercing),
                     raw_damage: raw,
-                    applied_damage: applied.unwrap_or(0),
+                    applied_damage: 0,
                     resisted: self.damage_resisted(u, Dmg::Piercing),
                     immune: self.damage_immune(u, Dmg::Piercing),
                     vulnerable: self.damage_vulnerable(u, Dmg::Piercing),
@@ -473,6 +482,8 @@ impl Fight {
                     dmg_roll_fmt: Some(dmg_fmt),
                 });
             }
+            let applied = self.damage_event(src, u, raw, Dmg::Piercing, false, &mut HitState::default());
+            self.set_web_applied(event_at, applied);
         }
         if !self.units[u].dead() {
             self.r37_ensure_silence_ward(u);
@@ -500,177 +511,147 @@ impl Fight {
             .is_none_or(|rs| rs.colossus_slayer_turn != Some(tk))
     }
 
-    /// Unified attack-hit damage helper for Rule 37 (handles Hex + Hunter's Mark + Colossus Slayer
-    /// in exact Natural20 `attack_util.py` draw order: Hex -> Hunter's Mark -> Colossus Slayer,
-    /// combining all damage segments into a single `apply_adjusted_damage` call).
-    pub(crate) fn r37_take_attack_damage_with_riders(
-        &mut self,
-        attacker: usize,
-        target: usize,
-        dmg: i32,
-        dt: Dmg,
-        critical: bool,
-        is_weapon: bool,
-        hit_state: Option<&mut HitState>,
-    ) -> Option<i32> {
-        let has_hex = self.rule_version >= 37 && self.r36_hex_active_on(attacker, target);
-        let has_hm = self.rule_version >= 37 && self.r37_hm_active_on(attacker, target);
-        let has_cs = self.r37_colossus_slayer_ready(attacker, target, is_weapon);
-
-        if !has_hex && !has_hm && !has_cs {
-            return self.take_damage(target, dmg, dt, critical, hit_state, Some(attacker));
+    /// Roll the extra dice of an attack-roll hit, in Natural20's draw order: Hex (p. 140),
+    /// Hunter's Mark (p. 141), Colossus Slayer (p. 61, the weapon's damage type).
+    pub(crate) fn r37_roll_hit_riders(&mut self, attacker: usize, target: usize, dt: Dmg, critical: bool, is_weapon: bool)
+        -> Vec<(i32, Dmg, Option<String>)> {
+        let mut riders = Vec::new();
+        if self.rule_version < 37 || attacker == target {
+            return riders;
         }
-
-        let n_dice = if critical { 2 } else { 1 };
-        let hex_raw = if has_hex {
-            let rolls = self.roll_dice(attacker, "spells.hex", n_dice, 6);
-            Some(rolls.iter().sum::<i32>())
-        } else {
-            None
+        let dice = if critical { 2 } else { 1 };
+        let mut roll = |f: &mut Fight, name: &str, tag: &str, sides: i32, dt: Dmg| {
+            let faces = f.roll_dice(attacker, tag, dice, sides);
+            let value: i32 = faces.iter().sum();
+            let detail = f.web_events.is_some()
+                .then(|| format!("{name}: {}", crate::web_events::fmt_dice_roll(sides, &faces, 0, false, value)));
+            riders.push((value, dt, detail));
         };
-        let hm_raw = if has_hm {
-            let rolls = self.roll_dice(attacker, "spells.hunters_mark", n_dice, 6);
-            Some(rolls.iter().sum::<i32>())
-        } else {
-            None
-        };
-        let cs_raw = if has_cs {
-            let tk = self.r37_turn_key(attacker);
-            self.r37_ranger_state_mut(attacker).colossus_slayer_turn = Some(tk);
-            let rolls = self.roll_dice(attacker, "colossus_slayer", n_dice, 8);
-            Some(rolls.iter().sum::<i32>())
-        } else {
-            None
-        };
-
-        if self.rule_version >= 37 && self.try_lightning_absorption(target, dmg, dt) {
-            let mut extra_total = 0;
-            let mut any_non_immune = false;
-            if let Some(h) = hex_raw {
-                if let Some(a) = self.adjusted_damage(target, h, Dmg::Necrotic) {
-                    extra_total += a;
-                    any_non_immune = true;
-                }
-            }
-            if let Some(m) = hm_raw {
-                if let Some(a) = self.adjusted_damage(target, m, Dmg::Force) {
-                    extra_total += a;
-                    any_non_immune = true;
-                }
-            }
-            if let Some(c) = cs_raw {
-                if let Some(a) = self.adjusted_damage(target, c, dt) {
-                    extra_total += a;
-                    any_non_immune = true;
-                }
-            }
-            if !any_non_immune {
-                return Some(0);
-            }
-            return self.apply_adjusted_damage(target, extra_total, dt, critical, hit_state, Some(attacker));
+        if self.r36_hex_active_on(attacker, target) {
+            roll(self, "Hex", "spells.hex", 6, Dmg::Necrotic);
         }
-
-        let was_up = self.units[target].hp > 0;
-        // Combine segments per damage type (matching Natural20 damage_event combined riders:
-        // Colossus Slayer shares `dt` with primary weapon damage, so Resistance/Immunity applies once).
-        let primary_plus_cs = dmg + cs_raw.unwrap_or(0);
-        let adj_primary = self.adjusted_damage(target, primary_plus_cs, dt);
-        let adj_hex = hex_raw.and_then(|h| self.adjusted_damage(target, h, Dmg::Necrotic));
-        let adj_hm = hm_raw.and_then(|m| self.adjusted_damage(target, m, Dmg::Force));
-        if adj_primary.is_none() && adj_hex.is_none() && adj_hm.is_none() {
-            return None;
+        if self.r37_hm_active_on(attacker, target) {
+            roll(self, "Hunter's Mark", "spells.hunters_mark", 6, Dmg::Force);
         }
-        let combined = adj_primary.unwrap_or(0) + adj_hex.unwrap_or(0) + adj_hm.unwrap_or(0);
-        let res = self.apply_adjusted_damage(target, combined, dt, critical, hit_state, Some(attacker));
-        if self.rule_version >= 37 && was_up && self.units[target].hp <= 0 && self.pending_decision.is_none() {
-            self.dispatch_ready_triggers_ex("goes_down", target, None, Some(attacker));
+        if self.r37_colossus_slayer_ready(attacker, target, is_weapon) {
+            let turn = self.r37_turn_key(attacker);
+            self.r37_ranger_state_mut(attacker).colossus_slayer_turn = Some(turn);
+            roll(self, "Colossus Slayer", "colossus_slayer", 8, dt);
         }
-        res
+        riders
     }
 
-    /// Record a weapon attack on the Ranger's turn and open a Horde Breaker window if eligible
+    /// Apply one hit made of several damage types as a single instance of damage: Resistance and
+    /// Vulnerability once per type, then one change of Hit Points.
+    pub(crate) fn r37_apply_typed_hit(&mut self, src: usize, tgt: usize, amount: i32, dt: Dmg,
+                                      riders: &[(i32, Dmg, Option<String>)], crit: bool, hs: &mut HitState) -> TypedHit {
+        let was_up = self.units[tgt].hp > 0;
+        let absorbed = self.rule_version >= 37 && self.try_lightning_absorption(tgt, amount, dt);
+        let base = if absorbed { 0 } else { self.adjusted_damage(tgt, amount, dt).unwrap_or(0) };
+        let mut raw = vec![(dt, if absorbed { 0 } else { amount.max(0) })];
+        let mut total = base;
+        let temp_hp = self.units[tgt].temp_hp;
+        let mut temp = (temp_hp - base).max(0);
+        let mut fortitude_type = dt;
+        let mut rider_applied = Vec::with_capacity(riders.len());
+        for &(value, dt, _) in riders {
+            let before = raw.iter().find(|(d, _)| *d == dt).map_or(0, |(_, n)| *n);
+            let after = before + value.max(0);
+            let delta = self.adjusted_damage(tgt, after, dt).unwrap_or(0) - self.adjusted_damage(tgt, before, dt).unwrap_or(0);
+            if let Some((_, n)) = raw.iter_mut().find(|(d, _)| *d == dt) { *n = after; } else { raw.push((dt, after)); }
+            rider_applied.push((delta - temp).max(0));
+            temp = (temp - delta).max(0);
+            total += delta;
+            if delta > 0 && self.units[tgt].t.undead_fortitude.is_some_and(|(_, bypass)| bypass & dt.bit() != 0) {
+                fortitude_type = dt;
+            }
+        }
+        if amount != 0 && src != tgt {
+            self.resolve_trigger(src, HookEv::DealtDamage);
+        }
+        if total > 0 {
+            self.apply_adjusted_damage(tgt, total, fortitude_type, crit, Some(hs), Some(src));
+            if self.rule_version >= 37 && was_up && self.units[tgt].hp <= 0 && self.pending_decision.is_none() {
+                self.dispatch_ready_triggers_ex("goes_down", tgt, None, Some(src));
+            }
+        }
+        TypedHit { base_applied: (base - temp_hp).max(0), rider_applied, total }
+    }
+
+    /// Passive Perception of `a` against a hidden `b`: Advantage and Disadvantage on the check are
+    /// worth 5 (SRD 5.2.1 p. 186). Hunter's Mark gives Advantage on finding the quarry (p. 141),
+    /// Hex can give Disadvantage on Wisdom checks (p. 140).
+    #[inline]
+    pub(crate) fn passive_perception_against(&self, a: usize, b: usize) -> i32 {
+        let base = self.units[a].t.passive_perception;
+        if self.rule_version < 37 {
+            return base;
+        }
+        base + 5 * (self.r37_hm_active_on(a, b) as i32 - self.r36_hex_disadvantage_on_check(a, Ability::Wis) as i32)
+    }
+
+    /// Remember who `src` attacked on its own turn (weapon, Unarmed Strike or spell attack).
+    pub(crate) fn r37_note_attacked(&mut self, src: usize, target: usize) {
+        if self.rule_version < 37 || (self.started && !self.order.is_empty() && self.current() != src) {
+            return;
+        }
+        let tk = self.r37_turn_key(src);
+        let rs = self.r37_ranger_state_mut(src);
+        if rs.attacked_turn != Some(tk) {
+            rs.attacked_turn = Some(tk);
+            rs.attacked_units.clear();
+        }
+        if !rs.attacked_units.contains(&target) {
+            rs.attacked_units.push(target);
+        }
+    }
+
+    /// Record an attack on the Ranger's turn and open a Horde Breaker window if eligible
     /// (hit OR miss, once per turn on Ranger's own turn, SRD 5.2.1 p. 61).
-    pub(crate) fn r37_record_horde_breaker_attack(
-        &mut self,
-        src: usize,
-        target: usize,
-        atk_idx: usize,
-        is_reaction: bool,
-        is_horde_breaker: bool,
-    ) {
-        if self.rule_version < 37 || is_reaction {
+    pub(crate) fn r37_record_horde_breaker_attack(&mut self, src: usize, target: usize, atk: usize, is_reaction: bool, is_horde_breaker: bool) {
+        if self.rule_version < 37 || is_reaction || (self.started && !self.order.is_empty() && self.current() != src) {
             return;
         }
-        let Some(def) = self.units[src].t.attacks.get(atk_idx) else {
-            return;
-        };
-        if def.name == "unarmed_attack" {
-            return;
-        }
-        let max_range = def.range_max.max(def.range).max(5);
-        let cur = if self.started && !self.order.is_empty() {
-            self.current()
-        } else {
-            src
-        };
-        if cur != src {
-            return;
-        }
-        let tk = (self.round, cur);
-        {
+        self.r37_note_attacked(src, target);
+        let tk = self.r37_turn_key(src);
+        if is_horde_breaker {
             let rs = self.r37_ranger_state_mut(src);
-            if rs.attacked_turn != Some(tk) {
-                rs.attacked_turn = Some(tk);
-                rs.attacked_units.clear();
-            }
-            if !rs.attacked_units.contains(&target) {
-                rs.attacked_units.push(target);
-            }
-            if is_horde_breaker {
-                rs.horde_breaker_used_turn = Some(tk);
-                rs.horde_breaker_window = None;
-                return;
-            }
+            rs.horde_breaker_used_turn = Some(tk);
+            rs.horde_breaker_window = None;
+            return;
         }
-        if self.units[src].t.ranger_level < 3
-            || self.units[src].t.hunters_prey != Some(HuntersPrey::HordeBreaker)
+        let unit = &self.units[src];
+        if unit.t.ranger_level < 3
+            || unit.t.hunters_prey != Some(HuntersPrey::HordeBreaker)
+            || unit.t.attacks.get(atk).is_none_or(|def| def.name == "unarmed_attack")
+            || unit.ranger_state.as_ref().is_some_and(|rs| rs.horde_breaker_used_turn == Some(tk))
+            || unit.incapacitated()
         {
             return;
         }
-        if self.units[src]
-            .ranger_state
-            .as_ref()
-            .is_some_and(|rs| rs.horde_breaker_used_turn == Some(tk))
-        {
-            return;
+        if !self.r37_horde_breaker_targets(src, atk, target).is_empty() {
+            self.r37_ranger_state_mut(src).horde_breaker_window = Some((tk.0, tk.1, atk, target));
         }
-        if self.units[src].incapacitated() {
-            return;
+    }
+
+    /// Who Horde Breaker can attack right now: "a different creature that is within 5 feet of the
+    /// original target, that is within the weapon's range, and that you haven't attacked this turn"
+    /// (p. 61). Creatures move between the two attacks, so this is checked at every use.
+    fn r37_horde_breaker_targets(&self, src: usize, atk: usize, original: usize) -> Vec<usize> {
+        let unit = &self.units[src];
+        let Some(def) = unit.t.attacks.get(atk) else { return Vec::new() };
+        if !self.attack_available(src, atk) {
+            return Vec::new();
         }
-        let attacked: Vec<usize> = self.units[src]
-            .ranger_state
-            .as_ref()
-            .map(|rs| rs.attacked_units.clone())
-            .unwrap_or_default();
-        let mut cands = Vec::new();
-        for foe in 0..self.units.len() {
-            if foe == target || self.units[foe].team == self.units[src].team {
-                continue;
-            }
-            if self.units[foe].dead() || self.units[foe].hp <= 0 {
-                continue;
-            }
-            if attacked.contains(&foe) {
-                continue;
-            }
-            if self.feet(target, foe) > 5 || self.feet(src, foe) > max_range || !self.can_see(src, foe) {
-                continue;
-            }
-            cands.push(foe);
-        }
-        if !cands.is_empty() {
-            self.r37_ranger_state_mut(src).horde_breaker_window = Some((tk.0, tk.1, atk_idx, cands));
-        }
+        let range = def.range_max.max(def.range).max(5);
+        let attacked = unit.ranger_state.as_ref().map(|rs| rs.attacked_units.as_slice()).unwrap_or_default();
+        (0..self.units.len())
+            .filter(|&foe| {
+                let f = &self.units[foe];
+                foe != original && f.team != unit.team && !f.dead() && f.hp > 0 && !attacked.contains(&foe)
+                    && self.feet(original, foe) <= 5 && self.feet(src, foe) <= range && self.can_see(src, foe)
+            })
+            .collect()
     }
 
     /// Push all legal `Act::HordeBreakerAttack { atk, target }` candidates for `u`.
@@ -679,84 +660,97 @@ impl Fight {
             return;
         }
         let tk = self.r37_turn_key(u);
-        let Some(rs) = self.units[u].ranger_state.as_ref() else {
-            return;
-        };
-        if rs.horde_breaker_used_turn == Some(tk) {
-            return;
-        }
-        let Some((wr, wu, atk_idx, ref targets)) = rs.horde_breaker_window else {
-            return;
-        };
-        if (wr, wu) != tk {
-            return;
-        }
-        for &t in targets {
-            if !self.units[t].dead() && self.units[t].hp > 0 {
-                out.push(Act::HordeBreakerAttack { atk: atk_idx, target: t });
+        let Some(rs) = self.units[u].ranger_state.as_ref() else { return };
+        match rs.horde_breaker_window {
+            Some((round, turn, atk, original)) if (round, turn) == tk && rs.horde_breaker_used_turn != Some(tk) => {
+                out.extend(self.r37_horde_breaker_targets(u, atk, original).into_iter()
+                    .map(|target| Act::HordeBreakerAttack { atk, target }));
             }
+            _ => {}
         }
     }
 
-    /// Offer post-hit Bonus Action Ensnaring Strike (SRD 5.2.1 p. 128, `WeaponHitSpellOffer`).
-    /// Called inside `do_attack` right after damage dice roll, BEFORE damage commits.
-    pub(crate) fn r37_offer_ensnaring_strike(
-        &mut self,
-        src: usize,
-        tgt: usize,
-        is_weapon: bool,
-    ) -> Option<PendingEnsnaringStrike> {
-        if self.rule_version < 37 || !is_weapon || src == tgt {
-            return None;
+    /// Offer Ensnaring Strike (SRD 5.2.1 p. 128): a Bonus Action "which you take immediately after
+    /// hitting a creature with a weapon", so only on the caster's own turn (p. 10).
+    /// Called inside `do_attack` right after the damage roll, before the damage is applied.
+    pub(crate) fn r37_offer_ensnaring_strike(&mut self, hit: AttackContinuation, is_weapon: bool) -> EnsnaringOffer {
+        let (src, tgt) = (hit.attacker, hit.final_target);
+        if self.rule_version < 37 || !is_weapon || src == tgt || self.units[tgt].dead()
+            || (self.started && !self.order.is_empty() && self.current() != src)
+            || !self.decision_budget_valid(src, DecisionClass::PostHitBonusAction)
+            || self.is_raging(src) || self.r37_in_silence(src) || self.spent_slot_this_turn(src)
+        {
+            return EnsnaringOffer::Declined;
         }
-        if self.units[src].bonus <= 0 || !self.units[src].conscious() || self.units[src].incapacitated() {
-            return None;
+        let unit = &self.units[src];
+        if !unit.t.caster.as_ref().is_some_and(|c| c.reaction_spells.contains(&SpellId::EnsnaringStrike)) {
+            return EnsnaringOffer::Declined;
         }
-        if self.is_raging(src) || self.r37_in_silence(src) || self.spent_slot_this_turn(src) {
-            return None;
+        let levels: Vec<usize> = (1..unit.slots.len()).filter(|&l| unit.slots[l] > 0).collect();
+        if levels.is_empty() {
+            return EnsnaringOffer::Declined;
         }
-        let has_es = self.units[src]
-            .t
-            .caster
-            .as_ref()
-            .is_some_and(|c| c.reaction_spells.contains(&SpellId::EnsnaringStrike));
-        if !has_es {
-            return None;
-        }
-        let mut valid = Vec::new();
-        for lvl in 1..self.units[src].slots.len() {
-            if self.units[src].slots[lvl] > 0 {
-                valid.push(Act::EnsnaringStrike {
-                    slot_level: lvl as i32,
-                    target: tgt,
-                });
+        let key = "ensnaring_strike";
+        let slot_level = if let Some(reply) = self.take_replayed_reply(src, key) {
+            match reply.strip_prefix("ensnaring_l").and_then(|l| l.parse().ok()).filter(|l| levels.contains(l)) {
+                Some(level) => level,
+                None => return EnsnaringOffer::Declined,
             }
-        }
-        if valid.is_empty() {
-            return None;
-        }
-        let chosen = self.select_reaction(src, valid)?;
-        let Act::EnsnaringStrike { slot_level, .. } = chosen else {
-            return None;
+        } else if self.is_interactive_reactor(src) {
+            let advantage = if self.units[tgt].t.size_rank >= 3 { " It is Large or larger, so it saves with Advantage." } else { "" };
+            let mut options: Vec<ReactionOption> = levels.iter().map(|&l| ReactionOption {
+                id: format!("ensnaring_l{l}"),
+                label: format!("Ensnaring Strike (Level {l})"),
+                detail: format!("Bonus Action + level {l} spell slot: Strength save or Restrained, {l}d6 Piercing each turn"),
+                blocks_attack: None,
+                kind: key.into(),
+            }).collect();
+            let mut decline = ReactionOption::decline("Decline");
+            decline.detail = "Keep your Bonus Action and spell slot".into();
+            options.push(decline);
+            let ends = self.units[src].concentration.map(|c| format!(" It ends your Concentration on {}.", self.objs[c as usize].spell.name()))
+                .unwrap_or_default();
+            let prompt = format!("Your attack hit {}. Spend your Bonus Action to cast Ensnaring Strike?{advantage}{ends}",
+                self.units[tgt].prompt_name());
+            self.open_pending_decision(PendingDecision {
+                window_id: 0,
+                window_key: key.into(),
+                class: DecisionClass::PostHitBonusAction,
+                actor: src,
+                active_turn_idx: hit.original_turn_idx,
+                title: "Ensnaring Strike on hit".into(),
+                prompt,
+                trigger_unit: Some(tgt),
+                options,
+                decline_label: "Decline".into(),
+                can_decline: true,
+                kind: PendingWindowKind::PostHitSmiteOffer { continuation: hit },
+            });
+            return EnsnaringOffer::Pending;
+        } else {
+            let offers = levels.iter().map(|&l| Act::EnsnaringStrike { slot_level: l as i32, target: tgt }).collect();
+            match self.select_reaction(src, offers) {
+                Some(Act::EnsnaringStrike { slot_level, .. }) => slot_level as usize,
+                _ => return EnsnaringOffer::Declined,
+            }
         };
 
-        // Resolve: spend Bonus Action + slot, break stealth, roll target STR save (Adv if Large+).
-        self.units[src].bonus = (self.units[src].bonus - 1).max(0);
-        self.units[src].slots[slot_level as usize] -= 1;
-        self.units[src].last_slot_turn = Some((self.round, self.turn_idx));
-        self.units[src].break_stealth();
+        let unit = &mut self.units[src];
+        unit.bonus = (unit.bonus - 1).max(0);
+        unit.slots[slot_level] -= 1;
+        unit.last_slot_turn = Some((self.round, self.turn_idx));
+        unit.break_stealth();
+        self.resolve_trigger(src, HookEv::SpellCast);
 
         let dc = self.spell_dc_for(src, SpellId::EnsnaringStrike);
         let large_adv = self.units[tgt].t.size_rank >= 3;
         let (save_total, save_fmt) =
             self.save_with_dc(tgt, Ability::Str, dc, large_adv, 0, true, false, false);
-        let save_passed = save_total >= dc;
-        let dice = 1 + (slot_level - 1).max(0);
-        Some(PendingEnsnaringStrike {
-            slot_level,
+        EnsnaringOffer::Cast(PendingEnsnaringStrike {
+            slot_level: slot_level as i32,
             dc,
-            dice,
-            save_passed,
+            dice: slot_level as i32,
+            save_passed: save_total >= dc,
             save_fmt,
         })
     }
@@ -768,12 +762,14 @@ impl Fight {
         tgt: usize,
         pending: &PendingEnsnaringStrike,
     ) {
+        // Ended here, not at the offer: a Hunter's Mark still adds its die to the hit that came first.
+        self.r36_replace_concentration(src);
+        if self.units[tgt].dead() || !self.units[src].conscious() {
+            return;
+        }
         if pending.save_passed {
             if self.web_events.is_some() {
-                let msg = format!(
-                    "{} resists {}'s Ensnaring Strike (STR save {} vs DC {}).",
-                    self.units[tgt].t.name, self.units[src].t.name, pending.save_fmt, pending.dc
-                );
+                let msg = format!("resists {{src}}'s Ensnaring Strike (STR save {} vs DC {})", pending.save_fmt, pending.dc);
                 self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
                     src,
                     tgt,
@@ -783,10 +779,12 @@ impl Fight {
             return;
         }
         if self.units[tgt].t.immune_restrained {
+            self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
+                src,
+                tgt,
+                message: "can't be Restrained: {src}'s Ensnaring Strike has no effect".into(),
+            });
             return;
-        }
-        if let Some(old) = self.units[src].concentration {
-            self.dismiss_effect(src, old);
         }
         let obj_id = self.new_obj(
             SpellId::EnsnaringStrike,
@@ -806,12 +804,8 @@ impl Fight {
         self.register_hook(tgt, HookEv::StartOfTurn, HookKind::EnsnaringStrikeStart, obj_id, Some(60));
         if self.web_events.is_some() {
             let msg = format!(
-                "{} is Restrained by {}'s Ensnaring Strike (L{}, STR save {} vs DC {}).",
-                self.units[tgt].t.name,
-                self.units[src].t.name,
-                pending.slot_level,
-                pending.save_fmt,
-                pending.dc
+                "is Restrained by {{src}}'s Ensnaring Strike (level {}, STR save {} vs DC {})",
+                pending.slot_level, pending.save_fmt, pending.dc
             );
             self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
                 src,
@@ -841,7 +835,7 @@ impl Fight {
         }
         let rolls = self.roll_dice(src, "spells.ensnaring_strike", dice, 6);
         let raw: i32 = rolls.iter().sum();
-        let applied = self.take_damage(u, raw, Dmg::Piercing, false, None, Some(src));
+        let event_at = self.web_events.as_ref().map(Vec::len);
         if self.web_events.is_some() {
             let dmg_fmt = crate::web_events::fmt_dice_roll(6, &rolls, 0, false, raw);
             self.emit_web(crate::web_events::WebEv::AttackOutcome {
@@ -859,7 +853,7 @@ impl Fight {
                 save_info: None,
                 dt: Some(Dmg::Piercing),
                 raw_damage: raw,
-                applied_damage: applied.unwrap_or(0),
+                applied_damage: 0,
                 resisted: self.damage_resisted(u, Dmg::Piercing),
                 immune: self.damage_immune(u, Dmg::Piercing),
                 vulnerable: self.damage_vulnerable(u, Dmg::Piercing),
@@ -868,6 +862,8 @@ impl Fight {
                 dmg_roll_fmt: Some(dmg_fmt),
             });
         }
+        let applied = self.damage_event(src, u, raw, Dmg::Piercing, false, &mut HitState::default());
+        self.set_web_applied(event_at, applied);
     }
 
     /// Hunter's Lore (SRD 5.2.1 p. 61): true while `target` is marked by L3+ Hunter `hunter`'s Hunter's Mark.
@@ -948,8 +944,7 @@ mod tests {
         assert_eq!(f.r37_hm_digest(0), Some(("skeleton-1".to_string(), false)));
 
         // Drop skeleton-1 to 0 HP on the same turn: Hunter's Mark becomes immediately transferable if BA available.
-        let mut hs = HitState::default();
-        f.r37_take_attack_damage_with_riders(0, 1, 50, Dmg::Piercing, false, true, Some(&mut hs));
+        f.take_damage(1, 50, Dmg::Piercing, false, None, Some(0));
         assert_eq!(f.units[1].hp, 0);
         assert_eq!(f.r37_hm_digest(0), Some(("skeleton-1".to_string(), true)));
 
@@ -973,8 +968,8 @@ mod tests {
         // Weapon hit against injured target: ready once per turn.
         assert!(f.r37_colossus_slayer_ready(0, 1, true));
         let hp_before = f.units[1].hp;
-        let mut hs = HitState::default();
-        f.r37_take_attack_damage_with_riders(0, 1, 1, Dmg::Piercing, false, true, Some(&mut hs));
+        let riders = f.r37_roll_hit_riders(0, 1, Dmg::Piercing, false, true);
+        f.r37_apply_typed_hit(0, 1, 1, Dmg::Piercing, &riders, false, &mut HitState::default());
         assert!(f.units[1].hp <= hp_before - 2, "Colossus Slayer should add 1d8 (>= 1) damage");
         assert!(!f.r37_colossus_slayer_ready(0, 1, true), "once per turn");
     }

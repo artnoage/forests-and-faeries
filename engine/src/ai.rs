@@ -1035,12 +1035,13 @@ impl Fight {
             if self.sees_hider_clearly(o, u) {
                 return 0.0;
             }
-            need = need.max(self.units[o].t.passive_perception + 1);
+            need = need.max(self.passive_perception_against(o, u) + 1);
         }
         need = need.max(15);
         let gt = self.gt();
         let feared = unit.frightened_by.iter().any(|&(f, until, _)| gt < until && !self.units[f].dead() && self.can_see(u, f));
-        let mode = crate::trace::RollMode::from_flags(false, unit.poisoned() || feared);
+        let hexed = self.r36_hex_disadvantage_on_check(u, crate::content::Ability::Dex);
+        let mode = crate::trace::RollMode::from_flags(false, unit.poisoned() || feared || hexed);
         let modifier = unit.t.nimble_escape.or(unit.t.shadow_stealth).unwrap_or(0);
         let chance = prob_at_least(20, plus_string_modifier(modifier), need, mode);
         if chance <= 0.0 {

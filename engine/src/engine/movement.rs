@@ -142,14 +142,14 @@ impl Fight {
     pub(super) fn commit_move_r21_grappling(
         &mut self,
         src: usize,
-        seg: Vec<Pos>,
+        mut seg: Vec<Pos>,
         cost: i32,
         dest: Pos,
         champion_move: bool,
         ts_move: bool,
     ) {
         let grappler_stay = self.unit_cells_at(src, dest);
-        let mut drag_r21: Vec<(usize, Pos)> = Vec::with_capacity(self.units[src].grappling.len());
+        let mut drag_r21: Vec<(usize, Vec<Pos>)> = Vec::with_capacity(self.units[src].grappling.len());
         for (i, &t) in self.units[src].grappling.iter().enumerate() {
             let start_pos = self.units[t].pos;
             let lag = i + 1;
@@ -163,12 +163,12 @@ impl Fight {
             {
                 trail_t.pop();
             }
-            drag_r21.push((t, *trail_t.last().unwrap()));
+            drag_r21.push((t, trail_t));
         }
-        if self.units.iter().any(Unit::hidden) {
-            for &step in seg.iter().skip(1) { self.move_to(src, step); }
-        } else {
-            self.move_to(src, dest);
+        let fell = self.r37_walk(src, &mut seg);
+        if fell {
+            // The grappler dropped on the way: its grapples end and nobody is dragged.
+            drag_r21.clear();
         }
         if champion_move {
             self.units[src].champion_movement -= cost * 5;
@@ -189,8 +189,15 @@ impl Fight {
                 trail.push(p);
             }
         }
-        for (t, target_dest) in drag_r21 {
-            self.move_to(t, target_dest);
+        if fell {
+            self.units[src].movement = 0;
+        }
+        for (t, trail) in drag_r21 {
+            let from = self.units[t].pos;
+            self.move_to(t, *trail.last().unwrap());
+            if self.units[t].pos != from {
+                self.r37_forced_steps(t, &trail);
+            }
         }
         self.emit_web(crate::web_events::WebEv::MoveExecuted { u: src, path: seg });
     }
@@ -224,16 +231,9 @@ impl Fight {
             self.commit_move_r21_grappling(src, seg, cost, dest, champion_move, ts_move);
             return;
         }
+        let mut fell = false;
         if self.rule_version >= 37 {
-            let mut prev = self.units[src].pos;
-            for &step in seg.iter().skip(1) {
-                self.move_to(src, step);
-                self.r37_on_movement_step(src, prev, step);
-                prev = step;
-                if self.units[src].dead() {
-                    break;
-                }
-            }
+            fell = self.r37_walk(src, &mut seg);
         } else if self.rule_version >= 17 && self.units.iter().any(Unit::hidden) {
             for &step in seg.iter().skip(1) { self.move_to(src, step); }
         } else {
@@ -251,6 +251,9 @@ impl Fight {
         }
         if self.rule_version >= 37 && cost > 0 {
             self.units[src].movement_used_ft += cost * 5;
+        }
+        if fell {
+            self.units[src].movement = 0;
         }
         // the path starts on the mover's square
         let trail = &mut self.units[src].trail;
@@ -270,12 +273,7 @@ impl Fight {
                 let lag = drag_idx + 1;
                 drag_idx += 1;
                 if seg.len() > lag {
-                    let prev_t = self.units[t].pos;
-                    let target_dest = seg[seg.len() - 1 - lag];
-                    self.move_to(t, target_dest);
-                    if self.rule_version >= 37 && prev_t != target_dest {
-                        self.r37_on_movement_step(t, prev_t, target_dest);
-                    }
+                    self.move_to(t, seg[seg.len() - 1 - lag]);
                 }
             }
         }
@@ -618,7 +616,12 @@ impl Fight {
         }
         let rem = self.check_opportunity_attacks(mover, path.to_vec());
         if rem.len() >= 2 && self.units[mover].conscious() {
-            self.move_to(mover, *rem.last().unwrap());
+            if self.rule_version >= 37 {
+                let mut walked = rem;
+                self.r37_walk(mover, &mut walked);
+            } else {
+                self.move_to(mover, *rem.last().unwrap());
+            }
         }
     }
 

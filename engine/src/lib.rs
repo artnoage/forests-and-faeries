@@ -36,6 +36,8 @@ pub mod rule34;
 pub mod rule35;
 pub mod rule36;
 pub mod rule37;
+#[cfg(test)]
+mod rule37_srd_tests;
 pub mod steed;
 pub mod steps;
 pub mod present;

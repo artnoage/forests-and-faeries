@@ -335,7 +335,7 @@ impl SpellId {
         use SpellId::*;
         !matches!(
             self,
-            HypnoticPattern | IceKnife | BurningHands | MagicMissile | Thunderwave
+            HypnoticPattern | IceKnife
         )
     }
 
@@ -799,6 +799,7 @@ impl Fight {
         };
         let t = self.redirect_window(caster, t, face, total, false, origin).unwrap_or(t);
         self.last_attack_target = Some(t);
+        self.r37_note_attacked(caster, t);
         let ac = self.attack_ac(origin, t);
         self.resolve_trigger(caster, HookEv::AttackResolved);
         let items = self.resolve_trigger(t, HookEv::AfterAttackRollTarget);
@@ -2637,6 +2638,10 @@ impl Fight {
             self.do_rule29_spell(u, c);
             return;
         }
+        if self.rule_version >= 37 && matches!(c.spell, EldritchBlast | Hex | FalseLife | HuntersMark | SpikeGrowth | Silence) {
+            self.consume_spell(u, c);
+            self.resolve_trigger(u, HookEv::SpellCast);
+        }
         if self.rule_version >= 37 && matches!(c.spell, EldritchBlast | Hex | FalseLife) {
             match c.spell {
                 EldritchBlast => self.r36_cast_eldritch_blast(u, c),
@@ -2644,7 +2649,6 @@ impl Fight {
                 FalseLife => self.r36_cast_false_life(u, c),
                 _ => unreachable!(),
             }
-            self.consume_spell(u, c);
             return;
         }
         if self.rule_version >= 37 && matches!(c.spell, HuntersMark | SpikeGrowth | Silence) {
@@ -2654,7 +2658,6 @@ impl Fight {
                 Silence => self.r37_cast_silence(u, c),
                 _ => unreachable!(),
             }
-            self.consume_spell(u, c);
             return;
         }
         if c.spell == ScorchingRay {
@@ -3116,7 +3119,7 @@ impl Fight {
 
     /// Joseph 8296f66a `ScorchingRaySpell.apply` (`natural20/spell/wizard_spells.py:389-472`):
     /// nearest visible, living, opposing enemy within 120 ft without total cover; ties by unit id.
-    fn scorching_ray_retarget(&self, caster: usize, old_target: usize) -> Option<usize> {
+    pub(crate) fn scorching_ray_retarget(&self, caster: usize, old_target: usize) -> Option<usize> {
         let mut cands: Vec<usize> = (0..self.units.len())
             .filter(|&o| {
                 o != caster
@@ -3968,19 +3971,27 @@ impl Fight {
                 dmg_roll_fmt,
             });
         }
-        let app = if save.is_none()
-            && hit
-            && !halved
-            && spell_style != "magic_missile"
-            && ((self.rule_version >= 37 && self.r36_hex_active_on(src, t))
-                || (self.rule_version >= 37 && self.r37_hm_active_on(src, t)))
-        {
-            if amount != 0 && src != t {
-                self.resolve_trigger(src, HookEv::DealtDamage);
-            }
-            self.r37_take_attack_damage_with_riders(src, t, amount, dt, crit, false, Some(hs))
+        let riders = if save.is_none() && hit && !halved && spell_style != "magic_missile" {
+            self.r37_roll_hit_riders(src, t, dt, crit, false)
         } else {
+            Vec::new()
+        };
+        let app = if riders.is_empty() {
             self.damage_event(src, t, amount, dt, crit, hs)
+        } else {
+            let mods: Vec<_> = riders.iter()
+                .map(|r| (self.damage_resisted(t, r.1), self.damage_immune(t, r.1), self.damage_vulnerable(t, r.1))).collect();
+            let landed = self.r37_apply_typed_hit(src, t, amount, dt, &riders, crit, hs);
+            if let (Some(at), Some(events)) = (ev_idx, &mut self.web_events) {
+                for (i, (_, dt, detail)) in riders.into_iter().enumerate() {
+                    let (resisted, immune, vulnerable) = mods[i];
+                    events.insert(at + 1 + i, crate::web_events::WebEv::RiderDamage {
+                        tgt: t, applied_damage: landed.rider_applied[i], dt, plain_roll: detail, advantage_roll: None,
+                        resisted, immune, vulnerable,
+                    });
+                }
+            }
+            Some(landed.base_applied)
         };
         if crit {
             self.offer_champion_movement(src);

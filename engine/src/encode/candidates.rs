@@ -885,7 +885,7 @@ fn sees_fear_source_from_multisquare(cx: &Ctx, a: usize, p: Pos) -> bool {
             continue;
         }
         let src = &f.units[s];
-        if src.hidden_stealth.is_some_and(|st| f.units[a].t.passive_perception < st) {
+        if src.hidden_stealth.is_some_and(|st| f.passive_perception_against(a, s) < st) {
             continue;
         }
         if a_sz == 1 && f.effective_token_size(s) == 1 {
@@ -917,7 +917,7 @@ fn sees_fear_source_from(cx: &Ctx, a: usize, p: Pos) -> bool {
             continue;
         }
         let src = &f.units[s];
-        if src.hidden_stealth.is_some_and(|st| f.units[a].t.passive_perception < st) {
+        if src.hidden_stealth.is_some_and(|st| f.passive_perception_against(a, s) < st) {
             continue;
         }
         if f.grid.los(p, src.pos) {

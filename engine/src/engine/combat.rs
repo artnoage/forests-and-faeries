@@ -1045,11 +1045,17 @@ impl Fight {
             let index = riders.len() - usize::from(smite.is_some());
             riders.insert(index, (value, Dmg::Radiant, detail));
         }
-        let ensnaring = if self.rule_version >= 37 && !def.no_damage && def.save_attack.is_none() {
-            self.r37_offer_ensnaring_strike(src, tgt, def.name != "unarmed_attack")
+        let ensnaring = if self.rule_version >= 37 && !def.no_damage && def.save_attack.is_none() && !reaction {
+            let hit = self.build_attack_continuation(src, tgt, atk, settled_attack_total, crit, weapon_amount, true);
+            match self.r37_offer_ensnaring_strike(hit, def.name != "unarmed_attack") {
+                crate::rule37::EnsnaringOffer::Pending => return,
+                crate::rule37::EnsnaringOffer::Cast(cast) => Some(cast),
+                crate::rule37::EnsnaringOffer::Declined => None,
+            }
         } else {
             None
         };
+        let mut dodged = false;
         let mut uncanny_before: Option<i32> = None;
         if self.rule_version >= 37 && !def.no_damage && (weapon_amount + sneak_damage) > 0 && def.save_attack.is_none() {
             let rider_total: i32 = if self.rule_version >= 37 {
@@ -1069,6 +1075,7 @@ impl Fight {
             match self.try_uncanny_dodge_with_halved(src, tgt, raw_total, halved_total) {
                 crate::reactions::UncannyOutcome::Pending => return,
                 crate::reactions::UncannyOutcome::Yes => {
+                    dodged = true;
                     let raw_before = raw_total;
                 weapon_amount /= 2;
                 sneak_damage /= 2;
@@ -1125,6 +1132,12 @@ impl Fight {
             return;
         }
         let amount: i32 = weapon_amount + sneak_damage;
+        if self.rule_version >= 37 && !def.no_damage && def.save_attack.is_none()
+            && !deflect_res.is_some_and(|d| d.remaining_total == 0)
+        {
+            let extra = self.r37_roll_hit_riders(src, tgt, effective_damage_type, crit, def.name != "unarmed_attack");
+            riders.extend(extra.into_iter().map(|(value, dt, detail)| (if dodged { value / 2 } else { value }, dt, detail)));
+        }
         let combined = self.rule_version >= 17 && !def.no_damage && !riders.is_empty();
         let mut rider_applied = Vec::new();
         let mut rider_offset = self.web_events.as_ref().map(|events| events.len() + usize::from(!def.no_damage));
@@ -1227,50 +1240,13 @@ impl Fight {
                 self.r35_resolve_deflect_redirect(tgt, src, dres.ranged, dres.damage_type);
                 Some(0)
             } else if combined {
-                // Apply resistance to each damage type once, before the hit changes the target.
-                let base = self.adjusted_damage(tgt, amount, effective_damage_type).unwrap_or(0);
-                let mut raw = vec![(effective_damage_type, amount.max(0))];
-                let mut total = base;
-                let mut temp = (self.units[tgt].temp_hp - base).max(0);
-                let mut fortitude_type = effective_damage_type;
-                for &(value, dt, _) in &riders {
-                    let before = raw.iter().find(|(d, _)| *d == dt).map_or(0, |(_, n)| *n);
-                    let after = before + value.max(0);
-                    let delta = self.adjusted_damage(tgt, after, dt).unwrap_or(0)
-                        - self.adjusted_damage(tgt, before, dt).unwrap_or(0);
-                    if let Some((_, n)) = raw.iter_mut().find(|(d, _)| *d == dt) { *n = after; }
-                    else { raw.push((dt, after)); }
-                    rider_applied.push((delta - temp).max(0));
-                    temp = (temp - delta).max(0);
-                    total += delta;
-                    if delta > 0 && self.units[tgt].t.undead_fortitude.is_some_and(|(_, bypass)| bypass & dt.bit() != 0) {
-                        fortitude_type = dt;
-                    }
-                }
-                mastery_damage_dealt = total;
-                let base_applied = (base - self.units[tgt].temp_hp).max(0);
-                if amount != 0 && src != tgt { self.resolve_trigger(src, HookEv::DealtDamage); }
-                if total > 0 { self.apply_adjusted_damage(tgt, total, fortitude_type, crit, Some(&mut hs), Some(src)); }
-                Some(base_applied)
+                let hit = self.r37_apply_typed_hit(src, tgt, amount, effective_damage_type, &riders, crit, &mut hs);
+                rider_applied = hit.rider_applied;
+                mastery_damage_dealt = hit.total;
+                Some(hit.base_applied)
             } else {
-                let is_weapon = def.name != "unarmed_attack";
                 mastery_damage_dealt = self.adjusted_damage(tgt, amount, effective_damage_type).unwrap_or(0);
-                if (self.rule_version >= 37 && self.r36_hex_active_on(src, tgt))
-                    || (self.rule_version >= 37
-                        && (self.r37_hm_active_on(src, tgt)
-                            || self.r37_colossus_slayer_ready(src, tgt, is_weapon)))
-                {
-                    if amount != 0 && src != tgt { self.resolve_trigger(src, HookEv::DealtDamage); }
-                    let app = self.r37_take_attack_damage_with_riders(
-                        src, tgt, amount, effective_damage_type, crit, is_weapon, Some(&mut hs),
-                    );
-                    if let Some(a) = app {
-                        mastery_damage_dealt = mastery_damage_dealt.max(a);
-                    }
-                    app
-                } else {
-                    self.damage_event(src, tgt, amount, effective_damage_type, crit, &mut hs)
-                }
+                self.damage_event(src, tgt, amount, effective_damage_type, crit, &mut hs)
             };
             if let (Some(idx), Some(buf)) = (ev_idx, &mut self.web_events) {
                 if let crate::web_events::WebEv::AttackOutcome { applied_damage, .. } = &mut buf[idx] {
@@ -1279,7 +1255,7 @@ impl Fight {
             }
             app
         };
-        if deflect_res.is_some() && self.pending_decision.is_some() {
+        if self.rule_version >= 37 && self.web_human_reactions && self.pending_decision.is_some() {
             return;
         }
         if let Some(smite) = smite {
@@ -1648,7 +1624,7 @@ impl Fight {
         let unit = &self.units[u];
         let feared = unit.frightened_by.iter().any(|&(f, until, _)| gt < until && !self.units[f].dead() && self.can_see(u, f))
             || unit.source_fear.iter().any(|&(f, _, _)| !self.units[f].dead() && self.can_see(u, f));
-        let dis = unit.poisoned() || feared;
+        let dis = unit.poisoned() || feared || self.r36_hex_disadvantage_on_check(u, Ability::Dex);
         let helped = self.rule_version >= 37 && self.consume_help_check(u, "stealth");
         let mode = RollMode::from_flags(helped, dis);
         let face = self.roll_d20(u, "dice roll for stealth", mode);
@@ -1931,11 +1907,6 @@ impl Fight {
             && self.units[u].has_reaction()
         {
             self.units[u].pools_init = true;
-            if self.rule_version >= 37 {
-                if let Some(att) = attacker {
-                    self.r36_try_hellish_rebuke(u, att);
-                }
-            }
         }
         let hp_before = self.units[u].hp;
         let already_down = if self.rule_version >= 37 {
@@ -2100,6 +2071,11 @@ impl Fight {
             }
             if self.units[u].lured_by.is_some() {
                 self.on_damaged_lured(u, attacker);
+            }
+        }
+        if taken > 0 {
+            if let Some(att) = attacker {
+                self.r36_try_hellish_rebuke(u, att);
             }
         }
         // item['_applied_damage']

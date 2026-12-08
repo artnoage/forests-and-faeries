@@ -1,11 +1,19 @@
-//! Rule 36 Warlock mechanics — Fiend Patron, levels 1–5 (SRD 5.2.1, pp. 70–76, 127, 130, 137–138).
+//! Rule 36 Warlock mechanics — Fiend Patron, levels 1–5 (SRD 5.2.1, pp. 70–76, 127, 129, 140).
 //!
 //! Strictly gated on `self.rule_version >= 36` so Rules 1..35 stay byte-identical.
 
 use crate::content::{ability_mod, Ability, Dmg, SpellId};
-use crate::effects::ObjKind;
+use crate::effects::{HookEv, ObjKind};
 use crate::engine::{Act, Fight, HitState, WeaponKind};
+use crate::reactions::{DecisionClass, PendingDecision, PendingWindowKind, ReactionOption, ReactionPref};
 use crate::spells::Cast;
+use crate::web_events::WebEv;
+
+enum BeamTarget {
+    At(usize),
+    Lost,
+    Pending,
+}
 
 /// Per-unit mutable Warlock combat state (lazily allocated only when needed).
 #[derive(Clone, Debug, Default)]
@@ -13,7 +21,7 @@ pub struct WarlockState {
     pub hex_target: Option<usize>,
     pub hex_ability: Option<Ability>,
     /// `(round, active_turn_unit)` when `hex_target` dropped to 0 HP.
-    /// Transferring Hex via Bonus Action requires a LATER turn (SRD p. 138).
+    /// Transferring Hex via Bonus Action requires a LATER turn (SRD p. 140).
     pub hex_dropped_turn: Option<(i32, usize)>,
 }
 
@@ -196,13 +204,8 @@ impl Fight {
             self.register_effect(target, crate::effects::EffKey::AbilityCheckAdvantageModifier, c, Some(3600));
         }
         if self.web_events.is_some() {
-            let msg = format!(
-                "{} transfers Hex to {} ({}).",
-                self.units[u].t.name,
-                self.units[target].t.name,
-                hex_ability_key(ab).to_uppercase()
-            );
-            self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
+            let msg = format!("is now cursed by {{src}}'s Hex (Disadvantage on {} checks)", hex_ability_key(ab).to_uppercase());
+            self.emit_web(WebEv::StatusEffectApplied {
                 src: u,
                 tgt: target,
                 message: msg,
@@ -233,47 +236,9 @@ impl Fight {
         }
     }
 
-    /// Apply attack damage (`dmg` of type `dt`), automatically bundling Hex's +1d6 Necrotic
-    /// (+2d6 on crit) rider with independent Necrotic Resistance/Immunity into a single
-    /// `apply_adjusted_damage` call (SRD 5.2.1 p. 138).
-    #[allow(dead_code)]
-    pub(crate) fn r36_take_damage_with_hex(
-        &mut self,
-        attacker: usize,
-        target: usize,
-        dmg: i32,
-        dt: Dmg,
-        critical: bool,
-        hit_state: Option<&mut HitState>,
-    ) -> Option<i32> {
-        if self.rule_version < 37 || !self.r36_hex_active_on(attacker, target) {
-            return self.take_damage(target, dmg, dt, critical, hit_state, Some(attacker));
-        }
-        let n_dice = if critical { 2 } else { 1 };
-        let rolls = self.roll_dice(attacker, "spells.hex", n_dice, 6);
-        let hex_raw: i32 = rolls.iter().sum();
-
-        if self.rule_version >= 37 && self.try_lightning_absorption(target, dmg, dt) {
-            return self.take_damage(target, hex_raw, Dmg::Necrotic, critical, hit_state, Some(attacker));
-        }
-
-        let was_up = self.units[target].hp > 0;
-        let adj_primary = self.adjusted_damage(target, dmg, dt);
-        let adj_hex = self.adjusted_damage(target, hex_raw, Dmg::Necrotic);
-        if adj_primary.is_none() && adj_hex.is_none() {
-            return None;
-        }
-        let combined = adj_primary.unwrap_or(0) + adj_hex.unwrap_or(0);
-        let res = self.apply_adjusted_damage(target, combined, dt, critical, hit_state, Some(attacker));
-        if self.rule_version >= 37 && was_up && self.units[target].hp <= 0 && self.pending_decision.is_none() {
-            self.dispatch_ready_triggers_ex("goes_down", target, None, Some(attacker));
-        }
-        res
-    }
-
     /// Called right after `dropped` transitions from `hp_before > 0` to `hp <= 0` (`!already_down`).
     /// 1) Notes Hex target drop turn for later-turn Bonus Action transfer.
-    /// 2) Triggers Fiend Patron — Dark One's Blessing (SRD 5.2.1 p. 75).
+    /// 2) Triggers Fiend Patron — Dark One's Blessing (SRD 5.2.1 p. 76).
     pub(crate) fn r36_on_unit_dropped(&mut self, dropped: usize, attacker: Option<usize>) {
         if self.rule_version < 37 {
             return;
@@ -317,11 +282,8 @@ impl Fight {
             if grant > self.units[w].temp_hp {
                 self.units[w].temp_hp = grant;
                 if self.web_events.is_some() {
-                    let msg = format!(
-                        "{} gains {} Temporary HP from Dark One's Blessing.",
-                        self.units[w].t.name, grant
-                    );
-                    self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
+                    let msg = format!("gains {grant} Temporary HP from Dark One's Blessing");
+                    self.emit_web(WebEv::StatusEffectApplied {
                         src: w,
                         tgt: w,
                         message: msg,
@@ -331,122 +293,38 @@ impl Fight {
         }
     }
 
-    /// Cast Eldritch Blast (SRD 5.2.1 p. 127): 1–4 ranged spell attack beams (1d10 Force),
-    /// +CHA from Agonizing Blast, +10 ft push on Large or smaller from Repelling Blast,
-    /// +1d6/+2d6 Necrotic per hitting beam against a Hexed target.
+    /// Cast Eldritch Blast (SRD 5.2.1 p. 127): 1-4 ranged spell attacks (1d10 Force). Each beam is
+    /// rolled, applied and (Repelling Blast, p. 74) pushed before the next one, as for Scorching Ray.
     pub(crate) fn r36_cast_eldritch_blast(&mut self, u: usize, c: &Cast) {
-        let agonizing = self.units[u].t.agonizing_blast;
-        let repelling = self.units[u].t.repelling_blast;
-        let cha_mod = ability_mod(self.units[u].t.abil[Ability::Cha.idx()]);
+        let bonus = if self.units[u].t.agonizing_blast {
+            ability_mod(self.units[u].t.abil[Ability::Cha.idx()])
+        } else {
+            0
+        };
         let wk = WeaponKind::spell_ranged(120);
-        let beams = self.r36_eldritch_blast_beams(u);
-        let mut targets = c.targets.clone();
-        while targets.len() < beams && !targets.is_empty() {
-            targets.push(*targets.last().unwrap());
-        }
-        targets.truncate(beams);
-
-        struct BeamRes {
-            actual_t: usize,
-            dismisses: Vec<(usize, u32)>,
-            hit: bool,
-            crit: bool,
-            base_dmg: i32,
-            atk_fmt: Option<String>,
-            dmg_fmt: Option<String>,
-        }
-        // Phase 1: resolve every beam's attack & base damage roll (mirrors EldritchBlastSpell.resolve).
-        let mut resolved = Vec::with_capacity(targets.len());
-        for target in targets {
-            let (hit, nat20, dismisses, actual_t, atk_fmt) =
-                self.evaluate_spell_attack(u, target, SpellId::EldritchBlast, wk);
-            if hit {
-                let crit = nat20
-                    || (self.feet(u, actual_t) <= 5
-                        && (self.units[actual_t].has(crate::engine::St::Paralyzed)
-                            || self.units[actual_t].unconscious()));
-                let dice_n = if crit { 2 } else { 1 };
-                let rolls = self.roll_dice(u, "spells.generic_damage", dice_n, 10);
-                let bonus = if agonizing { cha_mod } else { 0 };
-                let base_dmg: i32 = rolls.iter().sum::<i32>() + bonus;
-                let dmg_fmt = self.web_events.is_some().then(|| {
-                    crate::web_events::fmt_dice_roll(10, &rolls, bonus, false, base_dmg)
-                });
-                resolved.push(BeamRes {
-                    actual_t,
-                    dismisses,
-                    hit: true,
-                    crit,
-                    base_dmg,
-                    atk_fmt,
-                    dmg_fmt,
-                });
-            } else {
-                resolved.push(BeamRes {
-                    actual_t,
-                    dismisses,
-                    hit: false,
-                    crit: false,
-                    base_dmg: 0,
-                    atk_fmt,
-                    dmg_fmt: None,
-                });
+        for beam in 0..self.r36_eldritch_blast_beams(u) {
+            if !self.units[u].conscious() {
+                break;
             }
-        }
-        // Phase 2: apply each beam's dismisses, damage (+ Hex rider), and Repelling Blast push in order.
-        for beam in resolved {
-            for (du, eid) in beam.dismisses {
+            let Some(&planned) = c.targets.get(beam).or(c.targets.last()) else { break };
+            let target = match self.r36_beam_target(u, planned, beam) {
+                BeamTarget::At(t) => t,
+                BeamTarget::Lost => break,
+                BeamTarget::Pending => return,
+            };
+            let (hit, nat20, dismisses, t, atk_fmt) = self.evaluate_spell_attack(u, target, SpellId::EldritchBlast, wk);
+            if self.pending_decision.is_some() {
+                return;
+            }
+            for (du, eid) in dismisses {
                 self.dismiss_effect(du, eid);
             }
-            let actual_t = beam.actual_t;
-            let src_pos = self.units[u].pos;
-            let tgt_pos = self.units[actual_t].pos;
-            if beam.hit {
-                let mut hs = HitState::default();
-                let applied = self.r37_take_attack_damage_with_riders(
-                    u,
-                    actual_t,
-                    beam.base_dmg,
-                    Dmg::Force,
-                    beam.crit,
-                    false,
-                    Some(&mut hs),
-                );
-                if self.web_events.is_some() {
-                    self.emit_web(crate::web_events::WebEv::AttackOutcome {
-                        src: u,
-                        tgt: Some(actual_t),
-                        src_pos,
-                        tgt_pos,
-                        attack_name: "eldritch_blast",
-                        spell_style: Some("eldritch_blast"),
-                        ranged_weapon: false,
-                        hit: true,
-                        crit: beam.crit,
-                        reaction: false,
-                        save: None,
-                        save_info: None,
-                        dt: Some(Dmg::Force),
-                        raw_damage: beam.base_dmg,
-                        applied_damage: applied.unwrap_or(0),
-                        resisted: self.damage_resisted(actual_t, Dmg::Force),
-                        immune: self.damage_immune(actual_t, Dmg::Force),
-                        vulnerable: self.damage_vulnerable(actual_t, Dmg::Force),
-                        rage_bonus: 0,
-                        atk_roll_fmt: beam.atk_fmt,
-                        dmg_roll_fmt: beam.dmg_fmt,
-                    });
-                }
-                // Repelling Blast: push Large or smaller (token_size <= 2) up to 10 ft (2 squares).
-                if repelling && !self.units[actual_t].dead() && self.units[actual_t].t.token_size <= 2 {
-                    self.r35_push_away(u, actual_t, 2);
-                }
-            } else if self.web_events.is_some() {
-                self.emit_web(crate::web_events::WebEv::AttackOutcome {
+            if !hit {
+                self.emit_web(WebEv::AttackOutcome {
                     src: u,
-                    tgt: Some(actual_t),
-                    src_pos,
-                    tgt_pos,
+                    tgt: Some(t),
+                    src_pos: self.units[u].pos,
+                    tgt_pos: self.units[t].pos,
                     attack_name: "eldritch_blast",
                     spell_style: Some("eldritch_blast"),
                     ranged_weapon: false,
@@ -455,28 +333,151 @@ impl Fight {
                     reaction: false,
                     save: None,
                     save_info: None,
-                    dt: Some(Dmg::Force),
+                    dt: None,
                     raw_damage: 0,
                     applied_damage: 0,
                     resisted: false,
                     immune: false,
                     vulnerable: false,
                     rage_bonus: 0,
-                    atk_roll_fmt: beam.atk_fmt,
+                    atk_roll_fmt: atk_fmt,
                     dmg_roll_fmt: None,
                 });
+                continue;
+            }
+            let crit = nat20
+                || (self.feet(u, t) <= 5
+                    && (self.units[t].has(crate::engine::St::Paralyzed) || self.units[t].unconscious()));
+            let rolls = self.roll_dice(u, "spells.generic_damage", if crit { 2 } else { 1 }, 10);
+            let damage = rolls.iter().sum::<i32>() + bonus;
+            let dmg_fmt = self.web_events.is_some()
+                .then(|| crate::web_events::fmt_dice_roll(10, &rolls, bonus, false, damage));
+            self.spell_damage_with_web(
+                u, t, damage, false, true, Dmg::Force, crit, true, None, None,
+                "eldritch_blast", "eldritch_blast", atk_fmt, dmg_fmt, &mut HitState::default(),
+            );
+            if self.pending_decision.is_some() {
+                return;
+            }
+            if self.units[u].t.repelling_blast && !self.r36_repelling_blast(u, t) {
+                return;
             }
         }
     }
 
-    /// Cast Hex (SRD 5.2.1 p. 138): Bonus Action, 90 ft, Concentration, +1d6 Necrotic on attack hits
+    /// The target of beam number `beam`: the planned one, or a new one when it already fell.
+    fn r36_beam_target(&mut self, u: usize, planned: usize, beam: usize) -> BeamTarget {
+        if beam == 0 || !self.units[planned].dead() {
+            return BeamTarget::At(planned);
+        }
+        let key = "eldritch_beam";
+        let choices: Vec<usize> = (0..self.units.len())
+            .filter(|&t| !self.units[t].dead() && self.opposing(u, t) && self.feet(u, t) <= 120 && self.can_see(u, t))
+            .collect();
+        let new_target = if let Some(reply) = self.take_replayed_reply(u, key) {
+            choices.iter().copied().find(|&t| reply == format!("beam:{}", self.units[t].id))
+        } else if self.is_interactive_reactor(u) && choices.len() > 1 {
+            let options = choices.iter().map(|&t| ReactionOption {
+                id: format!("beam:{}", self.units[t].id),
+                label: format!("Aim at {}", self.units[t].prompt_name()),
+                detail: format!("{} ft away", self.feet(u, t)),
+                blocks_attack: None,
+                kind: "eldritch_blast".into(),
+            }).collect();
+            let prompt = format!("{} already fell. Choose a target for beam {}.", self.units[planned].prompt_name(), beam + 1);
+            self.r36_feature_window(u, None, key, "Eldritch Blast", prompt, options, "Lose the beam");
+            return BeamTarget::Pending;
+        } else {
+            self.scorching_ray_retarget(u, planned)
+        };
+        match new_target {
+            Some(t) => {
+                let message = format!("is targeted by a redirected Eldritch Blast beam from {{src}} ({} already fell)",
+                    self.units[planned].prompt_name());
+                self.emit_web(WebEv::StatusEffectApplied { src: u, tgt: t, message });
+                BeamTarget::At(t)
+            }
+            None => BeamTarget::Lost,
+        }
+    }
+
+    /// Repelling Blast (SRD 5.2.1 p. 74): "you can push the creature up to 10 feet straight away
+    /// from you". A player chooses the distance; the AI always pushes 10 ft. False while asking.
+    fn r36_repelling_blast(&mut self, u: usize, t: usize) -> bool {
+        if self.units[t].dead() || self.units[t].t.size_rank > 3 {
+            return true;
+        }
+        let key = "repelling_blast";
+        let squares = if let Some(reply) = self.take_replayed_reply(u, key) {
+            match reply.as_str() { "push_10" => 2, "push_5" => 1, _ => 0 }
+        } else if self.is_interactive_reactor(u) {
+            let options = [10, 5].into_iter().map(|feet| ReactionOption {
+                id: format!("push_{feet}"),
+                label: format!("Push {feet} ft"),
+                detail: "Straight away from you".into(),
+                blocks_attack: None,
+                kind: key.into(),
+            }).collect();
+            let prompt = format!("Your beam hit {}. Push it away from you?", self.units[t].prompt_name());
+            self.r36_feature_window(u, Some(t), key, "Repelling Blast", prompt, options, "Don't push");
+            return false;
+        } else {
+            2
+        };
+        if squares > 0 {
+            let from = self.units[t].pos;
+            self.r35_push_away(u, t, squares);
+            let moved = self.square_distance(from, self.units[t].pos) * 5;
+            let message = if moved > 0 {
+                format!("is pushed {moved} ft by {{src}}'s Repelling Blast")
+            } else {
+                "can't be pushed by {src}'s Repelling Blast: the way is blocked".to_string()
+            };
+            self.emit_web(WebEv::StatusEffectApplied { src: u, tgt: t, message });
+        }
+        self.pending_decision.is_none()
+    }
+
+    /// Ask a player for a free choice inside their own spell or attack.
+    #[allow(clippy::too_many_arguments)]
+    fn r36_feature_window(&mut self, u: usize, about: Option<usize>, key: &str, title: &str, prompt: String,
+                          options: Vec<ReactionOption>, decline: &str) {
+        let mut options = options;
+        let mut no = ReactionOption::decline(decline);
+        no.detail = String::new();
+        options.push(no);
+        self.open_pending_decision(PendingDecision {
+            window_id: 0,
+            window_key: key.into(),
+            class: DecisionClass::PostHitFeature,
+            actor: u,
+            active_turn_idx: self.turn_idx,
+            title: title.into(),
+            prompt,
+            trigger_unit: about,
+            options,
+            decline_label: decline.into(),
+            can_decline: true,
+            kind: PendingWindowKind::SpellFeature,
+        });
+    }
+
+    /// A new Concentration spell ends the old one as soon as it is cast (SRD 5.2.1 p. 179).
+    pub(crate) fn r36_replace_concentration(&mut self, u: usize) {
+        if let Some(prior) = self.units[u].concentration {
+            let old = &self.objs[prior as usize];
+            let event = WebEv::ConcentrationReplaced { caster: u, prior: old.spell, label: old.conc_label() };
+            self.dismiss_effect(u, prior);
+            self.emit_web(event);
+        }
+    }
+
+    /// Cast Hex (SRD 5.2.1 p. 140): Bonus Action, 90 ft, Concentration, +1d6 Necrotic on attack hits
     /// + Disadvantage on ability checks with chosen ability.
     pub(crate) fn r36_cast_hex(&mut self, u: usize, c: &Cast) {
         let Some(&target) = c.targets.first() else { return };
         let ab = c.hex_ability.unwrap_or(Ability::Str);
-        if let Some(old) = self.units[u].concentration {
-            self.dismiss_effect(u, old);
-        }
+        self.r36_replace_concentration(u);
         let obj_id = self.new_obj(
             SpellId::Hex,
             ObjKind::Hex { target, ability: ab },
@@ -492,13 +493,8 @@ impl Fight {
         ws.hex_ability = Some(ab);
         ws.hex_dropped_turn = None;
         if self.web_events.is_some() {
-            let msg = format!(
-                "{} curses {} with Hex ({} checks).",
-                self.units[u].t.name,
-                self.units[target].t.name,
-                hex_ability_key(ab).to_uppercase()
-            );
-            self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
+            let msg = format!("is cursed by {{src}}'s Hex (Disadvantage on {} checks)", hex_ability_key(ab).to_uppercase());
+            self.emit_web(WebEv::StatusEffectApplied {
                 src: u,
                 tgt: target,
                 message: msg,
@@ -506,7 +502,7 @@ impl Fight {
         }
     }
 
-    /// Cast False Life (SRD 5.2.1 p. 130): Action, Self, 2d4+4 (+5/slot above 1st) Temp HP.
+    /// Cast False Life (SRD 5.2.1 p. 129): Action, Self, 2d4+4 (+5/slot above 1st) Temp HP.
     /// Via Fiendish Vigor (`c.free && fiendish_vigor`): maximized 12 Temp HP with 0 dice & 0 slots!
     pub(crate) fn r36_cast_false_life(&mut self, u: usize, c: &Cast) {
         let maximized = c.free && self.units[u].t.fiendish_vigor;
@@ -521,11 +517,8 @@ impl Fight {
             self.units[u].temp_hp = amount;
         }
         if self.web_events.is_some() {
-            let msg = format!(
-                "{} casts False Life (+{} Temporary HP).",
-                self.units[u].t.name, amount
-            );
-            self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
+            let msg = format!("gains {amount} Temporary HP from False Life");
+            self.emit_web(WebEv::StatusEffectApplied {
                 src: u,
                 tgt: u,
                 message: msg,
@@ -533,107 +526,138 @@ impl Fight {
         }
     }
 
-    /// Lowest available spell slot level `>= min_level` for `u` (handles Pact Magic slots `[0,0,2]` / `[0,0,0,2]`).
-    pub(crate) fn r36_lowest_slot_at_least(&self, u: usize, min_level: i32) -> Option<i32> {
-        let min_l = min_level.max(1) as usize;
-        for lvl in min_l..4 {
-            if self.units[u].slots[lvl] > 0 {
-                return Some(lvl as i32);
-            }
+    /// Hellish Rebuke (SRD 5.2.1 p. 140): a Reaction taken "in response to taking damage from a
+    /// creature that you can see within 60 feet". It follows the damage, so a Warlock dropped to
+    /// 0 HP can't cast it, and damage that Temporary HP absorb counts (p. 18).
+    pub(crate) fn r36_try_hellish_rebuke(&mut self, defender: usize, attacker: usize) {
+        if self.rule_version < 37 || defender == attacker || self.units[attacker].dead() {
+            return;
         }
-        None
+        let unit = &self.units[defender];
+        if !unit.t.caster.as_ref().is_some_and(|cs| cs.reaction_spells.contains(&SpellId::HellishRebuke)) {
+            return;
+        }
+        if !self.decision_budget_valid(defender, DecisionClass::GenuineReaction)
+            || !unit.has_reaction()
+            || self.is_raging(defender)
+            || self.r37_in_silence(defender)
+            || self.spent_slot_this_turn(defender)
+            || self.feet(defender, attacker) > 60
+            || !self.can_see(defender, attacker)
+            || self.is_charmed_by(defender, attacker)
+        {
+            return;
+        }
+        let levels: Vec<usize> = (1..unit.slots.len()).filter(|&l| unit.slots[l] > 0).collect();
+        let Some(&lowest) = levels.first() else { return };
+        let key = "hellish_rebuke";
+        let pref = self.effective_reaction_pref(defender);
+        if pref == ReactionPref::Never {
+            return;
+        }
+        let level = if let Some(reply) = self.take_replayed_reply(defender, key) {
+            match reply.strip_prefix("rebuke_l").and_then(|l| l.parse().ok()).filter(|l| levels.contains(l)) {
+                Some(level) => level,
+                None => return,
+            }
+        } else if self.is_interactive_reactor(defender) && pref == ReactionPref::Ask {
+            let options = levels.iter().map(|&l| ReactionOption {
+                id: format!("rebuke_l{l}"),
+                label: format!("Cast Hellish Rebuke (Level {l} slot)"),
+                detail: format!("{}d10 Fire damage, half on a successful Dexterity save", l + 1),
+                blocks_attack: None,
+                kind: key.into(),
+            }).collect();
+            let prompt = format!("{} damaged you. Cast Hellish Rebuke?", self.units[attacker].prompt_name());
+            self.open_pending_decision(PendingDecision {
+                window_id: 0,
+                window_key: key.into(),
+                class: DecisionClass::GenuineReaction,
+                actor: defender,
+                active_turn_idx: self.turn_idx,
+                title: "Hellish Rebuke".into(),
+                prompt,
+                trigger_unit: Some(attacker),
+                options,
+                decline_label: "Decline".into(),
+                can_decline: true,
+                kind: PendingWindowKind::HellishRebuke { attacker },
+            });
+            return;
+        } else {
+            // "Always" and the AI never burn an ally.
+            if !self.opposing(defender, attacker) {
+                return;
+            }
+            let act = Act::Spell(Box::new(Cast {
+                spell: SpellId::HellishRebuke,
+                at_level: lowest as i32,
+                free: false,
+                targets: vec![attacker],
+                multi: false,
+                point: None,
+                mm: None,
+                heightened_target: None,
+                dt: None,
+                cmd: None,
+                hex_ability: None,
+            }));
+            if self.select_reaction(defender, vec![act]).is_none() {
+                return;
+            }
+            lowest
+        };
+        self.r36_cast_hellish_rebuke(defender, attacker, level);
     }
 
-    /// Trigger Hellish Rebuke (SRD 5.2.1 p. 137) as a Reaction when `defender` takes HP damage
-    /// from visible `attacker` within 60 ft. Called from `apply_adjusted_damage` BEFORE HP reaches 0.
-    pub(crate) fn r36_try_hellish_rebuke(&mut self, defender: usize, attacker: usize) {
-        if self.rule_version < 37 || self.r36_in_hellish_rebuke {
-            return;
-        }
-        if defender == attacker || !self.units[defender].conscious() || !self.units[defender].has_reaction() {
-            return;
-        }
-        let has_hr = self.units[defender]
-            .t
-            .caster
-            .as_ref()
-            .is_some_and(|cs| cs.reaction_spells.contains(&SpellId::HellishRebuke));
-        if !has_hr {
-            return;
-        }
-        let Some(slot_lvl) = self.r36_lowest_slot_at_least(defender, 1) else {
-            return;
-        };
-        if self.feet(defender, attacker) > 60 || !self.can_see(defender, attacker) {
-            return;
-        }
-        if self.is_charmed_by(defender, attacker) {
-            return;
-        }
-        if self.units[attacker].dead() || self.units[attacker].hp <= 0 {
-            return;
-        }
-
-        let hr_act = Act::Spell(Box::new(Cast {
-            spell: SpellId::HellishRebuke,
-            at_level: slot_lvl,
-            free: false,
-            targets: vec![attacker],
-            multi: false,
-            point: None,
-            mm: None,
-            heightened_target: None,
-            dt: None,
-            cmd: None,
-            hex_ability: None,
-        }));
-        if self.select_reaction(defender, vec![hr_act]).is_none() {
-            return;
-        }
-
-        self.units[defender].reaction = 0;
-        self.units[defender].slots[slot_lvl as usize] -= 1;
+    pub(crate) fn r36_cast_hellish_rebuke(&mut self, defender: usize, attacker: usize, level: usize) {
+        let unit = &mut self.units[defender];
+        unit.reaction = 0;
+        unit.slots[level] -= 1;
+        unit.last_slot_turn = Some((self.round, self.turn_idx));
+        self.resolve_trigger(defender, HookEv::SpellCast);
 
         let dc = self.spell_dc_for(defender, SpellId::HellishRebuke);
         let (save_total, save_fmt) = self.save_with_dc(attacker, Ability::Dex, dc, false, 0, true, false, false);
         let saved = save_total >= dc;
-        let dice_n = 2 + (slot_lvl - 1).max(0);
-        let rolls = self.roll_dice(defender, "spells.generic_damage", dice_n, 10);
-        let full_dmg: i32 = rolls.iter().sum();
-        let raw_dmg = if saved { full_dmg.div_euclid(2) } else { full_dmg };
+        let rolls = self.roll_dice(defender, "spells.generic_damage", level as i32 + 1, 10);
+        let full: i32 = rolls.iter().sum();
+        let damage = if saved { full / 2 } else { full };
+        let event_at = self.web_events.as_ref().map(Vec::len);
+        self.emit_web(WebEv::AttackOutcome {
+            src: defender,
+            tgt: Some(attacker),
+            src_pos: self.units[defender].pos,
+            tgt_pos: self.units[attacker].pos,
+            attack_name: "hellish_rebuke",
+            spell_style: Some("hellish_rebuke"),
+            ranged_weapon: false,
+            hit: true,
+            crit: false,
+            reaction: true,
+            save: Some(crate::web_events::SaveOutcome::from_check(saved, true)),
+            save_info: Some(crate::web_events::fmt_save_info(Ability::Dex, Some(&save_fmt), dc)),
+            dt: Some(Dmg::Fire),
+            raw_damage: damage,
+            applied_damage: 0,
+            resisted: self.damage_resisted(attacker, Dmg::Fire),
+            immune: self.damage_immune(attacker, Dmg::Fire),
+            vulnerable: self.damage_vulnerable(attacker, Dmg::Fire),
+            rage_bonus: 0,
+            atk_roll_fmt: None,
+            dmg_roll_fmt: Some(crate::web_events::fmt_dice_roll(10, &rolls, 0, saved, damage)),
+        });
+        let applied = self.take_damage(attacker, damage, Dmg::Fire, false, None, Some(defender));
+        self.set_web_applied(event_at, applied);
+    }
 
-        let src_pos = self.units[defender].pos;
-        let tgt_pos = self.units[attacker].pos;
-        self.r36_in_hellish_rebuke = true;
-        let applied = self.take_damage(attacker, raw_dmg, Dmg::Fire, false, None, Some(defender));
-        self.r36_in_hellish_rebuke = false;
-
-        if self.web_events.is_some() {
-            let dmg_fmt = crate::web_events::fmt_dice_roll(10, &rolls, 0, saved, raw_dmg);
-            let save_info = crate::web_events::fmt_save_info(Ability::Dex, Some(&save_fmt), dc);
-            self.emit_web(crate::web_events::WebEv::AttackOutcome {
-                src: defender,
-                tgt: Some(attacker),
-                src_pos,
-                tgt_pos,
-                attack_name: "hellish_rebuke",
-                spell_style: Some("hellish_rebuke"),
-                ranged_weapon: false,
-                hit: true,
-                crit: false,
-                reaction: true,
-                save: Some(crate::web_events::SaveOutcome::from_check(saved, true)),
-                save_info: Some(save_info),
-                dt: Some(Dmg::Fire),
-                raw_damage: raw_dmg,
-                applied_damage: applied.unwrap_or(0),
-                resisted: self.damage_resisted(attacker, Dmg::Fire),
-                immune: self.damage_immune(attacker, Dmg::Fire),
-                vulnerable: self.damage_vulnerable(attacker, Dmg::Fire),
-                rage_bonus: 0,
-                atk_roll_fmt: None,
-                dmg_roll_fmt: Some(dmg_fmt),
-            });
+    /// Fill in the damage of the `AttackOutcome` emitted at `index` before it was applied, so
+    /// that the log names the hit before the fall it causes.
+    pub(crate) fn set_web_applied(&mut self, index: Option<usize>, applied: Option<i32>) {
+        if let (Some(i), Some(events)) = (index, &mut self.web_events) {
+            if let Some(WebEv::AttackOutcome { applied_damage, .. }) = events.get_mut(i) {
+                *applied_damage = applied.unwrap_or(0).max(0);
+            }
         }
     }
 }
@@ -728,7 +752,7 @@ mod tests {
         assert!(f.r36_hex_disadvantage_on_check(1, Ability::Dex));
         assert!(!f.r36_hex_disadvantage_on_check(1, Ability::Str));
 
-        f.r36_take_damage_with_hex(0, 1, 20, Dmg::Force, false, None);
+        f.take_damage(1, 20, Dmg::Force, false, None, Some(0));
         assert_eq!(f.units[1].hp, 0);
         assert_eq!(f.units[0].temp_hp, 9);
 

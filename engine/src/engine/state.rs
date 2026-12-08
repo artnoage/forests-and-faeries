@@ -743,7 +743,6 @@ pub struct Fight {
     pub any_large: bool,
     pub(crate) interactive_champion: Option<usize>,
     /// Recursion guard for Rule 36 Hellish Rebuke damage-triggered reaction.
-    pub(crate) r36_in_hellish_rebuke: bool,
     /// Rule 37 flag: current `do_attack` call is a free Horde Breaker follow-up.
     pub(crate) r37_in_horde_breaker: bool,
     /// A Monk's Grapple or Shove as (part of) a Bonus Action is resolving.
@@ -1047,7 +1046,6 @@ impl Fight {
             rule_version: CURRENT_RULE_VERSION,
             any_large,
             interactive_champion: None,
-            r36_in_hellish_rebuke: false,
             r37_in_horde_breaker: false,
             r35_bonus_strike: false,
             grid,

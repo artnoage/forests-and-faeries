@@ -1090,7 +1090,11 @@ impl WebArena {
                         } else {
                             self.unit_display_name(tgt)
                         };
+                        // "Hunter's Mark: d6(4) = 4" names its source
+                        let named = |roll: &str| roll.split_once(": ")
+                            .map(|(name, dice)| format!(" from {name} ({dice})"));
                         let rider = match (advantage_roll, plain_roll) {
+                            (Some(roll), _) | (None, Some(roll)) if self.replay_version >= 40 && named(&roll).is_some() => named(&roll).unwrap(),
                             (Some(roll), _) => format!(" from the advantage rider ({roll})"),
                             (_, Some(roll)) => format!(" ({roll})"),
                             _ => String::new(),

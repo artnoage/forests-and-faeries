@@ -302,7 +302,7 @@ impl Fight {
             }
             if let Some(stealth) = self.units[b].hidden_stealth {
                 let sense = self.units[a].t.blindsight;
-                if self.units[a].t.passive_perception < stealth && !(sense > 0 && self.square_distance(self.units[a].pos, self.units[b].pos) * 5 <= sense) {
+                if self.passive_perception_against(a, b) < stealth && !(sense > 0 && self.square_distance(self.units[a].pos, self.units[b].pos) * 5 <= sense) {
                     return false;
                 }
             }
@@ -334,7 +334,7 @@ impl Fight {
             }
             if let Some(stealth) = self.units[b].hidden_stealth {
                 let sense = self.units[a].t.blindsight;
-                if self.units[a].t.passive_perception < stealth && !(sense > 0 && self.dist(a, b) * 5 <= sense) {
+                if self.passive_perception_against(a, b) < stealth && !(sense > 0 && self.dist(a, b) * 5 <= sense) {
                     return false;
                 }
             }
@@ -342,7 +342,7 @@ impl Fight {
         }
         if let Some(stealth) = self.units[b].hidden_stealth {
             let sense = self.units[a].t.blindsight;
-            if self.units[a].t.passive_perception < stealth && !(sense > 0 && self.dist(a, b) * 5 <= sense) {
+            if self.passive_perception_against(a, b) < stealth && !(sense > 0 && self.dist(a, b) * 5 <= sense) {
                 return false;
             }
         }

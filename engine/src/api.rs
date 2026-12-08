@@ -142,12 +142,12 @@ impl FightSession {
     pub fn pending_reaction(&mut self) -> Option<ReactionPromptView> {
         let st = self.arena.state();
         let wire = self.arena.wire(st);
-        let pd = wire.get("pending_reaction")?;
+        let pd = wire.get("pending_decision")?;
         if pd.is_null() {
             return None;
         }
         let window_id = pd.get("window_id")?.as_u64()?;
-        let window_kind = pd.get("window_kind").and_then(Value::as_str).unwrap_or("").to_string();
+        let window_kind = pd.get("window_key").and_then(Value::as_str).unwrap_or("").to_string();
         let reactor_id = pd.get("actor_id").and_then(Value::as_str).unwrap_or("").to_string();
         let choices = pd.get("options").and_then(Value::as_array).map(|arr| {
             arr.iter().filter_map(|o| {
@@ -223,7 +223,7 @@ impl FightSession {
         let can_act = wire.get("can_act").and_then(Value::as_bool).unwrap_or(false);
         let finished = wire.get("finished").and_then(Value::as_bool).unwrap_or(false) || phase == "finished";
         let winner = wire.get("winner").and_then(Value::as_str).map(str::to_string);
-        let pending_actor = wire.get("pending_reaction")
+        let pending_actor = wire.get("pending_decision")
             .filter(|v| !v.is_null())
             .and_then(|v| v.get("actor_id"))
             .and_then(Value::as_str)

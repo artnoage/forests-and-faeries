@@ -66,4 +66,4 @@
 {"t":"draw","who":"ghoul-2","tag":"damage","sides":6,"mode":"n","v":4,"expr":"1d6+2"}
 {"t":"draw","who":"ghoul-2","tag":"additional_damage","sides":6,"mode":"n","v":6,"expr":"1d6"}
 {"t":"state","round":0,"cur":null,"units":[{"id":"rowan","pos":[8,5],"hp":0,"mhp":28,"thp":0,"st":["prone","unconscious"],"fx":[],"bst":[],"res":[0,0,1,5],"ds":[0,0],"str":10,"sl":[2,0,0],"pools":{"favored_enemy":1}},{"id":"ghoul-1","pos":[8,4],"hp":22,"mhp":22,"thp":0,"st":[],"fx":[],"bst":[],"res":[0,1,1,30],"ds":[0,0],"str":13},{"id":"ghoul-2","pos":[9,5],"hp":22,"mhp":22,"thp":0,"st":[],"fx":[],"bst":[],"res":[0,1,1,30],"ds":[0,0],"str":13}]}
-{"t":"end","winner":"monsters","finished":true,"round":0,"turns":3,"decisions":12,"wall_s":8.129867957904935,"tally":{"decisions":12,"decisions:heroes":8,"spell:rowan:entangle":1,"spell:rowan:hunters_mark":1,"decisions:monsters":4,"attack:ghoul:bite":4,"crit:ghoul":1}}
+{"t":"end","winner":"monsters","finished":true,"round":0,"turns":3,"decisions":12,"wall_s":0.0,"tally":{"decisions":12,"decisions:heroes":8,"spell:rowan:entangle":1,"spell:rowan:hunters_mark":1,"decisions:monsters":4,"attack:ghoul:bite":4,"crit:ghoul":1}}

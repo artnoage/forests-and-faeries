@@ -73,7 +73,13 @@ impl Fight {
     /// Allocate the next monotonic window id and store `PendingDecision`.
     /// Guarantees every declinable prompt carries an explicit `"decline"` option
     /// so both UI buttons and Esc/0 shortcuts work identically.
+    ///
+    /// The first open window wins: a later one belongs to code that still runs after the pause
+    /// and is asked again when the action is replayed with the first answer.
     pub fn open_pending_decision(&mut self, mut dec: PendingDecision) -> u64 {
+        if let Some(open) = &self.pending_decision {
+            return open.window_id;
+        }
         if dec.can_decline && !dec.options.iter().any(|o| o.id == "decline") {
             dec.options.push(ReactionOption::decline(&dec.decline_label));
         }
@@ -509,7 +515,7 @@ impl Fight {
             .or(self.units[u].t.shadow_stealth)
             .unwrap_or(self.units[u].t.stealth_mod);
         let gt = self.gt();
-        let poisoned = self.units[u].poisoned();
+        let poisoned = self.units[u].poisoned() || self.r36_hex_disadvantage_on_check(u, Ability::Dex);
         let feared = self.units[u].frightened_by.iter().any(|&(f, until, _)| gt < until && !self.units[f].dead() && self.can_see(u, f))
             || self.units[u].source_fear.iter().any(|&(f, _, _)| !self.units[f].dead() && self.can_see(u, f));
         let helped = self.consume_help_check(u, "stealth");
@@ -571,13 +577,20 @@ impl Fight {
         self.clear_ready_action(src);
         let mut held_spell_conc = false;
         if let ReadyPrepared::Spell { spell, level, .. } = &prepared {
+            // "you cast it as normal (expending any resources used to cast it) but hold its energy"
+            // (SRD 5.2.1 p. 187), so Silence, the one-slot limit and Invisibility count now.
             let lv = *level as usize;
+            if spell.has_verbal() && self.r37_in_silence(src) {
+                return;
+            }
             if lv > 0 {
-                if lv >= self.units[src].slots.len() || self.units[src].slots[lv] <= 0 {
+                if lv >= self.units[src].slots.len() || self.units[src].slots[lv] <= 0 || self.spent_slot_this_turn(src) {
                     return;
                 }
                 self.units[src].slots[lv] -= 1;
+                self.units[src].last_slot_turn = Some((self.round, self.turn_idx));
             }
+            self.resolve_trigger(src, crate::effects::HookEv::SpellCast);
             if let Some(prior_obj) = self.units[src].concentration {
                 let prior_spell = self.objs[prior_obj as usize].spell;
                 let prior_label = self.objs[prior_obj as usize].conc_label();
@@ -614,7 +627,7 @@ impl Fight {
             PoisonSpray => 30,
             ViciousMockery | RayOfFrost | SacredFlame | ProduceFlame | StarryWisp | IceKnife => 60,
             ChromaticOrb => 90,
-            Firebolt | GuidingBolt | MagicMissile | SorcerousBurst => 120,
+            Firebolt | GuidingBolt | MagicMissile | SorcerousBurst | EldritchBlast => 120,
             _ => 30,
         }
     }
@@ -740,7 +753,7 @@ impl Fight {
         if !ignore_stealth {
             if let Some(stealth) = self.units[target].hidden_stealth {
                 let sense = self.units[observer].t.blindsight;
-                if self.units[observer].t.passive_perception < stealth
+                if self.passive_perception_against(observer, target) < stealth
                     && !(sense > 0 && self.square_distance(obs_pos, pos) * 5 <= sense)
                 {
                     return false;
@@ -1303,6 +1316,15 @@ impl Fight {
                 let _ = continuation;
                 Ok(!is_decline)
             }
+            PendingWindowKind::HellishRebuke { attacker } => {
+                // Damage outside an action (start of a turn): the Rebuke resolves here.
+                let level = choice_id.strip_prefix("rebuke_l").and_then(|l| l.parse::<usize>().ok());
+                if let Some(level) = level.filter(|&l| !self.units[attacker].dead() && self.units[dec.actor].slots[l] > 0) {
+                    self.r36_cast_hellish_rebuke(dec.actor, attacker, level);
+                }
+                Ok(!is_decline)
+            }
+            PendingWindowKind::SpellFeature => Ok(!is_decline),
             PendingWindowKind::SpellCastReaction(mut scr) => {
                 // Step 4B Counterspell continuation slot.
                 scr.record_decision(!is_decline);
@@ -1444,8 +1466,9 @@ impl Fight {
                     use crate::content::SpellId::*;
                     let mut seen_spells = Vec::new();
                     for &sp in &caster.spells {
-                        if seen_spells.contains(&sp) { continue; }
+                        if seen_spells.contains(&sp) || (sp.has_verbal() && self.r37_in_silence(u)) { continue; }
                         let min_lv = sp.level();
+                        if min_lv > 0 && self.spent_slot_this_turn(u) { continue; }
                         let cast_lv = if min_lv == 0 {
                             0
                         } else if let Some(lv) = self.next_slot(u, min_lv) {
@@ -1457,7 +1480,7 @@ impl Fight {
                             sp,
                             Firebolt | RayOfFrost | SacredFlame | GuidingBolt | MagicMissile
                                 | SorcerousBurst | ChromaticOrb | ProduceFlame | StarryWisp
-                                | PoisonSpray | ViciousMockery | ShockingGrasp | IceKnife
+                                | PoisonSpray | ViciousMockery | ShockingGrasp | IceKnife | EldritchBlast
                         );
                         let healing = matches!(sp, CureWounds);
                         if !offensive && !healing {

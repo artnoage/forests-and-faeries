@@ -1341,6 +1341,7 @@ impl WebArena {
             let moves_only = !acted_ready && self.human_controlled_fight(actor)
                 && self.fight.as_ref().unwrap().can_move_incapacitated(actor);
             acted_ready |= moves_only;
+            self.drop_stale_decision();
             let evs = self.fight.as_mut().unwrap().take_web_events();
             let round = self.current_round();
             let who = self.unit_display_name(actor).to_string();
@@ -1363,8 +1364,20 @@ impl WebArena {
         }
     }
 
+    /// A window opened between actions (Hellish Rebuke on start-of-turn damage) is void once its
+    /// owner can't answer it any more, for example because more damage knocked them out.
+    fn drop_stale_decision(&mut self) {
+        let f = self.fight.as_mut().unwrap();
+        if f.rule_version >= 37
+            && f.pending_decision.as_ref().is_some_and(|d| !f.decision_budget_valid(d.actor, d.class))
+        {
+            f.pending_decision = None;
+        }
+    }
+
     pub(super) fn battle_end_and_next_turn(&mut self) {
         self.fight.as_mut().unwrap().end_and_next_turn();
+        self.drop_stale_decision();
         let evs = self.fight.as_mut().unwrap().take_web_events();
         self.process_non_action_events(evs);
     }
@@ -1578,6 +1591,9 @@ impl WebArena {
             }
         }
 
+        if self.replay_version >= 40 && self.fight.as_ref().is_some_and(|f| f.pending_decision.is_some()) {
+            return;
+        }
         self.finish_if_needed();
     }
 

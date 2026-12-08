@@ -379,6 +379,7 @@ impl Fight {
         let src = hit.attacker;
         let target = hit.final_target;
         if self.order.is_empty() || self.current() != src || self.units[target].dead()
+            || self.r37_in_silence(src)
             || !self.decision_budget_valid(src, DecisionClass::PostHitBonusAction)
         {
             return SmiteResult::Declined;

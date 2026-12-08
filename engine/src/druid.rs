@@ -1283,8 +1283,20 @@ impl Fight {
             }
             self.units[u].last_slot_turn = Some((self.round, self.turn_idx));
         }
+        if self.rule_version >= 37 {
+            let unit = &mut self.units[u];
+            let at_will = unit.t.caster.as_ref().is_some_and(|k| k.at_will.contains(&c.spell));
+            if c.free && !at_will {
+                if let Some(i) = unit.free_casts.iter().position(|&s| s == c.spell) {
+                    unit.free_casts.remove(i);
+                }
+            }
+            self.resolve_trigger(u, crate::effects::HookEv::SpellCast);
+        }
         if c.spell.concentration() {
-            if let Some(prior) = self.units[u].concentration {
+            if self.rule_version >= 37 {
+                self.r36_replace_concentration(u);
+            } else if let Some(prior) = self.units[u].concentration {
                 self.dismiss_effect(u, prior);
             }
             self.r29_clear_concentration(u);

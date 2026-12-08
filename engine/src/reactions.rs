@@ -291,6 +291,13 @@ pub enum PendingWindowKind {
     ClassFeature {
         trigger: usize,
     },
+    /// Rule 37: Hellish Rebuke after taking damage from `attacker` (SRD 5.2.1 p. 140).
+    HellishRebuke {
+        attacker: usize,
+    },
+    /// Rule 37: a free choice inside the player's own spell (Repelling Blast, a redirected beam).
+    /// Always answered by replaying the action from its checkpoint.
+    SpellFeature,
     /// Step 4B Counterspell reaction slot (consolidated in `engine/interrupts.rs`).
     SpellCastReaction(crate::engine::SpellCastReaction),
 }
