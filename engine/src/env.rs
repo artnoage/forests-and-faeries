@@ -146,6 +146,8 @@ pub enum Forced {
     Lure,
     /// Releasing a dead/unconscious/non-hostile grappled creature (rows: drop_grapple, End Turn).
     DropGrapple,
+    /// An active Command (SRD 5.2.1 p. 117): the Dash or step the word demands.
+    Command,
     /// End Turn is the only row.
     EndTurn,
 }
@@ -156,6 +158,7 @@ impl Forced {
             Forced::Flee => "flee",
             Forced::Lure => "lure",
             Forced::DropGrapple => "drop_grapple",
+            Forced::Command => "command",
             Forced::EndTurn => "end_turn",
         }
     }
@@ -293,6 +296,20 @@ impl Fight {
         // list in move_for; no mirrored content has them (natural20 fails
         // closed for external creatures).
         let cands = self.available_moves(u);
+        // `_command_move`: a commanded creature obeys on its turn, whoever
+        // controls it. Nothing left to do for the word ends the turn.
+        if self.rule_version >= 37 {
+            if let Some((word, caster)) = self.units[u].command_word {
+                return match self.command_directive_action(u, word, caster, &cands) {
+                    Some(act) => Decision {
+                        native_choice: Some(0),
+                        forced: Some(Forced::Command),
+                        ..blank(vec![act, Act::EndTurn])
+                    },
+                    None => Decision { native_choice: Some(0), forced: Some(Forced::EndTurn), ..blank(vec![Act::EndTurn]) },
+                };
+            }
+        }
         let stand = cands.iter().any(|a| matches!(a, Act::Stand));
         let (cands, row_of) = self.canonical(u, cands, true);
         let rows = row_of.last().map_or(0, |r| r + 1);
@@ -413,6 +430,7 @@ pub struct Counts {
     pub forced_flee: u64,
     pub forced_lure: u64,
     pub forced_drop_grapple: u64,
+    pub forced_command: u64,
     pub forced_end_turn: u64,
     /// Offered Stand-first decisions.
     pub stand: u64,
@@ -879,6 +897,7 @@ impl Env {
             for (k, v) in [
                 ("decisions", c.decisions),
                 ("differ", c.differ),
+                ("forced_command", c.forced_command),
                 ("forced_drop_grapple", c.forced_drop_grapple),
                 ("forced_end_turn", c.forced_end_turn),
                 ("forced_flee", c.forced_flee),
@@ -1097,6 +1116,7 @@ impl Env {
             Some(Forced::Flee) => self.counts.forced_flee += 1,
             Some(Forced::Lure) => self.counts.forced_lure += 1,
             Some(Forced::DropGrapple) => self.counts.forced_drop_grapple += 1,
+            Some(Forced::Command) => self.counts.forced_command += 1,
             Some(Forced::EndTurn) => self.counts.forced_end_turn += 1,
             None => {
                 self.counts.decisions += 1;

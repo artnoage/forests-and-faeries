@@ -1829,4 +1829,71 @@ mod playtest_r37_bugfix_tests {
             "ConcentrationLost(incapacitated) event must be emitted"
         );
     }
+
+    /// Command must bind a monster whichever AI plays it (SRD 5.2.1 p. 117). The tactical
+    /// AIs used to ignore it: the log said "must obey" and the monster attacked anyway.
+    #[test]
+    fn command_binds_native_and_tactical_monsters_for_all_five_words() {
+        use crate::reactions::CommandWord;
+        for ai in ["native", "tactical", "tactical_preview"] {
+            for word in CommandWord::ALL {
+                let mut seed = 0;
+                let (mut arena, ids) = loop {
+                    seed += 1;
+                    assert!(seed < 60, "{ai} {word:?}: no seed fails the save");
+                    let level = open_level(
+                        vec!["curogana", "guy"],
+                        vec![("ghoul-1", "ghoul", "Ghoul 1")],
+                        vec![
+                            Placement { id: "curogana".into(), x: 1, y: 2 },
+                            Placement { id: "guy".into(), x: 6, y: 2 },
+                            Placement { id: "ghoul-1".into(), x: 5, y: 2 },
+                        ],
+                    );
+                    let mut arena = WebArena::new(level, seed, 0, "c".into(), "e".into()).unwrap();
+                    arena.set_monster_ai(ai).unwrap();
+                    arena.start().unwrap();
+                    let f = arena.fight.as_mut().unwrap();
+                    let at = |id: &str| f.units.iter().position(|u| u.id == id).unwrap();
+                    let ids = (at("curogana"), at("guy"), at("ghoul-1"));
+                    f.order = vec![ids.0, ids.2, ids.1];
+                    f.turn_idx = 0;
+                    f.units[ids.0].action = 1;
+                    // no Opportunity Attack prompt from Guy
+                    f.units[ids.1].reaction = 0;
+                    let cast = crate::spells::Cast {
+                        spell: SpellId::Command, at_level: 1, free: false, targets: vec![ids.2], multi: false,
+                        point: None, mm: None, heightened_target: None, dt: None, cmd: Some(word), hex_ability: None,
+                    };
+                    f.execute_action_inner(ids.0, &Act::Spell(Box::new(cast)));
+                    if f.commanded(ids.2) {
+                        break (arena, ids);
+                    }
+                };
+                arena.cache_revision = None;
+                arena.end_turn().unwrap();
+                let f = arena.fight.as_ref().unwrap();
+                assert_eq!(f.current(), ids.2, "{ai} {word:?}: the ghoul is up");
+                let (pos, guy_hp, far) = (f.units[ids.2].pos, f.units[ids.1].hp, f.dist(ids.0, ids.2));
+                let st = arena.advance(false).unwrap();
+                let logs: Vec<&str> = st["log"].as_array().unwrap().iter().filter_map(|l| l["text"].as_str()).collect();
+                let f = arena.fight.as_ref().unwrap();
+                assert_eq!(f.units[ids.1].hp, guy_hp, "{ai} {word:?}: the ghoul attacked: {logs:?}");
+                assert!(
+                    !logs.iter().any(|l| l.contains("Bite") || l.contains("Claw")),
+                    "{ai} {word:?}: the ghoul attacked: {logs:?}"
+                );
+                let now = f.dist(ids.0, ids.2);
+                match word {
+                    CommandWord::Approach => assert_eq!(now, 1, "{ai}: Approach ends within 5 ft of the caster"),
+                    CommandWord::Flee => assert!(now > far, "{ai}: Flee moves away ({far} -> {now})"),
+                    CommandWord::Halt | CommandWord::Drop | CommandWord::Grovel => {
+                        assert_eq!(f.units[ids.2].pos, pos, "{ai} {word:?}: no movement");
+                        assert_eq!(f.units[ids.2].has(St::Prone), word == CommandWord::Grovel, "{ai} {word:?}");
+                        assert!(logs.iter().any(|l| l.contains("obeys Command")), "{ai} {word:?}: {logs:?}");
+                    }
+                }
+            }
+        }
+    }
 }
