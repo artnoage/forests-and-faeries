@@ -3783,7 +3783,7 @@ impl Fight {
                 if (dx == 0 && dy == 0) || x < 0 || y < 0 || x >= self.grid.w || y >= self.grid.h {
                     continue;
                 }
-                if self.rule_version >= 17 && (!self.clear_effect((x, y), (sx, sy)) || self.grid.is_wall(x, y)) { continue; }
+                if self.rule_version >= 17 && (!self.clear_effect((x, y), (sx, sy)) || self.grid.is_blocked(x, y)) { continue; }
                 let gap = self.square_distance(origin, (x, y));
                 if let Some(dist) = &distances {
                     if !(0..=max_squares.unwrap()).contains(&dist[self.grid.index(x, y)]) { continue; }
@@ -3815,7 +3815,7 @@ impl Fight {
                     if self.unit_occupies(t, (x, y)) || x < 0 || y < 0 || x >= self.grid.w || y >= self.grid.h {
                         continue;
                     }
-                    if self.rule_version >= 17 && (!self.clear_effect((x, y), (sx, sy)) || self.grid.is_wall(x, y)) { continue; }
+                    if self.rule_version >= 17 && (!self.clear_effect((x, y), (sx, sy)) || self.grid.is_blocked(x, y)) { continue; }
                     let gap = self.square_distance(origin, (x, y));
                     if let Some(dist) = &distances {
                         if !(0..=max_squares.unwrap()).contains(&dist[self.grid.index(x, y)]) { continue; }

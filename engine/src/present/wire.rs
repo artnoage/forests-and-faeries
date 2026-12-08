@@ -656,7 +656,7 @@ impl WebArena {
     }
 
     pub(super) fn map_view(&self) -> Value {
-        let tiles: Vec<String> = self.level.rows.iter().map(|r| r.replace('H', "#")).collect();
+        let tiles: Vec<String> = self.level.rows.iter().map(|r| r.replace(['H', 'C'], "#")).collect();
         let mut scene = self.level.scene.clone();
         if let Some(fields) = scene.as_object_mut() {
             fields.remove("sacred_sites");

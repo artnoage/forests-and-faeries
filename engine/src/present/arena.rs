@@ -408,7 +408,7 @@ impl WebArena {
                     if !self.grid.in_bounds(cx, cy) {
                         return Err("Placement coordinates must be in-bounds integers.".to_string());
                     }
-                    if self.grid.is_wall(cx, cy) || !seen_cells.insert((cx, cy)) {
+                    if self.grid.is_blocked(cx, cy) || !seen_cells.insert((cx, cy)) {
                         return Err("Figures must occupy distinct native walkable cells.".to_string());
                     }
                 }
@@ -441,7 +441,7 @@ impl WebArena {
                     if !self.grid.in_bounds(cx, cy) {
                         return Err("Placement coordinates must be in-bounds integers.".to_string());
                     }
-                    if self.grid.is_wall(cx, cy) || !seen_cells.insert((cx, cy)) {
+                    if self.grid.is_blocked(cx, cy) || !seen_cells.insert((cx, cy)) {
                         return Err("Figures must occupy distinct native walkable cells.".to_string());
                     }
                 }

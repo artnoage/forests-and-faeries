@@ -62,9 +62,37 @@ impl Fight {
         }
     }
 
-    /// Terrain-only footprint check (`s x s` in bounds and wall-free unless incorporeal).
+    /// Terrain-only footprint check (`s x s` in bounds and passable: walls block
+    /// everyone unless incorporeal, chasms block non-flyers).
     #[inline]
     pub(crate) fn footprint_terrain_clear_size(&self, u: usize, anchor: Pos, s: i32) -> bool {
+        if anchor.0 < 0 || anchor.1 < 0 || anchor.0 + s > self.grid.w || anchor.1 + s > self.grid.h {
+            return false;
+        }
+        if self.incorporeal(u) {
+            return true;
+        }
+        let fly = self.units[u].t.fly;
+        for ox in 0..s {
+            for oy in 0..s {
+                let blocked = if fly {
+                    self.grid.is_wall(anchor.0 + ox, anchor.1 + oy)
+                } else {
+                    self.grid.is_blocked(anchor.0 + ox, anchor.1 + oy)
+                };
+                if blocked {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    /// Wall-only footprint check (`s x s` in bounds and wall-free unless incorporeal),
+    /// for diagonal corner clearance (chasms do not fill their space).
+    #[inline]
+    pub(crate) fn footprint_wall_clear(&self, u: usize, anchor: Pos) -> bool {
+        let s = i32::from(self.units[u].t.token_size);
         if anchor.0 < 0 || anchor.1 < 0 || anchor.0 + s > self.grid.w || anchor.1 + s > self.grid.h {
             return false;
         }
@@ -937,11 +965,11 @@ impl Fight {
         if from.0 == to.0 || from.1 == to.1 {
             return true;
         }
-        // `clears_terrain_corner` calls `bidirectionally_passable(..., origin, None, allow_squeeze=False)`,
-        // which checks `origin` as well as both orthogonal neighbors at full footprint size.
-        (self.rule_version < 37 || self.footprint_terrain_clear(u, from))
-            && self.footprint_terrain_clear(u, (to.0, from.1))
-            && self.footprint_terrain_clear(u, (from.0, to.1))
+        // `clears_terrain_corner` calls `bidirectionally_passable(..., origin, None, allow_squeeze=False, for_corner=True)`,
+        // which checks `origin` as well as both orthogonal neighbors at full footprint size against solid walls only.
+        (self.rule_version < 37 || self.footprint_wall_clear(u, from))
+            && self.footprint_wall_clear(u, (to.0, from.1))
+            && self.footprint_wall_clear(u, (from.0, to.1))
     }
 
     pub(crate) fn shadow_can_hide(&self, u: usize) -> bool {
@@ -988,7 +1016,12 @@ impl Fight {
     pub fn passable(&self, u: usize, p: Pos) -> bool {
         if !self.any_large {
             if self.incorporeal(u) { return self.grid.in_bounds(p.0, p.1); }
-            if self.grid.is_wall(p.0, p.1) {
+            let blocked = if self.units[u].t.fly {
+                self.grid.is_wall(p.0, p.1)
+            } else {
+                self.grid.is_blocked(p.0, p.1)
+            };
+            if blocked {
                 return false;
             }
             if let Some(o) = self.token_at(p) {
@@ -1011,7 +1044,12 @@ impl Fight {
     pub(super) fn passable_multisquare(&self, u: usize, p: Pos) -> bool {
         if self.units[u].t.token_size == 1 {
             if self.incorporeal(u) { return self.grid.in_bounds(p.0, p.1); }
-            if self.grid.is_wall(p.0, p.1) {
+            let blocked = if self.units[u].t.fly {
+                self.grid.is_wall(p.0, p.1)
+            } else {
+                self.grid.is_blocked(p.0, p.1)
+            };
+            if blocked {
                 return false;
             }
             if let Some(o) = self.token_at(p) {
@@ -1043,7 +1081,7 @@ impl Fight {
     #[inline]
     pub fn placeable(&self, u: usize, p: Pos) -> bool {
         if !self.any_large {
-            if !self.passable(u, p) {
+            if self.grid.is_chasm(p.0, p.1) || !self.passable(u, p) {
                 return false;
             }
             return match self.token_at(p) {
@@ -1058,7 +1096,7 @@ impl Fight {
     #[inline(never)]
     pub(super) fn placeable_multisquare(&self, u: usize, p: Pos) -> bool {
         if self.units[u].t.token_size == 1 {
-            if !self.passable_multisquare(u, p) {
+            if self.grid.is_chasm(p.0, p.1) || !self.passable_multisquare(u, p) {
                 return false;
             }
             return match self.token_at(p) {
@@ -1076,6 +1114,9 @@ impl Fight {
             return false;
         }
         for c in UnitCells::new(p, sz) {
+            if self.grid.is_chasm(c.0, c.1) {
+                return false;
+            }
             if let Some(o) = self.token_at(c) {
                 if o != u && (masked & (1 << o)) == 0 {
                     return false;

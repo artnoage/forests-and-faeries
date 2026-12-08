@@ -123,7 +123,7 @@ impl EncounterSpec {
                 let (Some(x), Some(y)) = (u.x, u.y) else {
                     return Err(format!("unplaced creature {}", u.id));
                 };
-                if x < 0 || y < 0 || x as usize >= w || y as usize >= h || grid.is_wall(x, y) {
+                if x < 0 || y < 0 || x as usize >= w || y as usize >= h || grid.is_blocked(x, y) {
                     return Err(format!("{} must stand on a free floor square, not ({x}, {y})", u.id));
                 }
                 if let Some(o) = placements.iter().find(|p| p.x == x && p.y == y) {

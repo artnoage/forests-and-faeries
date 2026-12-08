@@ -157,6 +157,30 @@ impl<'a> PathCompute<'a> {
         }
         for ox in 0..s {
             for oy in 0..s {
+                let blocked = if self.flying {
+                    self.grid.is_wall(x + ox, y + oy)
+                } else {
+                    self.grid.is_blocked(x + ox, y + oy)
+                };
+                if blocked {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    /// Wall-only footprint clearance for diagonal corner checks (chasms do not block corners).
+    #[inline]
+    fn footprint_wall_clear(&self, x: i32, y: i32, s: i32) -> bool {
+        if x < 0 || y < 0 || x + s > self.grid.w || y + s > self.grid.h {
+            return false;
+        }
+        if self.incorporeal {
+            return true;
+        }
+        for ox in 0..s {
+            for oy in 0..s {
                 if self.grid.is_wall(x + ox, y + oy) {
                     return false;
                 }
@@ -204,8 +228,8 @@ impl<'a> PathCompute<'a> {
                         continue;
                     }
                     if dx != 0 && dy != 0 {
-                        let ax_ok = self.footprint_passable(nx, y, s);
-                        let ay_ok = self.footprint_passable(x, ny, s);
+                        let ax_ok = self.footprint_wall_clear(nx, y, s);
+                        let ay_ok = self.footprint_wall_clear(x, ny, s);
                         let clear = if self.solid_wall_corners {
                             ax_ok && ay_ok
                         } else {
@@ -248,9 +272,9 @@ impl<'a> PathCompute<'a> {
                 let diag_clear_normal = if dx == 0 || dy == 0 {
                     true
                 } else if self.solid_wall_corners {
-                    normal_from_ok && self.footprint_passable(nx, y, s) && self.footprint_passable(x, ny, s)
+                    self.footprint_wall_clear(x, y, s) && self.footprint_wall_clear(nx, y, s) && self.footprint_wall_clear(x, ny, s)
                 } else {
-                    normal_from_ok && (self.footprint_passable(nx, y, s) || self.footprint_passable(x, ny, s))
+                    normal_from_ok && (self.footprint_wall_clear(nx, y, s) || self.footprint_wall_clear(x, ny, s))
                 };
                 let base_cost = || {
                     let difficult = self.footprint_difficult(nx, ny, eff_s);
@@ -270,9 +294,9 @@ impl<'a> PathCompute<'a> {
                         true
                     } else if self.solid_wall_corners {
                         // 5e-2024 `clears_terrain_corner` always uses `allow_squeeze=False`.
-                        normal_from_ok && self.footprint_passable(nx, y, s) && self.footprint_passable(x, ny, s)
+                        self.footprint_wall_clear(x, y, s) && self.footprint_wall_clear(nx, y, s) && self.footprint_wall_clear(x, ny, s)
                     } else {
-                        self.footprint_passable(nx, y, sq_s) || self.footprint_passable(x, ny, sq_s)
+                        self.footprint_wall_clear(nx, y, sq_s) || self.footprint_wall_clear(x, ny, sq_s)
                     };
                     if diag_clear_squeeze && self.footprint_passable(nx, ny, sq_s) {
                         // Exact mirror of `path_compute.py:619-621` (adds +1 squeeze and +1 if prone).
@@ -303,6 +327,27 @@ impl<'a> PathCompute<'a> {
                     let difficult = self.grid.is_wall(nx, ny) || self.occupied.get(self.grid.index(nx, ny));
                     let diagonal = if nx != x && ny != y { 0.1 } else { 0.0 };
                     out.push(((nx, ny), 1.0 + f64::from(difficult) + diagonal));
+                }
+            }
+            return;
+        }
+        if self.flying && self.grid.has_chasm() {
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    if dx == 0 && dy == 0 { continue; }
+                    let (nx, ny) = (x + dx, y + dy);
+                    if !self.grid.in_bounds(nx, ny) || self.grid.is_wall(nx, ny) { continue; }
+                    let diag = dx != 0 && dy != 0;
+                    if diag {
+                        let clear = if self.solid_wall_corners {
+                            self.grid.clears_corner((x, y), (nx, ny))
+                        } else {
+                            !self.grid.is_wall(nx, y) || !self.grid.is_wall(x, ny)
+                        };
+                        if !clear { continue; }
+                    }
+                    let nb = Nbr { i: self.grid.index(nx, ny) as u16, x: nx as i8, y: ny as i8, diag };
+                    out.push(((nx, ny), self.base_move_cost(&nb)));
                 }
             }
             return;

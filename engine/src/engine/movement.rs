@@ -122,6 +122,9 @@ impl Fight {
     pub(super) fn drag_square_free(&self, target: usize, grappler: usize, pos: Pos, grappler_stay: UnitCells) -> bool {
         for c in self.unit_cells_at(target, pos) {
             if !self.grid.in_bounds(c.0, c.1) { continue; }
+            if self.grid.is_chasm(c.0, c.1) {
+                return false;
+            }
             if grappler_stay.into_iter().any(|s| s == c) {
                 return false;
             }

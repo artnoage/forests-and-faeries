@@ -247,7 +247,10 @@ fn movement_paths_1x1(f: &Fight, a: usize, masked: u32, crossings_only: bool, fi
     if budget < if crossings_only { 2 } else { 1 } {
         return Vec::new();
     }
-    if crossings_only && !DIRECTIONS.iter().any(|&(dx, dy)| f.token_at((start.0 + dx, start.1 + dy)).is_some()) {
+    if crossings_only && !DIRECTIONS.iter().any(|&(dx, dy)| {
+        let p = (start.0 + dx, start.1 + dy);
+        f.token_at(p).is_some() || (u.t.fly && g.is_chasm(p.0, p.1))
+    }) {
         return Vec::new();
     }
     let hidden = |p| masked != 0 && f.token_at(p).is_some_and(|o| masked & (1 << o) != 0);
@@ -349,12 +352,12 @@ fn movement_paths_multisquare(f: &Fight, a: usize, masked: u32, crossings_only: 
             // Mirrors `movement.py:282`: checks `battle_map.entity_at(start+dx, start+dy)`.
             DIRECTIONS.iter().any(|&(dx, dy)| {
                 let p = (start.0 + dx, start.1 + dy);
-                g.in_bounds(p.0, p.1) && f.token_at(p).is_some()
+                g.in_bounds(p.0, p.1) && (f.token_at(p).is_some() || (u.t.fly && g.is_chasm(p.0, p.1)))
             })
         } else {
             DIRECTIONS.iter().any(|&(dx, dy)| {
                 f.unit_cells_at(a, (start.0 + dx, start.1 + dy))
-                    .any(|c| f.token_at(c).is_some_and(|o| o != a))
+                    .any(|c| f.token_at(c).is_some_and(|o| o != a) || (u.t.fly && g.is_chasm(c.0, c.1)))
             })
         };
         if !near_token {

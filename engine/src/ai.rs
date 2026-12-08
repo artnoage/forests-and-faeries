@@ -328,7 +328,11 @@ impl Fight {
                 let opos = self.units[o].pos;
                 // compute_path(ignore_opposing=True): only walls block, so a path
                 // exists within one component; it has >= 2 cells unless same cell.
-                let ok = (self.incorporeal(u) || self.reachable(upos, opos)) && upos != opos;
+                let ok = upos != opos && (self.incorporeal(u) || self.reachable(upos, opos) || (self.units[u].t.fly && self.grid.has_chasm() && {
+                    let mut pc = PathCompute::new(&self.grid, self.units[u].prone(), true, self.occupied_mask(u));
+                    pc.solid_wall_corners = self.rule_version >= 17;
+                    pc.compute_path(upos, opos).is_some_and(|p| p.len() >= 2)
+                }));
                 enemies.push((o, opos, ok));
             }
         } else {
@@ -535,7 +539,11 @@ impl Fight {
             let ok = if let Some(pc) = multi_pc.as_mut() {
                 upos != opos && pc.compute_path(upos, opos).is_some_and(|p| p.len() >= 2)
             } else {
-                (self.incorporeal(u) || self.reachable(upos, opos)) && upos != opos
+                upos != opos && (self.incorporeal(u) || self.reachable(upos, opos) || (self.units[u].t.fly && self.grid.has_chasm() && {
+                    let mut pc = PathCompute::new(&self.grid, self.units[u].prone(), true, self.occupied_mask(u));
+                    pc.solid_wall_corners = self.rule_version >= 17;
+                    pc.compute_path(upos, opos).is_some_and(|p| p.len() >= 2)
+                }))
             };
             enemies.push((o, opos, ok));
         }
@@ -669,8 +677,8 @@ impl Fight {
                 return;
             }
             // Corner rule for a diagonal step: terrain on both flanks open
-            // (occupying creatures do not count, hostile blockers do).
-            if d.0 != 0 && d.1 != 0 && !(open((x + d.0, y)) && open((x, y + d.1))) {
+            // (occupying allies and open chasms do not count, walls and hostile blockers do).
+            if d.0 != 0 && d.1 != 0 && !((open((x + d.0, y)) || self.grid.is_chasm(x + d.0, y)) && (open((x, y + d.1)) || self.grid.is_chasm(x, y + d.1))) {
                 return;
             }
             if !open(n) {
@@ -1137,11 +1145,13 @@ impl Fight {
             queue.push_back(i);
         }
         if !self.any_large {
+            let fly = self.units[u].t.fly;
             while let Some(i) = queue.pop_front() {
                 let (x, y) = self.grid.pos_of(i);
                 for nx in x - 1..=x + 1 {
                     for ny in y - 1..=y + 1 {
-                        if !self.grid.in_bounds(nx, ny) || (!self.incorporeal(u) && self.grid.is_wall(nx, ny)) || (self.rule_version >= 17 && !self.step_clears_corner(u, (x, y), (nx, ny))) {
+                        let blocked = !self.incorporeal(u) && if fly { self.grid.is_wall(nx, ny) } else { self.grid.is_blocked(nx, ny) };
+                        if !self.grid.in_bounds(nx, ny) || blocked || (self.rule_version >= 17 && !self.step_clears_corner(u, (x, y), (nx, ny))) {
                             continue;
                         }
                         let j = self.grid.index(nx, ny);
@@ -1168,11 +1178,13 @@ impl Fight {
         occupied: &crate::map::Bits,
     ) {
         if self.units[u].t.token_size == 1 {
+            let fly = self.units[u].t.fly;
             while let Some(i) = queue.pop_front() {
                 let (x, y) = self.grid.pos_of(i);
                 for nx in x - 1..=x + 1 {
                     for ny in y - 1..=y + 1 {
-                        if !self.grid.in_bounds(nx, ny) || (!self.incorporeal(u) && self.grid.is_wall(nx, ny)) || (self.rule_version >= 17 && !self.step_clears_corner(u, (x, y), (nx, ny))) {
+                        let blocked = !self.incorporeal(u) && if fly { self.grid.is_wall(nx, ny) } else { self.grid.is_blocked(nx, ny) };
+                        if !self.grid.in_bounds(nx, ny) || blocked || (self.rule_version >= 17 && !self.step_clears_corner(u, (x, y), (nx, ny))) {
                             continue;
                         }
                         let j = self.grid.index(nx, ny);
@@ -1259,7 +1271,7 @@ impl Fight {
             for nx in x - 1..=x + 1 {
                 for ny in y - 1..=y + 1 {
                     if !grid.in_bounds(nx, ny)
-                        || grid.is_wall(nx, ny)
+                        || (if self.units[u].t.fly { grid.is_wall(nx, ny) } else { grid.is_blocked(nx, ny) })
                         || (self.rule_version >= 17 && !self.step_clears_corner(u, (x, y), (nx, ny)))
                     {
                         continue;
@@ -1358,7 +1370,7 @@ impl Fight {
                 let unvisited: Vec<_> = (0..self.grid.cells()).map(|i| self.grid.pos_of(i))
                     .filter(|&p| {
                         let i = self.grid.index(p.0, p.1);
-                        p != upos && !self.grid.is_wall(p.0, p.1) && !occupied.get(i) && (self.rule_version < 17 || self.placeable(u, p)) && !self.units[u].mem.visited.get(i)
+                        p != upos && !self.grid.is_blocked(p.0, p.1) && !occupied.get(i) && (self.rule_version < 17 || self.placeable(u, p)) && !self.units[u].mem.visited.get(i)
                     }).collect();
                 cache.pursuit = self.pursuit_distances(u, &unvisited, &occupied);
                 cache.occupied = occupied;

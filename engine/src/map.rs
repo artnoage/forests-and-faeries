@@ -71,9 +71,13 @@ impl Bits {
 pub struct Grid {
     pub w: i32,
     pub h: i32,
-    /// Original rows: wall (`H`), tree (`T`), bright floor (`.`), dim (`d`) or dark (`D`).
+    /// Original rows: wall (`H`), tree (`T`), chasm (`C`), bright floor (`.`), dim (`d`) or dark (`D`).
     pub rows: Vec<String>,
+    /// Solid opaque walls (`H`, `T`): block sight, effect, cover and corners.
     wall: Vec<bool>,
+    /// Non-walkable tiles (`H`, `T`, `C`): walls, trees, and chasms.
+    blocked: Vec<bool>,
+    has_chasm: bool,
     /// Large+ tree squares (`T`): impassable/opaque like walls, usable by Dryad Tree Stride.
     tree: Vec<bool>,
     /// Sorted `(x, y)` coordinates of all `'T'` squares (matches natural20 `_tree_positions`).
@@ -98,6 +102,8 @@ pub struct Grid {
     static_planes: OnceLock<Vec<u8>>,
     /// Floor squares as one bit row per map row (bit `x`), for bitset BFS.
     floor_rows: OnceLock<Vec<u64>>,
+    /// Non-wall squares (`!wall`, includes chasms) as one bit row per map row, for corner checks.
+    non_wall_rows: OnceLock<Vec<u64>>,
 }
 
 /// One passable neighbour: cell index, coordinates, diagonal step.
@@ -152,6 +158,8 @@ impl Grid {
             return Err(format!("map width {w} (1..={MAX_SIDE})"));
         }
         let mut wall = Vec::with_capacity(w * h);
+        let mut blocked = Vec::with_capacity(w * h);
+        let mut has_chasm = false;
         let mut tree = Vec::with_capacity(w * h);
         let mut trees = Vec::new();
         for (y, row) in rows.iter().enumerate() {
@@ -163,18 +171,27 @@ impl Grid {
                 match c {
                     'H' => {
                         wall.push(true);
+                        blocked.push(true);
                         tree.push(false);
                     }
                     'T' => {
                         wall.push(true);
+                        blocked.push(true);
                         tree.push(true);
                         trees.push((x as i32, y as i32));
                     }
-                    '.' | 'd' | 'D' => {
+                    'C' => {
                         wall.push(false);
+                        blocked.push(true);
+                        has_chasm = true;
                         tree.push(false);
                     }
-                    other => return Err(format!("map square {other:?} (expected H (wall), T (tree), . (bright), d (dim) or D (dark))")),
+                    '.' | 'd' | 'D' => {
+                        wall.push(false);
+                        blocked.push(false);
+                        tree.push(false);
+                    }
+                    other => return Err(format!("map square {other:?} (expected H (wall), T (tree), C (chasm), . (bright), d (dim) or D (dark))")),
                 }
             }
         }
@@ -186,6 +203,8 @@ impl Grid {
             h,
             rows: rows.iter().map(|r| r.as_ref().to_string()).collect(),
             wall,
+            blocked,
+            has_chasm,
             tree,
             trees,
             symmetric_sight: true,
@@ -198,10 +217,13 @@ impl Grid {
             nbr: Vec::new(),
             static_planes: OnceLock::new(),
             floor_rows: OnceLock::new(),
+            non_wall_rows: OnceLock::new(),
         };
         // `PathCompute.get_neighbors` without doors or hazards: `dx` outer,
         // `dy` inner; a diagonal needs a passable orthogonal; the origin is
         // floor, so `bidirectionally_passable` is the destination test.
+        // Chasms (`C`) are not walk-passable destinations, but do not fill
+        // their space and therefore do not block diagonal corners.
         let mut nbr_start = Vec::with_capacity(n + 1);
         let mut nbr = Vec::new();
         for i in 0..n {
@@ -217,7 +239,7 @@ impl Grid {
                         continue;
                     }
                     let diagonal_clear = dx == 0 || dy == 0 || !grid.is_wall(x + dx, y) || !grid.is_wall(x, y + dy);
-                    if diagonal_clear && !grid.is_wall(nx, ny) {
+                    if diagonal_clear && !grid.is_blocked(nx, ny) {
                         nbr.push(Nbr { i: grid.index(nx, ny) as u16, x: nx as i8, y: ny as i8, diag: dx != 0 && dy != 0 });
                     }
                 }
@@ -236,7 +258,7 @@ impl Grid {
         let mut comp = vec![-1i32; self.cells()];
         let mut next = 0;
         for start in 0..self.cells() {
-            if self.wall[start] || comp[start] >= 0 {
+            if self.blocked[start] || comp[start] >= 0 {
                 continue;
             }
             let mut stack = vec![start];
@@ -318,10 +340,32 @@ impl Grid {
         (i as i32 % self.w, i as i32 / self.w)
     }
 
-    /// Out of bounds counts as a wall (`Map.opaque`, `Map.passable`).
+    /// Out of bounds counts as a wall (`Map.opaque`, cover, corners).
     #[inline]
     pub fn is_wall(&self, x: i32, y: i32) -> bool {
         !self.in_bounds(x, y) || self.wall[self.index(x, y)]
+    }
+
+    /// Out of bounds, walls, trees, and chasms (`H`, `T`, `C`): not walkable or landable.
+    #[inline]
+    pub fn is_blocked(&self, x: i32, y: i32) -> bool {
+        !self.in_bounds(x, y) || self.blocked[self.index(x, y)]
+    }
+
+    /// True if `(x, y)` is an open chasm tile (`C`): impassable on foot, transparent.
+    #[inline]
+    pub fn is_chasm(&self, x: i32, y: i32) -> bool {
+        if !self.has_chasm || !self.in_bounds(x, y) {
+            return false;
+        }
+        let i = self.index(x, y);
+        self.blocked[i] && !self.wall[i]
+    }
+
+    /// True if the map contains at least one chasm square (`C`).
+    #[inline]
+    pub fn has_chasm(&self) -> bool {
+        self.has_chasm
     }
 
     /// True if `(x, y)` is a Large+ tree tile (`T`).
@@ -353,7 +397,7 @@ impl Grid {
 
     /// Floor cells.
     pub fn floor_count(&self) -> usize {
-        self.wall.iter().filter(|w| !**w).count()
+        self.blocked.iter().filter(|b| !**b).count()
     }
 
     /// Same component under the A* neighbour rule (a path exists).
@@ -424,7 +468,7 @@ impl Grid {
             let mut out = vec![0u8; STATIC_PLANES * n];
             for i in 0..n {
                 out[i] = 1; // inside the map
-                out[n + i] = self.wall[i] as u8;
+                out[n + i] = self.blocked[i] as u8;
                 // The terrain and cover planes represent static tile properties. Directional cover is actor-dependent.
                 out[4 * n + i] = self.light_level(self.pos_of(i));
             }
@@ -435,6 +479,18 @@ impl Grid {
     /// Floor squares, one `u64` per row (bit `x` set for floor), computed once.
     pub fn floor_rows(&self) -> &[u64] {
         self.floor_rows.get_or_init(|| {
+            (0..self.h)
+                .map(|y| (0..self.w).filter(|&x| !self.is_blocked(x, y)).fold(0u64, |r, x| r | (1u64 << x)))
+                .collect()
+        })
+    }
+
+    /// Non-wall squares (`!wall`, including chasms), one `u64` per row, for diagonal corner checks.
+    pub fn non_wall_rows(&self) -> &[u64] {
+        if !self.has_chasm {
+            return self.floor_rows();
+        }
+        self.non_wall_rows.get_or_init(|| {
             (0..self.h)
                 .map(|y| (0..self.w).filter(|&x| !self.is_wall(x, y)).fold(0u64, |r, x| r | (1u64 << x)))
                 .collect()
@@ -618,7 +674,7 @@ impl Grid {
     /// `scenarios/general/spec.py` `bfs`.
     pub fn bfs(&self, start: Pos) -> Vec<i32> {
         let mut dist = vec![-1; self.cells()];
-        if self.is_wall(start.0, start.1) {
+        if self.is_blocked(start.0, start.1) {
             return dist;
         }
         let s = self.index(start.0, start.1);
@@ -645,7 +701,7 @@ impl Grid {
             // Map statistics are part of the versioned generator output.
             return Grid::shared_for_rules(&self.rows, false)?.measure();
         }
-        let floor: Vec<usize> = (0..self.cells()).filter(|&i| !self.wall[i]).collect();
+        let floor: Vec<usize> = (0..self.cells()).filter(|&i| !self.blocked[i]).collect();
         if floor.len() < 2 {
             return Err("fewer than two floor squares".into());
         }
@@ -750,20 +806,25 @@ pub struct MapFile {
     pub grid: Arc<Grid>,
 }
 
-/// Legend object types the engine implements (version 1: walls).
-const LEGEND_TYPES: [&str; 1] = ["stone_wall"];
+/// Legend object types the engine implements (walls and open chasms).
+const LEGEND_TYPES: [&str; 2] = ["stone_wall", "open_chasm"];
 
 /// Parse natural20's map YAML subset: `map.base` rows, `map.illumination:
-/// 1.0`, a legend of `H` stone walls, an optional `name` and `ember:` key.
-/// Anything else (other keys, objects, light levels, symbols) is an error.
+/// 1.0`, a legend of `H`/`T` stone walls and optional `C` open chasms, an
+/// optional `name` and `ember:` key. Anything else is an error.
 pub fn load_yaml(text: &str) -> Result<MapFile, String> {
     let doc: MapYaml = serde_norway::from_str(text).map_err(|e| format!("map YAML: {e}"))?;
     if doc.map.illumination != 1.0 {
         return Err(format!("illumination {} (only 1.0 is supported)", doc.map.illumination));
     }
     for (sym, entry) in &doc.legend {
-        if !matches!(sym.as_str(), "H" | "T") || !LEGEND_TYPES.contains(&entry.kind.as_str()) {
-            return Err(format!("legend {sym}: {} (only H/T stone_wall is supported)", entry.kind));
+        let ok = match sym.as_str() {
+            "H" | "T" => entry.kind == LEGEND_TYPES[0],
+            "C" => entry.kind == LEGEND_TYPES[1],
+            _ => false,
+        };
+        if !ok {
+            return Err(format!("legend {sym}: {} (only H/T stone_wall and C open_chasm are supported)", entry.kind));
         }
         let _ = (&entry.name, entry.large_tree);
     }
@@ -772,6 +833,9 @@ pub fn load_yaml(text: &str) -> Result<MapFile, String> {
     }
     if doc.map.base.iter().any(|r| r.contains('T')) && !doc.legend.contains_key("T") {
         return Err("trees without a T legend entry".into());
+    }
+    if doc.map.base.iter().any(|r| r.contains('C')) && !doc.legend.contains_key("C") {
+        return Err("chasms without a C legend entry".into());
     }
     let grid = Grid::shared(&doc.map.base)?;
     Ok(MapFile { name: doc.name, ember: doc.ember.unwrap_or_default(), grid })
@@ -983,5 +1047,44 @@ mod tests {
                 assert_eq!(g.los(g.pos_of(a), g.pos_of(b)), g.compute_los(g.pos_of(a), g.pos_of(b)));
             }
         }
+    }
+
+    #[test]
+    fn chasm_tile_sight_cover_corners_and_planes() {
+        let rows = [
+            "HHHHHHH",
+            "H..C..H",
+            "H..C..H",
+            "H.....H",
+            "HHHHHHH",
+        ];
+        let g = Grid::from_rows(&rows).unwrap();
+        assert!(g.has_chasm());
+        assert!(!g.is_wall(3, 1) && g.is_blocked(3, 1) && g.is_chasm(3, 1));
+        assert!(g.is_wall(0, 0) && g.is_blocked(0, 0) && !g.is_chasm(0, 0));
+        // Sight, line of effect, and cover pass freely across chasms.
+        assert!(g.los((1, 1), (5, 1)));
+        assert!(g.line_of_effect((1, 1), (5, 1)));
+        assert_eq!(g.corner_wall_grade((1, 1), (5, 1)), 0);
+        assert_eq!(g.wall_cover_mask((1, 1), (5, 1)), 0);
+        // Diagonal movement past a chasm corner is not blocked.
+        assert!(g.clears_corner((2, 2), (3, 3)));
+        assert!(g.clears_corner((4, 2), (3, 3)));
+        // Walking neighbours never include a chasm square; floor_count excludes chasms.
+        let nbs = g.neighbours(g.index(2, 1));
+        assert!(!nbs.iter().any(|nb| (nb.x as i32, nb.y as i32) == (3, 1)));
+        assert_eq!(g.floor_count(), 13);
+        assert_eq!(g.components(), 1);
+        // Static observation planes keep exact size (STATIC_PLANES = 5) and mark 'C' as wall/not-walkable.
+        let planes = g.static_planes();
+        assert_eq!(planes.len(), STATIC_PLANES * g.cells());
+        let ci = g.index(3, 1);
+        assert_eq!(planes[g.cells() + ci], 1, "chasm shows as not walkable in wall plane");
+        assert_eq!(planes[g.cells() + g.index(2, 1)], 0, "floor is walkable");
+        // YAML loader accepts C open_chasm and rejects C without legend entry.
+        let yaml_ok = "name: pit\nmap:\n  illumination: 1.0\n  base:\n    - 'H.C.'\n    - '....'\nlegend:\n  H:\n    name: Wall\n    type: stone_wall\n  C:\n    name: Chasm\n    type: open_chasm\n";
+        assert!(load_yaml(yaml_ok).is_ok());
+        let yaml_missing = "name: pit\nmap:\n  illumination: 1.0\n  base:\n    - 'H.C.'\n    - '....'\nlegend:\n  H:\n    name: Wall\n    type: stone_wall\n";
+        assert!(load_yaml(yaml_missing).is_err());
     }
 }

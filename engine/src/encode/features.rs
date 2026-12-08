@@ -460,8 +460,9 @@ fn prepare(f: &Fight, view: u8, actor: Option<usize>, moves: bool, far: bool, ma
     let floor = g.floor_rows();
     if let Some(a) = actor {
         let mut walkable = [0u64; 34];
-        walkable[1..=h].copy_from_slice(floor);
-        let mut free = walkable;
+        walkable[1..=h].copy_from_slice(g.non_wall_rows());
+        let mut free = [0u64; 34];
+        free[1..=h].copy_from_slice(floor);
         if !any_large {
             for (i, u) in f.units.iter().enumerate() {
                 if i != a && masked & (1 << i) == 0 && (f.rule_version() < 17 || !u.dead()) {
@@ -494,6 +495,15 @@ fn prepare(f: &Fight, view: u8, actor: Option<usize>, moves: bool, far: bool, ma
                         if next < sc.steps[i] {
                             sc.steps[i] = next;
                             queue.push(Reverse((next, (x, y))));
+                        }
+                    }
+                }
+            }
+            if g.has_chasm() {
+                for y in 0..g.h {
+                    for x in 0..g.w {
+                        if g.is_chasm(x, y) {
+                            sc.steps[g.index(x, y)] = INF;
                         }
                     }
                 }

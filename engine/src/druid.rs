@@ -1146,7 +1146,7 @@ impl Fight {
                             continue;
                         }
                         let dest = (ux + dx, uy + dy);
-                        if !self.grid.in_bounds(dest.0, dest.1) || self.grid.is_wall(dest.0, dest.1) {
+                        if !self.grid.in_bounds(dest.0, dest.1) || self.grid.is_blocked(dest.0, dest.1) {
                             continue;
                         }
                         if self.occ[self.grid.index(dest.0, dest.1)].is_some() {

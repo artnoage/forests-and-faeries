@@ -207,7 +207,7 @@ impl Entry {
                 for dx in 0..i32::from(sz) {
                     for dy in 0..i32::from(sz) {
                         let (cx, cy) = (p.0 + dx, p.1 + dy);
-                        if !grid.in_bounds(cx, cy) || grid.is_wall(cx, cy) {
+                        if !grid.in_bounds(cx, cy) || grid.is_blocked(cx, cy) {
                             return Err(format!("{uid} must stand on a free {sz}x{sz} floor footprint, not {p:?} (blocked at ({cx}, {cy}))"));
                         }
                         let idx = grid.index(cx, cy);

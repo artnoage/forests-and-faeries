@@ -1021,8 +1021,8 @@ impl Fight {
             let t: TemplateRef = pool.template_ref(tid);
             let p = placements.iter().find(|p| &p.id == id).ok_or_else(|| format!("no placement for {id}"))?;
             for (cx, cy) in UnitCells::new((p.x, p.y), t.token_size) {
-                if g.is_wall(cx, cy) {
-                    return Err(format!("{id} placed on a wall or off the map at ({}, {})", p.x, p.y));
+                if g.is_blocked(cx, cy) {
+                    return Err(format!("{id} placed on a wall, chasm, or off the map at ({}, {})", p.x, p.y));
                 }
             }
             if units.iter().any(|u: &Unit| u.id == *id) {

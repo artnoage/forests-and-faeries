@@ -561,3 +561,114 @@ fn hunters_lore_tells_the_player_about_the_quarry() {
         if message.contains("Immunity to poison, Exhaustion, Poisoned; Vulnerability to bludgeoning")));
     assert!(told);
 }
+
+fn fight_on(rows: &[&str], units: &[&str], pos: &[(i32, i32)], seed: u64) -> Fight {
+    let grid = Arc::new(Grid::from_rows(rows).unwrap());
+    let ids: Vec<String> = units.iter().map(|s| s.to_string()).collect();
+    let places: Vec<Placement> = ids.iter().zip(pos).map(|(id, &(x, y))| Placement { id: id.clone(), x, y }).collect();
+    let mut f = Fight::on_map(ContentPool::global(), grid, &ids, &places, 30, Trace::free(seed)).unwrap();
+    f.order = (0..units.len()).collect();
+    f.started = true;
+    f.round = 1;
+    f.turn_idx = 0;
+    f.set_rule_version(CURRENT_RULE_VERSION);
+    for u in &mut f.units {
+        u.action = 1;
+        u.bonus = 1;
+        u.reaction = 1;
+        u.movement = u.t.speed;
+    }
+    f
+}
+
+#[test]
+fn chasm_allows_sight_cover_light_ranged_and_areas_but_blocks_walking_and_pushes() {
+    let rows = [
+        "HHHHHHHHHHHH",
+        "H...CCDDDDDH",
+        "H...CCDDDDDH",
+        "H..........H",
+        "H..........H",
+        "HHHHHHHHHHHH",
+    ];
+    let f = fight_on(&rows, &["guy", "curogana", "skeleton-1", "goblin_warrior-1"], &[(2, 1), (3, 1), (6, 1), (7, 1)], 11);
+    // Line of sight, line of effect, and zero cover across 'C'.
+    assert!(f.clear_sight((3, 1), (6, 1)));
+    assert!(f.clear_effect((3, 1), (6, 1)));
+    assert_eq!(f.grid.corner_wall_grade((3, 1), (6, 1)), 0);
+    // Spell areas spread across 'C' (Shatter / Fireball / Burning Hands / Thunderwave / Lightning Bolt).
+    assert!(f.squares_in_radius((5, 1), 10, true).contains(&(6, 1)));
+    assert!(f.squares_in_cone((3, 1), (5, 1), 3, true).contains(&(6, 1)));
+    assert!(f.cube_squares((3, 1), (4, 1), 3).contains(&(6, 1)));
+    assert!(f.squares_in_line((3, 1), (4, 1), 30, 5).contains(&(6, 1)));
+    // Walking cannot enter or end on 'C', but CAN cut diagonally past a 'C' corner.
+    assert!(!f.passable(0, (4, 1)));
+    assert!(!f.placeable(0, (4, 1)));
+    assert!(f.step_clears_corner(1, (3, 2), (4, 3)));
+    let (moves, _) = f.compute_actual_moves(1, &[(3, 1), (4, 1)], 6);
+    assert_eq!(moves, vec![(3, 1)], "walker stops before chasm");
+    let (diag, _) = f.compute_actual_moves(1, &[(3, 2), (4, 3)], 6);
+    assert_eq!(diag, vec![(3, 2), (4, 3)], "walker can move diagonally past a chasm corner");
+    // Forced push stops at the chasm edge (never enters 'C').
+    assert_eq!(f.push_square_dist(1, (2, 1), &[], 10), (3, 1), "push east stops at chasm (4,1)");
+    // Light shines across 'C' into dark squares on the far side.
+    let mut f_light = fight_on(&rows, &["sera", "skeleton-1"], &[(3, 1), (2, 1)], 11);
+    assert_eq!(f_light.effective_light_level((6, 1)), 0, "dark before light source");
+    let atk = f_light.units[0].t.attacks.iter().position(|a| a.melee_type && a.item.is_some()).unwrap();
+    let gear = f_light.units[0].t.attacks[atk].item.unwrap();
+    let boost = crate::rule34::SacredAttack { weapon: crate::rule34::WeaponHandle { gear, copy: 0 }, activate: true, radiant: true };
+    assert!(f_light.r34_activate_or_validate_sacred_weapon(0, atk, 1, boost));
+    assert_eq!(f_light.effective_light_level((6, 1)), 2, "Sacred Weapon bright light crosses chasm");
+    assert_eq!(f_light.effective_light_level((8, 1)), 1, "Sacred Weapon dim light crosses chasm");
+}
+
+#[test]
+fn chasm_blocks_spawning_teleporting_summoning_and_lets_flyers_cross_to_floor() {
+    let rows = [
+        "HHHHHHHHHHHH",
+        "H...CC.....H",
+        "H...CC.....H",
+        "H..........H",
+        "HHHHHHHHHHHH",
+    ];
+    let grid = Arc::new(Grid::from_rows(&rows).unwrap());
+    // Spawning onto 'C' is rejected.
+    let bad_spawn = Fight::on_map(
+        ContentPool::global(),
+        grid.clone(),
+        &["guy".into(), "skeleton-1".into()],
+        &[Placement { id: "guy".into(), x: 4, y: 1 }, Placement { id: "skeleton-1".into(), x: 8, y: 1 }],
+        30,
+        Trace::free(1),
+    );
+    assert!(bad_spawn.is_err(), "spawning on a chasm must fail");
+
+    // Teleporting (Misty Step, Blink Dog Teleport) and summoning (Find Steed) never land on 'C'.
+    let mut f = fight_on(&rows, &["cassian", "sera_l5", "blink_dog-1"], &[(3, 1), (2, 1), (3, 2)], 7);
+    let mut misty = Vec::new();
+    f.human_spell_candidates(0, &mut misty);
+    assert!(!misty.iter().any(|a| matches!(a, Act::Spell(c) if c.spell == SpellId::MistyStep && c.point.is_some_and(|p| f.grid.is_chasm(p.0, p.1)))));
+    assert!(misty.iter().any(|a| matches!(a, Act::Spell(c) if c.spell == SpellId::MistyStep && c.point == Some((6, 1)))), "Misty Step can cross chasm to floor");
+    let blink_dests = f.npc_teleport_destinations(2, 0);
+    assert!(!blink_dests.iter().any(|&p| f.grid.is_chasm(p.0, p.1)));
+    assert!(blink_dests.contains(&(6, 1)), "Blink Dog can teleport across chasm to floor");
+    let mut steed_acts = Vec::new();
+    f.find_steed_candidates(1, 2, false, true, &mut steed_acts);
+    assert!(!steed_acts.is_empty());
+    assert!(!steed_acts.iter().any(|a| matches!(a, Act::FindSteed { pos, .. }
+        if [(0, 0), (1, 0), (0, 1), (1, 1)].iter().any(|&(dx, dy)| f.grid.is_chasm(pos.0 + dx, pos.1 + dy)))));
+
+    // Flying creature (Harpy) and incorporeal flyer (Specter) may cross 'C' to floor, never end on 'C'.
+    let f_fly = fight_on(&rows, &["guy", "harpy-1", "specter-1"], &[(1, 3), (3, 1), (3, 2)], 5);
+    assert!(f_fly.units[1].t.fly && f_fly.units[2].t.fly && f_fly.incorporeal(2));
+    assert!(f_fly.passable(1, (4, 1)) && !f_fly.placeable(1, (4, 1)));
+    assert!(f_fly.passable(2, (4, 2)) && !f_fly.placeable(2, (4, 2)));
+    // Flyer ending on floor across chasm succeeds; ending on chasm trims back to floor.
+    let (cross, _) = f_fly.compute_actual_moves(1, &[(3, 1), (4, 1), (5, 1), (6, 1)], 8);
+    assert_eq!(cross, vec![(3, 1), (4, 1), (5, 1), (6, 1)]);
+    let (short, _) = f_fly.compute_actual_moves(1, &[(3, 1), (4, 1), (5, 1)], 8);
+    assert_eq!(short, vec![(3, 1)], "flyer cannot end move over chasm");
+    let paths = crate::batch::movement_paths(&f_fly, 1, 0, false, None);
+    assert!(paths.iter().any(|p| p.last() == Some(&(6, 1)) && p.iter().any(|&c| f_fly.grid.is_chasm(c.0, c.1))));
+    assert!(!paths.iter().any(|p| p.last().is_some_and(|&c| f_fly.grid.is_chasm(c.0, c.1))));
+}

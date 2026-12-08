@@ -126,7 +126,7 @@ pub fn auto_place_sized(
     let mut floor: Vec<Pos> = Vec::new();
     for x in 0..grid.w {
         for y in 0..grid.h {
-            if !grid.is_wall(x, y) {
+            if !grid.is_blocked(x, y) {
                 floor.push((x, y)); // sorted (x, y), as Python's sorted(floor)
             }
         }
@@ -139,7 +139,7 @@ pub fn auto_place_sized(
         for dx in 0..sz {
             for dy in 0..sz {
                 let (cx, cy) = (p.0 + dx, p.1 + dy);
-                if !grid.in_bounds(cx, cy) || grid.is_wall(cx, cy) {
+                if !grid.in_bounds(cx, cy) || grid.is_blocked(cx, cy) {
                     return Err(format!("fixed unit {i} does not fit {sz}x{sz} floor at {p:?}"));
                 }
                 let idx = grid.index(cx, cy);
@@ -168,7 +168,7 @@ pub fn auto_place_sized(
         for dx in 0..s {
             for dy in 0..s {
                 let (cx, cy) = (p.0 + dx, p.1 + dy);
-                if !grid.in_bounds(cx, cy) || grid.is_wall(cx, cy) || taken[grid.index(cx, cy)] {
+                if !grid.in_bounds(cx, cy) || grid.is_blocked(cx, cy) || taken[grid.index(cx, cy)] {
                     return false;
                 }
             }

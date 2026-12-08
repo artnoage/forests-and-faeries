@@ -52,7 +52,7 @@ impl Fight {
         });
         path_clear && [(0, 0), (1, 0), (0, 1), (1, 1)].into_iter().all(|(dx, dy)| {
             let square = (pos.0 + dx, pos.1 + dy);
-            self.grid.in_bounds(square.0, square.1) && !self.grid.is_wall(square.0, square.1)
+            self.grid.in_bounds(square.0, square.1) && !self.grid.is_blocked(square.0, square.1)
                 && self.occ[self.grid.index(square.0, square.1)].is_none()
         })
     }
@@ -467,7 +467,7 @@ impl Fight {
         self.dist_to_square(unit, dest) <= 12 && dest != self.units[unit].pos
             && self.footprint_terrain_clear(unit, dest)
             && crate::engine::UnitCells::new(dest, sz).all(|(x, y)| {
-                self.grid.in_bounds(x, y) && !self.grid.is_wall(x, y)
+                self.grid.in_bounds(x, y) && !self.grid.is_blocked(x, y)
                     && self.occ[self.grid.index(x, y)].is_none_or(|occ| occ as usize == unit)
             })
     }
