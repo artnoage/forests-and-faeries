@@ -10,13 +10,13 @@
   {
    "id": "f11_six_at_the_door",
    "name": "Six at the Door",
-   "difficulty": "Medium",
+   "difficulty": "Easy",
    "blurb": "Everything that ever owed Mother Ninepence is coming up the gorge. Guy has brought bread.",
    "party": [
-    "guy",
-    "mara_l3",
+    "guy_l5",
+    "mara_l5",
     "chruna_l5",
-    "ilyra_l3",
+    "ilyra_l5",
     "druid_l5",
     "rowan_l5"
    ],
@@ -26,20 +26,19 @@
     "wight",
     "ghoul",
     "ghoul",
-    "ghoul",
-    "ghoul",
-    "ghoul",
-    "ghoul",
-    "ghoul",
-    "ghoul",
-    "ghoul"
+    "ghast",
+    "ghast",
+    "ghast",
+    "flesh_golem",
+    "flesh_golem"
    ],
+   "hero_level": 5,
    "placements": {
-    "guy": [
+    "guy_l5": [
      5,
      5
     ],
-    "mara_l3": [
+    "mara_l5": [
      5,
      6
     ],
@@ -47,24 +46,24 @@
      6,
      5
     ],
-    "ilyra_l3": [
-     2,
-     6
-    ],
-    "druid_l5": [
-     3,
-     5
-    ],
-    "rowan_l5": [
-     2,
-     5
-    ],
-    "ogre-1": [
-     15,
+    "ilyra_l5": [
+     4,
      4
     ],
+    "druid_l5": [
+     4,
+     7
+    ],
+    "rowan_l5": [
+     3,
+     6
+    ],
+    "ogre-1": [
+     11,
+     3
+    ],
     "ogre-2": [
-     15,
+     11,
      7
     ],
     "wight-1": [
@@ -72,39 +71,31 @@
      6
     ],
     "ghoul-1": [
-     12,
+     10,
      4
     ],
     "ghoul-2": [
-     12,
+     10,
      7
     ],
-    "ghoul-3": [
-     13,
-     3
+    "ghast-1": [
+     11,
+     5
     ],
-    "ghoul-4": [
-     13,
-     8
+    "ghast-2": [
+     11,
+     6
     ],
-    "ghoul-5": [
+    "ghast-3": [
      12,
-     3
+     5
     ],
-    "ghoul-6": [
-     12,
-     8
+    "flesh_golem-1": [
+     9,
+     5
     ],
-    "ghoul-7": [
-     13,
-     2
-    ],
-    "ghoul-8": [
-     13,
-     9
-    ],
-    "ghoul-9": [
-     16,
+    "flesh_golem-2": [
+     9,
      6
     ]
    },
@@ -112,22 +103,22 @@
    "balance": {
     "story_measure": {
      "games": 700,
-     "native_hero_win_rate": 0.5243,
-     "native_wins": 367,
-     "monster_wins": 333,
+     "native_hero_win_rate": 0.7543,
+     "native_wins": 528,
+     "monster_wins": 172,
      "no_winner_at_round_cap": 0,
      "no_winner_both_sides_down": 0,
      "errors": 0,
-     "mean_rounds": 6.99,
-     "max_round_seen": 17,
-     "mean_heroes_down": 3.88,
+     "mean_rounds": 6.53,
+     "max_round_seen": 15,
+     "mean_heroes_down": 2.93,
      "monster_ai_hero_win_rate": {
-      "native": 0.5243,
-      "tactical": 0.3871,
-      "tactical_preview": 0.3871
+      "native": 0.7543,
+      "tactical": 0.5571,
+      "tactical_preview": 0.5571
      },
      "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
-     "engine": "hub-public 9a7c692 (rule 37, chasm tile)",
+     "engine": "hub-public 373b9fd (rule 37)",
      "measured": "2026-12-08"
     }
    }

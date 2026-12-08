@@ -20,62 +20,47 @@
    "roster": [
     "skeleton",
     "skeleton",
-    "skeleton",
-    "skeleton",
     "zombie",
-    "zombie",
-    "zombie",
-    "zombie",
-    "zombie"
+    "ghoul",
+    "ghoul",
+    "ghoul"
    ],
    "hero_level": 3,
    "placements": {
     "guy": [
-     8,
+     9,
      4
     ],
     "mara_l3": [
-     8,
+     9,
      5
     ],
     "cassian": [
      6,
-     5
+     2
     ],
     "skeleton-1": [
-     15,
-     3
-    ],
-    "skeleton-2": [
-     15,
-     6
-    ],
-    "skeleton-3": [
      14,
      2
     ],
-    "skeleton-4": [
+    "skeleton-2": [
      14,
      7
     ],
     "zombie-1": [
      12,
+     5
+    ],
+    "ghoul-1": [
+     11,
      4
     ],
-    "zombie-2": [
+    "ghoul-2": [
+     11,
+     5
+    ],
+    "ghoul-3": [
      12,
-     5
-    ],
-    "zombie-3": [
-     13,
-     4
-    ],
-    "zombie-4": [
-     13,
-     5
-    ],
-    "zombie-5": [
-     14,
      4
     ]
    },
@@ -83,22 +68,22 @@
    "balance": {
     "story_measure": {
      "games": 700,
-     "native_hero_win_rate": 0.77,
-     "native_wins": 539,
-     "monster_wins": 161,
+     "native_hero_win_rate": 0.7329,
+     "native_wins": 513,
+     "monster_wins": 187,
      "no_winner_at_round_cap": 0,
      "no_winner_both_sides_down": 0,
      "errors": 0,
-     "mean_rounds": 8.3,
-     "max_round_seen": 18,
-     "mean_heroes_down": 1.22,
+     "mean_rounds": 6.06,
+     "max_round_seen": 15,
+     "mean_heroes_down": 1.33,
      "monster_ai_hero_win_rate": {
-      "native": 0.77,
-      "tactical": 0.6243,
-      "tactical_preview": 0.6243
+      "native": 0.7329,
+      "tactical": 0.6971,
+      "tactical_preview": 0.6971
      },
      "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
-     "engine": "hub-public 9a7c692 (rule 37, chasm tile)",
+     "engine": "hub-public 373b9fd (rule 37)",
      "measured": "2026-12-08"
     }
    }

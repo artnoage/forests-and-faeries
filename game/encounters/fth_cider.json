@@ -93,7 +93,7 @@
       "tactical_preview": 0.7
      },
      "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
-     "engine": "hub-public 9a7c692 (rule 37, chasm tile)",
+     "engine": "hub-public 373b9fd (rule 37)",
      "measured": "2026-12-08"
     }
    }

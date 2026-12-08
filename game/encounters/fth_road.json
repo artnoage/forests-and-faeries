@@ -10,24 +10,24 @@
   {
    "id": "f1_first_snow",
    "name": "First Snow",
-   "difficulty": "Easy",
+   "difficulty": "Medium",
    "blurb": "Two strangers on a snowy road, with the same letter, and whatever it is the wolves are running from.",
    "party": [
-    "rowan_l4",
-    "sera_l4"
+    "rowan",
+    "sera"
    ],
    "roster": [
     "ghoul",
     "ghoul",
-    "ghoul"
+    "zombie"
    ],
-   "hero_level": 4,
+   "hero_level": 3,
    "placements": {
-    "rowan_l4": [
+    "rowan": [
      2,
      6
     ],
-    "sera_l4": [
+    "sera": [
      4,
      6
     ],
@@ -39,7 +39,7 @@
      11,
      7
     ],
-    "ghoul-3": [
+    "zombie-1": [
      12,
      6
     ]
@@ -48,22 +48,22 @@
    "balance": {
     "story_measure": {
      "games": 700,
-     "native_hero_win_rate": 0.7329,
-     "native_wins": 513,
-     "monster_wins": 187,
+     "native_hero_win_rate": 0.6586,
+     "native_wins": 461,
+     "monster_wins": 239,
      "no_winner_at_round_cap": 0,
      "no_winner_both_sides_down": 0,
      "errors": 0,
-     "mean_rounds": 6.22,
-     "max_round_seen": 14,
-     "mean_heroes_down": 0.7,
+     "mean_rounds": 6.4,
+     "max_round_seen": 13,
+     "mean_heroes_down": 0.91,
      "monster_ai_hero_win_rate": {
-      "native": 0.7329,
-      "tactical": 0.7457,
-      "tactical_preview": 0.7457
+      "native": 0.6586,
+      "tactical": 0.6714,
+      "tactical_preview": 0.6714
      },
      "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
-     "engine": "hub-public 9a7c692 (rule 37, chasm tile)",
+     "engine": "hub-public 373b9fd (rule 37)",
      "measured": "2026-12-08"
     }
    }

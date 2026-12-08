@@ -14,55 +14,61 @@
    "blurb": "One line of prints in new snow, and something very large that has been following them too.",
    "party": [
     "rowan_l4",
-    "chruna",
-    "druid_l3"
+    "chruna_l4",
+    "druid_l4"
    ],
    "roster": [
     "owlbear",
-    "owlbear"
+    "owlbear",
+    "zombie"
    ],
+   "hero_level": 4,
    "placements": {
     "rowan_l4": [
      6,
-     6
-    ],
-    "chruna": [
-     8,
      5
     ],
-    "druid_l3": [
-     7,
-     8
+    "chruna_l4": [
+     8,
+     6
+    ],
+    "druid_l4": [
+     5,
+     7
     ],
     "owlbear-1": [
      14,
-     6
+     5
     ],
     "owlbear-2": [
      14,
      9
+    ],
+    "zombie-1": [
+     13,
+     7
     ]
    },
    "story": "fourteenth",
    "balance": {
     "story_measure": {
      "games": 700,
-     "native_hero_win_rate": 0.6629,
-     "native_wins": 464,
-     "monster_wins": 236,
+     "native_hero_win_rate": 0.6714,
+     "native_wins": 470,
+     "monster_wins": 230,
      "no_winner_at_round_cap": 0,
      "no_winner_both_sides_down": 0,
      "errors": 0,
-     "mean_rounds": 5.5,
-     "max_round_seen": 13,
-     "mean_heroes_down": 1.26,
+     "mean_rounds": 6.12,
+     "max_round_seen": 14,
+     "mean_heroes_down": 1.28,
      "monster_ai_hero_win_rate": {
-      "native": 0.6629,
-      "tactical": 0.6386,
-      "tactical_preview": 0.6386
+      "native": 0.6714,
+      "tactical": 0.6971,
+      "tactical_preview": 0.6971
      },
      "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
-     "engine": "hub-public 9a7c692 (rule 37, chasm tile)",
+     "engine": "hub-public 373b9fd (rule 37)",
      "measured": "2026-12-08"
     }
    }

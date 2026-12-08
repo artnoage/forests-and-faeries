@@ -19,61 +19,67 @@
    "difficulty": "Easy",
    "blurb": "Lights on the ice, dancing. All but one.",
    "party": [
-    "sera_l5",
+    "sera_l4",
     "rogue_l4",
-    "vesper"
+    "vesper_l4"
    ],
    "roster": [
     "will_o_wisp",
     "will_o_wisp",
-    "will_o_wisp"
+    "shadow",
+    "shadow"
    ],
+   "hero_level": 4,
    "placements": {
-    "sera_l5": [
+    "sera_l4": [
      3,
      5
     ],
     "rogue_l4": [
-     2,
+     3,
      3
     ],
-    "vesper": [
-     2,
-     7
+    "vesper_l4": [
+     1,
+     5
     ],
     "will_o_wisp-1": [
-     11,
+     13,
      3
     ],
     "will_o_wisp-2": [
-     11,
+     13,
      7
     ],
-    "will_o_wisp-3": [
-     12,
-     5
+    "shadow-1": [
+     14,
+     4
+    ],
+    "shadow-2": [
+     14,
+     6
     ]
    },
    "story": "fourteenth",
    "balance": {
     "story_measure": {
      "games": 700,
-     "native_hero_win_rate": 0.7714,
-     "native_wins": 540,
-     "monster_wins": 160,
+     "native_hero_win_rate": 0.8414,
+     "native_wins": 589,
+     "monster_wins": 111,
      "no_winner_at_round_cap": 0,
      "no_winner_both_sides_down": 0,
      "errors": 0,
-     "mean_rounds": 7.44,
-     "max_round_seen": 28,
-     "mean_heroes_down": 1.07,
+     "mean_rounds": 6.49,
+     "max_round_seen": 25,
+     "mean_heroes_down": 0.72,
      "monster_ai_hero_win_rate": {
-      "native": 0.7714,
-      "tactical": 0.5014,
-      "tactical_preview": 0.5014
+      "native": 0.8414,
+      "tactical": 0.7186,
+      "tactical_preview": 0.7186
      },
      "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
-     "engine": "hub-public 9a7c692 (rule 37, chasm tile)",
+     "engine": "hub-public 373b9fd (rule 37)",
      "measured": "2026-12-08"
     }
    }

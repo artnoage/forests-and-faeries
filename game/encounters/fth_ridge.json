@@ -23,10 +23,8 @@
     "harpy",
     "harpy",
     "harpy",
-    "harpy",
-    "harpy",
-    "harpy",
-    "harpy"
+    "ghast",
+    "ghast"
    ],
    "hero_level": 3,
    "placements": {
@@ -43,62 +41,54 @@
      5
     ],
     "harpy-1": [
-     11,
-     2
-    ],
-    "harpy-2": [
-     12,
+     8,
      5
     ],
+    "harpy-2": [
+     10,
+     4
+    ],
     "harpy-3": [
-     11,
-     8
+     10,
+     6
     ],
     "harpy-4": [
-     12,
-     1
+     11,
+     8
     ],
     "harpy-5": [
      13,
-     7
+     4
     ],
-    "harpy-6": [
-     13,
-     3
-    ],
-    "harpy-7": [
-     10,
+    "ghast-1": [
+     9,
      5
     ],
-    "harpy-8": [
-     12,
-     8
-    ],
-    "harpy-9": [
-     13,
-     5
+    "ghast-2": [
+     9,
+     6
     ]
    },
    "story": "fourteenth",
    "balance": {
     "story_measure": {
      "games": 700,
-     "native_hero_win_rate": 0.69,
-     "native_wins": 483,
-     "monster_wins": 215,
+     "native_hero_win_rate": 0.6886,
+     "native_wins": 482,
+     "monster_wins": 218,
      "no_winner_at_round_cap": 0,
-     "no_winner_both_sides_down": 2,
+     "no_winner_both_sides_down": 0,
      "errors": 0,
-     "mean_rounds": 6.81,
-     "max_round_seen": 22,
-     "mean_heroes_down": 1.19,
+     "mean_rounds": 6.09,
+     "max_round_seen": 21,
+     "mean_heroes_down": 1.18,
      "monster_ai_hero_win_rate": {
-      "native": 0.69,
-      "tactical": 0.6743,
-      "tactical_preview": 0.6743
+      "native": 0.6886,
+      "tactical": 0.6529,
+      "tactical_preview": 0.6529
      },
      "method": "web game server path (suggested layout), native AI for the heroes, seeds 0-699 per monster AI level, win = every monster down",
-     "engine": "hub-public 9a7c692 (rule 37, chasm tile)",
+     "engine": "hub-public 373b9fd (rule 37)",
      "measured": "2026-12-08"
     }
    }
