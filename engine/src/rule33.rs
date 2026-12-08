@@ -162,6 +162,11 @@ impl Fight {
 
     /// Spend Reaction (OA), Extra Attack slot, or Attack Action (opening Extra Attack slots).
     pub fn spend_unarmed_slot(&mut self, u: usize, reaction: bool) {
+        if self.r35_bonus_strike {
+            // a Monk's Bonus Action, already spent
+            self.units[u].break_stealth();
+            return;
+        }
         let t = self.units[u].t.clone();
         let unit = &mut self.units[u];
         if reaction {
@@ -1290,7 +1295,7 @@ impl Fight {
                     Ok(true)
                 }
             }
-            PendingWindowKind::CuttingWords { .. } => {
+            PendingWindowKind::CuttingWords { .. } | PendingWindowKind::ClassFeature { .. } => {
                 Ok(!is_decline)
             }
             PendingWindowKind::PostHitSmiteOffer { continuation } => {

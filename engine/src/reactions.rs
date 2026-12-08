@@ -287,6 +287,10 @@ pub enum PendingWindowKind {
     PostHitSmiteOffer {
         continuation: AttackContinuation,
     },
+    /// A class feature's choice (Monk); the checkpoint replays the action with the answer.
+    ClassFeature {
+        trigger: usize,
+    },
     /// Step 4B Counterspell reaction slot (consolidated in `engine/interrupts.rs`).
     SpellCastReaction(crate::engine::SpellCastReaction),
 }

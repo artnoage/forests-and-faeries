@@ -4,7 +4,21 @@
 
 use crate::content::{ability_mod, Ability, Dmg};
 use crate::engine::{Act, Fight, St};
+use crate::reactions::{DecisionClass, PendingDecision, PendingWindowKind, ReactionOption, ReactionPref, UnarmedOption};
 use crate::tape::Ev;
+
+/// What the controlling player chose in a class feature's window.
+pub(crate) enum FeatureChoice {
+    /// Nobody is asked: the computer decides.
+    Computer,
+    /// The window is open; the action is run again with the answer.
+    Pending,
+    Picked(String),
+}
+
+fn feature_option(id: impl Into<String>, label: impl Into<String>, detail: impl Into<String>, kind: &str) -> ReactionOption {
+    ReactionOption { id: id.into(), label: label.into(), detail: detail.into(), blocks_attack: None, kind: kind.into() }
+}
 
 /// Per-unit mutable Monk combat state (lazily allocated only for Monks).
 #[derive(Clone, Debug, Default)]
@@ -52,6 +66,51 @@ pub fn is_bps_damage(dt: Dmg) -> bool {
 }
 
 impl Fight {
+    /// Ask the player who controls `actor` to pick one of `options`, or nothing
+    /// if there is a `decline` label. A Reaction follows the always/ask/never
+    /// setting (`never` is the caller's to check); a free choice always asks.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn ask_feature(
+        &mut self, actor: usize, trigger: usize, key: &str, class: DecisionClass,
+        title: &str, prompt: String, options: Vec<ReactionOption>, decline: Option<&str>,
+    ) -> FeatureChoice {
+        if let Some(reply) = self.take_replayed_reply(actor, key) {
+            return FeatureChoice::Picked(reply);
+        }
+        if !self.is_interactive_reactor(actor)
+            || (class == DecisionClass::GenuineReaction && self.effective_reaction_pref(actor) != ReactionPref::Ask)
+        {
+            return FeatureChoice::Computer;
+        }
+        self.open_pending_decision(PendingDecision {
+            window_id: 0,
+            window_key: key.into(),
+            class,
+            actor,
+            active_turn_idx: self.turn_idx,
+            title: title.into(),
+            prompt,
+            trigger_unit: Some(trigger),
+            options,
+            decline_label: decline.unwrap_or("Decline").into(),
+            can_decline: decline.is_some(),
+            kind: PendingWindowKind::ClassFeature { trigger },
+        });
+        FeatureChoice::Pending
+    }
+
+    /// A battle log line "{tgt} {message}." (`{src}` is replaced by a name).
+    pub(crate) fn log_status(&mut self, src: usize, tgt: usize, message: impl FnOnce(&Fight) -> String) {
+        if self.web_events.is_some() {
+            let message = message(self);
+            self.emit_web(crate::web_events::WebEv::StatusEffectApplied { src, tgt, message });
+        }
+    }
+
+    fn r35_focus_left(&self, u: usize) -> String {
+        format!("{} of {} Focus Points left", self.r35_focus_remaining(u), self.units[u].t.focus_max)
+    }
+
     /// Emit an unscored `select_reaction` tape decision matching Natural20's
     /// `GenericController.select_reaction` (and `rogue.rs` `try_uncanny_dodge_ex`).
     pub(crate) fn r35_emit_select_reaction(&mut self, actor: usize, chosen: &str) {
@@ -99,11 +158,14 @@ impl Fight {
         8 + ability_mod(self.units[u].t.abil[Ability::Wis as usize]) + self.units[u].t.prof_bonus
     }
 
-    /// SRD 5.2.1 p. 50: Martial Arts is active when the Monk has `martial_arts`
-    /// and is wearing no armor / wielding no shield (enforced on sheet/loadout).
-    #[inline]
+    /// SRD 5.2.1 p. 50: Martial Arts works while the Monk is "unarmed or wielding
+    /// only Monk weapons" (no armor or Shield is enforced on the sheet).
     pub fn r35_martial_arts_active(&self, u: usize) -> bool {
-        self.rule_version >= 37 && self.units[u].t.martial_arts && self.units[u].t.monk_level > 0
+        let unit = &self.units[u];
+        self.rule_version >= 37 && unit.t.martial_arts && unit.t.monk_level > 0
+            && unit.t.attacks.iter().enumerate().all(|(i, a)| {
+                a.item.is_none_or(|g| unit.gear_off & (1 << g) != 0) || self.r35_is_monk_attack(u, i)
+            })
     }
 
     /// True if attack index `atk` on `u` is an Unarmed Strike or Monk weapon
@@ -176,7 +238,7 @@ impl Fight {
         let has_unarmed = self.r35_unarmed_attack_index(u).is_some();
 
         // 1. Martial Arts Bonus Unarmed Strike (L1+, 0 Focus, NO Attack-action prereq in 2024!)
-        if unit.t.martial_arts && has_unarmed {
+        if self.r35_martial_arts_active(u) && has_unarmed {
             for tgt in 0..self.units.len() {
                 if self.r35_can_unarmed_hit(u, tgt) {
                     out.push(Act::MartialArtsUnarmed { target: tgt });
@@ -207,20 +269,79 @@ impl Fight {
         }
     }
 
+    /// The same targets as the Attack action's Unarmed Strike: not the creature
+    /// that charmed the Monk, and only enemies he sees.
     fn r35_can_unarmed_hit(&self, src: usize, tgt: usize) -> bool {
-        if tgt == src || tgt >= self.units.len() {
+        if tgt == src || tgt >= self.units.len() || self.units[tgt].dead() || !self.opposing(src, tgt) {
             return false;
         }
-        let t = &self.units[tgt];
-        if t.dead() || !self.opposing(src, tgt) {
+        let Some(atk) = self.r35_unarmed_attack_index(src) else { return false; };
+        self.feet(src, tgt) <= 5 && self.can_see(src, tgt)
+            && self.attack_target_allowed(src, tgt, &self.units[src].t.attacks[atk])
+    }
+
+    /// Grapple and Shove with the Bonus Unarmed Strike or the first strike of a
+    /// Flurry (SRD 5.2.1 p. 190: an Unarmed Strike is Damage, Grapple or Shove).
+    pub(crate) fn r35_monk_option_candidates(&self, u: usize, out: &mut Vec<Act>) {
+        let unit = &self.units[u];
+        if self.rule_version < 37 || unit.t.monk_level == 0 || !unit.conscious() || unit.incapacitated() || unit.bonus <= 0 {
+            return;
+        }
+        let flurry = unit.t.flurry_of_blows && self.r35_focus_remaining(u) >= 1;
+        for target in 0..self.units.len() {
+            for option in [UnarmedOption::Grapple, UnarmedOption::ShoveProne, UnarmedOption::ShovePush] {
+                if !self.r35_option_allowed(u, target, option) {
+                    continue;
+                }
+                if self.r35_martial_arts_active(u) {
+                    out.push(Act::MonkUnarmedOption { target, option, flurry: false });
+                }
+                if flurry {
+                    out.push(Act::MonkUnarmedOption { target, option, flurry: true });
+                }
+            }
+        }
+    }
+
+    fn r35_option_allowed(&self, u: usize, target: usize, option: UnarmedOption) -> bool {
+        self.r35_can_unarmed_hit(u, target)
+            && i32::from(self.units[target].t.size_rank) - i32::from(self.units[u].t.size_rank) <= 1
+            && match option {
+                UnarmedOption::Grapple => self.has_free_hand(u),
+                UnarmedOption::ShoveProne => !self.units[target].t.immune_prone && !self.units[target].prone(),
+                UnarmedOption::ShovePush => self.compute_push_5ft(u, target).is_some(),
+            }
+    }
+
+    pub(crate) fn r35_do_unarmed_option(&mut self, src: usize, tgt: usize, option: UnarmedOption, flurry: bool) {
+        if self.units[src].bonus <= 0 || !self.r35_option_allowed(src, tgt, option)
+            || (flurry && !self.r35_spend_focus(src))
+        {
+            return;
+        }
+        self.units[src].bonus -= 1;
+        if flurry {
+            self.log_status(src, src, |f| format!("uses Flurry of Blows ({})", f.r35_focus_left(src)));
+        }
+        self.r35_bonus_strike = true;
+        self.resolve_unarmed_option(src, tgt, option, false, None);
+        self.r35_bonus_strike = false;
+        if flurry && self.pending_decision.is_none() {
+            self.r35_second_strike(src, tgt);
+        }
+    }
+
+    fn r35_spend_focus(&mut self, u: usize) -> bool {
+        if self.r35_focus_remaining(u) < 1 {
             return false;
         }
-        self.feet(src, tgt) <= 5
+        self.r35_monk_state_mut(u).focus -= 1;
+        true
     }
 
     /// Execute Martial Arts Bonus Unarmed Strike (SRD 5.2.1 p. 50).
     pub(crate) fn r35_do_martial_arts_unarmed(&mut self, src: usize, tgt: usize) {
-        if self.units[src].bonus <= 0 {
+        if self.units[src].bonus <= 0 || !self.r35_can_unarmed_hit(src, tgt) {
             return;
         }
         let Some(atk) = self.r35_unarmed_attack_index(src) else {
@@ -242,25 +363,44 @@ impl Fight {
             return;
         };
         self.units[src].bonus -= 1;
-        let ms = self.r35_monk_state_mut(src);
-        ms.focus = ms.focus.saturating_sub(1);
+        self.r35_spend_focus(src);
+        self.log_status(src, src, |f| format!("uses Flurry of Blows ({})", f.r35_focus_left(src)));
 
         // Strike 1
         if self.r35_can_unarmed_hit(src, tgt) {
             self.do_attack_r35(src, tgt, atk, false, true, true);
         }
-        // Strike 2: abort if Monk died or became Incapacitated
+        if self.pending_decision.is_none() {
+            self.r35_second_strike(src, tgt);
+        }
+    }
+
+    /// The second strike of a Flurry: a player with more than one enemy in reach
+    /// picks the target; the computer stays on `first` while it can.
+    fn r35_second_strike(&mut self, src: usize, first: usize) {
+        // abort if Monk died or became Incapacitated
         if self.units[src].dead() || self.units[src].incapacitated() {
             return;
         }
-        let second_tgt = if self.r35_can_unarmed_hit(src, tgt) {
-            Some(tgt)
-        } else {
-            (0..self.units.len()).find(|&cand| self.r35_can_unarmed_hit(src, cand))
+        let Some(atk) = self.r35_unarmed_attack_index(src) else { return; };
+        let mut targets: Vec<usize> = (0..self.units.len()).filter(|&t| self.r35_can_unarmed_hit(src, t)).collect();
+        targets.sort_by_key(|&t| t != first);
+        let Some(&default) = targets.first() else { return; };
+        let target = if targets.len() == 1 { default } else {
+            let options = targets.iter().map(|&t| feature_option(
+                format!("target:{}", self.units[t].id), format!("Strike {}", self.units[t].prompt_name()),
+                if t == first { "Same target" } else { "Another enemy within 5 feet" }, "unarmed_attack",
+            )).collect();
+            match self.ask_feature(src, first, "flurry_second_target", DecisionClass::PostHitFeature, "Flurry of Blows",
+                "Choose the target of your second Unarmed Strike.".into(), options, None)
+            {
+                FeatureChoice::Computer => default,
+                FeatureChoice::Pending => return,
+                FeatureChoice::Picked(id) => targets.iter().copied()
+                    .find(|&t| id.strip_prefix("target:") == Some(self.units[t].id.as_str())).unwrap_or(default),
+            }
         };
-        if let Some(t2) = second_tgt {
-            self.do_attack_r35(src, t2, atk, false, true, true);
-        }
+        self.do_attack_r35(src, target, atk, false, true, true);
     }
 
     /// Execute Patient Defense (SRD 5.2.1 pp. 50–51):
@@ -282,6 +422,11 @@ impl Fight {
         if spend_focus && !self.units[src].incapacitated() && self.speed_of(src) > 0 {
             self.units[src].dodge = true;
         }
+        self.log_status(src, src, |f| if spend_focus {
+            format!("uses Patient Defense: Disengage and Dodge ({})", f.r35_focus_left(src))
+        } else {
+            "uses Patient Defense: Disengage".into()
+        });
     }
 
     /// Execute Step of the Wind (SRD 5.2.1 p. 51):
@@ -303,6 +448,11 @@ impl Fight {
             ms.focus = ms.focus.saturating_sub(1);
             ms.step_of_the_wind_jump_double = true;
         }
+        self.log_status(src, src, |f| if spend_focus {
+            format!("uses Step of the Wind: Disengage and Dash, +{spd} ft ({})", f.r35_focus_left(src))
+        } else {
+            format!("uses Step of the Wind: Dash, +{spd} ft")
+        });
     }
 
     /// SRD 5.2.1 p. 51 Uncanny Metabolism (L2, 1/Long Rest on Initiative roll):
@@ -346,6 +496,7 @@ impl Fight {
             let max_hp = self.units[u].max_hp();
             self.units[u].hp = (self.units[u].hp + healed).min(max_hp);
         }
+        self.log_status(u, u, |_| format!("uses Uncanny Metabolism: all Focus Points back, {healed} Hit Points healed"));
     }
 
     /// Offer Deflect Attacks before additional damage dice roll for non-Paladin attacks
@@ -362,7 +513,8 @@ impl Fight {
         if !self.units[defender].t.deflect_attacks || !self.units[defender].has_reaction() {
             return false;
         }
-        if !is_bps_damage(primary_type) {
+        // A player is asked when the damage is known (`r35_apply_deflect_attacks`).
+        if !is_bps_damage(primary_type) || self.is_interactive_reactor(defender) {
             return false;
         }
         self.r35_emit_select_reaction(defender, "deflect_attacks:reaction");
@@ -399,6 +551,22 @@ impl Fight {
             return None;
         }
 
+        let bonus = self.units[defender].t.dex_mod() + i32::from(self.units[defender].t.monk_level);
+        let total = primary_raw + rider_raw;
+        if self.effective_reaction_pref(defender) == ReactionPref::Never {
+            return None;
+        }
+        let name = self.units[attacker].prompt_name().to_string();
+        match self.ask_feature(defender, attacker, "deflect_attacks", DecisionClass::GenuineReaction, "Deflect Attacks",
+            format!("{name} hits you for {total} damage. Spend your Reaction to reduce it by 1d10+{bonus}?"),
+            vec![feature_option("deflect_attacks", format!("Deflect (−1d10+{bonus})"),
+                "At 0 damage you can spend 1 Focus Point to redirect the attack", "deflect_attacks")],
+            Some("Take the hit"))
+        {
+            FeatureChoice::Pending => return None,
+            FeatureChoice::Picked(id) if id == "decline" => return None,
+            _ => {}
+        }
         // Record unscored select_reaction decision if not already offered pre-riders
         if !already_offered {
             self.r35_emit_select_reaction(defender, "deflect_attacks:reaction");
@@ -427,6 +595,8 @@ impl Fight {
             r.0 = new_amt;
         }
         let remaining_total: i32 = reduced.iter().sum();
+        self.log_status(attacker, defender, |_| format!(
+            "uses Deflect Attacks: d10({red_die})+{bonus} = {reduction}, damage {total} → {remaining_total}"));
         Some(DeflectResult {
             reduction,
             remaining_total,
@@ -442,7 +612,7 @@ impl Fight {
     pub(crate) fn r35_resolve_deflect_redirect(
         &mut self,
         monk: usize,
-        _attacker: usize,
+        attacker: usize,
         ranged: bool,
         damage_type: Dmg,
     ) -> bool {
@@ -467,7 +637,29 @@ impl Fight {
             return false;
         }
         victims.sort_by(|&a, &b| self.units[a].id.cmp(&self.units[b].id));
-        let victim = victims[0];
+        let mut victim = victims[0];
+        if self.is_interactive_reactor(monk) {
+            victims.sort_by_key(|&v| v != attacker);
+            let (dc, sides) = (self.r35_focus_save_dc(monk), self.units[monk].t.martial_arts_die.max(6));
+            let detail = format!("Dexterity save DC {dc} or 2d{sides}+{} {} damage", self.units[monk].t.dex_mod(), damage_type.name());
+            let options = victims.iter().map(|&v| feature_option(
+                format!("target:{}", self.units[v].id), format!("Redirect to {}", self.units[v].prompt_name()),
+                detail.clone(), "deflect_attacks",
+            )).collect();
+            match self.ask_feature(monk, attacker, "deflect_redirect", DecisionClass::PostHitFeature, "Deflect Attacks",
+                format!("You stopped all the damage. Spend 1 Focus Point to redirect the attack? ({})", self.r35_focus_left(monk)),
+                options, Some("Keep the Focus Point"))
+            {
+                FeatureChoice::Computer => {}
+                FeatureChoice::Pending => return false,
+                FeatureChoice::Picked(id) => match victims.iter().copied()
+                    .find(|&v| id.strip_prefix("target:") == Some(self.units[v].id.as_str()))
+                {
+                    Some(v) => victim = v,
+                    None => return false,
+                },
+            }
+        }
         let chosen_label = format!("deflect_attacks_redirect:>{}", self.units[victim].id);
         self.r35_emit_select_reaction(monk, &chosen_label);
 
@@ -475,7 +667,9 @@ impl Fight {
         ms.focus = ms.focus.saturating_sub(1);
 
         let dc = self.r35_focus_save_dc(monk);
-        let save_total = self.save_throw(victim, Ability::Dex);
+        let (save_total, roll) = self.save_throw_fmt(victim, Ability::Dex);
+        let mut result = "no damage".to_string();
+        let at = self.web_events.as_ref().map(Vec::len);
         if save_total < dc {
             let ma_sides = i32::from(self.units[monk].t.martial_arts_die.max(6));
             // SRD p. 51: TWO independent Martial Arts die rolls + DEX mod
@@ -484,8 +678,16 @@ impl Fight {
             let dealt = (r1 + r2 + self.units[monk].t.dex_mod()).max(0);
             if dealt > 0 {
                 let mut hs = crate::engine::HitState::default();
-                self.damage_event(monk, victim, dealt, damage_type, false, &mut hs);
+                let hp = self.damage_event(monk, victim, dealt, damage_type, false, &mut hs).unwrap_or(0).max(0);
+                result = format!("d{ma_sides}({r1}, {r2})+{} = {dealt}, {hp} {} damage", self.units[monk].t.dex_mod(), damage_type.name());
             }
+        }
+        // before whatever the damage caused
+        let message = format!("is the target of {{src}}'s redirected attack ({}): {}, {result}; {}",
+            crate::web_events::fmt_save_info(Ability::Dex, Some(&roll), dc),
+            if save_total < dc { "failed" } else { "saved" }, self.r35_focus_left(monk));
+        if let (Some(at), Some(events)) = (at, self.web_events.as_mut()) {
+            events.insert(at, crate::web_events::WebEv::StatusEffectApplied { src: monk, tgt: victim, message });
         }
         true
     }
@@ -508,8 +710,33 @@ impl Fight {
         }
         // 1. Open Hand Technique (Warrior of the Open Hand L3, on Flurry hit)
         if is_flurry && self.units[monk].t.open_hand_technique {
-            self.r35_emit_select_reaction(monk, "open_hand_topple");
-            self.r35_apply_open_hand(monk, target, OpenHandMode::Topple);
+            let dc = self.r35_focus_save_dc(monk);
+            let name = self.units[target].prompt_name().to_string();
+            let mode = match self.ask_feature(monk, target, "open_hand", DecisionClass::PostHitFeature, "Open Hand Technique",
+                format!("Your Flurry of Blows hit {name}. Choose an effect."),
+                vec![
+                    feature_option("topple", "Topple", format!("Dexterity save DC {dc} or Prone"), "open_hand"),
+                    feature_option("push", "Push", format!("Strength save DC {dc} or pushed up to 15 ft away"), "open_hand"),
+                    feature_option("addle", "Addle", "No Opportunity Attacks until the start of its next turn (no save)", "open_hand"),
+                ], Some("No effect"))
+            {
+                FeatureChoice::Pending => return,
+                FeatureChoice::Computer => Some(OpenHandMode::Topple),
+                FeatureChoice::Picked(id) => match id.as_str() {
+                    "topple" => Some(OpenHandMode::Topple),
+                    "push" => Some(OpenHandMode::Push),
+                    "addle" => Some(OpenHandMode::Addle),
+                    _ => None,
+                },
+            };
+            if let Some(mode) = mode {
+                self.r35_emit_select_reaction(monk, match mode {
+                    OpenHandMode::Topple => "open_hand_topple",
+                    OpenHandMode::Push => "open_hand_push",
+                    OpenHandMode::Addle => "open_hand_addle",
+                });
+                self.r35_apply_open_hand(monk, target, mode);
+            }
         }
         // 2. Stunning Strike (Monk L5, once/turn, 1 Focus, on Monk weapon or Unarmed hit)
         let already_used = self.units[monk]
@@ -522,7 +749,22 @@ impl Fight {
             && self.r35_focus_remaining(monk) >= 1
             && !self.units[target].dead()
         {
-            if !self.units[target].has(St::Stunned) {
+            let strike = !self.units[target].has(St::Stunned) && {
+                let dc = self.r35_focus_save_dc(monk);
+                let name = self.units[target].prompt_name().to_string();
+                match self.ask_feature(monk, target, "stunning_strike", DecisionClass::PostHitFeature, "Stunning Strike",
+                    format!("You hit {name}. Spend 1 Focus Point on a Stunning Strike? ({})", self.r35_focus_left(monk)),
+                    vec![feature_option("stunning_strike", "Stunning Strike (1 Focus Point)",
+                        format!("Constitution save DC {dc} or Stunned until the start of your next turn; on a success half Speed, and the next attack roll against it has Advantage"),
+                        "stunning_strike")],
+                    Some("Keep the Focus Point"))
+                {
+                    FeatureChoice::Pending => return,
+                    FeatureChoice::Computer => true,
+                    FeatureChoice::Picked(id) => id != "decline",
+                }
+            };
+            if strike {
                 self.r35_emit_select_reaction(monk, "stunning_strike");
                 self.r35_apply_stunning_strike(monk, target);
             } else {
@@ -541,17 +783,32 @@ impl Fight {
             OpenHandMode::Addle => {
                 // Reuses existing Shocking Grasp OA block (clears at start of target's next turn)
                 self.druid_state_mut(target).cant_opportunity_attack = true;
+                self.log_status(monk, target, |_| "is Addled by {src}: no Opportunity Attacks until the start of its next turn".into());
             }
             OpenHandMode::Topple => {
-                let save_total = self.save_throw(target, Ability::Dex);
-                if save_total < dc && !self.units[target].t.immune_prone {
+                let (save_total, roll) = self.save_throw_fmt(target, Ability::Dex);
+                let falls = save_total < dc && !self.units[target].t.immune_prone;
+                self.log_status(monk, target, |_| format!("{} {{src}}'s Open Hand Topple ({})",
+                    if falls { "is knocked Prone by" } else if save_total < dc { "can't be knocked Prone by" } else { "resists" },
+                    crate::web_events::fmt_save_info(Ability::Dex, Some(&roll), dc)));
+                if falls {
                     self.knock_prone(target);
                 }
             }
             OpenHandMode::Push => {
-                let save_total = self.save_throw(target, Ability::Str);
+                let (save_total, roll) = self.save_throw_fmt(target, Ability::Str);
+                let from = self.units[target].pos;
+                let at = self.web_events.as_ref().map(Vec::len);
                 if save_total < dc {
                     self.r35_push_away(monk, target, 3); // 15 ft = 3 squares
+                }
+                let feet = 5 * self.square_distance(from, self.units[target].pos);
+                let message = format!("{} ({})",
+                    if save_total < dc { format!("is pushed {feet} ft by {{src}}") } else { "resists {src}'s Open Hand Push".into() },
+                    crate::web_events::fmt_save_info(Ability::Str, Some(&roll), dc));
+                // before whatever the push caused
+                if let (Some(at), Some(events)) = (at, self.web_events.as_mut()) {
+                    events.insert(at, crate::web_events::WebEv::StatusEffectApplied { src: monk, tgt: target, message });
                 }
             }
         }
@@ -577,7 +834,11 @@ impl Fight {
             ms.stunning_strike_used_turn = true;
         }
         let dc = self.r35_focus_save_dc(monk);
-        let save_total = self.save_throw(target, Ability::Con);
+        let (save_total, roll) = self.save_throw_fmt(target, Ability::Con);
+        self.log_status(monk, target, |f| format!("{} ({}; {})",
+            if save_total < dc { "is Stunned by {src}'s Stunning Strike until the start of {src}'s next turn" }
+            else { "withstands {src}'s Stunning Strike: half Speed, and the next attack roll against it has Advantage" },
+            crate::web_events::fmt_save_info(Ability::Con, Some(&roll), dc), f.r35_focus_left(monk)));
         if save_total < dc {
             // Failed CON save: Stunned until start of Monk's next turn (Incapacitated -> breaks Conc & Rage!)
             self.units[target].add_status(St::Stunned);
@@ -706,6 +967,7 @@ mod tests {
 
         let mut tmpl = (*f.units[0].t).clone();
         tmpl.monk_level = monk_lvl;
+        tmpl.attacks.retain(|a| a.item.is_none()); // no greatsword: unarmed
         tmpl.martial_arts = true;
         tmpl.martial_arts_die = if monk_lvl >= 5 { 8 } else { 6 };
         tmpl.focus_max = if monk_lvl >= 2 { monk_lvl } else { 0 };

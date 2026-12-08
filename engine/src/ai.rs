@@ -149,6 +149,7 @@ impl Fight {
             Act::SteedFeyStep { destination } => k.point = vec![destination.0, destination.1],
             Act::MartialArtsUnarmed { target }
             | Act::FlurryOfBlows { target }
+            | Act::MonkUnarmedOption { target, .. }
             | Act::DeflectAttacksRedirect { target }
             | Act::HexTransfer { target }
             | Act::MoveHuntersMark { target } => {
@@ -1462,7 +1463,8 @@ impl Fight {
                 Act::DivineSense | Act::DismissSacredWeapon | Act::MountSteed { .. }
                 | Act::DismountSteed { .. } | Act::MoveSteed { .. }
                 | Act::SteedDash | Act::SteedDisengage | Act::SteedDodge
-                | Act::SteedFeyStep { .. } => SKIP_NATIVE,
+                | Act::SteedFeyStep { .. }
+                | Act::MonkUnarmedOption { .. } => SKIP_NATIVE,
                 Act::MagicWeapon { holder, .. } if self.allies(u, *holder) || u == *holder => 1.5,
                 Act::MagicWeapon { .. } => SKIP_NATIVE,
                 Act::SacredWeaponAttack { atk, target, .. } => {

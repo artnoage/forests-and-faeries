@@ -138,6 +138,9 @@ pub enum Act {
     /// Rule 35 Monk Bonus Actions (SRD 5.2.1 pp. 49–52).
     MartialArtsUnarmed { target: usize },
     FlurryOfBlows { target: usize },
+    /// Grapple or Shove with the Bonus Unarmed Strike, or with the first strike
+    /// of a Flurry of Blows (players only).
+    MonkUnarmedOption { target: usize, option: crate::reactions::UnarmedOption, flurry: bool },
     PatientDefenseDisengage,
     PatientDefenseDodge,
     StepOfTheWindDash,
@@ -279,6 +282,7 @@ impl Act {
             Act::SteedFeyStep { .. } => "steed_fey_step",
             Act::MartialArtsUnarmed { .. } => "martial_arts_unarmed",
             Act::FlurryOfBlows { .. } => "flurry_of_blows",
+            Act::MonkUnarmedOption { .. } => "monk_unarmed_option",
             Act::PatientDefenseDisengage => "patient_defense_disengage",
             Act::PatientDefenseDodge => "patient_defense_dodge",
             Act::StepOfTheWindDash => "step_of_the_wind_dash",
@@ -626,6 +630,8 @@ impl Fight {
             Act::SteedFeyStep { destination } => format!("steed_fey_step:@{},{}", destination.0, destination.1),
             Act::MartialArtsUnarmed { target } => format!("martial_arts_unarmed:>{}", self.units[*target].id),
             Act::FlurryOfBlows { target } => format!("flurry_of_blows:>{}", self.units[*target].id),
+            Act::MonkUnarmedOption { target, option, flurry } => format!("{}:{}:>{}",
+                if *flurry { "flurry_of_blows" } else { "martial_arts_unarmed" }, option.key(), self.units[*target].id),
             Act::PatientDefenseDisengage => "patient_defense:disengage".to_string(),
             Act::PatientDefenseDodge => "patient_defense:disengage_dodge".to_string(),
             Act::StepOfTheWindDash => "step_of_the_wind:dash".to_string(),

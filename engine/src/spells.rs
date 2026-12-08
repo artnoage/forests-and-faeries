@@ -2040,6 +2040,7 @@ impl Fight {
             | Act::CallLightningBolt { .. }
             | Act::Grapple { .. }
             | Act::Shove { .. }
+            | Act::MonkUnarmedOption { .. }
             | Act::Help { .. }
             | Act::Hide
             | Act::Ready { .. }
@@ -3535,12 +3536,7 @@ impl Fight {
                     if unit.has(St::Paralyzed) {
                         self.units[t].statuses.retain(|s| *s != St::Paralyzed);
                     } else if unit.poisoned() {
-                        self.units[t].stench_poison.clear();
-                        self.units[t].statuses.retain(|s| *s != St::Poisoned);
-                        let ros: Vec<u32> = self.active_effects(t, EffKey::RayOfSickness);
-                        for o in ros {
-                            self.dismiss_effect(t, o);
-                        }
+                        self.cure_poisoned(t);
                     }
                 }
                 Item::Invisibility(tgts) => {

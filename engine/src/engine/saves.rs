@@ -905,6 +905,7 @@ impl Fight {
             Act::SteedHeal { .. } | Act::SteedGlare { .. } | Act::SteedFeyStep { .. } => self.r34_steed_bonus(src, act),
             Act::MartialArtsUnarmed { target } => self.r35_do_martial_arts_unarmed(src, *target),
             Act::FlurryOfBlows { target } => self.r35_do_flurry_of_blows(src, *target),
+            Act::MonkUnarmedOption { target, option, flurry } => self.r35_do_unarmed_option(src, *target, *option, *flurry),
             Act::PatientDefenseDisengage => self.r35_do_patient_defense(src, false),
             Act::PatientDefenseDodge => self.r35_do_patient_defense(src, true),
             Act::StepOfTheWindDash => self.r35_do_step_of_the_wind(src, false),

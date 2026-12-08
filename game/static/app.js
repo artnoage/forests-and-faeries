@@ -2403,7 +2403,9 @@
       ? 'Defender Choice (No Reaction)'
       : dec.decision_class === 'post_hit_bonus_action'
         ? 'Post-Hit Bonus Action'
-        : 'Reaction';
+        : dec.decision_class === 'post_hit_feature'
+          ? 'Class Feature'
+          : 'Reaction';
     const buttons = opts.map((o, idx) => {
       const isDecline = o.id === 'decline';
       const hotkey = isDecline ? 'Esc' : String(idx + 1);

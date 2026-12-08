@@ -746,6 +746,8 @@ pub struct Fight {
     pub(crate) r36_in_hellish_rebuke: bool,
     /// Rule 37 flag: current `do_attack` call is a free Horde Breaker follow-up.
     pub(crate) r37_in_horde_breaker: bool,
+    /// A Monk's Grapple or Shove as (part of) a Bonus Action is resolving.
+    pub(crate) r35_bonus_strike: bool,
     /// The map, shared by every fight on it.
     pub grid: Arc<Grid>,
     pub units: Vec<Unit>,
@@ -1047,6 +1049,7 @@ impl Fight {
             interactive_champion: None,
             r36_in_hellish_rebuke: false,
             r37_in_horde_breaker: false,
+            r35_bonus_strike: false,
             grid,
             units,
             occ,

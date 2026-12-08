@@ -2538,6 +2538,7 @@ impl<'a> View<'a> {
                 let atk = u.t.attacks.iter().position(|a| a.name == "unarmed_attack").unwrap_or(0);
                 self.score_weapon_attack_from(atk, *target, u.pos, false, false, None, None) * 1.9 + 4.0
             }
+            Act::MonkUnarmedOption { .. } => -20.0, // players only
             Act::UncannyMetabolism => {
                 if self.active_enemy_count > 0 { 16.0 } else { -8.0 }
             }

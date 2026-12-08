@@ -480,7 +480,9 @@ impl Fight {
                     let total = self.save_throw(src, Ability::Wis);
                     self.emit_web(crate::web_events::WebEv::SanctuarySave { attacker: src, warded: tgt, total, dc });
                     if total < dc {
-                        self.spend_attack(src, atk, reaction, cleave, sacred.map(|choice| choice.weapon));
+                        if monk_attack.is_none() {
+                            self.spend_attack(src, atk, reaction, cleave, sacred.map(|choice| choice.weapon));
+                        }
                         return;
                     }
                 }
@@ -1039,7 +1041,7 @@ impl Fight {
             let dice = self.roll_dice(src, "spells.divine_favor", if crit { 2 } else { 1 }, 4);
             let value = dice.iter().sum();
             let detail = self.web_events.is_some().then(||
-                crate::web_events::fmt_dice_roll(4, &dice, 0, false, value));
+                format!("Divine Favor: {}", crate::web_events::fmt_dice_roll(4, &dice, 0, false, value)));
             let index = riders.len() - usize::from(smite.is_some());
             riders.insert(index, (value, Dmg::Radiant, detail));
         }
@@ -1104,6 +1106,7 @@ impl Fight {
         } else {
             def.damage_type
         };
+        let rolled_amount = weapon_amount + sneak_damage;
         let deflect_res = if self.rule_version >= 37 && !def.no_damage && def.save_attack.is_none() {
             self.r35_apply_deflect_attacks(
                 src,
@@ -1118,6 +1121,9 @@ impl Fight {
         } else {
             None
         };
+        if self.pending_decision.is_some() {
+            return;
+        }
         let amount: i32 = weapon_amount + sneak_damage;
         let combined = self.rule_version >= 17 && !def.no_damage && !riders.is_empty();
         let mut rider_applied = Vec::new();
@@ -1184,7 +1190,7 @@ impl Fight {
                     frenzy_rolls.as_deref(),
                     if self.web_replay_version >= 40 { sneak_rolls.as_deref() } else { None },
                     if self.web_replay_version >= 40 { uncanny_before } else { None },
-                    amount,
+                    rolled_amount, // Deflect Attacks has its own line
                     self.rule_version >= 17,
                     self.web_replay_version >= 40,
                 ))
@@ -1273,6 +1279,9 @@ impl Fight {
             }
             app
         };
+        if deflect_res.is_some() && self.pending_decision.is_some() {
+            return;
+        }
         if let Some(smite) = smite {
             self.r34_commit_smite_effect(src, tgt, &smite);
         }
@@ -1281,6 +1290,9 @@ impl Fight {
         }
         if self.rule_version >= 37 {
             self.r35_post_hit_monk_features(src, tgt, self.r35_is_monk_attack(src, atk), monk_attack == Some(true));
+            if self.pending_decision.is_some() {
+                return;
+            }
         }
         if def.sap && !self.units[tgt].dead() {
             self.emit_web(crate::web_events::WebEv::SapApplied { source: src, target: tgt });
@@ -1371,7 +1383,9 @@ impl Fight {
             }
             let applied = if combined { Some(rider_applied.get(index).copied().unwrap_or(0)) } else { self.take_damage(tgt, amount, dt, crit, Some(&mut hs), Some(src)) };
             if let (Some(amount), Some(events)) = (applied, &mut self.web_events) {
-                let (plain_roll, advantage_roll) = if index < def.additional.len() { (roll, None) } else { (None, roll) };
+                let first_adv = def.additional.len();
+                let adv_riders = first_adv..first_adv + if had_adv { def.additional_adv.len() } else { 0 };
+                let (plain_roll, advantage_roll) = if adv_riders.contains(&index) { (None, roll) } else { (roll, None) };
                 let (resisted, immune, vulnerable) = rider_mods.get(index).copied().unwrap_or((false, false, false));
                 let event = crate::web_events::WebEv::RiderDamage {
                     tgt, applied_damage: amount.max(0), dt, plain_roll, advantage_roll, resisted, immune, vulnerable,

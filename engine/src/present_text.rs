@@ -1075,6 +1075,7 @@ pub(crate) fn custom_hero_sheet_for_replay(
             "magic_initiate_cleric" => "Magic Initiate (Cleric): 2 Cleric cantrips and 1 Level 1 Cleric spell (1 free cast per Long Rest).".into(),
             "magic_initiate_wizard" => "Magic Initiate (Wizard): 2 Wizard cantrips and 1 Level 1 Wizard spell (1 free cast per Long Rest).".into(),
             "resourceful" => "Heroic Inspiration on Long Rest (sheet-only in Practice).".into(),
+            "slow_fall" => "Reaction: less damage from a fall (sheet-only in Practice: nobody falls).".into(),
             "trance" => "4-hour meditative Long Rest (sheet-only in Practice).".into(),
             "ritual_adept" => "Ritual spellcasting outside combat (sheet-only in Practice).".into(),
             "arcane_recovery" => "Recover spell slots on a Short Rest (sheet-only in Practice).".into(),

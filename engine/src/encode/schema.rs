@@ -662,6 +662,7 @@ pub fn act_kind_index(a: &Act) -> usize {
         | Act::BlindAttack { .. }
         | Act::MartialArtsUnarmed { .. }
         | Act::FlurryOfBlows { .. }
+        | Act::MonkUnarmedOption { .. }
         | Act::DeflectAttacksRedirect { .. }
         | Act::OpenHandChoice { .. }
         | Act::StunningStrikeChoice

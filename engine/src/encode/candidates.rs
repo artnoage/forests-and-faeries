@@ -554,7 +554,7 @@ pub(super) fn encode_cand(cx: &Ctx, a: usize, act: &Act, row: &mut [f32], tg: &m
             tg.add(*target);
         }
         Act::DismissSacredWeapon => row[ai!("no_cost")] = 1.0,
-        Act::MartialArtsUnarmed { target } | Act::FlurryOfBlows { target } => {
+        Act::MartialArtsUnarmed { target } | Act::FlurryOfBlows { target } | Act::MonkUnarmedOption { target, .. } => {
             row[ai!("uses_bonus_action")] = 1.0;
             row[ai!("range_div120")] = 5.0 / 120.0;
             tg.add(*target);

@@ -3,6 +3,7 @@
 use serde_json::json;
 
 use super::*;
+use crate::engine::St;
 
 /// A started web fight on open floor with `hero` (first in the order) to move.
 fn web(hero: &str, at: Pos, monsters: &[(&str, &str, Pos)], seed: u64) -> (WebArena, usize) {
@@ -27,7 +28,6 @@ fn web(hero: &str, at: Pos, monsters: &[(&str, &str, Pos)], seed: u64) -> (WebAr
 }
 
 /// Ids of the actions on offer whose description contains `what`.
-#[allow(dead_code)]
 fn offered(game: &WebArena, actor: usize, what: &str) -> Vec<String> {
     let f = game.fight.as_ref().unwrap();
     let mut found: Vec<_> = game.candidates.iter()
@@ -42,4 +42,210 @@ fn sacred_weapon_is_offered_to_the_player() {
     let f = game.fight.as_ref().unwrap();
     let acts: Vec<_> = game.candidates.values().filter(|c| matches!(c.act, Act::SacredWeaponAttack { .. })).collect();
     assert_eq!(acts.len(), 2, "normal and Radiant damage: {:?}", game.candidates.values().map(|c| f.describe(sera, &c.act)).collect::<Vec<_>>());
+}
+
+fn pending(game: &WebArena) -> Option<(String, Vec<String>)> {
+    let pd = game.fight.as_ref().unwrap().pending_decision.as_ref()?;
+    Some((pd.window_key.clone(), pd.options.iter().map(|o| o.id.clone()).collect()))
+}
+
+fn answer(game: &mut WebArena, choice: &str) {
+    let id = game.fight.as_ref().unwrap().pending_decision.as_ref().unwrap().window_id;
+    game.react(id, choice).unwrap();
+}
+
+fn log_has(game: &WebArena, text: &str) -> bool {
+    game.log.iter().any(|l| l.to_string().contains(text))
+}
+
+/// Kahiko (level 5) next to two ogres, Flurry of Blows on the first one.
+/// `choose` answers every window; returns the windows in order.
+fn flurry(seed: u64, choose: impl Fn(&str, &[String]) -> String) -> (WebArena, usize, Vec<String>) {
+    let (mut game, monk) = web("kahiko_l5", (4, 4), &[("ogre-1", "ogre", (5, 4)), ("ogre-2", "ogre", (3, 5))], seed);
+    let id = offered(&game, monk, "flurry_of_blows:>ogre-1").remove(0);
+    game.perform(&id).unwrap();
+    let mut seen = Vec::new();
+    while let Some((key, options)) = pending(&game) {
+        let choice = choose(&key, &options);
+        seen.push(key);
+        answer(&mut game, &choice);
+    }
+    (game, monk, seen)
+}
+
+#[test]
+fn the_player_makes_the_monks_choices() {
+    let mut windows = std::collections::BTreeSet::new();
+    for seed in 0..30 {
+        // Addle, no Stunning Strike, and the other ogre for the second strike.
+        let (game, monk, seen) = flurry(seed, |key, options| match key {
+            "open_hand" => { assert_eq!(options, ["topple", "push", "addle", "decline"]); "addle".into() }
+            "stunning_strike" => "decline".into(),
+            "flurry_second_target" => { assert_eq!(options, ["target:ogre-1", "target:ogre-2"]); "target:ogre-2".into() }
+            other => panic!("unexpected window {other}"),
+        });
+        let f = game.fight.as_ref().unwrap();
+        let hits = seen.iter().filter(|k| *k == "open_hand").count();
+        assert_eq!(seen.iter().filter(|k| *k == "flurry_second_target").count(), 1);
+        assert_eq!(seen.iter().filter(|k| *k == "stunning_strike").count(), hits);
+        let addled = f.units.iter().filter(|u| u.druid_state.as_ref().is_some_and(|d| d.cant_opportunity_attack)).count();
+        assert_eq!(addled, hits);
+        assert_eq!(f.r35_focus_remaining(monk), 4, "only the Flurry costs Focus");
+        assert!(f.units.iter().all(|u| !u.prone() && !u.has(St::Stunned)));
+        assert!(log_has(&game, "uses Flurry of Blows (4 of 5 Focus Points left)"));
+        assert_eq!(log_has(&game, "is Addled by"), hits > 0);
+        windows.extend(seen);
+    }
+    assert_eq!(windows.len(), 3);
+}
+
+#[test]
+fn open_hand_push_and_stunning_strike_are_logged() {
+    let (mut pushed, mut stunned) = (false, false);
+    for seed in 0..30 {
+        let (game, _, _) = flurry(seed, |key, _| match key {
+            "open_hand" => "push".into(),
+            "stunning_strike" => "stunning_strike".into(),
+            _ => "target:ogre-1".into(),
+        });
+        pushed |= log_has(&game, "is pushed 15 ft by");
+        stunned |= log_has(&game, "is Stunned by");
+    }
+    assert!(pushed && stunned);
+}
+
+#[test]
+fn computer_monk_still_topples_and_stuns_without_asking() {
+    for seed in 0..10 {
+        let (mut game, monk) = web("kahiko_l5", (4, 4), &[("ogre-1", "ogre", (5, 4)), ("ogre-2", "ogre", (3, 5))], seed);
+        let f = game.fight.as_mut().unwrap();
+        f.web_human_reactions = false;
+        let ogre = f.units.iter().position(|u| u.id == "ogre-1").unwrap();
+        f.execute_action(monk, &Act::FlurryOfBlows { target: ogre });
+        assert!(f.pending_decision.is_none());
+    }
+}
+
+/// An ogre (or a distant goblin archer) hits Kahiko; the windows that opened.
+fn hit_the_monk(seed: u64, pref: &str, choose: impl Fn(&str) -> &'static str) -> (WebArena, usize, Vec<String>) {
+    let (mut game, monk) = web("kahiko_l5", (4, 4), &[("goblin_warrior-1", "goblin_warrior", (5, 4)), ("goblin_boss-1", "goblin_boss", (4, 5))], seed);
+    game.monster_control = "manual".into();
+    game.set_reaction_pref("kahiko_l5", pref).unwrap();
+    let f = game.fight.as_mut().unwrap();
+    let goblin = f.units.iter().position(|u| u.id == "goblin_warrior-1").unwrap();
+    f.turn_idx = f.order.iter().position(|&u| u == goblin).unwrap();
+    f.units[monk].reaction = 1;
+    f.units[goblin].hp = 60; // survives the redirected attack
+    f.reset_turn(goblin);
+    game.cache_revision = None;
+    game.build_candidates();
+    let id = offered(&game, goblin, "attack:scimitar:>kahiko_l5").remove(0);
+    game.perform(&id).unwrap();
+    let mut seen = Vec::new();
+    while let Some((key, options)) = pending(&game) {
+        if key == "deflect_redirect" {
+            assert_eq!(options, ["target:goblin_warrior-1", "target:goblin_boss-1", "decline"], "the attacker comes first");
+        }
+        answer(&mut game, choose(&key));
+        seen.push(key);
+    }
+    (game, monk, seen)
+}
+
+#[test]
+fn deflect_attacks_asks_and_respects_the_reaction_setting() {
+    let (mut asked, mut redirected) = (0, 0);
+    for seed in 0..40 {
+        let (game, monk, seen) = hit_the_monk(seed, "ask", |key| if key == "deflect_attacks" { "deflect_attacks" } else { "target:goblin_warrior-1" });
+        let f = game.fight.as_ref().unwrap();
+        if seen.contains(&"deflect_attacks".to_string()) {
+            asked += 1;
+            assert_eq!(f.units[monk].reaction, 0);
+            assert!(log_has(&game, "uses Deflect Attacks: d10("));
+        }
+        if seen.contains(&"deflect_redirect".to_string()) {
+            redirected += 1;
+            assert_eq!(f.r35_focus_remaining(monk), 4);
+            assert!(log_has(&game, "redirected attack"));
+            assert!(f.units.iter().filter(|u| u.id == "goblin_boss-1").all(|u| u.hp == u.max_hp()));
+        }
+
+        let (game, monk, seen) = hit_the_monk(seed, "ask", |_| "decline");
+        assert!(seen.len() <= 1);
+        assert_eq!(game.fight.as_ref().unwrap().units[monk].reaction, 1);
+
+        let (game, monk, seen) = hit_the_monk(seed, "never", |_| "decline");
+        assert!(seen.is_empty());
+        assert_eq!(game.fight.as_ref().unwrap().units[monk].reaction, 1);
+    }
+    assert!(asked > 5 && redirected > 5, "{asked} asked, {redirected} redirected");
+}
+
+#[test]
+fn monk_costs_and_focus_points_are_shown() {
+    let (mut game, monk) = web("kahiko_l5", (4, 4), &[("ogre-1", "ogre", (5, 4))], 1);
+    let view = game.resources_view(Some(monk)).to_string();
+    assert!(view.contains(r#""label":"Focus Points","max":5,"value":5"#), "{view}");
+    let state = game.state().to_string();
+    for (label, cost) in [("Bonus Unarmed Strike", "bonus action"), ("Patient Defense: Disengage + Dodge", "bonus action · 1 Focus Point"),
+        ("Bonus Unarmed Strike: Grapple", "bonus action"), ("Step of the Wind: Dash", "bonus action")]
+    {
+        assert!(state.contains(label) && state.contains(cost), "{label}");
+    }
+}
+
+#[test]
+fn bonus_unarmed_strike_can_shove_and_keeps_the_action() {
+    for seed in 0..20 {
+        let (mut game, monk) = web("kahiko_l5", (4, 4), &[("ogre-1", "ogre", (5, 4))], seed);
+        let id = offered(&game, monk, "martial_arts_unarmed:shove_push").remove(0);
+        game.perform(&id).unwrap();
+        let f = game.fight.as_ref().unwrap();
+        assert!(f.pending_decision.is_none());
+        assert_eq!((f.units[monk].action, f.units[monk].bonus, f.r35_focus_remaining(monk)), (1, 0, 5));
+
+        let (mut game, monk) = web("kahiko_l5", (4, 4), &[("ogre-1", "ogre", (5, 4))], seed);
+        let id = offered(&game, monk, "flurry_of_blows:grapple").remove(0);
+        game.perform(&id).unwrap();
+        while pending(&game).is_some() { answer(&mut game, "decline"); }
+        let f = game.fight.as_ref().unwrap();
+        assert_eq!((f.units[monk].action, f.units[monk].bonus, f.r35_focus_remaining(monk)), (1, 0, 4));
+    }
+}
+
+#[test]
+fn charmed_monk_and_unseen_enemies() {
+    let (mut game, monk) = web("kahiko_l5", (4, 4), &[("ogre-1", "ogre", (5, 4)), ("ogre-2", "ogre", (3, 5))], 1);
+    let f = game.fight.as_mut().unwrap();
+    let id = |f: &Fight, name: &str| f.units.iter().position(|u| u.id == name).unwrap();
+    let (a, b) = (id(f, "ogre-1"), id(f, "ogre-2"));
+    f.apply_charm(monk, a, None, None, false, false, None);
+    f.units[b].add_status(St::Hidden);
+    f.units[b].hidden_stealth = Some(40);
+    game.cache_revision = None;
+    game.build_candidates();
+    for what in ["martial_arts_unarmed", "flurry_of_blows"] {
+        assert!(offered(&game, monk, what).is_empty(), "{what}");
+    }
+}
+
+#[test]
+fn smite_line_comes_before_the_hit_and_names_no_advantage_rider() {
+    let mut smites = 0;
+    for seed in 0..20 {
+        let (mut game, sera) = web("sera_l5", (4, 4), &[("zombie-1", "zombie", (5, 4))], seed);
+        let id = offered(&game, sera, "attack:longsword").into_iter().next().unwrap();
+        game.perform(&id).unwrap();
+        while let Some((_, options)) = pending(&game) {
+            answer(&mut game, &options[0]);
+            smites += 1;
+        }
+        let lines: Vec<String> = game.log.iter().map(|l| l.to_string()).collect();
+        let at = |text: &str| lines.iter().position(|l| l.contains(text));
+        assert_eq!(at("advantage rider"), None);
+        if let (Some(smite), Some(hit)) = (at("'s Divine Smite (Bonus Action"), at("additional radiant damage")) {
+            assert!(smite < hit);
+        }
+    }
+    assert!(smites > 0);
 }

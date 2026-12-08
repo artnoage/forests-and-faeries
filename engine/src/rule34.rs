@@ -72,7 +72,6 @@ pub(crate) enum SmiteResult {
 pub(crate) struct SmiteHit {
     spell: SpellId,
     at_level: i32,
-    free: bool,
     pub damage: i32,
     pub damage_type: Dmg,
     dice: Vec<i32>,
@@ -348,6 +347,14 @@ impl Fight {
             unit.bonus -= 1;
             unit.cd -= 1;
             unit.divine_sense_until = Some(until);
+            self.log_status(source, source, |f| {
+                let sensed: Vec<String> = (0..f.units.len()).filter(|&t| t != source)
+                    .filter_map(|t| f.divine_sense_type(source, t).map(|kind| {
+                        let (x, y) = f.units[t].pos;
+                        format!("{} {kind} at [{x}, {y}]", if kind == "undead" { "an" } else { "a" })
+                    })).collect();
+                format!("senses {} within 60 ft", if sensed.is_empty() { "no Celestial, Fiend or Undead".into() } else { sensed.join(", ") })
+            });
         }
     }
 
@@ -450,6 +457,9 @@ impl Fight {
             SpellId::ShiningSmite => (at_level, 6, Dmg::Radiant, "spells.shining_smite"),
             _ => unreachable!("only a smite can be chosen in the post-hit window"),
         };
+        // logged here, so that it stands before the hit and what the hit causes
+        self.log_status(src, target, |_| format!("is the target of {{src}}'s {} (Bonus Action and {})", spell.name(),
+            if free { "Paladin’s Smite free use".to_string() } else { format!("level {at_level} spell slot") }));
         let dice = self.roll_dice(src, tag, count * if hit.is_crit { 2 } else { 1 }, sides);
         self.consume_spell(src, &Cast {
             spell, at_level, free, targets: vec![target], multi: false, point: None,
@@ -464,16 +474,10 @@ impl Fight {
                 self.emit_web(event);
             }
         }
-        SmiteResult::Chosen(SmiteHit { spell, at_level, free, damage: dice.iter().sum(), damage_type, dice, sides })
+        SmiteResult::Chosen(SmiteHit { spell, at_level, damage: dice.iter().sum(), damage_type, dice, sides })
     }
 
     pub(crate) fn r34_commit_smite_effect(&mut self, src: usize, target: usize, hit: &SmiteHit) {
-        let payment = if hit.free { "Paladin’s Smite free use".to_string() }
-            else { format!("level {} spell slot", hit.at_level) };
-        self.emit_web(WebEv::StatusEffectApplied {
-            src, tgt: target,
-            message: format!("is hit with {} (Bonus Action and {})", hit.spell.name(), payment),
-        });
         match hit.spell {
             SpellId::SearingSmite if !self.units[target].dead() => {
                 let dc = self.spell_dc_for(src, hit.spell);
@@ -616,10 +620,24 @@ impl Fight {
             self.heal(target, i32::from(heal));
         }
         if cure_poison {
-            self.units[target].stench_poison.clear();
-            self.units[target].remove_status(St::Poisoned);
-            for effect in self.active_effects(target, EffKey::RayOfSickness) {
-                self.dismiss_effect(target, effect);
+            self.cure_poisoned(target);
+        }
+    }
+
+    /// End the Poisoned condition and what lasts only "while Poisoned": a
+    /// homunculus's victim wakes up.
+    pub(crate) fn cure_poisoned(&mut self, target: usize) {
+        self.units[target].stench_poison.clear();
+        self.units[target].remove_status(St::Poisoned);
+        for effect in self.active_effects(target, EffKey::RayOfSickness) {
+            self.dismiss_effect(target, effect);
+        }
+        if self.rule_version >= 37 {
+            let unit = &mut self.units[target];
+            unit.cunning_strike_poison.clear();
+            unit.homunculus_poison_from = None;
+            if std::mem::take(&mut unit.homunculus_sleep) && unit.hp > 0 {
+                unit.remove_status(St::Unconscious);
             }
         }
     }
@@ -837,6 +855,26 @@ mod tests {
             f.do_lay_on_hands(0, 1, 3, false);
             assert_eq!(f.units[1].hp, if allowed { max_hp } else { max_hp - 3 });
             assert_eq!(f.units[0].lay_on_hands_remaining, if allowed { 7 } else { 10 });
+        }
+    }
+
+    #[test]
+    fn curing_poison_wakes_a_homunculus_victim() {
+        let mut f = fight(&["....."; 4], (2, 1), crate::engine::CURRENT_RULE_VERSION);
+        cast_paladin(&mut f);
+        for lesser_restoration in [false, true] {
+            let u = &mut f.units[0];
+            u.add_status(St::Poisoned);
+            u.add_status(St::Unconscious);
+            u.homunculus_sleep = true;
+            u.homunculus_poison_from = Some((0, 10));
+            if lesser_restoration {
+                f.units[0].add_status(St::Paralyzed);
+                f.units[0].remove_status(St::Paralyzed);
+            }
+            f.cure_poisoned(0);
+            assert!(f.units[0].conscious() && !f.units[0].poisoned());
+            assert_eq!(f.units[0].homunculus_poison_from, None);
         }
     }
 }

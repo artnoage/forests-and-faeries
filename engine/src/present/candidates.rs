@@ -350,6 +350,7 @@ impl WebArena {
                     }
                     if f.rule_version() >= 37 {
                         f.push_rule33_human_candidates(actor, &mut non_spell);
+                        f.r35_monk_option_candidates(actor, &mut non_spell);
                     }
                 }
                 if self.replay_version >= 40 && self.monster_control == "manual" {
@@ -461,6 +462,10 @@ impl WebArena {
                     Act::MartialArtsUnarmed { target } | Act::FlurryOfBlows { target } => (
                         vec![*target], vec![f.units[*target].id.clone()], None, "unarmed_attack", None, None,
                         "None".into(), "None".into(), "None".into(), "None".into(), "None".into(),
+                    ),
+                    Act::MonkUnarmedOption { target, option, flurry } => (
+                        vec![*target], vec![f.units[*target].id.clone()], None, "unarmed_attack", None, None, "None".into(),
+                        "None".into(), format!("{}{}", option.key(), if *flurry { "_flurry" } else { "" }), "None".into(), "None".into(),
                     ),
                     Act::MountSteed { steed } => (
                         vec![*steed], vec![f.units[*steed].id.clone()], Some(f.units[*steed].pos),
@@ -964,6 +969,15 @@ impl WebArena {
                 let t = self.unit_display_name(*target);
                 label = if *push { format!("Shove: Push 5 ft ({t})") } else { format!("Shove: Knock Prone ({t})") };
             }
+            Act::MartialArtsUnarmed { .. } => label = "Bonus Unarmed Strike".into(),
+            Act::MonkUnarmedOption { option, flurry, .. } => {
+                label = if *flurry { format!("Flurry of Blows: {}, then strike", option.label()) }
+                    else { format!("Bonus Unarmed Strike: {}", option.label()) };
+            }
+            Act::PatientDefenseDisengage => label = "Patient Defense: Disengage".into(),
+            Act::PatientDefenseDodge => label = "Patient Defense: Disengage + Dodge".into(),
+            Act::StepOfTheWindDash => label = "Step of the Wind: Dash".into(),
+            Act::StepOfTheWindDisengageDash => label = "Step of the Wind: Disengage + Dash".into(),
             Act::Help { target, skill } => {
                 let t = self.unit_display_name(*target);
                 label = match skill {
@@ -1161,12 +1175,18 @@ impl WebArena {
                 format!("{} ft of movement", speed / 2)
             }
             "create_spell_slot" | "disengage_bonus" | "hide_bonus" | "rage" | "extend_rage" => "bonus action".to_string(),
+            "martial_arts_unarmed" | "patient_defense_disengage" | "step_of_the_wind_dash" => "bonus action".to_string(),
+            "monk_unarmed_option" if matches!(cand.act, Act::MonkUnarmedOption { flurry: false, .. }) => "bonus action".to_string(),
+            "flurry_of_blows" | "monk_unarmed_option" | "patient_defense_dodge" | "step_of_the_wind_disengage_dash" =>
+                "bonus action · 1 Focus Point".to_string(),
             "bardic_inspiration" => "bonus action · Bardic Inspiration".to_string(),
             "divine_sense" => "bonus action · Channel Divinity".to_string(),
             "dismiss_sacred_weapon" => "free".to_string(),
             "mount_steed" | "dismount_steed" => format!("{} ft of movement", f.speed_of(actor) / 2),
             "steed_dash" | "steed_disengage" | "steed_dodge" => "steed’s action".to_string(),
             "move_steed" => "steed’s movement".to_string(),
+            "steed_heal" | "steed_glare" | "steed_fey_step" if f.riding_controlled(actor).is_some() =>
+                "steed’s bonus action · once per Long Rest".into(),
             "steed_heal" | "steed_glare" | "steed_fey_step" => "bonus action · once per Long Rest".into(),
             "sacred_weapon_attack" => {
                 if matches!(&cand.act, Act::SacredWeaponAttack { choice, .. } if choice.activate) {

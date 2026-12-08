@@ -249,6 +249,7 @@ impl Fight {
         self.units[rider].movement -= self.speed_of(rider) / 2;
         self.units[rider].riding = Some(steed);
         self.units[rider].pos = self.units[steed].pos;
+        self.log_status(steed, rider, |_| "mounts {src}".into());
         self.r34_reset_controlled_steed(rider);
         self.move_cache = Default::default();
     }
@@ -262,6 +263,7 @@ impl Fight {
         self.units[rider].riding = None;
         self.move_to(rider, square);
         self.move_cache = Default::default();
+        self.log_status(steed, rider, |_| format!("dismounts to [{}, {}]", square.0, square.1));
     }
 
     fn can_dismount(&self, rider: usize) -> bool {
@@ -407,6 +409,19 @@ impl Fight {
             Act::SteedDodge if self.units[steed].action > 0 => Act::Dodge,
             _ => return,
         };
+        match &command {
+            Act::Dash => {
+                let feet = self.speed_of(steed);
+                self.log_status(rider, steed, |_| format!("takes the Dash action (+{feet} ft)"));
+            }
+            Act::Disengage => self.log_status(rider, steed, |_| "takes the Disengage action".into()),
+            Act::Dodge => self.log_status(rider, steed, |_| "takes the Dodge action".into()),
+            Act::Move(path) => {
+                let (x, y) = path.last().copied().unwrap_or(self.units[steed].pos);
+                self.log_status(rider, steed, |_| format!("carries {{src}} towards [{x}, {y}]"));
+            }
+            _ => {}
+        }
         self.execute_action_inner(steed, &command);
     }
 
@@ -469,18 +484,26 @@ impl Fight {
             (SteedType::Celestial, Act::SteedHeal { target })
                 if self.lay_on_hands_in_reach(unit, *target) && self.can_see(unit, *target)
                     && self.units[*target].hp < self.max_hp_of(*target) && !self.units[*target].cursed => {
-                    let hp: i32 = self.roll_dice(unit, "steed.healing_touch", 2, 8).iter().sum();
-                    self.heal(*target, hp + steed.level);
+                    let rolls = self.roll_dice(unit, "steed.healing_touch", 2, 8);
+                    let hp = rolls.iter().sum::<i32>() + steed.level;
+                    let before = self.units[*target].hp;
+                    self.heal(*target, hp);
+                    self.log_status(unit, *target, |f| format!("regains {} HP from {{src}}'s Healing Touch ({})", f.units[*target].hp - before,
+                        crate::web_events::fmt_dice_roll(8, &rolls, steed.level, false, hp)));
                 }
             (SteedType::Fiend, Act::SteedGlare { target })
                 if !self.units[*target].dead() && self.dist(unit, *target) <= 12 && self.can_see(unit, *target) => {
                     let dc = self.spell_dc_for(steed.owner, SpellId::FindSteed);
-                    let (save, _) = self.save_with_dc(*target, Ability::Wis, dc, false, 0, true, false, false);
+                    let (save, roll) = self.save_with_dc(*target, Ability::Wis, dc, false, 0, true, false, false);
+                    self.log_status(unit, *target, |f| format!("{} {{src}}'s Fell Glare ({})",
+                        if save >= dc { "resists" } else if f.immune_to_fright(*target) { "can't be Frightened by" } else { "is Frightened by" },
+                        crate::web_events::fmt_save_info(Ability::Wis, Some(&roll), dc)));
                     if save < dc { self.apply_source_fear_until_turn(*target, unit, steed.owner); }
                 }
             (SteedType::Fey, Act::SteedFeyStep { destination }) if self.steed_teleport_legal(unit, *destination) => {
                 self.move_to(unit, *destination);
                 self.move_cache = Default::default();
+                self.log_status(unit, unit, |_| format!("uses Fey Step and teleports to [{}, {}]", destination.0, destination.1));
             }
             _ => return,
         }

@@ -58,7 +58,10 @@ impl WebArena {
                     } else if *stabilized {
                         " — stabilizes!"
                     } else {
-                        ""
+                        let unit = &self.fight.as_ref().unwrap().units[u];
+                        if unit.dead() || unit.hp > 0 { "" } else {
+                            &format!(" ({} of 3 successes, {} of 3 failures)", unit.death_saves, unit.death_fails)
+                        }
                     }
                 } else {
                     ""

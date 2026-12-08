@@ -829,6 +829,7 @@ impl Env {
                     | Act::SteedGlare { target }
                     | Act::MartialArtsUnarmed { target }
                     | Act::FlurryOfBlows { target }
+                    | Act::MonkUnarmedOption { target, .. }
                     | Act::DeflectAttacksRedirect { target }
                     | Act::HexTransfer { target }
                     | Act::MoveHuntersMark { target }

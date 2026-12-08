@@ -201,6 +201,12 @@ impl WebArena {
                 "max": unit.t.lay_on_hands_max,
             }));
         }
+        if f.rule_version >= 37 && unit.t.focus_max > 0 {
+            pools.push(json!({"label": "Focus Points", "value": f.r35_focus_remaining(u), "max": unit.t.focus_max}));
+        }
+        if let Some(steed) = f.riding_controlled(u) {
+            pools.push(json!({"label": "Steed movement (ft)", "value": f.units[steed].available_movement(), "max": null}));
+        }
         if unit.t.fighter {
             let sw_max = if self.replay_version >= 40 { json!(unit.t.second_wind_uses) } else { Value::Null };
             pools.push(json!({"label": "Second Wind", "value": unit.second_wind_count, "max": sw_max}));
