@@ -1,0 +1,194 @@
+{
+ "schema": 1,
+ "id": "guy_l4",
+ "source": "srd-5.2.1",
+ "licence": "CC-BY-4.0",
+ "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
+ "provenance": {
+  "natural20_commit": "bab3a36da70d5738e8d90a2cb5a75837a2d80674",
+  "exporter": "validation/export_content.py",
+  "files": {
+   "scenarios/general/campaign/characters/guy_l4.yml": "a4c3db3ad25419fea6bf7483177f6d046929812fef234b8f576b7313878f4ec7",
+   "scenarios/general/campaign/game.yml": "d17569c7b7a99cfdedc84514d8c2bdaf4fafa9e690076e100d4748884d516361",
+   "templates/char_classes/fighter.yml": "afce31a34b52f91ca90c53f4c369d298540438a59f970149b5769adee84f5dfd",
+   "templates/feats/alert.yml": "f3d3345e243c49700211a88ebb58ed07fe88c7a0f16d2a8338c18a551b17b8ef",
+   "templates/feats/great_weapon_fighting.yml": "e6f66ea3fe04b1e82ef9c6b80461b9c65583d43a6147212cb33645e6b33642a6",
+   "templates/feats/savage_attacker.yml": "ee7e5edcdaae7082ddfaa747b16c8f2cb9a9aa85c218fd3aa67bd6d2ace6a7e6",
+   "templates/items/equipment.yml": "80c7bf32c4cc259f76f7fed4e4d7b1ce92fd7178e646b2eee6b1f65dc3af907f",
+   "templates/items/magic_items.yml": "152ad690047e7e32705cb73161e461cc816c9f059b2959cd0cec7bf726c2752f",
+   "templates/items/weapons.yml": "415631e22413cfa3efbc1f0f9d63c4eef7f2cfb4f8e590351039b8f7e8c9d106",
+   "templates/rulesets/5e-2024/char_classes/fighter.yml": "7a046d8d0d5285c541045a32cfce75c78b515a00095dec56ac734a1779db1c2d",
+   "templates/rulesets/5e-2024/items/equipment.yml": "5c51b9b956671d9376a03e54ff8d45dbfaa5be2398d2f4125cb3cfb1412d776e",
+   "templates/rulesets/5e-2024/items/weapons.yml": "8118cf043185596d02dad494ebec8df2e04865d00bfb3281bfe19281b6a235ac",
+   "templates/rulesets/5e-2024/races/human.yml": "8fb26b79eda7e1ab395db2b3c912e04434d4c180922cf51666f06cc7a0c6c432"
+  }
+ },
+ "side": "heroes",
+ "name": "Guy",
+ "pc": true,
+ "size": "medium",
+ "tags": {
+  "undead": false,
+  "elf": false,
+  "object": false
+ },
+ "races": [
+  "human"
+ ],
+ "ac": 16,
+ "max_hp": 32,
+ "speed": 30,
+ "fly": false,
+ "abilities": {
+  "str": 18,
+  "dex": 14,
+  "con": 13,
+  "int": 14,
+  "wis": 16,
+  "cha": 16
+ },
+ "proficiency_bonus": 2,
+ "saves": {
+  "str": 6,
+  "dex": 2,
+  "con": 3,
+  "int": 2,
+  "wis": 3,
+  "cha": 3
+ },
+ "initiative": {
+  "bonus": 4,
+  "advantage": true
+ },
+ "melee_reach": 5,
+ "damage": {
+  "resistances": [],
+  "immunities": [],
+  "vulnerabilities": []
+ },
+ "condition_immunities": [],
+ "passive_perception": 15,
+ "skills": {
+  "medicine": 3,
+  "athletics": 6,
+  "acrobatics": 2
+ },
+ "base_id": "guy",
+ "loadout": {
+  "equipment": [
+   {
+    "id": "greatsword",
+    "type": "melee_attack",
+    "hand_slots": 2.0
+   },
+   {
+    "id": "chain_mail",
+    "type": "armor",
+    "hand_slots": 0.0
+   }
+  ],
+  "spares": {},
+  "wearing_armor": true
+ },
+ "classes": {
+  "fighter": 4
+ },
+ "attacks": [
+  {
+   "name": "greatsword",
+   "type": "melee_attack",
+   "range": 5,
+   "range_max": 5,
+   "to_hit": 6,
+   "damage": "2d6+4",
+   "damage_type": "slashing",
+   "ability": "str",
+   "proficient": true,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [
+    "graze"
+   ],
+   "riders": [
+    "savage_attacker",
+    "great_weapon_fighting"
+   ],
+   "thrown": false,
+   "versatile": null,
+   "light": false,
+   "item": "greatsword"
+  },
+  {
+   "name": "unarmed_attack",
+   "type": "melee_attack",
+   "range": 5,
+   "range_max": 5,
+   "to_hit": 6,
+   "damage": "1+4",
+   "damage_type": "bludgeoning",
+   "ability": "str",
+   "proficient": true,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [],
+   "riders": [],
+   "thrown": false,
+   "versatile": null,
+   "light": false,
+   "item": null
+  }
+ ],
+ "multiattack": [],
+ "features": [
+  {
+   "id": "great_weapon_fighting",
+   "model": "treat_1_2_as_3"
+  },
+  {
+   "id": "savage_attacker"
+  },
+  {
+   "id": "alert"
+  },
+  {
+   "id": "resourceful"
+  },
+  {
+   "id": "skillful"
+  },
+  {
+   "id": "versatile"
+  },
+  {
+   "id": "second_wind",
+   "uses": 3,
+   "die": "1d10+4",
+   "level": 4
+  },
+  {
+   "id": "weapon_mastery"
+  },
+  {
+   "id": "action_surge",
+   "uses": 1
+  },
+  {
+   "id": "martial_archetype"
+  },
+  {
+   "id": "ability_score_improvement"
+  },
+  {
+   "id": "improved_critical"
+  },
+  {
+   "id": "remarkable_athlete"
+  }
+ ],
+ "traits": [],
+ "spellcasting": null
+}

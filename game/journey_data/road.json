@@ -1,0 +1,483 @@
+{
+  "version": 1,
+  "title": "The Green Road",
+  "regions": [
+    {"id": 0, "roman": "I", "name": "Sunlit Shires", "level": 1},
+    {"id": 1, "roman": "II", "name": "The Mistfens", "level": 2},
+    {"id": 2, "roman": "III", "name": "Ember Crags", "level": 3},
+    {"id": 3, "roman": "IV", "name": "The Sunken Barrows", "level": 4},
+    {"id": 4, "roman": "V", "name": "The Thornspire", "level": 5}
+  ],
+  "shrines": [
+    {
+      "id": "s1",
+      "land": 0,
+      "title": "The Milestone Lantern",
+      "hook": "An iron lantern hangs unlit above the forked stone post where the bramble track narrows.",
+      "choices": [
+        {
+          "id": "beacon",
+          "title": "Light the Road Beacon",
+          "desc": "Floods Bracken Watch in clear firelight—revealing the goblin archers before they can hide.",
+          "chronicle": "Lit the Milestone Beacon, forcing the Bracken Watch goblins into the open."
+        },
+        {
+          "id": "embers",
+          "title": "Bank the Embers",
+          "desc": "Keeps the hollow dim so your company slips closer along the treeline before initiative.",
+          "chronicle": "Banked the Milestone embers and stole close through the twilight briars."
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "land": 2,
+      "title": "The Smelter's Valve",
+      "hook": "A brass pressure wheel hisses beside the foundry flues, feeding scorching steam into the kiln floor ahead.",
+      "choices": [
+        {
+          "id": "vent",
+          "title": "Vent the Kiln Steam",
+          "desc": "Clears the dense mist in The Steam Foundry, dispersing one mephit into a weaker scout.",
+          "chronicle": "Vented the Smelter's Valve, thinning the steam clouds across the kiln floor."
+        },
+        {
+          "id": "seal",
+          "title": "Seal the Flue",
+          "desc": "Faces the full foundry ambush head-on, earning a clean high-ground flank into the Kiln-Lord's Forge.",
+          "chronicle": "Sealed the Smelter's Flue and braved the full kiln heat for the upper ridge."
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "land": 3,
+      "title": "The Vigil Brazier",
+      "hook": "A cold bronze bowl waits before the cracked bell-court, piled with silver sage and dry cedar.",
+      "choices": [
+        {
+          "id": "kindle",
+          "title": "Kindle the Pale Flame",
+          "desc": "Bathes the Hollow Bell court in bright light—driving the hiding spirits back into skeletal guard.",
+          "chronicle": "Kindled the Vigil Brazier to banish the shadows of the Hollow Bell."
+        },
+        {
+          "id": "silence",
+          "title": "Walk in Silence",
+          "desc": "Leaves the court shrouded in dim stillness so your party fans out across a wider threshold.",
+          "chronicle": "Walked in silence past the unlit Vigil Brazier to flank the court."
+        }
+      ]
+    }
+  ],
+  "places": [
+    {
+      "id": "n1_1",
+      "land": 0,
+      "level": 1,
+      "kind": "fight",
+      "title": "Orchard Patrol",
+      "hook": "Fast beasts weave between shaded orchard rows while goblin outriders skirmish from the flanks.",
+      "map": "tall_orchard",
+      "theme": "woodland",
+      "hero_slots": [[1, 3], [1, 4], [1, 6], [1, 7]],
+      "roster": ["wolf", "wolf", "boar", "boar", "goblin_warrior", "goblin_minion"],
+      "monster_slots": [[12, 3], [12, 7], [11, 4], [11, 6], [14, 3], [14, 7]]
+    },
+    {
+      "id": "n1_2a",
+      "land": 0,
+      "level": 1,
+      "kind": "fight",
+      "title": "Farmyard Tuskers",
+      "hook": "Narrow barn alleys where bloodied boars and a giant badger pin the vanguard while a black bear charges.",
+      "map": "tall_farm",
+      "theme": "woodland",
+      "hero_slots": [[1, 5], [1, 6], [2, 5], [2, 6]],
+      "roster": ["boar", "boar", "black_bear", "giant_badger", "goblin_warrior", "goblin_minion"],
+      "monster_slots": [[11, 5], [11, 6], [13, 5], [12, 2], [13, 9], [14, 6]]
+    },
+    {
+      "id": "n1_2b",
+      "land": 0,
+      "level": 1,
+      "kind": "fight",
+      "title": "Creekside Skirmish",
+      "hook": "Dim woodland cover down the center: kobolds pair up for Pack Tactics while a panther stalks the brush.",
+      "map": "nan_treeline",
+      "theme": "woodland",
+      "hero_slots": [[1, 4], [1, 5], [2, 4], [2, 5]],
+      "roster": ["kobold_warrior", "kobold_warrior", "kobold_warrior", "kobold_warrior", "panther", "wolf", "goblin_minion"],
+      "monster_slots": [[12, 3], [12, 4], [12, 7], [12, 8], [14, 5], [14, 6], [13, 2]]
+    },
+    {
+      "id": "n1_3",
+      "land": 0,
+      "level": 1,
+      "kind": "fight",
+      "title": "Bracken Watch",
+      "hook": "Thorny hedges ring a sunken clearing where nimble goblins trade arrows behind a rock-hurling ape.",
+      "map": "bramble_hollow",
+      "theme": "woodland",
+      "shrine_id": "s1",
+      "hero_slots": [[1, 4], [1, 5], [1, 6], [1, 7]],
+      "roster": ["goblin_warrior", "goblin_warrior", "goblin_minion", "goblin_minion", "ape", "wolf"],
+      "monster_slots": [[13, 3], [13, 8], [11, 4], [11, 7], [13, 5], [12, 3]],
+      "variants": {
+        "beacon": {
+          "lighting": "bright"
+        },
+        "embers": {
+          "lighting": "dim_interior",
+          "hero_slots": [[2, 3], [3, 4], [3, 7], [2, 8]]
+        }
+      }
+    },
+    {
+      "id": "n1_4",
+      "land": 0,
+      "level": 1,
+      "kind": "boss",
+      "title": "Bracken King's Toll",
+      "boss_figure": "goblin_boss",
+      "hook": "A stone bridge above a deep gorge. The Goblin Boss redirects blows onto his guard while a wolf snaps at the flanks.",
+      "map": "chasm_bridge",
+      "theme": "woodland",
+      "hero_slots": [[4, 4], [4, 5], [4, 6], [5, 5]],
+      "roster": ["goblin_boss", "goblin_warrior", "goblin_warrior", "goblin_minion", "wolf"],
+      "monster_slots": [[13, 5], [12, 4], [12, 6], [14, 5], [12, 3]]
+    },
+    {
+      "id": "n2_1",
+      "land": 1,
+      "level": 2,
+      "kind": "fight",
+      "title": "Spore Crossing",
+      "hook": "Violet fungi choke the mossy causeway while blink dogs teleport past the front line and sprites snipe from cover.",
+      "map": "mire_crossing",
+      "theme": "woodland",
+      "hero_slots": [[1, 3], [1, 5], [1, 7], [2, 5]],
+      "roster": ["violet_fungus", "violet_fungus", "violet_fungus", "blink_dog", "blink_dog", "sprite", "sprite", "sprite"],
+      "monster_slots": [[10, 3], [10, 5], [10, 7], [13, 3], [13, 7], [14, 2], [14, 5], [14, 8]]
+    },
+    {
+      "id": "n2_2a",
+      "land": 1,
+      "level": 2,
+      "kind": "fight",
+      "title": "Wasp-Nest Ledges",
+      "hook": "High ledges over flooded drops where Flyby giant wasps swoop in as a harpy sings to break formation.",
+      "map": "chasm_ledges",
+      "theme": "caverns",
+      "hero_slots": [[2, 5], [2, 6], [3, 5], [3, 6]],
+      "roster": ["giant_wasp", "giant_wasp", "giant_wasp", "harpy", "sprite"],
+      "monster_slots": [[11, 2], [12, 4], [12, 7], [13, 5], [13, 2]]
+    },
+    {
+      "id": "n2_2b",
+      "land": 1,
+      "level": 2,
+      "kind": "fight",
+      "title": "The Laughing Glade",
+      "opens_gate": "gate_fens",
+      "hook": "Magic-resistant fey mock around an ancient dryad's ring. Defeating them unseals the Briar Gate below.",
+      "map": "whispering_glade",
+      "theme": "woodland",
+      "hero_slots": [[1, 4], [1, 5], [1, 6], [2, 5]],
+      "roster": ["dryad", "satyr", "blink_dog", "blink_dog", "sprite", "sprite"],
+      "monster_slots": [[11, 5], [10, 3], [12, 4], [12, 6], [13, 2], [13, 8]]
+    },
+    {
+      "id": "n2_3s",
+      "land": 1,
+      "level": 2,
+      "kind": "secret",
+      "title": "The Drowned Altar",
+      "gated_by": "gate_fens",
+      "hook": "A hidden sluice shrine behind the Briar Gate where an elusive wisp flits above broken weir stones.",
+      "map": "sunken_weir",
+      "theme": "woodland",
+      "hero_slots": [[3, 3], [2, 4], [2, 7], [3, 8]],
+      "roster": ["will_o_wisp", "dryad", "violet_fungus"],
+      "monster_slots": [[13, 5], [9, 6], [7, 4]]
+    },
+    {
+      "id": "n2_4",
+      "land": 1,
+      "level": 2,
+      "kind": "boss",
+      "title": "Mother Brine's Lock",
+      "boss_figure": "sea_hag",
+      "hook": "Flooded sluice chambers: the Sea Hag's Death Glare punishes bunched heroes while winged scouts strike over the walls.",
+      "map": "reed_lock",
+      "theme": "woodland",
+      "hero_slots": [[2, 3], [2, 4], [2, 7], [2, 8]],
+      "roster": ["sea_hag", "harpy", "giant_wasp", "giant_wasp", "sprite"],
+      "monster_slots": [[14, 6], [13, 3], [14, 3], [14, 8], [13, 8]]
+    },
+    {
+      "id": "n3_1",
+      "land": 2,
+      "level": 3,
+      "kind": "fight",
+      "title": "Lantern Adit",
+      "hook": "Winding copper tunnels where bugbear warriors drag isolated casters into side-shafts under goblin boss orders.",
+      "map": "lantern_mine",
+      "theme": "caverns",
+      "hero_slots": [[1, 3], [2, 3], [1, 4], [2, 4]],
+      "roster": ["bugbear_warrior", "bugbear_warrior", "bugbear_warrior", "goblin_boss", "goblin_warrior", "goblin_warrior", "goblin_warrior", "homunculus", "homunculus"],
+      "monster_slots": [[10, 3], [10, 7], [11, 7], [12, 8], [12, 3], [13, 7], [14, 3], [13, 4], [13, 9]]
+    },
+    {
+      "id": "n3_2a",
+      "land": 2,
+      "level": 3,
+      "kind": "fight",
+      "title": "Clockwork Vault",
+      "hook": "Animated sentinels anchor the pillared vault while flying swords, a chained owlbear, and a goblin handler flank your line.",
+      "map": "vault",
+      "theme": "forged_hall",
+      "hero_slots": [[1, 4], [1, 5], [1, 6], [2, 5]],
+      "roster": ["animated_armor", "animated_armor", "animated_flying_sword", "animated_flying_sword", "owlbear", "goblin_minion", "homunculus"],
+      "monster_slots": [[10, 4], [10, 6], [12, 3], [12, 7], [13, 4], [14, 3], [14, 6]]
+    },
+    {
+      "id": "n3_2b",
+      "land": 2,
+      "level": 3,
+      "kind": "fight",
+      "title": "The Crag Nest",
+      "hook": "An enraged Large owlbear charges down the rocky ridge while winged raiders strike from across the drop.",
+      "map": "chasm_ledges",
+      "theme": "caverns",
+      "hero_slots": [[2, 5], [2, 6], [3, 5], [3, 6]],
+      "roster": ["owlbear", "harpy", "giant_wasp", "giant_wasp", "bugbear_warrior"],
+      "monster_slots": [[11, 5], [11, 2], [13, 2], [13, 7], [10, 7]]
+    },
+    {
+      "id": "n3_3",
+      "land": 2,
+      "level": 3,
+      "kind": "fight",
+      "title": "The Steam Foundry",
+      "hook": "Twin brick kilns split the room into hot lanes where fire Death Bursts punish clumping around an ogre and owlbear.",
+      "map": "split_kiln",
+      "theme": "forged_hall",
+      "shrine_id": "s2",
+      "hero_slots": [[1, 4], [1, 5], [1, 6], [2, 5]],
+      "roster": ["ogre", "owlbear", "steam_mephit", "steam_mephit", "goblin_warrior", "goblin_warrior", "goblin_minion"],
+      "monster_slots": [[10, 4], [14, 4], [10, 6], [12, 5], [14, 2], [14, 7], [15, 3]],
+      "variants": {
+        "vent": {
+          "roster": ["ogre", "owlbear", "steam_mephit", "homunculus", "goblin_warrior", "goblin_warrior", "goblin_minion"]
+        },
+        "seal": {}
+      }
+    },
+    {
+      "id": "n3_4",
+      "land": 2,
+      "level": 3,
+      "kind": "boss",
+      "title": "The Kiln-Lord's Forge",
+      "boss_figure": "ogre",
+      "hook": "Towering Ogres swing down the crucible nave while an animated sentinel and kiln guard hold the pillar lanes.",
+      "map": "tall_hall",
+      "theme": "crucible",
+      "shrine_id": "s2",
+      "hero_slots": [[6, 11], [8, 11], [9, 11], [11, 11]],
+      "roster": ["ogre", "ogre", "animated_armor", "steam_mephit", "steam_mephit", "goblin_warrior"],
+      "monster_slots": [[6, 3], [10, 3], [8, 5], [5, 6], [12, 6], [8, 2]],
+      "variants": {
+        "vent": {},
+        "seal": {
+          "hero_slots": [[4, 11], [7, 11], [10, 11], [13, 11]]
+        }
+      }
+    },
+    {
+      "id": "n4_1",
+      "land": 3,
+      "level": 4,
+      "kind": "fight",
+      "title": "The Ash Colonnade",
+      "hook": "A barrow wight leads a ghast pack and skeletal archers down the ruined aisles of the colonnade.",
+      "map": "vault",
+      "theme": "ossuary",
+      "hero_slots": [[1, 4], [1, 5], [1, 6], [2, 5]],
+      "roster": ["wight", "ghast", "ghoul", "ghoul", "ghoul", "skeleton", "skeleton", "skeleton", "skeleton"],
+      "monster_slots": [[13, 5], [10, 4], [11, 3], [11, 5], [11, 7], [14, 3], [14, 4], [14, 6], [14, 7]]
+    },
+    {
+      "id": "n4_2a",
+      "land": 3,
+      "level": 4,
+      "kind": "fight",
+      "title": "Charnel Steps",
+      "opens_gate": "gate_barrows",
+      "hook": "Dim sarcophagus alcoves hide stealthing shadows and wall-phasing specters led by a barrow wight. Clearing it lifts the Barrow Gate.",
+      "map": "barrow_steps",
+      "theme": "catacombs",
+      "hero_slots": [[1, 5], [1, 6], [2, 5], [2, 6]],
+      "roster": ["wight", "ghoul", "shadow", "shadow", "specter", "specter", "specter", "zombie", "zombie"],
+      "monster_slots": [[14, 5], [12, 5], [13, 1], [13, 10], [12, 2], [12, 9], [14, 6], [10, 5], [10, 6]]
+    },
+    {
+      "id": "n4_2b",
+      "land": 3,
+      "level": 4,
+      "kind": "fight",
+      "title": "Lanterns of the Dead",
+      "hook": "Twin Wight captains command a relentless Undead Fortitude zombie line from elevated catacomb cover.",
+      "map": "lantern_mine",
+      "theme": "catacombs",
+      "hero_slots": [[1, 3], [2, 3], [1, 4], [2, 4]],
+      "roster": ["wight", "wight", "ghoul", "zombie", "zombie", "zombie", "skeleton"],
+      "monster_slots": [[12, 3], [12, 8], [11, 3], [10, 3], [10, 7], [11, 9], [14, 3]]
+    },
+    {
+      "id": "n4_3s",
+      "land": 3,
+      "level": 4,
+      "kind": "secret",
+      "title": "The Bone Reliquary",
+      "gated_by": "gate_barrows",
+      "hook": "Behind the iron Barrow Gate, a Mummy's Dreadful Glare freezes intruders along narrow bridge spans.",
+      "map": "reed_lock",
+      "theme": "reliquary",
+      "hero_slots": [[2, 3], [2, 4], [2, 7], [2, 8]],
+      "roster": ["mummy", "ghast", "ghoul", "shadow", "shadow", "specter", "skeleton"],
+      "monster_slots": [[12, 6], [10, 3], [10, 8], [13, 3], [13, 7], [14, 6], [14, 8]]
+    },
+    {
+      "id": "n4_4",
+      "land": 3,
+      "level": 4,
+      "kind": "boss",
+      "title": "The Hollow Bell",
+      "boss_figure": "wight",
+      "hook": "Under the cracked bronze bell, a Wight and Mummy combine Life Drain with healing-blocking Rotting Fist.",
+      "map": "bell_court",
+      "theme": "ossuary",
+      "shrine_id": "s3",
+      "hero_slots": [[5, 8], [6, 8], [8, 8], [9, 8]],
+      "roster": ["wight", "mummy", "ghast", "specter", "zombie"],
+      "monster_slots": [[5, 1], [9, 1], [7, 2], [2, 2], [7, 3]],
+      "variants": {
+        "kindle": {
+          "lighting": "bright",
+          "roster": ["wight", "mummy", "ghast", "ghoul", "ghoul", "skeleton"],
+          "monster_slots": [[5, 1], [9, 1], [7, 2], [2, 2], [7, 3], [12, 2]]
+        },
+        "silence": {
+          "lighting": "dim_interior",
+          "hero_slots": [[2, 8], [5, 8], [9, 8], [12, 8]]
+        }
+      }
+    },
+    {
+      "id": "n5_1",
+      "land": 4,
+      "level": 5,
+      "kind": "fight",
+      "title": "The Briar Gatehouse",
+      "hook": "Large brutes charge across the thorn-choked bridge while dryads, a harpy, and a wisp harass from over the chasm.",
+      "map": "chasm_bridge",
+      "theme": "sanctum",
+      "hero_slots": [[2, 4], [2, 5], [2, 6], [3, 5]],
+      "roster": ["owlbear", "owlbear", "ogre", "dryad", "dryad", "will_o_wisp", "harpy", "goblin_warrior"],
+      "monster_slots": [[11, 4], [11, 6], [14, 4], [14, 3], [14, 7], [13, 1], [13, 9], [13, 5]]
+    },
+    {
+      "id": "n5_2a",
+      "land": 4,
+      "level": 5,
+      "kind": "fight",
+      "title": "Coven of the Mire",
+      "hook": "Twin Green Hags and a Sea Hag weave fear and curses among the brambles backed by an owlbear, dryad, and blink dogs.",
+      "map": "bramble_hollow",
+      "theme": "sanctum",
+      "hero_slots": [[2, 3], [2, 4], [2, 7], [2, 8]],
+      "roster": ["green_hag", "green_hag", "sea_hag", "owlbear", "dryad", "blink_dog", "blink_dog"],
+      "monster_slots": [[13, 3], [13, 8], [14, 5], [9, 5], [14, 6], [11, 3], [11, 8]]
+    },
+    {
+      "id": "n5_2b",
+      "land": 4,
+      "level": 5,
+      "kind": "fight",
+      "title": "The Iron Orchard",
+      "hook": "Ogres, twin owlbears, and an iron sentinel advance down blighted orchard rows flanked by volatile steam mephits.",
+      "map": "tall_orchard",
+      "theme": "crucible",
+      "hero_slots": [[1, 3], [1, 4], [1, 6], [1, 7]],
+      "roster": ["ogre", "ogre", "ogre", "owlbear", "owlbear", "animated_armor", "steam_mephit", "steam_mephit"],
+      "monster_slots": [[10, 3], [10, 6], [13, 3], [13, 6], [8, 6], [11, 5], [11, 2], [11, 8]]
+    },
+    {
+      "id": "n5_3",
+      "land": 4,
+      "level": 5,
+      "kind": "fight",
+      "title": "The Silent Choir",
+      "hook": "The Thornspire's inner honor guard pairs undead drain and mummy curses behind an iron sentinel.",
+      "map": "bell_court",
+      "theme": "reliquary",
+      "hero_slots": [[4, 8], [6, 8], [8, 8], [10, 8]],
+      "roster": ["wight", "wight", "wight", "mummy", "animated_armor", "shadow", "skeleton"],
+      "monster_slots": [[4, 1], [10, 1], [7, 2], [6, 2], [8, 4], [2, 2], [12, 2]]
+    },
+    {
+      "id": "n5_4",
+      "land": 4,
+      "level": 5,
+      "kind": "boss",
+      "title": "The Briar-Warden's Crown",
+      "boss_figure": "flesh_golem",
+      "hook": "At the spire summit, a towering Flesh Golem marches under the Green Hag's command flanked by an owlbear, ogre, and spire guard.",
+      "map": "thornspire_crown",
+      "theme": "sanctum",
+      "hero_slots": [[5, 11], [7, 11], [10, 11], [12, 11]],
+      "roster": ["flesh_golem", "green_hag", "owlbear", "ogre", "bugbear_warrior", "goblin_minion"],
+      "monster_slots": [[8, 2], [9, 2], [5, 3], [11, 3], [7, 5], [10, 5]]
+    }
+  ],
+  "edges": [
+    {"a": "n1_1", "b": "n1_2a"},
+    {"a": "n1_1", "b": "n1_2b"},
+    {"a": "n1_2a", "b": "s1"},
+    {"a": "n1_2b", "b": "s1"},
+    {"a": "s1", "b": "n1_3"},
+    {"a": "n1_3", "b": "n1_4"},
+    {"a": "s1", "b": "n1_4"},
+    {"a": "n1_4", "b": "n2_1", "region_gate": 1},
+    {"a": "n2_1", "b": "n2_2a"},
+    {"a": "n2_1", "b": "n2_2b"},
+    {"a": "n2_2a", "b": "n2_4"},
+    {"a": "n2_2b", "b": "n2_4"},
+    {"a": "n2_2b", "b": "n2_3s", "gate_id": "gate_fens"},
+    {"a": "n2_3s", "b": "n2_4", "gate_id": "gate_fens"},
+    {"a": "n2_4", "b": "n3_1", "region_gate": 2},
+    {"a": "n3_1", "b": "n3_2a"},
+    {"a": "n3_1", "b": "n3_2b"},
+    {"a": "n3_2a", "b": "s2"},
+    {"a": "n3_2b", "b": "s2"},
+    {"a": "s2", "b": "n3_3"},
+    {"a": "n3_3", "b": "n3_4"},
+    {"a": "n3_4", "b": "n4_1", "region_gate": 3},
+    {"a": "n4_1", "b": "n4_2a"},
+    {"a": "n4_1", "b": "n4_2b"},
+    {"a": "n4_2a", "b": "n4_3s", "gate_id": "gate_barrows"},
+    {"a": "n4_3s", "b": "n4_4", "gate_id": "gate_barrows"},
+    {"a": "n4_2a", "b": "s3"},
+    {"a": "n4_2b", "b": "s3"},
+    {"a": "s3", "b": "n4_4"},
+    {"a": "n4_4", "b": "n5_1", "region_gate": 4},
+    {"a": "n5_1", "b": "n5_2a"},
+    {"a": "n5_1", "b": "n5_2b"},
+    {"a": "n5_2a", "b": "n5_3"},
+    {"a": "n5_2b", "b": "n5_3"},
+    {"a": "n5_2b", "b": "n5_4"},
+    {"a": "n5_3", "b": "n5_4"}
+  ]
+}

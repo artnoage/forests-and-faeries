@@ -6,7 +6,7 @@
   "licence": "CC-BY-4.0",
   "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
   "provenance": {
-    "natural20_commit": "92ad89ff9afbad045252be6660ec9f49bd57055f",
+    "natural20_commit": "bab3a36da70d5738e8d90a2cb5a75837a2d80674",
     "exporter": "SRD 5.2.1 pp. 57-61, 83, 86; Rule 37 Ranger build",
     "files": {}
   },

@@ -73,13 +73,13 @@ _CHAR_TO_LIGHT = {'D': 0, 'd': 1, '.': 2}
 
 # Built-in SRD hero roster covering all 12 SRD 5.2.1 classes with their fixed 3D models.
 SANDBOX_HERO_SPECS = (
-    ('guy', 'Fighter', 'guy', ('guy_l1', 'guy_l2', 'guy')),
-    ('mara', 'Fighter', 'mara', ('mara_l1', 'mara', 'mara_l3')),
+    ('guy', 'Fighter', 'guy', ('guy_l1', 'guy_l2', 'guy', 'guy_l4', 'guy_l5')),
+    ('mara', 'Fighter', 'mara', ('mara_l1', 'mara', 'mara_l3', 'mara_l4', 'mara_l5')),
     ('chruna', 'Barbarian', 'chruna', ('chruna_l1', 'chruna_l2', 'chruna', 'chruna_l4', 'chruna_l5')),
-    ('elion', 'Cleric', 'elion', ('elion_l1', 'elion_l2', 'elion')),
-    ('ilyra', 'Wizard', 'ilyra', ('ilyra_l1', 'ilyra', 'ilyra_l3')),
-    ('curogana', 'Sorcerer', 'curogana', ('curogana_l1', 'curogana_l2', 'curogana')),
-    ('vesper', 'Bard', 'vesper', ('vesper_l1', 'vesper_l2', 'vesper')),
+    ('elion', 'Cleric', 'elion', ('elion_l1', 'elion_l2', 'elion', 'elion_l4', 'elion_l5')),
+    ('ilyra', 'Wizard', 'ilyra', ('ilyra_l1', 'ilyra', 'ilyra_l3', 'ilyra_l4', 'ilyra_l5')),
+    ('curogana', 'Sorcerer', 'curogana', ('curogana_l1', 'curogana_l2', 'curogana', 'curogana_l4', 'curogana_l5')),
+    ('vesper', 'Bard', 'vesper', ('vesper_l1', 'vesper_l2', 'vesper', 'vesper_l4', 'vesper_l5')),
     ('naniya', 'Rogue', 'naniya', ('rogue_l1', 'rogue_l2', 'rogue_l3', 'rogue_l4', 'rogue_l5')),
     ('iak', 'Druid', 'iak', ('druid_l1', 'druid_l2', 'druid_l3', 'druid_l4', 'druid_l5')),
     ('sera', 'Paladin', 'sera', ('sera_l1', 'sera_l2', 'sera', 'sera_l4', 'sera_l5')),

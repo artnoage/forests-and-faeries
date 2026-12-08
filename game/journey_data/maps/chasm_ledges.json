@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "map": {
+    "name": "chasm_ledges",
+    "display_name": "The Crag Ledges",
+    "rows": [
+      "HHHHHHHHHHHHHHHH",
+      "HHHHHHHHH.....HH",
+      "HHHHHHHHH.....HH",
+      "HHHHHHHHHH.H...H",
+      "H.....HHH......H",
+      "H..............H",
+      "H..............H",
+      "H.......H......H",
+      "CCCCC..........H",
+      "CCCCCCCC.......H",
+      "CCCCCCCCCCCCCCCC"
+    ]
+  },
+  "scene": {
+    "theme": "caverns",
+    "wall_height": 1.1,
+    "props": [],
+    "chasm": [
+      [0, 10], [1, 10], [2, 10], [3, 10], [4, 10], [5, 10], [6, 10], [7, 10],
+      [8, 10], [9, 10], [10, 10], [11, 10], [12, 10], [13, 10], [14, 10], [15, 10],
+      [0, 9], [1, 9], [2, 9], [3, 9], [4, 9], [5, 9], [6, 9], [7, 9],
+      [0, 8], [1, 8], [2, 8], [3, 8], [4, 8]
+    ]
+  }
+}

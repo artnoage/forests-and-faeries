@@ -1610,6 +1610,7 @@ fn static_pc_pool_name(pool: &str) -> Option<&'static str> {
         "magic_initiate_wizard" => "magic_initiate_wizard",
         "magic_initiate_druid" => "magic_initiate_druid",
         "fiendish_legacy" => "fiendish_legacy",
+        "fiendish_legacy_5" => "fiendish_legacy_5",
         "elven_lineage" => "elven_lineage",
         "elven_lineage_5" => "elven_lineage_5",
         "paladins_smite" => "paladins_smite",
@@ -3512,7 +3513,7 @@ mod tests {
     #[test]
     fn global_pool_loads() {
         let pool = ContentPool::global();
-        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 63);
+        assert_eq!(pool.templates.iter().filter(|t| t.pc).count(), 75);
         assert_eq!(pool.tid("guy_l3"), pool.tid("guy"));
         assert_eq!(pool.tid("ilyra_l2"), pool.tid("ilyra"));
         assert_eq!(pool.tid("vesper_l3"), pool.tid("vesper"));
@@ -3521,7 +3522,9 @@ mod tests {
         assert_eq!(pool.tid("cassian_l3"), pool.tid("cassian"));
         assert_eq!(pool.tid("rowan_l3"), pool.tid("rowan"));
         for id in [
-            "guy", "elion", "curogana", "mara", "ilyra", "vesper", "vesper_l1", "vesper_l2",
+            "guy", "guy_l4", "guy_l5", "elion", "elion_l4", "elion_l5",
+            "curogana", "curogana_l4", "curogana_l5", "mara", "mara_l4", "mara_l5",
+            "ilyra", "ilyra_l4", "ilyra_l5", "vesper", "vesper_l1", "vesper_l2", "vesper_l4", "vesper_l5",
             "fighter_l5", "barbarian_l5", "cleric_l5", "wizard_l5", "sorcerer_l5", "bard_l5",
             "sera", "sera_l1", "sera_l2", "sera_l4", "sera_l5", "otherworldly_steed",
             "kahiko", "kahiko_l1", "kahiko_l2", "kahiko_l4", "kahiko_l5",

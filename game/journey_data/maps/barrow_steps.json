@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "map": {
+    "name": "barrow_steps",
+    "display_name": "Charnel Steps",
+    "rows": [
+      "HHHHHHHHHHHHHHHH",
+      "Hddd.H....H.dddH",
+      "Hd...H....H...dH",
+      "H..............H",
+      "H..H..H..H..H..H",
+      "H..............H",
+      "H..............H",
+      "H..H..H..H..H..H",
+      "H..............H",
+      "Hd...H....H...dH",
+      "Hddd.H....H.dddH",
+      "HHHHHHHHHHHHHHHH"
+    ]
+  },
+  "scene": {
+    "theme": "catacombs",
+    "wall_height": 1.25,
+    "props": [
+      {"kind": "sarcophagus", "x": 5, "y": 1, "width": 1, "depth": 2, "height": 0.9},
+      {"kind": "sarcophagus", "x": 10, "y": 1, "width": 1, "depth": 2, "height": 0.9},
+      {"kind": "sarcophagus", "x": 5, "y": 9, "width": 1, "depth": 2, "height": 0.9},
+      {"kind": "sarcophagus", "x": 10, "y": 9, "width": 1, "depth": 2, "height": 0.9},
+      {"kind": "pillar", "x": 3, "y": 4, "width": 1, "depth": 1, "height": 1.4},
+      {"kind": "pillar", "x": 6, "y": 4, "width": 1, "depth": 1, "height": 1.4},
+      {"kind": "pillar", "x": 9, "y": 4, "width": 1, "depth": 1, "height": 1.4},
+      {"kind": "pillar", "x": 12, "y": 4, "width": 1, "depth": 1, "height": 1.4},
+      {"kind": "pillar", "x": 3, "y": 7, "width": 1, "depth": 1, "height": 1.4},
+      {"kind": "pillar", "x": 6, "y": 7, "width": 1, "depth": 1, "height": 1.4},
+      {"kind": "pillar", "x": 9, "y": 7, "width": 1, "depth": 1, "height": 1.4},
+      {"kind": "pillar", "x": 12, "y": 7, "width": 1, "depth": 1, "height": 1.4},
+      {"kind": "brazier", "x": 7, "y": 0, "width": 1, "depth": 1, "height": 0.8},
+      {"kind": "brazier", "x": 8, "y": 11, "width": 1, "depth": 1, "height": 0.8}
+    ],
+    "chasm": []
+  }
+}

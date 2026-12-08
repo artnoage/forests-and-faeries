@@ -1,0 +1,345 @@
+{
+ "schema": 1,
+ "id": "vesper_l4",
+ "source": "srd-5.2.1",
+ "licence": "CC-BY-4.0",
+ "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
+ "provenance": {
+  "natural20_commit": "bab3a36da70d5738e8d90a2cb5a75837a2d80674",
+  "exporter": "validation/export_content.py",
+  "files": {
+   "scenarios/general/campaign/characters/vesper_l4.yml": "3b8119e4287bd9a7faea09892af788e48825ae8c2f5f317bad9d6431366f9861",
+   "scenarios/general/campaign/game.yml": "d17569c7b7a99cfdedc84514d8c2bdaf4fafa9e690076e100d4748884d516361",
+   "templates/char_classes/bard.yml": "450c9e03a9baf151e61d7d9090b22caddca3d005b7013f9918665fad69e3d635",
+   "templates/feats/magic_initiate_cleric.yml": "197bbd0be3cb467044bc6eb228c9afc17f632db0dff02e3af02b26e09c1d73af",
+   "templates/items/equipment.yml": "80c7bf32c4cc259f76f7fed4e4d7b1ce92fd7178e646b2eee6b1f65dc3af907f",
+   "templates/items/magic_items.yml": "152ad690047e7e32705cb73161e461cc816c9f059b2959cd0cec7bf726c2752f",
+   "templates/items/spells.yml": "3fc57216058134b5d321931adc604001185cabfc775f688ce92b207fa5b9c1cf",
+   "templates/items/weapons.yml": "415631e22413cfa3efbc1f0f9d63c4eef7f2cfb4f8e590351039b8f7e8c9d106",
+   "templates/rulesets/5e-2024/char_classes/bard.yml": "12bb7258800bcb86c2d088e31b11185a5be3a5776d2b5a943910167ac7ceb298",
+   "templates/rulesets/5e-2024/items/equipment.yml": "5c51b9b956671d9376a03e54ff8d45dbfaa5be2398d2f4125cb3cfb1412d776e",
+   "templates/rulesets/5e-2024/items/spells.yml": "c3d395fa0900f43d66046a2280a19932fe99e18764c90d30057ccd37a8da61c0",
+   "templates/rulesets/5e-2024/items/weapons.yml": "8118cf043185596d02dad494ebec8df2e04865d00bfb3281bfe19281b6a235ac",
+   "templates/rulesets/5e-2024/races/tiefling.yml": "64bfc57ee72f30f7139ce52e659f70d7c7f6decf6e018beaf6501c0f57182452"
+  }
+ },
+ "side": "heroes",
+ "name": "Vesper",
+ "pc": true,
+ "size": "medium",
+ "tags": {
+  "undead": false,
+  "elf": false,
+  "object": false
+ },
+ "races": [
+  "tiefling",
+  "abyssal"
+ ],
+ "ac": 14,
+ "max_hp": 27,
+ "speed": 30,
+ "fly": false,
+ "abilities": {
+  "str": 8,
+  "dex": 14,
+  "con": 13,
+  "int": 10,
+  "wis": 14,
+  "cha": 18
+ },
+ "proficiency_bonus": 2,
+ "saves": {
+  "str": -1,
+  "dex": 4,
+  "con": 1,
+  "int": 0,
+  "wis": 2,
+  "cha": 6
+ },
+ "initiative": {
+  "bonus": 2,
+  "advantage": false
+ },
+ "melee_reach": 5,
+ "damage": {
+  "resistances": [
+   "poison"
+  ],
+  "immunities": [],
+  "vulnerabilities": []
+ },
+ "condition_immunities": [],
+ "passive_perception": 16,
+ "skills": {
+  "medicine": 4,
+  "athletics": 0,
+  "acrobatics": 3
+ },
+ "darkvision": 60,
+ "base_id": "vesper",
+ "loadout": {
+  "equipment": [
+   {
+    "id": "dagger",
+    "type": "melee_attack",
+    "hand_slots": 0.5
+   },
+   {
+    "id": "studded_leather",
+    "type": "armor",
+    "hand_slots": 0.0
+   }
+  ],
+  "spares": {
+   "dagger": 1
+  },
+  "wearing_armor": true
+ },
+ "classes": {
+  "bard": 4
+ },
+ "attacks": [
+  {
+   "name": "dagger",
+   "type": "melee_attack",
+   "range": 5,
+   "range_max": 5,
+   "to_hit": 4,
+   "damage": "1d4+2",
+   "damage_type": "piercing",
+   "ability": "finesse",
+   "proficient": true,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [],
+   "riders": [],
+   "thrown": false,
+   "versatile": null,
+   "light": true,
+   "item": "dagger"
+  },
+  {
+   "name": "dagger",
+   "type": "melee_attack",
+   "range": 20,
+   "range_max": 60,
+   "to_hit": 4,
+   "damage": "1d4+2",
+   "damage_type": "piercing",
+   "ability": "finesse",
+   "proficient": true,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [],
+   "riders": [],
+   "thrown": true,
+   "versatile": null,
+   "light": true,
+   "item": "dagger"
+  },
+  {
+   "name": "unarmed_attack",
+   "type": "melee_attack",
+   "range": 5,
+   "range_max": 5,
+   "to_hit": 1,
+   "damage": "1-1",
+   "damage_type": "bludgeoning",
+   "ability": "str",
+   "proficient": true,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [],
+   "riders": [],
+   "thrown": false,
+   "versatile": null,
+   "light": false,
+   "item": null
+  }
+ ],
+ "multiattack": [],
+ "features": [
+  {
+   "id": "magic_initiate_cleric"
+  },
+  {
+   "id": "fiendish_legacy"
+  },
+  {
+   "id": "otherworldly_presence"
+  },
+  {
+   "id": "spellcasting"
+  },
+  {
+   "id": "bardic_inspiration",
+   "uses": 4,
+   "die": "1d6"
+  },
+  {
+   "id": "expertise"
+  },
+  {
+   "id": "jack_of_all_trades"
+  },
+  {
+   "id": "bard_subclass"
+  },
+  {
+   "id": "ability_score_improvement"
+  },
+  {
+   "id": "bonus_proficiencies"
+  },
+  {
+   "id": "cutting_words"
+  }
+ ],
+ "traits": [],
+ "spellcasting": {
+  "class": "bard",
+  "level": 4,
+  "ability": "cha",
+  "attack": 6,
+  "dc": 14,
+  "slots": [
+   3,
+   4,
+   3
+  ],
+  "spells": [
+   "vicious_mockery",
+   "starry_wisp",
+   "poison_spray",
+   "spare_the_dying",
+   "faerie_fire",
+   "healing_word",
+   "thunderwave",
+   "command",
+   "shatter",
+   "aid",
+   "invisibility",
+   "bless",
+   "ray_of_sickness"
+  ],
+  "reaction_spells": [],
+  "inert_spells": [
+   "light",
+   "thaumaturgy",
+   "guidance"
+  ],
+  "spell_info": [
+   {
+    "id": "vicious_mockery",
+    "name": "Vicious Mockery",
+    "level": 0,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "starry_wisp",
+    "name": "Starry Wisp",
+    "level": 0,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "poison_spray",
+    "name": "Poison Spray",
+    "level": 0,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "spare_the_dying",
+    "name": "Spare the Dying",
+    "level": 0,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "faerie_fire",
+    "name": "Faerie Fire",
+    "level": 1,
+    "casting_time": "1:action",
+    "concentration": true
+   },
+   {
+    "id": "healing_word",
+    "name": "Healing Word",
+    "level": 1,
+    "casting_time": "1:bonus_action",
+    "concentration": false
+   },
+   {
+    "id": "thunderwave",
+    "name": "Thunderwave",
+    "level": 1,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "command",
+    "name": "Command",
+    "level": 1,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "shatter",
+    "name": "Shatter",
+    "level": 2,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "aid",
+    "name": "Aid",
+    "level": 2,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "invisibility",
+    "name": "Invisibility",
+    "level": 2,
+    "casting_time": "1:action",
+    "concentration": true
+   },
+   {
+    "id": "bless",
+    "name": "Bless",
+    "level": 1,
+    "casting_time": "1:action",
+    "concentration": true
+   },
+   {
+    "id": "ray_of_sickness",
+    "name": "Ray of Sickness",
+    "level": 1,
+    "casting_time": "1:action",
+    "concentration": false
+   }
+  ],
+  "free_casts": [
+   {
+    "spell": "bless",
+    "pool": "magic_initiate_cleric",
+    "uses": 1
+   },
+   {
+    "spell": "ray_of_sickness",
+    "pool": "fiendish_legacy",
+    "uses": 1
+   }
+  ],
+  "resources": {}
+ }
+}

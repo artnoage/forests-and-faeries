@@ -1,0 +1,374 @@
+{
+ "schema": 1,
+ "id": "ilyra_l5",
+ "source": "srd-5.2.1",
+ "licence": "CC-BY-4.0",
+ "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
+ "provenance": {
+  "natural20_commit": "bab3a36da70d5738e8d90a2cb5a75837a2d80674",
+  "exporter": "validation/export_content.py",
+  "files": {
+   "scenarios/general/campaign/characters/ilyra_l5.yml": "07988d9a749284f7f1bc44cc62355103ba372f8b006fbbcbe6692a6cb52e679c",
+   "scenarios/general/campaign/game.yml": "d17569c7b7a99cfdedc84514d8c2bdaf4fafa9e690076e100d4748884d516361",
+   "templates/char_classes/wizard.yml": "3b67d3b4bfb6b2331ba710454d05944956df0dfba1a5a9f930e1d086c1a7040f",
+   "templates/feats/alert.yml": "f3d3345e243c49700211a88ebb58ed07fe88c7a0f16d2a8338c18a551b17b8ef",
+   "templates/feats/magic_initiate_wizard.yml": "50f15eac952fce9b41615bb1e5a5c86fd05bff1f0ec46b2a858b7d8776a5fdb0",
+   "templates/items/equipment.yml": "80c7bf32c4cc259f76f7fed4e4d7b1ce92fd7178e646b2eee6b1f65dc3af907f",
+   "templates/items/magic_items.yml": "152ad690047e7e32705cb73161e461cc816c9f059b2959cd0cec7bf726c2752f",
+   "templates/items/spells.yml": "3fc57216058134b5d321931adc604001185cabfc775f688ce92b207fa5b9c1cf",
+   "templates/items/weapons.yml": "415631e22413cfa3efbc1f0f9d63c4eef7f2cfb4f8e590351039b8f7e8c9d106",
+   "templates/rulesets/5e-2024/char_classes/wizard.yml": "6238311e093c82efb5821102a0fb67ce7bab7223cbc5119f76a66c69b57eda66",
+   "templates/rulesets/5e-2024/items/equipment.yml": "5c51b9b956671d9376a03e54ff8d45dbfaa5be2398d2f4125cb3cfb1412d776e",
+   "templates/rulesets/5e-2024/items/spells.yml": "c3d395fa0900f43d66046a2280a19932fe99e18764c90d30057ccd37a8da61c0",
+   "templates/rulesets/5e-2024/items/weapons.yml": "8118cf043185596d02dad494ebec8df2e04865d00bfb3281bfe19281b6a235ac",
+   "templates/rulesets/5e-2024/races/human.yml": "8fb26b79eda7e1ab395db2b3c912e04434d4c180922cf51666f06cc7a0c6c432"
+  }
+ },
+ "side": "heroes",
+ "name": "Ilyra",
+ "pc": true,
+ "size": "medium",
+ "tags": {
+  "undead": false,
+  "elf": false,
+  "object": false
+ },
+ "races": [
+  "human"
+ ],
+ "ac": 12,
+ "max_hp": 32,
+ "speed": 30,
+ "fly": false,
+ "abilities": {
+  "str": 8,
+  "dex": 15,
+  "con": 14,
+  "int": 18,
+  "wis": 12,
+  "cha": 10
+ },
+ "proficiency_bonus": 3,
+ "saves": {
+  "str": -1,
+  "dex": 2,
+  "con": 2,
+  "int": 7,
+  "wis": 4,
+  "cha": 0
+ },
+ "initiative": {
+  "bonus": 5,
+  "advantage": false
+ },
+ "melee_reach": 5,
+ "damage": {
+  "resistances": [],
+  "immunities": [],
+  "vulnerabilities": []
+ },
+ "condition_immunities": [],
+ "passive_perception": 14,
+ "skills": {
+  "medicine": 1,
+  "athletics": -1,
+  "acrobatics": 2
+ },
+ "base_id": "ilyra",
+ "loadout": {
+  "equipment": [
+   {
+    "id": "quarterstaff",
+    "type": "melee_attack",
+    "hand_slots": 1.0
+   },
+   {
+    "id": "dagger",
+    "type": "melee_attack",
+    "hand_slots": 0.5
+   }
+  ],
+  "spares": {
+   "dagger": 1
+  },
+  "wearing_armor": false
+ },
+ "classes": {
+  "wizard": 5
+ },
+ "attacks": [
+  {
+   "name": "quarterstaff",
+   "type": "melee_attack",
+   "range": 5,
+   "range_max": 5,
+   "to_hit": 2,
+   "damage": "1d6-1",
+   "damage_type": "bludgeoning",
+   "ability": "str",
+   "proficient": true,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [],
+   "riders": [],
+   "thrown": false,
+   "versatile": "1d8",
+   "light": false,
+   "item": "quarterstaff"
+  },
+  {
+   "name": "dagger",
+   "type": "melee_attack",
+   "range": 5,
+   "range_max": 5,
+   "to_hit": 5,
+   "damage": "1d4+2",
+   "damage_type": "piercing",
+   "ability": "finesse",
+   "proficient": true,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [],
+   "riders": [],
+   "thrown": false,
+   "versatile": null,
+   "light": true,
+   "item": "dagger"
+  },
+  {
+   "name": "dagger",
+   "type": "melee_attack",
+   "range": 20,
+   "range_max": 60,
+   "to_hit": 5,
+   "damage": "1d4+2",
+   "damage_type": "piercing",
+   "ability": "finesse",
+   "proficient": true,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [],
+   "riders": [],
+   "thrown": true,
+   "versatile": null,
+   "light": true,
+   "item": "dagger"
+  },
+  {
+   "name": "unarmed_attack",
+   "type": "melee_attack",
+   "range": 5,
+   "range_max": 5,
+   "to_hit": 2,
+   "damage": "1-1",
+   "damage_type": "bludgeoning",
+   "ability": "str",
+   "proficient": true,
+   "additional": [],
+   "on_hit": [],
+   "save_attack": null,
+   "multiattack_group": null,
+   "masteries": [],
+   "riders": [],
+   "thrown": false,
+   "versatile": null,
+   "light": false,
+   "item": null
+  }
+ ],
+ "multiattack": [],
+ "features": [
+  {
+   "id": "magic_initiate_wizard"
+  },
+  {
+   "id": "alert"
+  },
+  {
+   "id": "resourceful"
+  },
+  {
+   "id": "skillful"
+  },
+  {
+   "id": "versatile"
+  },
+  {
+   "id": "spellcasting"
+  },
+  {
+   "id": "ritual_adept"
+  },
+  {
+   "id": "arcane_recovery"
+  },
+  {
+   "id": "scholar"
+  },
+  {
+   "id": "wizard_subclass"
+  },
+  {
+   "id": "ability_score_improvement"
+  },
+  {
+   "id": "memorize_spell"
+  },
+  {
+   "id": "evocation_savant"
+  },
+  {
+   "id": "potent_cantrip"
+  }
+ ],
+ "traits": [],
+ "spellcasting": {
+  "class": "wizard",
+  "level": 5,
+  "ability": "int",
+  "attack": 7,
+  "dc": 15,
+  "slots": [
+   4,
+   4,
+   3,
+   2
+  ],
+  "spells": [
+   "firebolt",
+   "ray_of_frost",
+   "shocking_grasp",
+   "acid_splash",
+   "mage_armor",
+   "thunderwave",
+   "chromatic_orb",
+   "magic_missile",
+   "shatter",
+   "scorching_ray",
+   "fireball",
+   "lightning_bolt",
+   "hypnotic_pattern"
+  ],
+  "reaction_spells": [
+   "shield"
+  ],
+  "inert_spells": [
+   "mage_hand",
+   "light"
+  ],
+  "spell_info": [
+   {
+    "id": "firebolt",
+    "name": "Firebolt",
+    "level": 0,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "ray_of_frost",
+    "name": "Ray of Frost",
+    "level": 0,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "shocking_grasp",
+    "name": "Shocking Grasp",
+    "level": 0,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "acid_splash",
+    "name": "Acid Splash",
+    "level": 0,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "mage_armor",
+    "name": "Mage Armor",
+    "level": 1,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "thunderwave",
+    "name": "Thunderwave",
+    "level": 1,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "chromatic_orb",
+    "name": "Chromatic Orb",
+    "level": 1,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "magic_missile",
+    "name": "Magic Missile",
+    "level": 1,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "shatter",
+    "name": "Shatter",
+    "level": 2,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "scorching_ray",
+    "name": "Scorching Ray",
+    "level": 2,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "fireball",
+    "name": "Fireball",
+    "level": 3,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "lightning_bolt",
+    "name": "Lightning Bolt",
+    "level": 3,
+    "casting_time": "1:action",
+    "concentration": false
+   },
+   {
+    "id": "hypnotic_pattern",
+    "name": "Hypnotic Pattern",
+    "level": 3,
+    "casting_time": "1:action",
+    "concentration": true
+   },
+   {
+    "id": "shield",
+    "name": "Shield",
+    "level": 1,
+    "casting_time": "1:reaction",
+    "concentration": false
+   }
+  ],
+  "free_casts": [
+   {
+    "spell": "magic_missile",
+    "pool": "magic_initiate_wizard",
+    "uses": 1
+   }
+  ],
+  "resources": {}
+ }
+}
