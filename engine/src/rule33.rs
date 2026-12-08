@@ -1147,15 +1147,19 @@ impl Fight {
                     && self.has_shillelagh(reactor)
                     && def.melee_type
                     && matches!(def.name, "club" | "quarterstaff" | "Club" | "Quarterstaff");
-                // Monk Martial Arts (DEX + MA die) on Unarmed Strike / Monk weapons
+                // Monk Martial Arts (DEX + MA die) on Unarmed Strike / Monk weapons.
+                // `attack_numbers_ex` already applies DEX for `Finesse`/`Dex` attacks;
+                // only shift from STR to DEX when `def.ability` is `Str`.
                 if self.rule_version >= 37 && self.r35_martial_arts_active(reactor)
                     && (def.name == "unarmed_attack" || self.r35_is_monk_attack(reactor, atk_i))
                 {
-                    let dex = crate::content::ability_mod(unit.t.abil[1]);
-                    let str_m = unit.str_mod();
-                    if dex > str_m {
-                        to_hit += dex - str_m;
-                        dmg.modifier += dex - str_m;
+                    if matches!(def.ability, crate::content::AtkAbility::Str) {
+                        let dex = crate::content::ability_mod(unit.t.abil[1]);
+                        let str_m = unit.str_mod();
+                        if dex > str_m {
+                            to_hit += dex - str_m;
+                            dmg.modifier += dex - str_m;
+                        }
                     }
                     let ma = i32::from(unit.t.martial_arts_die);
                     if ma > dmg.sides {
@@ -1298,7 +1302,7 @@ impl Fight {
                     Ok(true)
                 }
             }
-            PendingWindowKind::OpportunityAttack { mover, path, step_index, remaining_reactors, cursor } => {
+            PendingWindowKind::OpportunityAttack { mover, mut path, step_index, remaining_reactors, cursor } => {
                 let reactor = dec.actor;
                 let was_prone = self.units[mover].prone();
                 let was_turned = self.rule_version >= 37 && self.is_turned(mover);
@@ -1323,7 +1327,8 @@ impl Fight {
                 let stopped = !self.units[mover].conscious()
                     || (self.units[mover].prone() && (!was_prone || !self.creature_space_rules))
                     || (was_turned && !self.is_turned(mover))
-                    || self.units[mover].is_grappled();
+                    || self.units[mover].is_grappled()
+                    || (self.pending_decision.is_none() && self.reclamp_move_tail(mover, &mut path, cursor));
                 if stopped {
                     self.settle_stopped_mover(mover, &path[..step_index.min(path.len())]);
                     // Mover stays at last legal square; remaining reactors are skipped and never asked!

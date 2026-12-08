@@ -358,10 +358,6 @@ impl WebArena {
                     f.barbarian_candidates(actor, &mut non_spell);
                     non_spell.extend(f.bardic_inspiration_candidates(actor));
                     if f.rule_version() >= 37 {
-                        f.font_of_inspiration_candidates(actor, &mut non_spell);
-                        f.shake_awake_candidates(actor, &mut non_spell);
-                    }
-                    if f.rule_version() >= 37 {
                         let before_r28 = non_spell.len();
                         f.push_rule28_candidates(actor, &mut non_spell);
                         if self.replay_version >= 40 && f.units[actor].t.cunning_strike {
@@ -1439,7 +1435,10 @@ impl WebArena {
             description = "Stand up from prone".to_string();
         }
         if kind == "bardic_inspiration" {
-            description.push_str(" (1d6 for 1h; auto-triggers when an attack or saving throw fails by 1–6)");
+            let die = f.units[actor].t.bardic_inspiration_die;
+            let sides = if die.sides > 0 { die.sides } else { 6 };
+            let die_text = if die.sides > 0 { die.text() } else { "1d6".to_string() };
+            description.push_str(&format!(" ({die_text} for 1h; auto-triggers when an attack or saving throw fails by 1–{sides})"));
         }
 
         let is_thrown = match &cand.act {

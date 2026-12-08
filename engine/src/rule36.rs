@@ -618,8 +618,9 @@ impl Fight {
         self.resolve_trigger(defender, HookEv::SpellCast);
 
         let dc = self.spell_dc_for(defender, SpellId::HellishRebuke);
+        let auto_fail = self.auto_fails_save(attacker, Ability::Dex);
         let (save_total, save_fmt) = self.save_with_dc(attacker, Ability::Dex, dc, false, 0, true, false, false);
-        let saved = save_total >= dc;
+        let saved = !auto_fail && save_total >= dc;
         let rolls = self.roll_dice(defender, "spells.generic_damage", level as i32 + 1, 10);
         let full: i32 = rolls.iter().sum();
         let damage = if saved { full / 2 } else { full };
@@ -635,8 +636,8 @@ impl Fight {
             hit: true,
             crit: false,
             reaction: true,
-            save: Some(crate::web_events::SaveOutcome::from_check(saved, true)),
-            save_info: Some(crate::web_events::fmt_save_info(Ability::Dex, Some(&save_fmt), dc)),
+            save: Some(crate::web_events::SaveOutcome::from_check(saved, !auto_fail)),
+            save_info: Some(crate::web_events::fmt_save_info(Ability::Dex, (!auto_fail).then_some(save_fmt.as_str()), dc)),
             dt: Some(Dmg::Fire),
             raw_damage: damage,
             applied_damage: 0,

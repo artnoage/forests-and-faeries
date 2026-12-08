@@ -260,13 +260,14 @@ impl WebArena {
                         self.push_log(&format!("{name} recovers from being turned ({reason})."), "info", r);
                     }
                 }
-                WebEv::BardicInspirationSpent { target, pos, roll, old_total, new_total, threshold, succeeded, roll_kind } => {
+                WebEv::BardicInspirationSpent { target, pos, roll, die_sides, old_total, new_total, threshold, succeeded, roll_kind } => {
                     let r = self.current_round();
                     let who = self.unit_display_name(target).to_string();
                     let outcome = if succeeded { "turning the failure into a success" } else { "still falling short" };
                     let gap = (threshold - old_total).max(1);
+                    let sides = if die_sides > 0 { die_sides } else { 6 };
                     self.push_log(
-                        &format!("{who} auto-triggers Bardic Inspiration on {roll_kind} (missed by {gap} ≤ 6): +1d6({roll}) raises {old_total} to {new_total} vs {threshold}, {outcome}."),
+                        &format!("{who} auto-triggers Bardic Inspiration on {roll_kind} (missed by {gap} ≤ {sides}): +1d{sides}({roll}) raises {old_total} to {new_total} vs {threshold}, {outcome}."),
                         "status",
                         r,
                     );
@@ -401,6 +402,57 @@ impl WebArena {
                         let name = self.unit_display_name(src).to_string();
                         let outcome = if recharged { "recharged!" } else { "still spent." };
                         self.push_log(&format!("{name} rolls d6({roll}) to recharge {ability} (needs {min_roll}+) — {outcome}"), "info", r);
+                    }
+                }
+                WebEv::BerserkCheck { u, roll, triggered } if self.replay_version >= 40 => {
+                    if !self.concealed_from_heroes(u) {
+                        let r = self.current_round();
+                        let name = self.unit_display_name(u).to_string();
+                        let outcome = if triggered { "goes Berserk!" } else { "stays calm." };
+                        self.push_log(&format!("{name} rolls Berserk (d6({roll}) = {roll}): {outcome}"), if triggered { "status" } else { "info" }, r);
+                    }
+                }
+                WebEv::SearingSmiteTick { src, tgt, applied, raw: _, roll_fmt, resisted, immune, vulnerable } if self.replay_version >= 40 => {
+                    if !self.concealed_from_heroes(tgt) {
+                        let r = self.current_round();
+                        let tgt_name = self.unit_display_name(tgt).to_string();
+                        let src_name = if self.concealed_from_heroes(src) { "something unseen".to_string() } else { self.unit_display_name(src).to_string() };
+                        let mod_note = if immune { " (immune)" } else if resisted { " (resists)" } else if vulnerable { " (vulnerable)" } else { "" };
+                        let roll_note = if roll_fmt.is_empty() { String::new() } else { format!(" ({roll_fmt})") };
+                        self.push_log(
+                            &format!("{tgt_name} takes {applied} fire damage from {src_name}'s Searing Smite{roll_note}{mod_note}."),
+                            if applied > 0 { "hit" } else { "miss" },
+                            r,
+                        );
+                    }
+                }
+                WebEv::SpellConditionSave { src, tgt, spell, save, save_info, immune, afflicted, effect } if self.replay_version >= 40 => {
+                    if !self.concealed_from_heroes(tgt) {
+                        let r = self.current_round();
+                        let src_name = if self.concealed_from_heroes(src) { "something unseen".to_string() } else { self.unit_display_name(src).to_string() };
+                        let tgt_name = self.unit_display_name(tgt).to_string();
+                        if immune {
+                            self.push_log(&format!("{tgt_name} is immune to {effect} against {src_name}'s {spell}."), "miss", r);
+                        } else {
+                            let verb = match save {
+                                SaveOutcome::Made => "makes its save",
+                                SaveOutcome::Failed => "fails its save",
+                                SaveOutcome::AutomaticFailure => "automatically fails its save",
+                            };
+                            let sinfo = save_info.as_deref().map(|s| format!(" ({s})")).unwrap_or_default();
+                            let eff = if spell == "Searing Smite" {
+                                if afflicted { " (Searing Smite continues)".to_string() } else { " (Searing Smite ends)".to_string() }
+                            } else if afflicted {
+                                format!(" and is {effect}")
+                            } else {
+                                String::new()
+                            };
+                            self.push_log(
+                                &format!("{tgt_name} {verb}{sinfo} against {src_name}'s {spell}{eff}."),
+                                if afflicted { "status" } else { "miss" },
+                                r,
+                            );
+                        }
                     }
                 }
                 _ => {}
@@ -625,28 +677,34 @@ impl WebArena {
                 !matches!(e, WebEv::Died { .. } | WebEv::Unconscious { .. } | WebEv::DeathSave { .. }));
             darts.extend(consequences);
             darts
-        } else if self.replay_version >= 40 && matches!(act, Act::TurnUndead) {
-            // Show each target's TurnUndeadSave before its Turned line.
+        } else if self.replay_version < 40 && matches!(act, Act::TurnUndead) {
+            // Legacy wire parity (< v40): `turn_undead_action.py` logged `Turned` before `TurnUndeadSave`.
             let mut reordered = Vec::with_capacity(evs.len());
-            let mut deferred_turned: Vec<WebEv> = Vec::new();
+            let mut pending_save: Option<WebEv> = None;
             for e in evs {
                 match e {
-                    WebEv::Turned { .. } => deferred_turned.push(e),
-                    WebEv::TurnUndeadSave { target, .. } => {
-                        reordered.push(e);
-                        let mut i = 0;
-                        while i < deferred_turned.len() {
-                            if matches!(deferred_turned[i], WebEv::Turned { target: t, .. } if t == target) {
-                                reordered.push(deferred_turned.remove(i));
-                            } else {
-                                i += 1;
-                            }
+                    WebEv::TurnUndeadSave { .. } => {
+                        if let Some(prev) = pending_save.replace(e) {
+                            reordered.push(prev);
                         }
                     }
-                    other => reordered.push(other),
+                    WebEv::Turned { .. } => {
+                        reordered.push(e);
+                        if let Some(prev) = pending_save.take() {
+                            reordered.push(prev);
+                        }
+                    }
+                    other => {
+                        if let Some(prev) = pending_save.take() {
+                            reordered.push(prev);
+                        }
+                        reordered.push(other);
+                    }
                 }
             }
-            reordered.extend(deferred_turned);
+            if let Some(prev) = pending_save {
+                reordered.push(prev);
+            }
             reordered
         } else { evs };
         for ev in evs {
@@ -1448,6 +1506,19 @@ impl WebArena {
                     };
                     self.push_log(&format!("{tname} {outcome} (WIS save {roll_fmt} vs DC {dc})."), "spell", round);
                 }
+                WebEv::SearUndeadDamage { cleric, target, applied, raw: _, roll_fmt, resisted, immune, vulnerable } if self.replay_version >= 40 => {
+                    if !self.concealed_from_heroes(target) {
+                        let cname = self.unit_display_name(cleric).to_string();
+                        let tname = self.unit_display_name(target).to_string();
+                        let mod_note = if immune { " (immune)" } else if resisted { " (resists)" } else if vulnerable { " (vulnerable)" } else { "" };
+                        let roll_note = if roll_fmt.is_empty() { String::new() } else { format!(" ({roll_fmt})") };
+                        self.push_log(
+                            &format!("{tname} takes {applied} radiant damage from {cname}'s Sear Undead{roll_note}{mod_note}."),
+                            if applied > 0 { "hit" } else { "miss" },
+                            round,
+                        );
+                    }
+                }
                 WebEv::Turned { target, immune_frightened } => {
                     let tname = self.unit_display_name(target).to_string();
                     if self.replay_version >= 40 && immune_frightened {
@@ -1569,8 +1640,9 @@ impl WebArena {
                 WebEv::BardicInspirationGranted { src, tgt, src_pos, tgt_pos, die } => {
                     let who = self.unit_display_name(src).to_string();
                     let ally = self.unit_display_name(tgt).to_string();
+                    let sides = die.strip_prefix("1d").unwrap_or("6");
                     self.push_log(
-                        &format!("{who} grants {ally} Bardic Inspiration ({die}, 1 hour; auto-triggers on an attack or saving throw that misses by 1–6)."),
+                        &format!("{who} grants {ally} Bardic Inspiration ({die}, 1 hour; auto-triggers on an attack or saving throw that misses by 1–{sides})."),
                         "spell",
                         round,
                     );
@@ -1591,12 +1663,13 @@ impl WebArena {
                     m.insert("target".into(), json!({"x": tgt_pos.0, "y": tgt_pos.1}));
                     self.push_effect(m);
                 }
-                WebEv::BardicInspirationSpent { target, pos, roll, old_total, new_total, threshold, succeeded, roll_kind } => {
+                WebEv::BardicInspirationSpent { target, pos, roll, die_sides, old_total, new_total, threshold, succeeded, roll_kind } => {
                     let who = self.unit_display_name(target).to_string();
                     let outcome = if succeeded { "turning the failure into a success" } else { "still falling short" };
                     let gap = (threshold - old_total).max(1);
+                    let sides = if die_sides > 0 { die_sides } else { 6 };
                     self.push_log(
-                        &format!("{who} auto-triggers Bardic Inspiration on {roll_kind} (missed by {gap} ≤ 6): +1d6({roll}) raises {old_total} to {new_total} vs {threshold}, {outcome}."),
+                        &format!("{who} auto-triggers Bardic Inspiration on {roll_kind} (missed by {gap} ≤ {sides}): +1d{sides}({roll}) raises {old_total} to {new_total} vs {threshold}, {outcome}."),
                         "status",
                         round,
                     );
@@ -1618,12 +1691,14 @@ impl WebArena {
                     let bname = self.unit_display_name(bard).to_string();
                     let aname = self.unit_display_name(attacker).to_string();
                     let tname = self.unit_display_name(target).to_string();
+                    let die = self.fight.as_ref().map(|f| f.units[bard].t.bardic_inspiration_die)
+                        .filter(|d| d.sides > 0).map_or_else(|| "1d6".to_string(), |d| d.text());
                     let outcome = if turned_miss { "turning the hit into a miss" } else { "the attack still hits" };
                     let margin = (old_total - ac).max(0);
                     let msg = if self.replay_version >= 40 {
-                        format!("{bname} uses Cutting Words against {aname}'s attack on {tname}: −1d6({roll}) lowers {old_total} to {new_total} vs AC {ac} ({outcome}).")
+                        format!("{bname} uses Cutting Words against {aname}'s attack on {tname}: −{die}({roll}) lowers {old_total} to {new_total} vs AC {ac} ({outcome}).")
                     } else {
-                        format!("{bname} auto-triggers Cutting Words reaction (non-crit hit beat AC by {margin} ≤ 5) against {aname}'s attack on {tname}: −1d6({roll}) lowers {old_total} to {new_total} vs AC {ac} ({outcome}).")
+                        format!("{bname} auto-triggers Cutting Words reaction (non-crit hit beat AC by {margin} ≤ 5) against {aname}'s attack on {tname}: −{die}({roll}) lowers {old_total} to {new_total} vs AC {ac} ({outcome}).")
                     };
                     self.push_log(&msg, "status", round);
                     let (bard_id, atk_id) = {
@@ -1648,15 +1723,17 @@ impl WebArena {
                     let bname = self.unit_display_name(bard).to_string();
                     let aname = self.unit_display_name(attacker).to_string();
                     let tname = self.unit_display_name(target).to_string();
+                    let die = self.fight.as_ref().map(|f| f.units[bard].t.bardic_inspiration_die)
+                        .filter(|d| d.sides > 0).map_or_else(|| "1d6".to_string(), |d| d.text());
                     let scope = if shared_roll {
                         format!("{aname}'s damage roll")
                     } else {
                         format!("{aname}'s damage on {tname}")
                     };
                     let msg = if self.replay_version >= 40 {
-                        format!("{bname} uses Cutting Words against {scope}: −1d6({roll}) reduces {old_damage} to {new_damage} damage.")
+                        format!("{bname} uses Cutting Words against {scope}: −{die}({roll}) reduces {old_damage} to {new_damage} damage.")
                     } else {
-                        format!("{bname} auto-triggers Cutting Words reaction (lethal damage) against {scope}: −1d6({roll}) reduces {old_damage} to {new_damage} damage.")
+                        format!("{bname} auto-triggers Cutting Words reaction (lethal damage) against {scope}: −{die}({roll}) reduces {old_damage} to {new_damage} damage.")
                     };
                     self.push_log(&msg, "status", round);
                     let (bard_id, tgt_id) = {
@@ -1680,12 +1757,14 @@ impl WebArena {
                 WebEv::CuttingWordsCheck { bard, roller, bard_pos, roller_pos, roll, old_total, new_total, threshold, turned_fail, check_kind } => {
                     let bname = self.unit_display_name(bard).to_string();
                     let rname = self.unit_display_name(roller).to_string();
+                    let die = self.fight.as_ref().map(|f| f.units[bard].t.bardic_inspiration_die)
+                        .filter(|d| d.sides > 0).map_or_else(|| "1d6".to_string(), |d| d.text());
                     let outcome = if turned_fail { "turning the success into a failure" } else { "the check still succeeds" };
                     let margin = (old_total - threshold).max(0);
                     let msg = if self.replay_version >= 40 {
-                        format!("{bname} uses Cutting Words against {rname}'s {check_kind}: −1d6({roll}) lowers {old_total} to {new_total} vs DC {threshold} ({outcome}).")
+                        format!("{bname} uses Cutting Words against {rname}'s {check_kind}: −{die}({roll}) lowers {old_total} to {new_total} vs DC {threshold} ({outcome}).")
                     } else {
-                        format!("{bname} auto-triggers Cutting Words reaction (check beat DC by {margin} ≤ 5) against {rname}'s {check_kind}: −1d6({roll}) lowers {old_total} to {new_total} vs DC {threshold} ({outcome}).")
+                        format!("{bname} auto-triggers Cutting Words reaction (check beat DC by {margin} ≤ 5) against {rname}'s {check_kind}: −{die}({roll}) lowers {old_total} to {new_total} vs DC {threshold} ({outcome}).")
                     };
                     self.push_log(&msg, "status", round);
                     let (bard_id, roller_id) = {
@@ -1713,11 +1792,12 @@ impl WebArena {
                     let cname = self.unit_display_name(caster).to_string();
                     let tname = self.unit_display_name(target).to_string();
                     if outlined {
-                        self.push_log(
-                            &format!("{tname} fails its DEX save against {cname}'s Faerie Fire ({roll_fmt} vs DC {dc}) and is outlined in dim light (no Invisible benefit; attacks against it have Advantage)."),
-                            "hit",
-                            round,
-                        );
+                        let msg = if roll_fmt == "0 = 1" || roll_fmt.is_empty() {
+                            format!("{tname} automatically fails its DEX save against {cname}'s Faerie Fire (vs DC {dc}) and is outlined in dim light (no Invisible benefit; attacks against it have Advantage).")
+                        } else {
+                            format!("{tname} fails its DEX save against {cname}'s Faerie Fire ({roll_fmt} vs DC {dc}) and is outlined in dim light (no Invisible benefit; attacks against it have Advantage).")
+                        };
+                        self.push_log(&msg, "hit", round);
                     } else {
                         self.push_log(
                             &format!("{tname} succeeds on its DEX save against {cname}'s Faerie Fire ({roll_fmt} vs DC {dc})."),

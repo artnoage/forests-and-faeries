@@ -1115,22 +1115,18 @@ impl Fight {
                         loop {
                             let mut combo: Vec<usize> = idx.iter().map(|&k| pool[k]).collect();
                             combo.sort_by(|&a, &b| self.units[a].id.cmp(&self.units[b].id)); // `GeneralArena`: by unit id
-                            let within_30 = combo.iter().enumerate().all(|(a, &ua)| {
-                                combo[a + 1..].iter().all(|&ub| self.dist(ua, ub) * 5 <= 30)
-                            });
-                            if within_30 {
-                                out.push(Act::Spell(Box::new(Cast {
-                                    spell,
-                                    at_level,
-                                    free,
-                                    targets: combo,
-                                    multi: true,
-                                    point: None,
-                                    mm: None,
-                                    heightened_target: None,
-                                    dt: None, cmd: None, hex_ability: None
-                                })));
-                            }
+                            // SRD 5.2.1 p. 141: upcast Hold Person has no 30-ft between-targets limit.
+                            out.push(Act::Spell(Box::new(Cast {
+                                spell,
+                                at_level,
+                                free,
+                                targets: combo,
+                                multi: true,
+                                point: None,
+                                mm: None,
+                                heightened_target: None,
+                                dt: None, cmd: None, hex_ability: None
+                            })));
                             let mut k = need;
                             while k > 0 && idx[k - 1] == pool.len() - (need - (k - 1)) {
                                 k -= 1;
@@ -1354,7 +1350,9 @@ impl Fight {
             }
             Longstrider => {
                 for &t in &c.targets {
+                    let old_speed = self.speed_of(t);
                     self.druid_state_mut(t).longstrider = true;
+                    self.adjust_movement_for_speed_change(t, old_speed);
                 }
             }
             Barkskin => {

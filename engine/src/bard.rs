@@ -192,6 +192,7 @@ impl Fight {
             target: u,
             pos,
             roll: rolled,
+            die_sides: die.sides,
             old_total: total,
             new_total,
             threshold,

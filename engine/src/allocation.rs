@@ -47,7 +47,7 @@ impl Fight {
                 self.units[a].t.name.cmp(&self.units[b].t.name).then_with(|| self.units[a].id.cmp(&self.units[b].id))
             })
         };
-        let mut apart_ft = None;
+        let apart_ft: Option<i32> = None;
         let (mut pool, min, max, repeat) = match spell {
             MagicMissile | ScorchingRay | EldritchBlast => {
                 let count = match spell {
@@ -96,7 +96,6 @@ impl Fight {
                     })
                     .collect();
                 by_name(&mut pool);
-                apart_ft = Some(30);
                 (pool, 1, (1 + (at_level - 2).max(0)) as usize, false)
             }
             _ => return None,

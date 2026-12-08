@@ -3975,7 +3975,7 @@ impl Fight {
                 let dc = self.spell_dc(u);
                 let targets: Vec<usize> = self.turn_undead_targets(u).into_iter().filter(|&t| self.opposing(u, t)).collect();
                 let has_sear = self.rule_version >= 37 && self.units[u].t.sear_undead;
-                let mut sear_dmg: Option<i32> = None;
+                let mut sear_dmg: Option<(i32, String)> = None;
                 let mut rolls = Vec::new();
                 for &t in &targets {
                     let (total, roll_fmt) = self.save_with_dc(t, Ability::Wis, dc, false, 0, false, false, false);
@@ -3983,26 +3983,20 @@ impl Fight {
                     if failed && has_sear && sear_dmg.is_none() {
                         let dice = crate::content::ability_mod(self.units[u].t.abil[Ability::Wis.idx()]).max(1);
                         let faces = self.roll_dice(u, "sear_undead", dice, 8);
-                        sear_dmg = Some(faces.iter().sum());
+                        let sum: i32 = faces.iter().sum();
+                        let fmt = if self.web_events.is_some() {
+                            crate::web_events::fmt_dice_roll(8, &faces, 0, false, sum)
+                        } else {
+                            String::new()
+                        };
+                        sear_dmg = Some((sum, fmt));
                     }
                     rolls.push((failed, roll_fmt));
                 }
                 for (i, (&t, (failed, roll_fmt))) in targets.iter().zip(rolls.into_iter()).enumerate() {
                     let sp = self.units[u].pos;
                     let tp = self.units[t].pos;
-                    // `turn_undead_action.py:171-198`: `apply_turn` emits `'turned'` BEFORE `'turn_undead'`!
                     let immune_frightened = self.immune_to_fright(t);
-                    if failed {
-                        self.apply_turn(t, u);
-                        self.emit_web(crate::web_events::WebEv::Turned { target: t, immune_frightened });
-                        if let Some(sd) = sear_dmg {
-                            if !self.units[t].dead() {
-                                self.preserve_turn_source = Some(u);
-                                self.take_damage(t, sd, Dmg::Radiant, false, None, Some(u));
-                                self.preserve_turn_source = None;
-                            }
-                        }
-                    }
                     self.emit_web(crate::web_events::WebEv::TurnUndeadSave {
                         cleric: u,
                         target: t,
@@ -4014,6 +4008,38 @@ impl Fight {
                         roll_fmt,
                         dc,
                     });
+                    if failed {
+                        self.apply_turn(t, u);
+                        if let Some((sd, ref sd_fmt)) = sear_dmg {
+                            if !self.units[t].dead() {
+                                let resisted = self.damage_resisted(t, Dmg::Radiant);
+                                let immune = self.damage_immune(t, Dmg::Radiant);
+                                let vulnerable = self.damage_vulnerable(t, Dmg::Radiant);
+                                let idx = self.web_events.as_ref().map(Vec::len);
+                                self.emit_web(crate::web_events::WebEv::SearUndeadDamage {
+                                    cleric: u,
+                                    target: t,
+                                    applied: 0,
+                                    raw: sd,
+                                    roll_fmt: sd_fmt.clone(),
+                                    resisted,
+                                    immune,
+                                    vulnerable,
+                                });
+                                self.preserve_turn_source = Some(u);
+                                let app = self.take_damage(t, sd, Dmg::Radiant, false, None, Some(u)).unwrap_or(0).max(0);
+                                self.preserve_turn_source = None;
+                                if let (Some(idx), Some(buf)) = (idx, &mut self.web_events) {
+                                    if let Some(crate::web_events::WebEv::SearUndeadDamage { applied, .. }) = buf.get_mut(idx) {
+                                        *applied = app;
+                                    }
+                                }
+                            }
+                        }
+                        if !self.units[t].dead() {
+                            self.emit_web(crate::web_events::WebEv::Turned { target: t, immune_frightened });
+                        }
+                    }
                     if i == 0 {
                         self.units[u].cd -= 1;
                         self.units[u].action = (self.units[u].action - 1).max(0);

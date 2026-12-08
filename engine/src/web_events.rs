@@ -354,6 +354,7 @@ pub enum WebEv {
         target: usize,
         pos: Pos,
         roll: i32,
+        die_sides: i32,
         old_total: i32,
         new_total: i32,
         threshold: i32,
@@ -536,11 +537,38 @@ pub enum WebEv {
         min_roll: i32,
         recharged: bool,
     },
+    BerserkCheck {
+        u: usize,
+        roll: i32,
+        triggered: bool,
+    },
+    SearingSmiteTick {
+        src: usize,
+        tgt: usize,
+        applied: i32,
+        raw: i32,
+        roll_fmt: String,
+        resisted: bool,
+        immune: bool,
+        vulnerable: bool,
+    },
+    SearUndeadDamage {
+        cleric: usize,
+        target: usize,
+        applied: i32,
+        raw: i32,
+        roll_fmt: String,
+        resisted: bool,
+        immune: bool,
+        vulnerable: bool,
+    },
 }
 
 /// Format save roll and DC for combat log lines (`"WIS save d20(8) + 1 = 9 vs DC 13"`).
+/// Automatic failures (`"0 = 1"`) never print a fake roll.
 pub fn fmt_save_info(ab: Ability, roll_fmt: Option<&str>, dc: i32) -> String {
     match roll_fmt.filter(|s| !s.is_empty()) {
+        Some("0 = 1") => format!("{} save: auto-fail vs DC {dc}", ab.label()),
         Some(r) => format!("{} save {r} vs DC {dc}", ab.label()),
         None => format!("{} save vs DC {dc}", ab.label()),
     }

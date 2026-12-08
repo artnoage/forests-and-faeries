@@ -104,7 +104,66 @@ impl Fight {
         }
     }
 
+    /// True when `u` is currently taking its turn (or is the controlled steed of the active unit).
+    #[inline]
+    pub(crate) fn is_active_turn_mover(&self, u: usize) -> bool {
+        if !self.started || self.order.is_empty() {
+            return false;
+        }
+        let cur = self.current();
+        cur == u || self.units[u].steed.is_some_and(|s| s.owner == cur && self.units[cur].riding == Some(u))
+    }
+
+    /// SRD 5.2.1 p. 189: when an active mover's Speed changes mid-turn (e.g.
+    /// Stunning Strike saved on an OA, Slow mastery, Ray of Frost, Longstrider,
+    /// Restrained), update its remaining turn movement budget by the Speed delta
+    /// (or zero it when Speed drops to 0).
+    pub(crate) fn adjust_movement_for_speed_change(&mut self, u: usize, old_speed: i32) {
+        if self.rule_version < 37 || !self.is_active_turn_mover(u) {
+            return;
+        }
+        let new_speed = self.speed_of(u);
+        if new_speed == old_speed {
+            return;
+        }
+        if new_speed <= 0 {
+            self.units[u].movement = 0;
+        } else {
+            self.units[u].movement = (self.units[u].movement + new_speed - old_speed).max(0);
+        }
+    }
+
+    /// Re-clamp the remaining tail `moves[cursor..]` against `mover`'s live
+    /// movement budget after an interrupting OA or Ready reaction. Returns
+    /// `true` if `mover` has no movement left to continue past `moves[cursor]`.
+    pub(crate) fn reclamp_move_tail(&self, mover: usize, moves: &mut Vec<Pos>, cursor: usize) -> bool {
+        if self.rule_version < 37 || cursor >= moves.len() {
+            return false;
+        }
+        if self.speed_of(mover) <= 0 {
+            moves.truncate(cursor + 1);
+            return true;
+        }
+        // A Readied move uses the mover's Speed, not what is left of its turn's movement.
+        if !self.is_active_turn_mover(mover) {
+            return false;
+        }
+        let tail = self.prepare_move(mover, &moves[cursor..]);
+        if tail.len() <= 1 {
+            moves.truncate(cursor + 1);
+            return true;
+        }
+        if tail.len() < moves.len() - cursor {
+            moves.truncate(cursor);
+            moves.extend(tail);
+        }
+        false
+    }
+
     pub(crate) fn prepare_move(&self, src: usize, path: &[Pos]) -> Vec<Pos> {
+        if self.rule_version >= 37 && self.speed_of(src) <= 0 {
+            return path.first().copied().into_iter().collect();
+        }
         let budget = self.units[src].available_movement().div_euclid(5);
         let (mut moves, _) = self.compute_actual_moves(src, path, budget);
         while let Some(&last) = moves.last() {
@@ -538,7 +597,7 @@ impl Fight {
     }
 
     /// `MoveAction.check_opportunity_attacks`.
-    pub(super) fn check_opportunity_attacks(&mut self, mover: usize, moves: Vec<Pos>) -> Vec<Pos> {
+    pub(super) fn check_opportunity_attacks(&mut self, mover: usize, mut moves: Vec<Pos>) -> Vec<Pos> {
         let oas = self.opportunity_attacks(mover, &moves);
         if self.rule_version >= 37 && self.web_human_reactions && !oas.is_empty() {
             let needs_prompt = oas.iter().any(|&(r, _)| {
@@ -552,6 +611,9 @@ impl Fight {
         }
         let mut cursor = 0;
         for (reactor, index) in oas {
+            if index >= moves.len() {
+                continue;
+            }
             if self.rule_version >= 17 && index - 1 > cursor {
                 self.commit_move_prefix(mover, moves[cursor..index].to_vec(), true);
                 cursor = index - 1;
@@ -580,6 +642,10 @@ impl Fight {
                 self.settle_stopped_mover(mover, &moves[..index]);
                 return original;
             }
+            if self.rule_version >= 37 && self.reclamp_move_tail(mover, &mut moves, cursor) {
+                self.settle_stopped_mover(mover, &moves[..index.min(moves.len())]);
+                return original;
+            }
         }
         moves[cursor..].to_vec()
     }
@@ -588,12 +654,15 @@ impl Fight {
     pub(crate) fn resume_oa_chain(
         &mut self,
         mover: usize,
-        moves: Vec<Pos>,
+        mut moves: Vec<Pos>,
         _step_index: usize,
         remaining: Vec<(usize, usize)>,
         mut cursor: usize,
     ) {
         for (i, &(reactor, index)) in remaining.iter().enumerate() {
+            if index >= moves.len() {
+                continue;
+            }
             if self.units[reactor].reaction <= 0 || !self.units[reactor].conscious() {
                 continue;
             }
@@ -666,6 +735,7 @@ impl Fight {
                 || self.units[mover].prone()
                 || self.units[mover].is_grappled()
                 || (was_turned && !self.is_turned(mover))
+                || self.reclamp_move_tail(mover, &mut moves, cursor)
             {
                 self.settle_stopped_mover(mover, &moves[..index.min(moves.len())]);
                 return;

@@ -565,8 +565,33 @@ impl Fight {
         }
         let source = self.objs[obj as usize].source;
         let ObjKind::SearingSmite { dice, dc } = self.objs[obj as usize].kind else { return; };
-        let damage = self.roll_dice(source, "spells.searing_smite_ongoing", dice, 6).iter().sum();
-        self.take_damage(target, damage, Dmg::Fire, false, None, Some(source));
+        let rolls = self.roll_dice(source, "spells.searing_smite_ongoing", dice, 6);
+        let damage: i32 = rolls.iter().sum();
+        let roll_fmt = if self.web_events.is_some() {
+            fmt_dice_roll(6, &rolls, 0, false, damage)
+        } else {
+            String::new()
+        };
+        let resisted = self.damage_resisted(target, Dmg::Fire);
+        let immune = self.damage_immune(target, Dmg::Fire);
+        let vulnerable = self.damage_vulnerable(target, Dmg::Fire);
+        let tick_idx = self.web_events.as_ref().map(Vec::len);
+        self.emit_web(WebEv::SearingSmiteTick {
+            src: source,
+            tgt: target,
+            applied: 0,
+            raw: damage,
+            roll_fmt,
+            resisted,
+            immune,
+            vulnerable,
+        });
+        let applied = self.take_damage(target, damage, Dmg::Fire, false, None, Some(source)).unwrap_or(0).max(0);
+        if let (Some(idx), Some(buf)) = (tick_idx, &mut self.web_events) {
+            if let Some(WebEv::SearingSmiteTick { applied: slot, .. }) = buf.get_mut(idx) {
+                *slot = applied;
+            }
+        }
         if self.units[target].dead() {
             return;
         }

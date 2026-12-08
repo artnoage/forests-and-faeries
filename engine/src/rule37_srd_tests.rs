@@ -1090,3 +1090,111 @@ fn playtest_r37_hellish_rebuke_does_not_roll_concentration_before_prompt() {
     }
     assert!(prompted, "expected Zombie Slam hit to open Hellish Rebuke prompt");
 }
+
+#[test]
+fn playtest_r37_part3_speed_reduction_mid_move_clamps_remaining_movement() {
+    let rows = [
+        "HHHHHHHHHHHH",
+        "H..........H",
+        "H..........H",
+        "H..........H",
+        "H..........H",
+        "H..........H",
+        "HHHHHHHHHHHH",
+    ];
+    let mut tested_stun_oa = false;
+    for seed in 1u64..80 {
+        let mut f = fight_on(&rows, &["kahiko_l5", "ogre-1"], &[(4, 4), (2, 2)], seed);
+        f.started = true;
+        f.order = vec![1, 0];
+        f.turn_idx = 0;
+        f.units[1].hp = 200;
+        f.units[1].movement = 40;
+        f.units[0].reaction = 1;
+        f.execute_action_inner(1, &Act::Move(vec![(2, 2), (3, 2), (4, 2), (5, 2), (6, 2), (7, 2), (8, 2), (9, 2)]));
+        if !f.units[1].stun_pass_half_speed_by.is_empty() {
+            tested_stun_oa = true;
+            assert_eq!(f.speed_of(1), 20, "Stunning Strike save halves Ogre speed 40 -> 20");
+            // Left Kahiko's reach at (5,2) after moving 15 ft; with speed 20 only 5 ft (1 square) remained -> (6,2)!
+            assert_eq!(f.units[1].pos, (6, 2), "seed {seed}: Ogre must stop at (6,2) after speed halved mid-move");
+            assert_eq!(f.units[1].movement, 0);
+            break;
+        }
+    }
+    assert!(tested_stun_oa, "expected a seed where Kahiko OA hits and Ogre passes Stunning Strike CON save");
+
+    // Also check Longstrider mid-turn adjustment directly
+    let mut f = fight_on(&rows, &["druid_l5", "ogre-1"], &[(2, 2), (8, 2)], 7);
+    f.started = true;
+    f.order = vec![0, 1];
+    f.turn_idx = 0;
+    f.units[0].movement = 20; // already moved 10 ft of 30 ft
+    let old = f.speed_of(0);
+    f.druid_state_mut(0).longstrider = true;
+    f.adjust_movement_for_speed_change(0, old);
+    assert_eq!(f.units[0].movement, 30, "Longstrider mid-turn adds +10 ft to remaining movement");
+}
+
+#[test]
+fn playtest_r37_part3_readied_move_keeps_its_own_budget_after_an_oa() {
+    let rows = [
+        "HHHHHHHHHHHH",
+        "H..........H",
+        "H..........H",
+        "H..........H",
+        "HHHHHHHHHHHH",
+    ];
+    for seed in 1u64..20 {
+        // Guy used all his movement on his own turn and readied a move; the goblin gets an Opportunity Attack.
+        let mut f = fight_on(&rows, &["guy_l5", "goblin_warrior-1"], &[(3, 2), (2, 2)], seed);
+        f.started = true;
+        f.order = vec![1, 0];
+        f.turn_idx = 0;
+        f.units[0].movement = 0;
+        f.units[1].reaction = 1;
+        f.do_reaction_move(0, &[(3, 2), (4, 2), (5, 2), (6, 2), (7, 2)]);
+        assert_eq!(f.units[1].reaction, 0, "seed {seed}: the goblin must use its reaction");
+        assert_eq!(f.units[0].pos, (7, 2), "seed {seed}: the readied move must go on after the Opportunity Attack");
+    }
+}
+
+#[test]
+fn playtest_r37_part3_hold_person_upcast_has_no_30ft_spread_limit() {
+    let rows = [
+        "HHHHHHHHHHHHHH",
+        "H............H",
+        "H............H",
+        "H............H",
+        "HHHHHHHHHHHHHH",
+    ];
+    let mut f = fight_on(&rows, &["vesper_l5", "orc_fighter_l2-1", "orc_barbarian_l3-1"], &[(6, 2), (2, 2), (11, 2)], 1);
+    assert_eq!(f.dist(1, 2) * 5, 45, "two humanoids are 45 ft apart (> 30 ft) and both within 60 ft of Vesper");
+    // 1. Allocation API (web UI): both targets in pool, no apart_ft limit, both accepted together!
+    let alloc = f.allocation(0, SpellId::HoldPerson, 3, false).expect("L3 Hold Person allocation");
+    assert!(alloc.apart_ft.is_none(), "SRD 5.2.1 Hold Person has no 30-ft apart_ft limit");
+    assert_eq!(alloc.pool.len(), 2);
+    let base = crate::spells::Cast {
+        spell: SpellId::HoldPerson, at_level: 3, free: false, targets: vec![1], multi: false,
+        point: None, mm: None, heightened_target: None, dt: None, cmd: None, hex_ability: None,
+    };
+    let allocated = f.allocate(&base, &alloc, &[0, 1]).expect("must allow targeting two humanoids 45 ft apart");
+    assert_eq!(allocated.targets.len(), 2);
+    // 2. Native AI candidates also include the 2-target combo!
+    let cands = f.available_moves(0);
+    assert!(
+        cands.iter().any(|a| matches!(a, Act::Spell(c) if c.spell == SpellId::HoldPerson && c.at_level == 3 && c.targets.len() == 2)),
+        "L3 Hold Person candidates must include both humanoids 45 ft apart"
+    );
+
+    // 8. Monk OA prompt shows (+7, 1d8+4), NOT doubled (+11, 1d8+8)
+    let rows_m = ["HHHHHHHH", "H......H", "H......H", "H......H", "H......H", "HHHHHHHH"];
+    let f_monk = fight_on(&rows_m, &["kahiko_l5", "ogre-1"], &[(2, 2), (3, 2)], 1);
+    let opts = f_monk.oa_options_for_reactor(0, 1);
+    let unarmed = opts.iter().find(|o| o.label.contains("Unarmed")).expect("Unarmed OA option");
+    assert!(unarmed.detail.contains("+7, 1d8+4"), "Monk OA prompt must show +7, 1d8+4, got: {}", unarmed.detail);
+    assert!(!unarmed.detail.contains("+11") && !unarmed.detail.contains("1d8+8"), "must not double bonus: {}", unarmed.detail);
+
+    // 9. Automatic failure save formatting never prints "0 = 1"
+    let s = crate::web_events::fmt_save_info(Ability::Dex, Some("0 = 1"), 13);
+    assert!(!s.contains("0 = 1") && s.contains("auto-fail") && s.contains("DC 13"), "got: {s}");
+}

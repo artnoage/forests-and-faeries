@@ -612,6 +612,7 @@ impl Fight {
         let temp_hp = self.units[tgt].temp_hp;
         let mut temp = (temp_hp - base).max(0);
         let mut fortitude_type = dt;
+        let mut dealt_fire = dt == Dmg::Fire && base > 0;
         let mut rider_applied = Vec::with_capacity(riders.len());
         for &(value, dt, _) in riders {
             let before = raw.iter().find(|(d, _)| *d == dt).map_or(0, |(_, n)| *n);
@@ -621,6 +622,9 @@ impl Fight {
             rider_applied.push((delta - temp).max(0));
             temp = (temp - delta).max(0);
             total += delta;
+            if delta > 0 && dt == Dmg::Fire {
+                dealt_fire = true;
+            }
             if delta > 0 && self.units[tgt].t.undead_fortitude.is_some_and(|(_, bypass)| bypass & dt.bit() != 0) {
                 fortitude_type = dt;
             }
@@ -629,7 +633,11 @@ impl Fight {
             self.resolve_trigger(src, HookEv::DealtDamage);
         }
         if total > 0 {
+            let hp_damage = (total - temp_hp).max(0);
             self.apply_adjusted_damage(tgt, total, fortitude_type, crit, Some(hs), Some(src));
+            if dealt_fire && fortitude_type != Dmg::Fire && hp_damage > 0 {
+                self.trigger_aversion_to_fire(tgt, Some(src));
+            }
             if self.rule_version >= 37 && was_up && self.units[tgt].hp <= 0 && self.pending_decision.is_none() {
                 self.dispatch_ready_triggers_ex("goes_down", tgt, None, Some(src));
             }

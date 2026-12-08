@@ -849,8 +849,8 @@ impl Fight {
         if let Some(occ) = blind_occupant {
             self.emit_web(crate::web_events::WebEv::BlindHitTarget { target: occ });
         }
-        // Uncanny Dodge is chosen on the hit, before any more damage dice; against a
-        // Paladin after the smite (`attack_action.py`, `paladin_hit`).
+        // Uncanny Dodge and Deflect Attacks are chosen on the hit, before Savage Attacker /
+        // Frenzy / additional damage dice; against a Paladin after the smite (`attack_action.py:1841-1846`).
         let uncanny_window = self.rule_version >= 37 && !def.no_damage && def.save_attack.is_none();
         let mut uncanny = false;
         if uncanny_window && t.lay_on_hands_max == 0 {
@@ -859,6 +859,21 @@ impl Fight {
                 outcome => uncanny = outcome == crate::reactions::UncannyOutcome::Yes,
             }
         }
+        let deflect_offered = if uncanny_window && self.units[src].t.lay_on_hands_max == 0 {
+            let pre_dt = if sacred.is_some_and(|choice| choice.radiant) {
+                Dmg::Radiant
+            } else if self.has_shillelagh(src)
+                && def.melee_type
+                && matches!(def.name, "club" | "quarterstaff" | "Club" | "Quarterstaff")
+            {
+                Dmg::Force
+            } else {
+                def.damage_type
+            };
+            self.r35_offer_deflect_attacks(src, tgt, pre_dt)
+        } else {
+            false
+        };
         // Savage Attacker: the first weapon hit of each turn rolls the weapon
         // dice again (Great Weapon Fighting applied) and keeps the higher sum.
         let key = (self.round, self.turn_idx);
@@ -893,27 +908,6 @@ impl Fight {
         }
         // Cleave: the window this hit opens (`cleave_window_item`, at resolve)
         let window = if cleave || def.save_attack.is_some() { None } else { self.cleave_window(src, atk, tgt) };
-        // Non-Paladin attacks offer Deflect Attacks right before rolling additional damage
-        // (matching Natural20 `attack_action.py:1803`).
-        let deflect_offered = if self.rule_version >= 37
-            && !def.no_damage
-            && def.save_attack.is_none()
-            && self.units[src].t.lay_on_hands_max == 0
-        {
-            let pre_dt = if sacred.is_some_and(|choice| choice.radiant) {
-                Dmg::Radiant
-            } else if self.has_shillelagh(src)
-                && def.melee_type
-                && matches!(def.name, "club" | "quarterstaff" | "Club" | "Quarterstaff")
-            {
-                Dmg::Force
-            } else {
-                def.damage_type
-            };
-            self.r35_offer_deflect_attacks(src, tgt, pre_dt)
-        } else {
-            false
-        };
         // `_on_hit_riders`: additional damage dice (`condition: advantage`
         // ones only if the roll had Advantage; never on a save attack)
         let mut riders: Vec<(i32, Dmg, Option<String>)> = Vec::new();
@@ -1325,7 +1319,9 @@ impl Fight {
                 self.units[src].vex_applied_turn = true;
             }
             if dealt && def.slow {
+                let old_speed = self.speed_of(tgt);
                 self.units[tgt].mastery_slow_from = Some(src);
+                self.adjust_movement_for_speed_change(tgt, old_speed);
             }
             if let Some(dc) = def.homunculus_bite_dc {
                 self.apply_homunculus_bite(src, tgt, dc);
@@ -1963,6 +1959,22 @@ impl Fight {
         Some(amount.max(0))
     }
 
+    pub(crate) fn trigger_aversion_to_fire(&mut self, u: usize, attacker: Option<usize>) {
+        if self.rule_version < 37 || !self.units[u].t.aversion_to_fire {
+            return;
+        }
+        let own_turn = self.started && !self.order.is_empty() && self.current() == u;
+        self.units[u].aversion_to_fire_turns = if own_turn { 2 } else { 1 };
+        if self.units[u].hp <= 0 {
+            return;
+        }
+        self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
+            src: attacker.unwrap_or(u),
+            tgt: u,
+            message: "suffers Aversion to Fire (Disadvantage on attacks and ability checks until the end of its next turn)".to_string(),
+        });
+    }
+
     pub(crate) fn apply_adjusted_damage(&mut self, u: usize, mut total: i32, dt: Dmg, critical: bool,
                              hit_state: Option<&mut HitState>, attacker: Option<usize>) -> Option<i32> {
         let t = self.units[u].t.clone();
@@ -2021,13 +2033,7 @@ impl Fight {
                 }
             }
             if dt == Dmg::Fire && t.aversion_to_fire {
-                let own_turn = self.started && !self.order.is_empty() && self.current() == u;
-                self.units[u].aversion_to_fire_turns = if own_turn { 2 } else { 1 };
-                self.emit_web(crate::web_events::WebEv::StatusEffectApplied {
-                    src: attacker.unwrap_or(u),
-                    tgt: u,
-                    message: "suffers Aversion to Fire (Disadvantage on attacks and ability checks until the end of its next turn)".to_string(),
-                });
+                self.trigger_aversion_to_fire(u, attacker);
             }
         }
         if self.units[u].hp <= 0 && total > 0 && !already_down {
@@ -2346,7 +2352,7 @@ impl Fight {
         // `heal_override` (the curse): nothing is restored
         let amount = if unit.cursed { 0 } else { amount };
         unit.hp = mhp.min(unit.hp + amount);
-        if self.rule_version >= 37 && unit.berserk_active && unit.hp >= mhp {
+        if self.rule_version >= 37 && unit.berserk_active && unit.hp > mhp / 2 {
             unit.berserk_active = false;
         }
         if unit.hp > 0 && amount > 0 {

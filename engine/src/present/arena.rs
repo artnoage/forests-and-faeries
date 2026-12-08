@@ -1804,15 +1804,21 @@ impl WebArena {
                         self.record_action(reactor, &oa, None, oa_blind_tgt, oa_before, oa_first_effect, oa_moves, true);
                     }
                 }
-                let stop = {
+                let mut stop = {
                     let f = self.fight.as_ref().unwrap();
                     !f.units[mover].conscious()
                         || (f.units[mover].prone() && (!was_prone || !f.creature_space_rules))
                         || (was_turned && !f.is_turned(mover))
                         || f.units[mover].is_grappled()
                 };
+                if !stop {
+                    let f = self.fight.as_ref().unwrap();
+                    if f.reclamp_move_tail(mover, &mut moves, cursor) {
+                        stop = true;
+                    }
+                }
                 if stop {
-                    self.fight.as_mut().unwrap().settle_stopped_mover(mover, &moves[..index]);
+                    self.fight.as_mut().unwrap().settle_stopped_mover(mover, &moves[..index.min(moves.len())]);
                 }
                 if self.fight.as_ref().unwrap().units[reactor].champion_movement > 0 {
                     let remaining = if stop {
@@ -1887,7 +1893,7 @@ impl WebArena {
                         return;
                     }
                 }
-                let ready_stopped = {
+                let mut ready_stopped = {
                     let f = self.fight.as_ref().unwrap();
                     !f.units[mover].conscious()
                         || f.units[mover].pos != pos_at_step
@@ -1896,6 +1902,12 @@ impl WebArena {
                         || (was_turned && !f.is_turned(mover))
                         || f.units[mover].is_grappled()
                 };
+                if !ready_stopped {
+                    let f = self.fight.as_ref().unwrap();
+                    if f.reclamp_move_tail(mover, &mut moves, cursor) {
+                        ready_stopped = true;
+                    }
+                }
                 if ready_stopped {
                     {
                         let f = self.fight.as_mut().unwrap();

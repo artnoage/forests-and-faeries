@@ -378,3 +378,153 @@ fn steed_divine_sense_and_death_saves_are_logged() {
         passed: true, description: "d20(17) = 17".into(), stabilized: false, regained_hp: false }, 1);
     assert!(log_has(&game, "(2 of 3 successes, 1 of 3 failures)"));
 }
+
+#[test]
+fn part3_searing_smite_aversion_berserk_and_log_menu_fixes() {
+    use crate::content::{Dmg, SpellId};
+    use crate::effects::{EffKey, ObjKind};
+    use crate::web_events::WebEv;
+
+    // 1. Searing Smite initial fire rider triggers Flesh Golem Aversion to Fire;
+    //    start-of-turn tick logs damage roll -> Aversion to Fire -> CON save!
+    let (mut game, sera) = web("sera_l5", (2, 2), &[("flesh_golem-1", "flesh_golem", (3, 2))], 7);
+    let golem = game.fight.as_ref().unwrap().units.iter().position(|u| u.id == "flesh_golem-1").unwrap();
+    {
+        let f = game.fight.as_mut().unwrap();
+        let mut hs = crate::engine::HitState::default();
+        let riders = vec![(6, Dmg::Fire, Some("d6(6) = 6".to_string()))];
+        f.r37_apply_typed_hit(sera, golem, 10, Dmg::Radiant, &riders, false, &mut hs);
+        assert!(f.units[golem].aversion_to_fire_turns > 0, "Searing Smite fire rider must trigger Aversion to Fire");
+        let dc = f.spell_dc_for(sera, SpellId::SearingSmite);
+        let obj = f.new_obj(SpellId::SearingSmite, ObjKind::SearingSmite { dice: 1, dc }, sera, vec![golem], true);
+        f.add_casted(sera, golem, obj, Some(60));
+        f.register_effect(golem, EffKey::SearingSmite, obj, Some(60));
+        f.register_hook(golem, crate::effects::HookEv::StartOfTurn, crate::effects::HookKind::SearingSmiteStart, obj, Some(60));
+        f.units[golem].aversion_to_fire_turns = 0;
+        let _ = f.take_web_events();
+    }
+    let log_before = game.log.len();
+    {
+        let f = game.fight.as_mut().unwrap();
+        f.turn_idx = f.order.iter().position(|&u| u == golem).unwrap();
+        f.reset_turn(golem);
+    }
+    let evs = game.fight.as_mut().unwrap().take_web_events();
+    game.process_non_action_events(evs);
+    let lines: Vec<String> = game.log.iter().skip(log_before).filter_map(|e| e["text"].as_str().map(String::from)).collect();
+    let joined = lines.join("\n");
+    assert!(joined.contains("fire damage from") && joined.contains("Searing Smite (d6("), "expected Searing Smite damage roll:\n{joined}");
+    assert!(joined.contains("Aversion to Fire"), "expected start-of-turn Aversion to Fire:\n{joined}");
+    assert!(joined.contains("CON save") && joined.contains("Searing Smite"), "expected Searing Smite CON save:\n{joined}");
+    let dmg_idx = lines.iter().position(|l| l.contains("fire damage from")).unwrap();
+    let av_idx = lines.iter().position(|l| l.contains("Aversion to Fire")).unwrap();
+    let save_idx = lines.iter().position(|l| l.contains("CON save")).unwrap();
+    assert!(dmg_idx < av_idx && av_idx < save_idx, "expected order damage -> Aversion -> CON save:\n{joined}");
+
+    // 2. Flesh Golem Berserk logs 1d6 roll (both calm and berserk) and clears when healed above Bloodied
+    let mut saw_berserk = false;
+    let mut saw_calm = false;
+    for _ in 0..40 {
+        let lb = game.log.len();
+        {
+            let f = game.fight.as_mut().unwrap();
+            f.units[golem].berserk_active = false;
+            f.units[golem].hp = f.max_hp_of(golem) / 2;
+            f.check_flesh_golem_berserk(golem);
+        }
+        let evs = game.fight.as_mut().unwrap().take_web_events();
+        game.process_non_action_events(evs);
+        let j: String = game.log.iter().skip(lb).filter_map(|e| e["text"].as_str()).collect::<Vec<_>>().join("\n");
+        assert!(j.contains("rolls Berserk (d6("), "Berserk roll must be logged: {j}");
+        if j.contains("goes Berserk!") { saw_berserk = true; }
+        if j.contains("stays calm.") { saw_calm = true; }
+        if saw_berserk && saw_calm { break; }
+    }
+    assert!(saw_berserk && saw_calm);
+    {
+        let f = game.fight.as_mut().unwrap();
+        f.units[golem].berserk_active = true;
+        f.units[golem].hp = f.max_hp_of(golem) / 2;
+        f.heal(golem, 5);
+        assert!(f.units[golem].hp > f.max_hp_of(golem) / 2 && f.units[golem].hp < f.max_hp_of(golem));
+        assert!(!f.units[golem].berserk_active, "healing above Bloodied must end Berserk (SRD 5.2.1 p. 285)");
+    }
+
+    // 3. Cutting Words logs −1d8(7) at L5 + no duplicate Font of Inspiration / Shake Awake
+    let level_bard = LevelInput {
+        encounter_id: "bard_menu".into(), preset_id: "test".into(), theme: "ossuary".into(),
+        map_name: "room".into(), rows: vec!["............".to_owned(); 8], scene: json!({}), level_view: json!({}),
+        heroes: vec!["vesper_l5".into(), "guy".into()],
+        monsters: vec![("zombie-1".into(), "zombie".into(), "Zombie 1".into())],
+        suggested_placements: vec![
+            Placement { id: "vesper_l5".into(), x: 2, y: 2 },
+            Placement { id: "guy".into(), x: 3, y: 2 },
+            Placement { id: "zombie-1".into(), x: 5, y: 2 },
+        ],
+        custom_heroes: Vec::new(),
+    };
+    let mut gb = WebArena::new(level_bard, 3, 0, "csrf".into(), "enc".into()).unwrap();
+    gb.start().unwrap();
+    let (vesper, guy, zombie) = {
+        let f = gb.fight.as_mut().unwrap();
+        let v = f.units.iter().position(|u| u.id == "vesper_l5").unwrap();
+        let guy = f.units.iter().position(|u| u.id == "guy").unwrap();
+        let z = f.units.iter().position(|u| u.id == "zombie-1").unwrap();
+        f.order = vec![v, guy, z];
+        f.turn_idx = 0;
+        f.reset_turn(v);
+        f.units[v].bardic_inspiration_count = 0;
+        let hp_obj = f.new_obj(SpellId::HypnoticPattern, ObjKind::Spell, z, vec![guy], true);
+        f.register_effect(guy, EffKey::HypnoticPattern, hp_obj, Some(60));
+        (v, guy, z)
+    };
+    gb.cache_revision = None;
+    gb.build_candidates();
+    assert_eq!(gb.candidates.values().filter(|c| matches!(c.act, Act::ShakeAwake { .. })).count(), 1, "Shake Awake must appear once");
+    assert_eq!(gb.candidates.values().filter(|c| matches!(c.act, Act::FontOfInspiration { level: 1 })).count(), 1, "Font of Inspiration (L1) must appear once");
+
+    let lb = gb.log.len();
+    gb.process_action_events(vesper, &Act::Dodge, None, vec![WebEv::CuttingWordsAttack {
+        bard: vesper, attacker: zombie, target: guy,
+        bard_pos: (2, 2), attacker_pos: (5, 2), roll: 7,
+        old_total: 18, new_total: 11, ac: 16, turned_miss: true,
+    }], false);
+    let cw_line = gb.log.iter().skip(lb).filter_map(|e| e["text"].as_str()).collect::<Vec<_>>().join("\n");
+    assert!(cw_line.contains("−1d8(7)") && !cw_line.contains("1d6"), "expected −1d8(7) at L5, got: {cw_line}");
+
+    // 4. Turn Undead + Sear Undead order: save -> radiant damage with roll -> death or turned
+    let mut saw_kill_and_turn = false;
+    for seed in 1u64..40 {
+        let (mut gc, elion) = web("elion_l5", (2, 2), &[("skeleton-1", "skeleton", (4, 2)), ("wight-1", "wight", (5, 2))], seed);
+        let (skel, wight) = {
+            let f = gc.fight.as_mut().unwrap();
+            let s = f.units.iter().position(|u| u.id == "skeleton-1").unwrap();
+            let w = f.units.iter().position(|u| u.id == "wight-1").unwrap();
+            f.units[s].hp = 1;
+            f.units[w].hp = 60;
+            (s, w)
+        };
+        let lb = gc.log.len();
+        gc.fight.as_mut().unwrap().do_feature(elion, &Act::TurnUndead);
+        let evs = gc.fight.as_mut().unwrap().take_web_events();
+        gc.process_action_events(elion, &Act::TurnUndead, None, evs, false);
+        let f = gc.fight.as_ref().unwrap();
+        if f.units[skel].dead() && f.is_turned(wight) {
+            saw_kill_and_turn = true;
+            let lines: Vec<String> = gc.log.iter().skip(lb).filter_map(|e| e["text"].as_str().map(String::from)).collect();
+            let j = lines.join("\n");
+            let sk_save = lines.iter().position(|l| l.contains("skeleton") && l.contains("fails the save")).unwrap();
+            let sk_dmg = lines.iter().position(|l| l.contains("skeleton") && l.contains("radiant damage from") && l.contains("Sear Undead (d8(")).unwrap();
+            let sk_dead = lines.iter().position(|l| l.contains("skeleton") && l.contains("falls dead")).unwrap();
+            assert!(sk_save < sk_dmg && sk_dmg < sk_dead, "expected save -> Sear Undead dmg -> dead:\n{j}");
+            assert!(!lines.iter().any(|l| l.contains("skeleton") && l.contains("is turned")), "dead target must not log turned:\n{j}");
+
+            let wi_save = lines.iter().position(|l| l.contains("wight") && l.contains("fails the save")).unwrap();
+            let wi_dmg = lines.iter().position(|l| l.contains("wight") && l.contains("radiant damage from") && l.contains("Sear Undead (d8(")).unwrap();
+            let wi_turn = lines.iter().position(|l| l.contains("wight") && l.contains("is turned")).unwrap();
+            assert!(wi_save < wi_dmg && wi_dmg < wi_turn, "expected save -> Sear Undead dmg -> turned:\n{j}");
+            break;
+        }
+    }
+    assert!(saw_kill_and_turn, "expected seed where both skeleton and wight fail Turn Undead");
+}

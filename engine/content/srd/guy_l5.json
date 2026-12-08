@@ -5,7 +5,7 @@
  "licence": "CC-BY-4.0",
  "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
  "provenance": {
-  "natural20_commit": "ae44e348d9d1bd1781b557efcb7174489dcc7b5c",
+  "natural20_commit": "21a455e7586384ce4b77cbb4944330899450b6e9",
   "exporter": "validation/export_content.py",
   "files": {
    "scenarios/general/campaign/characters/guy_l5.yml": "fb02a7d5dcb3df5572bfb5d11d9375d28b5872f0d1fc45c00f7f3606dc7e1c39",

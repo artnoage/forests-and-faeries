@@ -179,14 +179,15 @@ fn item3a_hold_person_upcast_targets_two_humanoids_within_30ft() {
     });
     assert!(has_upcast_pair, "Hold Person upcast at slot 3 must offer 2-Humanoid pair <= 30 ft apart on Rule 32");
 
-    // Move 2nd goblin to 35 ft (7 squares) from 1st goblin -> pair > 30 ft apart must NOT be offered!
+    // SRD 5.2.1 (p. 141) dropped the 2014 "within 30 feet of each other" limit:
+    // 2nd humanoid at 35 ft (7 squares) from 1st and 50 ft from caster IS still offered.
     f.units[2].pos = (11, 1);
     let mut acts_far = Vec::new();
     f.human_spell_candidates(0, &mut acts_far);
     let has_far_pair = acts_far.iter().any(|a| {
         matches!(a, Act::Spell(c) if c.spell == SpellId::HoldPerson && c.at_level == 3 && c.targets.len() == 2)
     });
-    assert!(!has_far_pair, "Hold Person upcast targets > 30 ft apart must NOT be offered");
+    assert!(has_far_pair, "SRD 5.2.1 Hold Person upcast has no 30-ft between-targets limit");
 
     // On Rule 31, multi-target Hold Person is NOT emitted (backwards compatibility)
     f.set_rule_version(17);

@@ -586,7 +586,9 @@ impl Fight {
                 self.notes.sap_expired += 1;
             }
             if self.rule_version >= 37 && self.units[o].mastery_slow_from == Some(u) {
+                let old_speed = self.speed_of(o);
                 self.units[o].mastery_slow_from = None;
+                self.adjust_movement_for_speed_change(o, old_speed);
             }
         }
     }

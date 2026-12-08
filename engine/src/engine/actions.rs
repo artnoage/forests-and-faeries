@@ -413,6 +413,10 @@ impl Fight {
                                     fx.push("sleep:1".to_string());
                                     changed = true;
                                 }
+                                if ds.hold_person_src.is_some() {
+                                    fx.push("hold_person:1".to_string());
+                                    changed = true;
+                                }
                             }
                             if self.r34_can_dismiss_sacred_weapon(i) {
                                 fx.push("attack_roll_bonus:1".to_string());
@@ -1623,6 +1627,7 @@ impl Fight {
             }
             if !passed && !self.units[t].dead() {
                 if let Some(pen) = def.speed_penalty {
+                    let old_speed = self.speed_of(t);
                     let obj = self.new_obj(
                         SpellId::RayOfFrost,
                         crate::effects::ObjKind::SpeedPenalty { target: t, penalty: pen, armed: false },
@@ -1631,6 +1636,7 @@ impl Fight {
                         true,
                     );
                     self.register_effect(t, EffKey::SpeedOverride, obj, None);
+                    self.adjust_movement_for_speed_change(t, old_speed);
                     self.register_hook(src, HookEv::StartOfTurn, crate::effects::HookKind::SpeedPenaltyStart, obj, None);
                     self.register_hook(src, HookEv::EndOfTurn, crate::effects::HookKind::SpeedPenaltyEnd, obj, None);
                 }

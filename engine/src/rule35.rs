@@ -915,12 +915,14 @@ impl Fight {
             }
         } else {
             // Passed CON save (SRD 5.2.1 p. 51): Speed halved + next attack roll against has Advantage
+            let old_speed = self.speed_of(target);
             if !self.units[target].stun_pass_half_speed_by.contains(&monk) {
                 self.units[target].stun_pass_half_speed_by.push(monk);
             }
             if !self.units[target].stun_pass_next_adv_by.contains(&monk) {
                 self.units[target].stun_pass_next_adv_by.push(monk);
             }
+            self.adjust_movement_for_speed_change(target, old_speed);
         }
     }
 
@@ -973,8 +975,10 @@ impl Fight {
             if had_stun && self.units[tgt].stunned_by.is_empty() {
                 self.units[tgt].remove_status(St::Stunned);
             }
+            let old_speed = self.speed_of(tgt);
             self.units[tgt].stun_pass_half_speed_by.retain(|&m| m != u);
             self.units[tgt].stun_pass_next_adv_by.retain(|&m| m != u);
+            self.adjust_movement_for_speed_change(tgt, old_speed);
         }
     }
 

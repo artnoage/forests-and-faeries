@@ -2644,9 +2644,11 @@ impl Fight {
             &Item::RayOfFrost { t, action_t } => {
                 // `RayOfFrostSpell.end` (`ray_of_frost_spell.py:107-111`) cleans `effect.action.target`
                 // (`action_t`, the pre-redirect target), just as `GuidingBoltSpell` uses `spell_obj`.
+                let old_speed = self.speed_of(t);
                 let obj = self.new_obj(SpellId::RayOfFrost, ObjKind::Spell, u, vec![action_t], false);
                 self.add_casted(u, t, obj, None);
                 self.register_effect(t, EffKey::SpeedOverride, obj, None);
+                self.adjust_movement_for_speed_change(t, old_speed);
                 self.lose_dodge_if_ineligible(t);
                 self.register_hook(u, HookEv::StartOfTurn, HookKind::RayOfFrostStart, obj, None);
                 if !self.units[t].dead() {

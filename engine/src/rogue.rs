@@ -422,9 +422,11 @@ impl Fight {
             return;
         }
         let r = self.roll_dice(u, "berserk", 1, 6)[0];
-        if r >= 6 {
+        let triggered = r >= 6;
+        if triggered {
             self.units[u].berserk_active = true;
         }
+        self.emit_web(crate::web_events::WebEv::BerserkCheck { u, roll: r, triggered });
     }
 
     /// End-of-turn Rule 28 condition/effect ticks (Cunning Strike Poison repeat
