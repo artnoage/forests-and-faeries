@@ -803,7 +803,9 @@ impl Fight {
                 }
             }
         }
-        if unit.action > 0 {
+        // Rules 37 and 38: a PC shakes an ally out of Sleep. From rule 39
+        // `shake_awake_candidates` offers it to anyone within 5 ft.
+        if unit.action > 0 && self.rule_version < 39 {
             for (i, other) in self.units.iter().enumerate() {
                 if i != u
                     && other.team == unit.team
@@ -1275,7 +1277,14 @@ impl Fight {
                             score -= 0.25;
                         } else {
                             score += 1.0;
-                            if !self.foes_near(t, 5).is_empty() {
+                            // Rule 39: natural20 `has_melee_pressure`: a conscious target
+                            // with an enemy in melee range (generic_controller.py).
+                            let pressure = if self.rule_version >= 39 {
+                                self.units[t].conscious() && self.enemy_in_melee_range(t)
+                            } else {
+                                !self.foes_near(t, 5).is_empty()
+                            };
+                            if pressure {
                                 score += 0.5;
                             }
                         }

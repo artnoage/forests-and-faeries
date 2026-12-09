@@ -36,8 +36,8 @@ fn make_fight(units: &[(&str, &str, u8, (i32, i32))], seed: u64, rule_version: i
 
 #[test]
 fn rule27_pins_and_four_l5_caster_templates_load() {
-    assert_eq!(CURRENT_RULE_VERSION, 38);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 41);
+    assert_eq!(CURRENT_RULE_VERSION, 39);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 42);
     assert_eq!(natural20_commit_for_rule_version(17), NATURAL20_COMMIT_RULE_17);
     assert_eq!(natural20_commit_for_rule_version(CURRENT_RULE_VERSION), NATURAL20_COMMIT.trim());
 

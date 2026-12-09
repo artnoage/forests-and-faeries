@@ -59,12 +59,17 @@ pub const NATURAL20_COMMIT_RULE_17: &str = "ef91112bf07b933734bff12a94d7e724ca8f
 /// The natural20 commit the rule-37 tapes (`fixtures/r37`) were recorded at.
 pub const NATURAL20_COMMIT_RULE_37: &str = "21a455e7586384ce4b77cbb4944330899450b6e9";
 
+/// The natural20 commit the rule-38 tapes (`fixtures/r38`) were recorded at.
+pub const NATURAL20_COMMIT_RULE_38: &str = "f63c6827f7b9c999278767ee58cb59face77ee48";
+
 /// Return the Natural20 reference commit corresponding to a retained `rule_version`.
 pub fn natural20_commit_for_rule_version(version: i32) -> &'static str {
     if version < 18 {
         NATURAL20_COMMIT_RULE_17
-    } else if version <= crate::engine::PREVIOUS_RULE_VERSION {
+    } else if version <= crate::engine::TRAINING_RULE_VERSION {
         NATURAL20_COMMIT_RULE_37
+    } else if version <= crate::engine::PREVIOUS_RULE_VERSION {
+        NATURAL20_COMMIT_RULE_38
     } else {
         NATURAL20_COMMIT.trim()
     }
@@ -966,6 +971,7 @@ mod pin_tests {
             .to_string();
         let pins = [
             (17, natural20_commit_for_rule_version(17)),
+            (crate::engine::TRAINING_RULE_VERSION, natural20_commit_for_rule_version(crate::engine::TRAINING_RULE_VERSION)),
             (crate::engine::PREVIOUS_RULE_VERSION, natural20_commit_for_rule_version(crate::engine::PREVIOUS_RULE_VERSION)),
             (crate::engine::CURRENT_RULE_VERSION, natural20_commit_for_rule_version(crate::engine::CURRENT_RULE_VERSION)),
         ];
@@ -974,15 +980,16 @@ mod pin_tests {
             assert!(sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')), "rule {rv} pin must be hex: {sha}");
         }
         assert_eq!(natural20_commit_for_rule_version(17), NATURAL20_COMMIT_RULE_17);
-        assert_eq!(natural20_commit_for_rule_version(crate::engine::PREVIOUS_RULE_VERSION), NATURAL20_COMMIT_RULE_37);
+        assert_eq!(natural20_commit_for_rule_version(crate::engine::TRAINING_RULE_VERSION), NATURAL20_COMMIT_RULE_37);
+        assert_eq!(natural20_commit_for_rule_version(crate::engine::PREVIOUS_RULE_VERSION), NATURAL20_COMMIT_RULE_38);
         assert_eq!(natural20_commit_for_rule_version(crate::engine::CURRENT_RULE_VERSION), ref_pin);
 
         // Retired intermediate versions fail closed with archived reader pointer.
-        for retired in (2..=16).chain(18..crate::engine::PREVIOUS_RULE_VERSION) {
+        for retired in (2..=16).chain(18..crate::engine::TRAINING_RULE_VERSION) {
             let err = crate::engine::check_retained_rule_version(retired).unwrap_err();
             assert!(err.contains("08fd73e"), "retired rv {retired} error should reference archived reader: {err}");
         }
-        for retired_wv in (2..=18u8).chain(20..crate::present::PREVIOUS_WEB_REPLAY_VERSION) {
+        for retired_wv in (2..=18u8).chain(20..crate::present::TRAINING_WEB_REPLAY_VERSION) {
             let err = crate::present::check_retained_web_replay_version(retired_wv).unwrap_err();
             assert!(err.contains("08fd73e"), "retired wv {retired_wv} error should reference archived reader: {err}");
         }
@@ -1005,6 +1012,7 @@ mod pin_tests {
             let hist = String::from_utf8_lossy(&out.stdout);
             assert!(hist.contains(NATURAL20_COMMIT_RULE_17), "rule 17 pin missing from NATURAL20_COMMIT git history");
             assert!(hist.contains(NATURAL20_COMMIT_RULE_37), "rule 37 pin missing from NATURAL20_COMMIT git history");
+            assert!(hist.contains(NATURAL20_COMMIT_RULE_38), "rule 38 pin missing from NATURAL20_COMMIT git history");
         }
         let n20_repo = std::env::var("EMBER_N20_REPO")
             .map(std::path::PathBuf::from)

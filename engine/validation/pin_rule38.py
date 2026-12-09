@@ -5,11 +5,17 @@ every set-up of `rule38-setups.jsonl` to TAPES_DIR. It replaces `fixtures/r38/`,
 writes `reference/NATURAL20_COMMIT` and updates the provenance of the content files
 exported at the old pin. Then run `cargo test --release --test rule38_fixtures`.
 The rule 37 tapes in `fixtures/r37/` keep their own pin (`batch::NATURAL20_COMMIT_RULE_37`).
+
+Frozen since rule 39: `fixtures/r38/` keeps its pin (`batch::NATURAL20_COMMIT_RULE_38`),
+and `reference/NATURAL20_COMMIT` and the content provenance follow the current rule
+(`pin_rule39.py`), so this script no longer runs.
 """
 import hashlib
 import json
 import sys
 from pathlib import Path
+
+raise SystemExit('rule 38 is frozen at batch::NATURAL20_COMMIT_RULE_38; pin the current rule with pin_rule39.py')
 
 sha, tree, tapes = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
 engine = Path(__file__).resolve().parents[1]

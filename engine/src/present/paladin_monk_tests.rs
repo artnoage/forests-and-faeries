@@ -537,3 +537,42 @@ fn part3_searing_smite_aversion_berserk_and_log_menu_fixes() {
     }
     assert!(saw_kill_and_turn, "expected seed where both skeleton and wight fail Turn Undead");
 }
+
+/// Rule 39 (SRD 5.2.1 p. 163): "someone within 5 feet" of a creature the 2024 Sleep
+/// holds may shake it awake, so the player's list offers it on a sleeping foe too;
+/// rule 38 offered it only on an ally.
+#[test]
+fn shake_awake_on_a_sleeping_foe_is_offered_from_rule_39() {
+    for (rule, offered) in [(38, 0), (crate::engine::CURRENT_RULE_VERSION, 1)] {
+        let level = LevelInput {
+            encounter_id: "shake_awake".into(), preset_id: "test".into(), theme: "ossuary".into(),
+            map_name: "room".into(), rows: vec!["............".to_owned(); 8], scene: json!({}), level_view: json!({}),
+            heroes: vec!["vesper_l5".into(), "guy".into()],
+            monsters: vec![("zombie-1".into(), "zombie".into(), "Zombie 1".into())],
+            suggested_placements: vec![
+                Placement { id: "vesper_l5".into(), x: 2, y: 2 },
+                Placement { id: "guy".into(), x: 6, y: 6 },
+                Placement { id: "zombie-1".into(), x: 3, y: 2 },
+            ],
+            custom_heroes: Vec::new(),
+        };
+        let mut game = WebArena::new(level, 3, 0, "csrf".into(), "enc".into()).unwrap();
+        game.start().unwrap();
+        let z = {
+            let f = game.fight.as_mut().unwrap();
+            f.rule_version = rule;
+            let v = f.units.iter().position(|u| u.id == "vesper_l5").unwrap();
+            let guy = f.units.iter().position(|u| u.id == "guy").unwrap();
+            let z = f.units.iter().position(|u| u.id == "zombie-1").unwrap();
+            f.order = vec![v, guy, z];
+            f.turn_idx = 0;
+            f.reset_turn(v);
+            f.units[z].druid_state.get_or_insert_with(Default::default).sleep_stage = 2;
+            z
+        };
+        game.cache_revision = None;
+        game.build_candidates();
+        let n = game.candidates.values().filter(|c| matches!(c.act, Act::ShakeAwake { target } if target == z)).count();
+        assert_eq!(n, offered, "rule {rule}: Shake Awake on the sleeping zombie");
+    }
+}

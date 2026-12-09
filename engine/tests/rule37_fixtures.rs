@@ -2,14 +2,14 @@
 //! difference. The set-ups are in `validation/rule37-setups.jsonl` (those of the old
 //! rule 20-33 tapes, and the new classes at levels 1 to 5); `oracle/validation/
 //! record_rule37.py` in the Natural20 tree records all of them again. Rule 37 stays
-//! live after rule 38 (RL training runs at 37), so these tapes keep replaying at 37
+//! live after rules 38 and 39 (RL training runs at 37), so these tapes keep replaying at 37
 //! against the Natural20 commit they were recorded at.
 
 use std::path::{Path, PathBuf};
 
 use ember_rs::batch::NATURAL20_COMMIT_RULE_37;
 use ember_rs::content::ContentPool;
-use ember_rs::engine::PREVIOUS_RULE_VERSION;
+use ember_rs::engine::TRAINING_RULE_VERSION;
 use ember_rs::replay::{check_stats, install_quiet_hook, replay_file, Outcome};
 use ember_rs::tape::Tape;
 
@@ -34,7 +34,7 @@ fn rule37_tapes_replay_without_divergence() {
     for f in &files {
         let name = f.file_name().unwrap().to_string_lossy().into_owned();
         let tape = Tape::load(f).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(tape.header.version, PREVIOUS_RULE_VERSION, "{name}: expected rule version {PREVIOUS_RULE_VERSION}");
+        assert_eq!(tape.header.version, TRAINING_RULE_VERSION, "{name}: expected rule version {TRAINING_RULE_VERSION}");
         assert_eq!(tape.header.n20_commit, pinned, "{name}: expected pinned commit {pinned}");
         check_stats(&tape.header, pool).unwrap_or_else(|e| panic!("{name}: {e}"));
         match replay_file(f) {

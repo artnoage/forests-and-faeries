@@ -28,14 +28,17 @@ use crate::map::{Grid, Pos};
 use crate::tape::{DrawVal, Ev, Placement};
 use crate::trace::Trace;
 
-pub const CURRENT_WEB_REPLAY_VERSION: u8 = 41;
+pub const CURRENT_WEB_REPLAY_VERSION: u8 = 42;
+/// Web replay version 41 plays rule 38, which stays live.
+pub const PREVIOUS_WEB_REPLAY_VERSION: u8 = 41;
 /// Web replay version 40 plays rule 37, which stays live.
-pub const PREVIOUS_WEB_REPLAY_VERSION: u8 = 40;
-pub const RETAINED_WEB_REPLAY_VERSIONS: &[u8] = &[1, 19, PREVIOUS_WEB_REPLAY_VERSION, CURRENT_WEB_REPLAY_VERSION];
+pub const TRAINING_WEB_REPLAY_VERSION: u8 = 40;
+pub const RETAINED_WEB_REPLAY_VERSIONS: &[u8] =
+    &[1, 19, TRAINING_WEB_REPLAY_VERSION, PREVIOUS_WEB_REPLAY_VERSION, CURRENT_WEB_REPLAY_VERSION];
 
 #[inline]
 pub const fn is_retained_web_replay_version(version: u8) -> bool {
-    matches!(version, 1 | 19 | PREVIOUS_WEB_REPLAY_VERSION | CURRENT_WEB_REPLAY_VERSION)
+    matches!(version, 1 | 19 | TRAINING_WEB_REPLAY_VERSION | PREVIOUS_WEB_REPLAY_VERSION | CURRENT_WEB_REPLAY_VERSION)
 }
 
 pub fn check_retained_web_replay_version(version: u8) -> Result<u8, String> {
@@ -44,13 +47,13 @@ pub fn check_retained_web_replay_version(version: u8) -> Result<u8, String> {
     } else if (1..=CURRENT_WEB_REPLAY_VERSION).contains(&version) {
         Err(format!(
             "web replay_version={version} was retired in Consolidation Phase 2 \
-             (live versions: {{1, 19, {PREVIOUS_WEB_REPLAY_VERSION}, {CURRENT_WEB_REPLAY_VERSION}}}); \
+             (live versions: {{1, 19, {TRAINING_WEB_REPLAY_VERSION}, {PREVIOUS_WEB_REPLAY_VERSION}, {CURRENT_WEB_REPLAY_VERSION}}}); \
              replay archived sessions with archived reader {}",
             crate::engine::ARCHIVED_READER_TAG
         ))
     } else {
         Err(format!(
-            "unsupported web replay version {version} (live versions: {{1, 19, {PREVIOUS_WEB_REPLAY_VERSION}, {CURRENT_WEB_REPLAY_VERSION}}})"
+            "unsupported web replay version {version} (live versions: {{1, 19, {TRAINING_WEB_REPLAY_VERSION}, {PREVIOUS_WEB_REPLAY_VERSION}, {CURRENT_WEB_REPLAY_VERSION}}})"
         ))
     }
 }
@@ -59,6 +62,7 @@ pub(crate) fn web_replay_rule_version(replay_version: u8) -> i32 {
     match replay_version {
         1 => 1,
         19 => 17,
+        TRAINING_WEB_REPLAY_VERSION => crate::engine::TRAINING_RULE_VERSION,
         PREVIOUS_WEB_REPLAY_VERSION => crate::engine::PREVIOUS_RULE_VERSION,
         CURRENT_WEB_REPLAY_VERSION => crate::engine::CURRENT_RULE_VERSION,
         _ => unreachable!("retired web replay_version={replay_version} must be rejected at entry"),
@@ -70,6 +74,8 @@ fn min_web_replay_version_for_rule(min_rule: i32) -> u8 {
         CURRENT_WEB_REPLAY_VERSION
     } else if min_rule >= crate::engine::PREVIOUS_RULE_VERSION {
         PREVIOUS_WEB_REPLAY_VERSION
+    } else if min_rule >= crate::engine::TRAINING_RULE_VERSION {
+        TRAINING_WEB_REPLAY_VERSION
     } else if min_rule >= 17 {
         19
     } else {

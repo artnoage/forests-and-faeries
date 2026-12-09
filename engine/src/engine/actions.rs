@@ -794,6 +794,9 @@ impl Fight {
     }
 
     /// Rule 27: Candidate builder for `Act::ShakeAwake` (Action, 5 ft adjacent ally).
+    /// Rule 39: also a creature the 2024 Sleep holds, on either side: "someone within
+    /// 5 feet of it" may shake it awake (SRD 5.2.1 p. 163; natural20
+    /// `ShakeAwakeAction._eligible_targets`, one action per target).
     pub fn shake_awake_candidates(&self, u: usize, out: &mut Vec<Act>) {
         if self.rule_version < 37 {
             return;
@@ -806,7 +809,8 @@ impl Fight {
             if t == u || self.units[t].dead() {
                 continue;
             }
-            if self.has_effect(t, EffKey::HypnoticPattern) && self.feet(u, t) <= 5 {
+            let asleep = self.rule_version >= 39 && self.druid_state(t).map_or(false, |s| s.sleep_stage > 0);
+            if (self.has_effect(t, EffKey::HypnoticPattern) || asleep) && self.feet(u, t) <= 5 {
                 out.push(Act::ShakeAwake { target: t });
             }
         }

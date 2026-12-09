@@ -4,15 +4,17 @@
 //! Unconscious, the Reaction back at every turn start, the Stunned walk) and for
 //! Sleep's first stage, which keeps its Speed and walks like Stunned; and, since the
 //! pin `f63c6827`, for three older gaps: Sleep ends with its caster's Concentration,
-//! Shake Awake wakes a 2024 sleeper, and a push out of reach ends a grapple.
+//! Shake Awake wakes a 2024 sleeper, and a push out of reach ends a grapple. Rule 38
+//! stays live after rule 39 (web replay version 41), so these tapes keep replaying
+//! at 38 against the Natural20 commit they were recorded at.
 //! `oracle/validation/record_rule38.py` in the Natural20 tree records all of them again.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use ember_rs::batch::NATURAL20_COMMIT;
+use ember_rs::batch::NATURAL20_COMMIT_RULE_38;
 use ember_rs::content::ContentPool;
-use ember_rs::engine::CURRENT_RULE_VERSION;
+use ember_rs::engine::PREVIOUS_RULE_VERSION;
 use ember_rs::replay::{check_stats, install_quiet_hook, replay_file, Outcome};
 use ember_rs::tape::Tape;
 use serde_json::Value;
@@ -33,12 +35,12 @@ fn rule38_tapes_replay_without_divergence() {
     install_quiet_hook();
     let files = tapes();
     let pool = ContentPool::global();
-    let pinned = NATURAL20_COMMIT.trim();
+    let pinned = NATURAL20_COMMIT_RULE_38;
     let mut failures = Vec::new();
     for f in &files {
         let name = f.file_name().unwrap().to_string_lossy().into_owned();
         let tape = Tape::load(f).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(tape.header.version, CURRENT_RULE_VERSION, "{name}: expected rule version {CURRENT_RULE_VERSION}");
+        assert_eq!(tape.header.version, PREVIOUS_RULE_VERSION, "{name}: expected rule version {PREVIOUS_RULE_VERSION}");
         assert_eq!(tape.header.n20_commit, pinned, "{name}: expected pinned commit {pinned}");
         check_stats(&tape.header, pool).unwrap_or_else(|e| panic!("{name}: {e}"));
         match replay_file(f) {

@@ -5,7 +5,7 @@
  "licence": "CC-BY-4.0",
  "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
  "provenance": {
-  "natural20_commit": "f63c6827f7b9c999278767ee58cb59face77ee48",
+  "natural20_commit": "6ef018f18c550249be5dbc310ccbf59d255f4a7c",
   "exporter": "validation/export_content.py",
   "files": {
    "scenarios/general/campaign/characters/mara_l4.yml": "2e127edfc70e014370d499ff61be8ff7136d62c544d33451c911ae3b25bdcd20",

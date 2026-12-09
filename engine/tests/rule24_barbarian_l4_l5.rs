@@ -255,8 +255,8 @@ fn make_custom_hero_input(id: &str, doc: Value) -> CustomHeroInput {
 #[test]
 fn rule24_versioning_pins_and_template_gating() {
     assert_eq!(DEFAULT_BATCH_RULE_VERSION, 17);
-    assert_eq!(CURRENT_RULE_VERSION, 38);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 41);
+    assert_eq!(CURRENT_RULE_VERSION, 39);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 42);
     assert_eq!(natural20_commit_for_rule_version(17), NATURAL20_COMMIT_RULE_17);
     assert_eq!(natural20_commit_for_rule_version(CURRENT_RULE_VERSION), NATURAL20_COMMIT.trim());
     // Rule 37 stays live on its own pin; the retired versions before it map there too.

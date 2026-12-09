@@ -1927,16 +1927,21 @@ impl Fight {
                 } else {
                     0.25
                 };
-                self.attack_value(
-                    u,
-                    t,
-                    self.units[u].pos,
-                    Dmg::Radiant,
-                    self.cantrip_dice(u) as f64 * 4.5,
-                    0.0,
-                    rider,
-                    self.kind_for_spell(u, c.spell, WeaponKind::spell_ranged(60)),
-                )
+                let wk = self.kind_for_spell(u, c.spell, WeaponKind::spell_ranged(60));
+                let dice = self.cantrip_dice(u) as f64 * 4.5;
+                if self.rule_version >= 39 {
+                    // natural20 `StarryWispSpell.ai_value`: the cantrip's value (POINTLESS
+                    // when it cannot hurt the target), then the rider, each weighted
+                    // on its own on a downed target.
+                    let base = self.attack_value(u, t, self.units[u].pos, Dmg::Radiant, dice, 0.0, 0.0, wk);
+                    if base <= 0.0 {
+                        return base;
+                    }
+                    let (p_hit, _) = self.spell_attack_estimate_from(u, t, wk, self.units[u].pos);
+                    let w = if self.units[t].conscious() { 1.0 } else { DOWNED_FOE_WEIGHT };
+                    return base + p_hit * rider * w;
+                }
+                self.attack_value(u, t, self.units[u].pos, Dmg::Radiant, dice, 0.0, rider, wk)
             }
             PoisonSpray => {
                 let Some(t) = t0 else { return POINTLESS };

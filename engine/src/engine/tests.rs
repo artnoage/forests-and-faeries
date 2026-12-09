@@ -912,10 +912,11 @@ mod srd_level_tests {
         assert_eq!(f.step_cost(0, zone_sq), 1);
         assert!(!f.occupied_mask(0).get(f.grid.index(zone_sq.0, zone_sq.1)));
 
-        // Retained web replay mappings: v1 -> r1, v19 -> r17, v40 -> r37, current -> CURRENT_RULE_VERSION.
+        // Retained web replay mappings: v1 -> r1, v19 -> r17, v40 -> r37, v41 -> r38, current -> CURRENT_RULE_VERSION.
         assert_eq!(crate::present::web_replay_rule_version(1), 1);
         assert_eq!(crate::present::web_replay_rule_version(19), 17);
-        assert_eq!(crate::present::web_replay_rule_version(crate::present::PREVIOUS_WEB_REPLAY_VERSION), 37);
+        assert_eq!(crate::present::web_replay_rule_version(crate::present::TRAINING_WEB_REPLAY_VERSION), 37);
+        assert_eq!(crate::present::web_replay_rule_version(crate::present::PREVIOUS_WEB_REPLAY_VERSION), 38);
         assert_eq!(crate::present::web_replay_rule_version(crate::present::CURRENT_WEB_REPLAY_VERSION), CURRENT_RULE_VERSION);
     }
 }

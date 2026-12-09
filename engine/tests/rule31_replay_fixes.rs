@@ -109,8 +109,8 @@ fn find_action(state: &Value, pred: impl Fn(&Value) -> bool) -> Option<String> {
 
 #[test]
 fn rule31_version_pins() {
-    assert_eq!(CURRENT_RULE_VERSION, 38);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 41);
+    assert_eq!(CURRENT_RULE_VERSION, 39);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 42);
 }
 
 #[test]
