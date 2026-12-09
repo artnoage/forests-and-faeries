@@ -1230,6 +1230,43 @@ class BuilderError(ValueError):
         super().__init__(msg)
 
 
+# Errors that only say a choice is not made yet. The page lists them under "Still to choose"
+# (builderTodo in app.js, which this mirrors); the preview answers them without refusing.
+_UNFINISHED_LISTS = frozenset({
+    'class_skills', 'skilled_skills', 'lore_skills', 'expertise', 'class_cantrips', 'class_prepared',
+    'mi_cleric_cantrips', 'mi_wizard_cantrips', 'wizard_spellbook', 'evocation_savant', 'weapon_masteries',
+    'eldritch_invocations', 'metamagic',
+})
+_UNFINISHED_SINGLES = frozenset({
+    'species_skill', 'lineage', 'versatile_feat', 'fighting_style', 'hunters_prey', 'divine_order', 'primal_order',
+    'land_terrain', 'primal_knowledge_skill', 'scholar_skill', 'mi_cleric_spell', 'mi_wizard_spell',
+})
+_UNFINISHED_BONUS = {'2_1': 2, '1_1_1': 3, '2': 1, '1_1': 2}
+_NEED_RE = re.compile(r'(?:choose|pick|prepare|requires|contain) (\d+)')
+_DISTINCT_RE = re.compile(r'(\d+) distinct')
+
+
+def is_unfinished(error: Any, recipe: Any) -> bool:
+    """True when ``error`` only says that a choice in ``recipe`` is not made yet."""
+    if not isinstance(error, dict) or not isinstance(recipe, dict):
+        return False
+    field, msg = error.get('field'), str(error.get('message') or '')
+    val = recipe.get(field)
+    if field in _UNFINISHED_SINGLES:
+        return val is None or val == ''
+    if field in ('bg_asi', 'l4_asi'):
+        if not msg.startswith('Mode ') or not (val is None or isinstance(val, dict)):
+            return False
+        mode = recipe.get('bg_asi_mode' if field == 'bg_asi' else 'l4_asi_mode')
+        return isinstance(mode, str) and len(val or {}) < _UNFINISHED_BONUS.get(mode, 0)
+    if field in _UNFINISHED_LISTS:
+        if val is not None and not isinstance(val, list):
+            return False
+        m = _NEED_RE.search(msg) or _DISTINCT_RE.search(msg)
+        return bool(m) and len(val or []) < int(m.group(1))
+    return False
+
+
 def ability_mod(score: int) -> int:
     return (int(score) - 10) // 2
 
@@ -1737,7 +1774,9 @@ def validate_and_derive(
         # The picks made so far still count, so an unfinished list does not also fail
         # Expertise or Scholar for a skill that is still ticked.
         for s in class_skills:
-            if s in allowed_cls_skills and s not in skills:
+            if s not in allowed_cls_skills:
+                err('class_skills', f'{s} is not on the {cls["name"]} skill list.')
+            elif s not in skills:
                 skills.append(s)
     else:
         for s in class_skills:

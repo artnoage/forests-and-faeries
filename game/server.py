@@ -421,7 +421,9 @@ def create_app():
         try:
             derived = builder.validate_and_derive(data['recipe'], unit_id='custom_preview', validate_rust=True)
         except builder.BuilderError as err:
-            return jsonify(valid=False, error=str(err), errors=err.errors), 400
+            # A hero that is only unfinished is a normal answer while the player builds, not a refusal.
+            unfinished = bool(err.errors) and all(builder.is_unfinished(e, data['recipe']) for e in err.errors)
+            return jsonify(valid=False, error=str(err), errors=err.errors), 200 if unfinished else 400
         except (ValueError, TypeError) as err:
             return jsonify(valid=False, error=str(err), errors=[{'field': 'recipe', 'message': str(err)}]), 400
         return jsonify(valid=True, errors=[], warnings=derived['warnings'], summary=derived['summary'])

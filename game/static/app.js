@@ -6012,6 +6012,7 @@
     const single = BUILDER_SINGLE_PICKS[e.field];
     if (single) return val == null || val === '' ? (typeof single === 'function' ? single(r) : single) : null;
     if (e.field === 'bg_asi' || e.field === 'l4_asi') {
+      if (!/^Mode /.test(msg)) return null;
       const mode = e.field === 'bg_asi' ? r?.bg_asi_mode : r?.l4_asi_mode;
       const left = (BUILDER_BONUS_PICKS[mode] || 0) - Object.keys(val && typeof val === 'object' ? val : {}).length;
       if (left <= 0) return null;

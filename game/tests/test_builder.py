@@ -737,6 +737,7 @@ def test_unhashable_and_wrong_type_fields_return_400_and_preserve_session(ff_app
         base_bard(level=3),
     ]
     bad_values = [[], {}, ['x'], {'k': 'v'}, 123, True]
+    unfinished_cases: list[str] = []
     for base in bases:
         for key in sorted(builder.RECIPE_ALLOWED_KEYS):
             for bad in bad_values:
@@ -754,11 +755,19 @@ def test_unhashable_and_wrong_type_fields_return_400_and_preserve_session(ff_app
                 rec = copy.deepcopy(base)
                 rec[key] = bad
                 resp = post(client, '/api/builder/preview', initial, {'recipe': rec})
-                assert resp.status_code == 400, (
-                    f'/api/builder/preview {base["class_id"]}.{key}={bad!r} -> {resp.status_code} {resp.get_json()}'
-                )
                 body = resp.get_json()
-                assert body['valid'] is False and body['errors']
+                assert body['valid'] is False and body['errors'], (
+                    f'/api/builder/preview {base["class_id"]}.{key}={bad!r} -> {resp.status_code} {body}'
+                )
+                # Only a hero that is merely unfinished is answered without a refusal.
+                unfinished = all(builder.is_unfinished(e, rec) for e in body['errors'])
+                assert resp.status_code == (200 if unfinished else 400), (
+                    f'/api/builder/preview {base["class_id"]}.{key}={bad!r} -> {resp.status_code} {body}'
+                )
+                if unfinished:
+                    unfinished_cases.append(f'{base["class_id"]}.{key}={bad!r}')
+    # A value of the wrong type is always refused; only short lists and empty bonuses count as unfinished.
+    assert all(c.endswith("=['x']") or c.endswith('={}') for c in unfinished_cases), unfinished_cases
 
     # Specifically verify Claude's listed fields on /api/new return 400 AND do NOT drop the caller's game
     targeted = [
@@ -1718,3 +1727,22 @@ def test_unfinished_class_skills_do_not_also_fail_expertise_or_scholar():
 
     # A skill that is no longer ticked still fails Expertise.
     assert fields({**bard, 'class_skills': ['arcana', 'stealth']}) == ['class_skills', 'expertise']
+
+
+def test_preview_answers_an_unfinished_hero_without_refusing(ff_app):
+    """A hero that only lacks a pick is answered 200 (valid False); a real rule problem stays 400."""
+    client = ff_app.test_client()
+    state = client.get('/api/state').get_json()
+    for recipe, field in [
+        (base_wizard(level=1, species_skill=None), 'species_skill'),
+        (base_wizard(level=2, scholar_skill='investigation', class_skills=['investigation']), 'class_skills'),
+        (base_bard(level=2, expertise=['arcana']), 'expertise'),
+    ]:
+        resp = post(client, '/api/builder/preview', state, {'recipe': recipe})
+        body = resp.get_json()
+        assert resp.status_code == 200 and body['valid'] is False, body
+        assert [e['field'] for e in body['errors']] == [field], body
+    wrong = post(client, '/api/builder/preview', state, {'recipe': base_wizard(level=1, species_skill='flying')})
+    assert wrong.status_code == 400 and wrong.get_json()['valid'] is False
+    unknown = post(client, '/api/builder/preview', state, {'recipe': base_wizard(level=1, class_skills=['x'])})
+    assert unknown.status_code == 400
