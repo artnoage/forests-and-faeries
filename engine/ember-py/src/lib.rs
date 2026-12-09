@@ -604,6 +604,7 @@ impl BatchEnv {
         field!("forced", forced);
         field!("native_actions", native_actions);
         field!("moved", moved);
+        field!("dice_rolls", dice_rolls);
         Ok(d)
     }
 }

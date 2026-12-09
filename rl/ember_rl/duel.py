@@ -1420,6 +1420,8 @@ def add_ember_arguments(p):
                         'roots of every step')
     g.add_argument('--search-coef', type=float, default=1.,
                    help='weight of the cross-entropy between the search target and the policy')
+    g.add_argument('--search-value-blend', type=float, default=0.,
+                   help='blend factor in [0, 1] mixing GAE return with MCTS minimax root value on searched steps')
     g.add_argument('--search-opponent', choices=('game', 'native', 'mixed'), default='game',
                    help='game: forks keep the game\'s controllers (the opponent of that game plays in the rollouts: '
                         'the phase\'s frozen policy, the league opponent drawn for the game, or the other learner in '
@@ -1437,10 +1439,8 @@ def add_ember_arguments(p):
                         'its search turns on, over which the probability moves linearly from the start value to '
                         'the final one (0: the final value at once)')
     g.add_argument('--search-threads', type=int, default=1,
-                   help='worker threads of one training search: its forks are split by root over this many scratch '
+                   help='worker threads of one training search: roots are split over this many scratch '
                         'envs, whose engine calls overlap; network calls take turns. Speed only (default 1)')
-    g.add_argument('--pipeline-search', action='store_true',
-                   help='overlap greedy GPU rollouts on one scratch half with engine steps on the other')
     g.add_argument('--pipeline-env', action='store_true',
                    help='overlap GPU inference on one half of BatchEnv slots with Rust step/reset/observe on the other half')
     g.add_argument('--micro-tokens', type=int, default=0,
@@ -1499,10 +1499,9 @@ def prepare_args(args):
         raise SystemExit('--balance-tilt-max must be >= 0')
     if args.search and (args.backend != 'ember' or args.mode != 'ppo'):
         raise SystemExit('--search needs --backend ember --mode ppo')
-    if args.pipeline_search and (not args.search or args.search_threads != 1):
-        raise SystemExit('--pipeline-search needs --search and --search-threads 1')
-    if not 0 <= args.search_prob <= 1 or not 0 <= args.search_step_prob <= 1 or args.search_coef < 0:
-        raise SystemExit('--search-prob and --search-step-prob must be in [0, 1] and --search-coef >= 0')
+    if not 0 <= args.search_prob <= 1 or not 0 <= args.search_step_prob <= 1 or args.search_coef < 0 \
+            or not 0 <= args.search_value_blend <= 1:
+        raise SystemExit('--search-prob, --search-step-prob and --search-value-blend must be in [0, 1] and --search-coef >= 0')
     if args.search_start_decisions < 0 or args.eval_substeps < 0:
         raise SystemExit('--search-start-decisions and --eval-substeps must be >= 0')
     final = args.search_trained_prob_final

@@ -384,7 +384,7 @@ def test_update_still_rejects_illegal_samples_and_non_finite_outputs_before_step
     assert caught == {'unchanged': True}
 
 
-SEARCH = ['--search', 'k=2,seeds=2,horizon=turns:1,tau=0.1,scratch=64']
+SEARCH = ['--search', 'sims=4,k=2,chance_seeds=2,scratch=64,skip_p=1.0']
 
 
 @pytest.mark.parametrize('mode', ['act', 'advise'])
@@ -412,7 +412,7 @@ def test_search_training_modes_targets_checkpoints_and_resume(tmp_path, mode):
     progress = [r for r in log if r['type'] == 'progress']
     assert progress and any(r.get('search', {}).get('searched', 0) > 0 for r in progress)
     payload = torch.load(out / 'checkpoint.pt', map_location='cpu', weights_only=False)
-    assert payload['search']['stats']['searched'] > 0 and payload['search']['config'].startswith('k=2,')
+    assert payload['search']['stats']['searched'] > 0 and payload['search']['config'].startswith('sims=4,k=2,')
     assert 'move_penalty=0.001' in payload['search']['config']     # the search scores the training return
     duel.main([*argv[:argv.index('--max-updates')], '--max-updates', '10', *argv[argv.index('--max-updates') + 2:],
                '--resume', str(out / 'checkpoint.pt')])

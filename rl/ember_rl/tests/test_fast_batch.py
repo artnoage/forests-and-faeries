@@ -159,7 +159,7 @@ def test_pipeline_env_general_trainer_with_search(tmp_path):
         '--allow-uncovered',
         '--max-updates', '2',
         '--pipeline-env',
-        '--search', 'k=2,seeds=2,horizon=turns:1,scratch=16',
+        '--search', 'sims=4,k=2,chance_seeds=2,scratch=32',
         '--eval-substeps', '2',
     ]
     args = prepare_args(base_parser().parse_args(argv))
@@ -202,7 +202,7 @@ def test_pipeline_env_r37_trainer_with_search(tmp_path):
         '--allow-uncovered',
         '--max-updates', '2',
         '--pipeline-env',
-        '--search', 'k=2,seeds=2,horizon=turns:1,scratch=16',
+        '--search', 'sims=4,k=2,chance_seeds=2,scratch=32',
         '--diversify-search-cands',
     ]
     args = prepare_args(r37_parser().parse_args(argv))
@@ -314,17 +314,17 @@ def test_cross_decoder_invariants_and_checkpoint_roundtrip(device_str, tmp_path)
 def test_parse_opp_search_ladder():
     from ember_rl.r37_trainer import parse_opp_search_ladder
     stages = parse_opp_search_ladder(
-        '0.15:k=2,seeds=1,horizon=turns:1; 0.80:k=6,seeds=2,horizon=rounds:1,skip_p=0.9',
+        '0.15:sims=4,k=2,chance_seeds=1; 0.80:sims=16,k=6,chance_seeds=2,skip_p=0.9',
         move_penalty=0.001, default_scratch=512,
     )
     assert len(stages) == 2
     p0, c0 = stages[0]
     p1, c1 = stages[1]
-    assert p0 == pytest.approx(0.15) and c0.k == 2 and c0.seeds == 1 and c0.horizon == 'turns:1'
-    assert c0.select == 'mix' and c0.skip_p == pytest.approx(0.92) and c0.scratch == 512 and c0.move_penalty == pytest.approx(0.001)
-    assert p1 == pytest.approx(0.80) and c1.k == 6 and c1.seeds == 2 and c1.horizon == 'rounds:1' and c1.skip_p == pytest.approx(0.9)
+    assert p0 == pytest.approx(0.15) and c0.sims == 4 and c0.k == 2 and c0.chance_seeds == 1
+    assert c0.skip_p == pytest.approx(0.92) and c0.scratch == 512 and c0.move_penalty == pytest.approx(0.001)
+    assert p1 == pytest.approx(0.80) and c1.sims == 16 and c1.k == 6 and c1.chance_seeds == 2 and c1.skip_p == pytest.approx(0.9)
     with pytest.raises(ValueError):
-        parse_opp_search_ladder('1.5:k=2,seeds=1')
+        parse_opp_search_ladder('1.5:sims=4,k=2')
     with pytest.raises(ValueError):
         parse_opp_search_ladder('bad-stage')
 
@@ -344,7 +344,7 @@ def test_lookahead_per_call_cfg_and_isolated_stats():
         [dict(heroes='external', monsters='external')] * 4,
     )
     obs = env.observe(np.arange(4, dtype=np.int32))
-    base_cfg = SearchConfig(k=4, seeds=2, horizon='turns:1', scratch=32, skip_p=1.0)
+    base_cfg = SearchConfig(sims=8, k=4, chance_seeds=2, scratch=64, skip_p=1.0)
     la = Lookahead(env, base_cfg, torch.device('cpu'), seed=11)
     roots = []
     for s in range(4):
@@ -357,12 +357,12 @@ def test_lookahead_per_call_cfg_and_isolated_stats():
                           controllers={'heroes': 'external', 'monsters': 'external'},
                           kinds=obs['cand_ids'][s, :legal, 0]))
     custom = Counter()
-    override = SearchConfig(k=2, seeds=1, horizon='turns:1', scratch=32, skip_p=1.0, select='mix')
+    override = SearchConfig(sims=4, k=2, chance_seeds=1, scratch=64, skip_p=1.0)
     results = la.search(env, roots, explore=False, cfg=override, stats=custom)
     assert len(results) == 4
     assert sum(la.stats.values()) == 0          # default stats stayed completely clean
     assert custom['roots'] == 4 and custom['searched'] > 0
-    assert custom['forks'] == custom['candidates'] * 1
+    assert custom['forks'] > 0 and custom['deterministic_edges'] + custom['stochastic_edges'] > 0
 
 
 def test_opp_search_ladder_e2e_promotion_and_resume(tmp_path):
@@ -378,7 +378,7 @@ def test_opp_search_ladder_e2e_promotion_and_resume(tmp_path):
                         extra={'feature_version': 'ember-gen-v3', 'team': team})
 
     out = tmp_path / 'run_boss'
-    ladder = '1.0:k=2,seeds=1,horizon=turns:1,skip_p=1.0;1.0:k=3,seeds=2,horizon=turns:1,skip_p=1.0'
+    ladder = '1.0:sims=4,k=2,chance_seeds=1,skip_p=1.0;1.0:sims=8,k=3,chance_seeds=2,skip_p=1.0'
     argv = [
         '--backend', 'ember', '--ember-env', 'fake', '--feature-version', 'ember-gen-v3',
         '--output', str(out), '--device', 'cpu',
@@ -392,7 +392,7 @@ def test_opp_search_ladder_e2e_promotion_and_resume(tmp_path):
         '--seed-pool-heroes', str(hof_dir / 'best-heroes.pt'),
         '--seed-pool-monsters', str(hof_dir / 'best-monsters.pt'),
         '--opp-search-ladder', ladder, '--opp-search-target', 'hof',
-        '--opp-search-promote-wr', '0.50', '--opp-search-min-games', '2', '--opp-search-scratch', '16',
+        '--opp-search-promote-wr', '0.50', '--opp-search-min-games', '2', '--opp-search-scratch', '32',
     ]
     args = prepare_args(r37_parser().parse_args(argv))
     trainer = R37Trainer(args)

@@ -5,7 +5,7 @@ EVAL_SEED_BASE)`, map at offset 0), all games in flight at once:
 
     python -m ember_rl.search_eval play --out DIR --catalog CAT --split test --episodes 1024 \
         --policy heroes=best-heroes.pt --policy monsters=best-monsters.pt \
-        --heroes search --monsters native --search k=4,seeds=4,horizon=turns:1 [--name NAME]
+        --heroes search --monsters native --search sims=16,k=8,chance_seeds=2 [--name NAME]
     python -m ember_rl.search_eval report DIR [DIR ...]
 
 A side is `native` (the env's native AI), `net` (its --policy, greedy) or `search` (its --policy as prior,
@@ -278,7 +278,7 @@ def main(argv=None):
     a.add_argument('--policy', action='append', default=[], help='heroes=PATH or monsters=PATH')
     a.add_argument('--heroes', choices=MODES, required=True)
     a.add_argument('--monsters', choices=MODES, required=True)
-    a.add_argument('--search', default='', help='ember_rl.search.SearchConfig options, e.g. k=4,seeds=4,horizon=turns:1')
+    a.add_argument('--search', default='', help='ember_rl.search.SearchConfig options, e.g. sims=16,k=8,chance_seeds=2')
     a.add_argument('--device', default='cuda')
     a.add_argument('--seed', type=int, default=0)
     a.add_argument('--slots', type=int, default=1024)

@@ -140,6 +140,8 @@ pub struct Info {
     pub native_actions: i32,
     /// One-square moves of the deciding creature executed by the last call.
     pub moved: i32,
+    /// Dice draws (`trace.draws`) consumed by the last step call (0 for deterministic steps).
+    pub dice_rolls: i32,
 }
 
 /// How the policy moves (`BatchEnv(moves=...)`).
@@ -507,6 +509,8 @@ pub struct Game {
     last: CallCounts,
     /// One-square moves of the deciding creature in the last call.
     moved: i32,
+    /// Dice draws consumed by the last step call (0 after reset/fork/restore).
+    dice_rolls: i32,
     log: Vec<LogEntry>,
     /// How the policy moves (destination rows or one-square moves).
     pub moves: MoveMode,
@@ -569,6 +573,7 @@ impl Game {
             step_capped: false,
             reset_terminal: false,
             moved: 0,
+            dice_rolls: 0,
             log: Vec::new(),
             moves: MoveMode::Step,
         };
@@ -649,6 +654,7 @@ impl Game {
 
     /// Execute a row resolved from this game's current presented decision.
     pub fn step_kind(&mut self, kind: RowKind, cfg: &EnvConfig) -> Result<(), String> {
+        let draws0 = self.env.fight.trace.draws;
         match kind {
             RowKind::Native(r) => {
                 let movement = self.env.decision().and_then(|d| match d.legal.get(r) {
@@ -664,6 +670,7 @@ impl Game {
             }
             RowKind::Walk(path) => self.walk(&path)?,
         }
+        self.dice_rolls = self.env.fight.trace.draws.saturating_sub(draws0).min(i32::MAX as u64) as i32;
         self.steps += 1;
         self.cap(cfg);
         Ok(())
@@ -751,6 +758,7 @@ impl Game {
         }
         self.last = CallCounts::default();
         self.moved = 0;
+        self.dice_rolls = 0;
     }
 
     /// A copy of this game, as `restore` into an empty slot makes it: with
@@ -765,6 +773,7 @@ impl Game {
         }
         g.last = CallCounts::default();
         g.moved = 0;
+        g.dice_rolls = 0;
         g
     }
 
@@ -821,6 +830,7 @@ impl Game {
             forced: self.last.forced as i32,
             native_actions: self.last.native_actions as i32,
             moved: self.moved,
+            dice_rolls: self.dice_rolls,
         }
     }
 

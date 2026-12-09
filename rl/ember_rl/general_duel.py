@@ -399,8 +399,7 @@ class GeneralTrainer(Trainer):
             self.search_config = replace(self.search_config, move_penalty=getattr(args, 'move_penalty', 0.))
             self.lookahead = Lookahead(self.env, self.search_config, self.device, seed=args.seed + 7919,
                                        group_actions=getattr(args, 'group_search_actions', False), threads=args.env_threads,
-                                       search_threads=getattr(args, 'search_threads', 1),
-                                       pipeline=getattr(args, 'pipeline_search', False))
+                                       search_threads=getattr(args, 'search_threads', 1))
             if self._search_resume:
                 self.lookahead.rng.bit_generator.state = self._search_resume['rng']
                 self.lookahead.stats.update(self._search_resume['stats'])
@@ -560,17 +559,20 @@ class GeneralTrainer(Trainer):
         row['opponent'] = self.search_opponent_progress(cdelta)
         if delta.get('searched'):
             row['changed_fraction'] = round(delta.get('changed', 0) / delta['searched'], 4)
+            row['nodes_per_search'] = round(delta.get('nodes', 0) / delta['searched'], 1)
             row['rows_per_search'] = round((delta.get('forward_rows', 0) + delta.get('value_rows', 0)) / delta['searched'], 1)
             row['ms_per_search'] = round(1000 * delta.get('seconds', 0.) / delta['searched'], 2)
-        if delta.get('value_err_n'):     # critic V + potential at the root vs the rollouts' prior-weighted Q
+        if delta.get('value_err_n'):     # critic V + potential at the root vs minimax tree root value
             row['value_mae'] = round(delta['value_err_abs'] / delta['value_err_n'], 4)
             row['value_rmse'] = round(math.sqrt(delta['value_err_sq'] / delta['value_err_n']), 4)
             row['value_bias'] = round(delta.get('value_err_sum', 0.) / delta['value_err_n'], 4)
         if delta.get('seconds'):         # model = forward passes incl. the GPU sync; env = fork/step/observe
             row['model_fraction'] = round(delta.get('model_seconds', 0.) / delta['seconds'], 4)
             row['env_fraction'] = round(delta.get('env_seconds', 0.) / delta['seconds'], 4)
-        if delta.get('leaves'):
-            row['mean_depth'] = round(delta['depth'] / delta['leaves'], 2)
+        edges = delta.get('deterministic_edges', 0) + delta.get('stochastic_edges', 0)
+        if edges:
+            row['deterministic_fraction'] = round(delta.get('deterministic_edges', 0) / edges, 4)
+            row['mean_depth'] = round(delta['depth'] / edges, 2)
         out['search'] = row
         return out
 
@@ -1136,8 +1138,10 @@ class GeneralTrainer(Trainer):
                         pending = dict(obs=split_obs(sub, j), choice=choice, log_prob=log_prob,
                                        value=value, potential=info['potential'], round=info['round'])
                         result = searched.get(j)
-                        if result is not None:          # --search: target, and in act mode the search's action
+                        if result is not None:          # --search: target, value target, and in act mode the search's action
                             pending['target'] = result.target
+                            sign = 1. if team == 'heroes' else -1.
+                            pending['search_value'] = float(result.v_search - sign * info['potential'])
                             if self.args.search_mode == 'act':
                                 choice = pending['choice'] = result.row
                                 pending['ppo'] = False
@@ -1154,7 +1158,7 @@ class GeneralTrainer(Trainer):
         of this team's learner decisions in training games (development and evaluation games never search). Returns {position in index: search Result} for the
         searched roots; roots the search skips (one row, a confident prior) are left to the policy."""
         from ember_rl.general_model import forward_in_chunks, select
-        from ember_rl.search import Root
+        from ember_rl.search import Root, root_hidden
         la = self.lookahead
         if self.args.search_step_prob < 1 and la.rng.random() >= self.args.search_step_prob:
             return {}
@@ -1200,7 +1204,8 @@ class GeneralTrainer(Trainer):
             opponents.append(kind)
             roots.append(Root(slot=slot_id, team=team, logits=logits[p, :legal[p]], value=float(values[p]),
                               round=info['round'], actor=info['actor'], potential=info['potential'], models=models,
-                              controllers=controllers, kinds=part['cand_ids'][p, :legal[p], 0]))
+                              controllers=controllers, hidden=root_hidden(part, p),
+                              kinds=part['cand_ids'][p, :legal[p], 0]))
         results = la.search(src_env, roots, explore=True)
         self._searched = True
         for kind, result in zip(opponents, results):
@@ -1276,6 +1281,8 @@ class GeneralTrainer(Trainer):
                           lam=self.trace_lambda(pending['round'], info['round']))
         if 'target' in pending:     # --search
             transition.update(target=pending['target'], ppo=pending.get('ppo', True))
+            if 'search_value' in pending:
+                transition['search_value'] = pending['search_value']
         if self.args.schedule in ('alternating', 'gated') and team != self.active_team:
             return  # leftover games from the previous phase; this team is frozen now
         key = (g, team, slot_state['episode'])
@@ -1409,6 +1416,13 @@ class GeneralTrainer(Trainer):
         else:
             advantages, returns = torch.cat(advantages), torch.cat(returns)
         ev = explained_variance(torch.tensor([t['value'] for t in samples], dtype=torch.float32), returns)
+        v_blend = float(getattr(args, 'search_value_blend', 0.0) or 0.0)
+        if v_blend > 0.0:
+            returns = returns.clone()
+            for idx_s, s_item in enumerate(samples):
+                sv = s_item.get('search_value')
+                if sv is not None:
+                    returns[idx_s] = (1.0 - v_blend) * returns[idx_s] + v_blend * float(sv)
         advantages = (advantages - advantages.mean()) / (advantages.std(unbiased=False) + 1e-8)
         choices = torch.tensor([t['choice'] for t in samples], dtype=torch.long)
         old_log_probs = torch.tensor([t['log_prob'] for t in samples], dtype=torch.float32)

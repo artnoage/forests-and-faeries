@@ -140,6 +140,7 @@ INFO_LAYOUT = {
 # Reported by newer environments (ember-rs 9abcae2+, FakeBatchEnv); checked when present.
 OPTIONAL_INFO = {
     'moved': np.dtype(np.int32),          # squares the deciding creature walked in this step (0 after reset)
+    'dice_rolls': np.dtype(np.int32),     # dice draws consumed by the last step call (0 for deterministic steps)
 }
 MOVE_MODES = ('step', 'dest')             # BatchEnv(moves=...): one-square rows, or one row per reachable square
 

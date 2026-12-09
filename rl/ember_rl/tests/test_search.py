@@ -1,4 +1,4 @@
-"""ember_rl.search: batched lookahead on forks (FakeBatchEnv, and ember_rs.BatchEnv when importable)."""
+"""ember_rl.search: Batched Stochastic Gumbel-MCTS tests (FakeBatchEnv and ember_rs.BatchEnv)."""
 import numpy as np
 import pytest
 
@@ -7,7 +7,9 @@ torch = pytest.importorskip('torch')
 from ember_rl.fake_env import FakeBatchEnv  # noqa: E402
 from ember_rl.general_env import TEAMS, EpisodeSpec, info_row  # noqa: E402
 from ember_rl.general_model import build_general, general_config, select, to_batch  # noqa: E402
-from ember_rl.search import Lookahead, Root, SearchConfig, parse_search, root_hidden  # noqa: E402
+from ember_rl.search import (  # noqa: E402
+    Lookahead, Root, SearchConfig, _Edge, _Node, _Tree, _halving_plan, parse_search, root_hidden,
+)
 
 DEVICE = torch.device('cpu')
 EXTERNAL = dict(heroes='external', monsters='external')
@@ -37,131 +39,41 @@ def roots_of(env, infos, models, slots, rollout_models):
         legal = int(sub['cand_mask'][0].sum())
         roots.append(Root(slot=g, team=team, logits=logits[0, :legal].numpy(), value=float(values[0]),
                           round=infos[g]['round'], actor=infos[g]['actor'], potential=infos[g]['potential'],
-                          models=rollout_models, hidden=root_hidden(sub, 0)))
+                          models=rollout_models, hidden=root_hidden(sub, 0),
+                          kinds=sub['cand_ids'][0, :legal, 0]))
     return roots
 
 
 def test_parse_search_and_config_checks():
-    c = parse_search('k=3,seeds=2,horizon=rounds:1,select=mix,tau=0.05,skip_p=0.9')
-    assert (c.k, c.seeds, c.horizon_kind, c.horizon_n, c.select, c.tau, c.skip_p) == (3, 2, 'rounds', 1, 'mix', .05, .9)
+    c = parse_search('sims=24,k=6,chance_seeds=3,c_visit=10,c_scale=0.4,c_puct=1.2,skip_p=0.9,skip_hidden=false')
+    assert (c.sims, c.k, c.chance_seeds, c.c_visit, c.c_scale, c.c_puct, c.skip_p, c.skip_hidden) == (
+        24, 6, 3, 10.0, 0.4, 1.2, 0.9, False
+    )
     assert parse_search(c.to_text()) == c and parse_search('') is None and parse_search('off') is None
-    for bad in ('k=0', 'horizon=turns', 'horizon=depth:2', 'select=best', 'nope=1', 'tau=0'):
+    for bad in ('sims=0', 'k=0', 'chance_seeds=0', 'scratch=1', 'opponent=other', 'nope=1', 'skip_hidden=maybe'):
         with pytest.raises(ValueError):
             parse_search(bad)
 
 
-@pytest.mark.parametrize('grouped', [False, True])
-@pytest.mark.parametrize('action_columns', [0, 160])
-def test_chunks_match_selecting_the_whole_group_first(grouped, action_columns):
-    from ember_rl.general_model import row_chunks, search_row_chunks
-
-    rows = np.arange(180)
-    widths = np.resize([3, 27, 53, 86, 137], len(rows))
-    creatures = np.arange(7)[None, :] < (1 + rows % 6)[:, None]
-    obs = dict(cand_mask=np.arange(action_columns)[None, :] < widths[:, None],
-               cands=np.arange(len(rows) * action_columns).reshape(len(rows), action_columns),
-               creature_mask=creatures, creature_rel=np.arange(len(rows) * 49).reshape(-1, 7, 7),
-               map=rows[:, None], actor=rows)
-    groups = {(1, False): rows[8::2], (1, True): rows[:8], (2, False): rows[9::2]}
-    planner = search_row_chunks if grouped else row_chunks
-
-    def chunks(part):
-        return planner(part, max_rows=640)
-
-    expected = []
-    for key, group in groups.items():
-        part = select(obs, group)
-        if key[1]:
-            expected.append((key, group, part))
-        else:
-            for chunk in chunks(part):
-                expected.append((key, group[chunk], select(part, chunk)))
-    actual = list(Lookahead._chunks(obs, groups, chunks))
-    assert len(actual) == len(expected)
-    for (key, indices, part), (want_key, want_indices, want_part) in zip(actual, expected):
-        assert key == want_key
-        np.testing.assert_array_equal(indices, want_indices)
-        assert part.keys() == want_part.keys()
-        for field in obs:
-            np.testing.assert_array_equal(part[field], want_part[field])
-        if key[1]:
-            assert np.shares_memory(part['map'], obs['map'])
+def test_halving_plan_respects_budget_and_narrows():
+    for m, sims in [(1, 8), (2, 4), (4, 4), (4, 8), (6, 24), (8, 16), (8, 32)]:
+        plan = _halving_plan(m, sims)
+        assert plan and plan[0][0] == m
+        total = sum(k * r for k, r in plan)
+        assert total <= sims
+        if m >= 2 and sims >= m:
+            assert total >= sims - 1
+        keeps = [k for k, _ in plan]
+        assert keeps == sorted(keeps, reverse=True)
 
 
-def test_chunk_grouping_uses_the_groups_trimmed_width():
-    from ember_rl.general_model import search_row_chunks
-
-    widths = np.tile([50, 65], 48)
-    obs = dict(cand_mask=np.arange(256)[None, :] < widths[:, None],
-               creature_mask=np.ones((len(widths), 1), bool))
-    group = np.arange(len(widths))
-    # At width 65 the two buckets save less than 20%, so the policy keeps the original row order.
-    [(key, positions, part)] = Lookahead._chunks(obs, {(1, False): group}, search_row_chunks)
-    assert key == (1, False) and part['cand_mask'].shape == (len(widths), 65)
-    np.testing.assert_array_equal(positions, group)
-
-
-def test_builtin_leaf_gathers_only_state_and_custom_critics_keep_the_full_batch():
-    from ember_rl.general_env import MODEL_INPUTS, VALUE_INPUTS
-    from ember_rl.general_model import row_chunks
-
-    env = FakeBatchEnv(6)
-    start(env, 6, EXTERNAL)
-    obs = env.observe(list(range(6)))
-    model = tiny_models()['heroes']
-    rows = [0, 2, 4]
-    models = {1: model, 2: object()}
-    groups = {(1, True): rows, (2, True): rows, (1, False): rows}
-    parts = {key: part for key, _, part in Lookahead._chunks(obs, groups, row_chunks, models)}
-    full = select(obs, rows)
-    for key, fields in [((1, True), VALUE_INPUTS), ((2, True), MODEL_INPUTS), ((1, False), MODEL_INPUTS)]:
-        assert parts[key].keys() == full.keys() & set(fields)
-        for name, array in parts[key].items():
-            np.testing.assert_array_equal(array, full[name])
-    with torch.no_grad():
-        expected = model.value(to_batch(full), check=False)
-        torch.testing.assert_close(model.value(to_batch(parts[1, True]), check=False), expected, atol=0, rtol=0)
-
-
-def test_deferred_critic_observations_are_bounded_and_match_full_observations(monkeypatch):
-    from ember_rl.general_env import VALUE_INPUTS
-    from ember_rl import search
-
-    env = FakeBatchEnv(8, max_steps=2)
-    infos = start(env, 8, EXTERNAL)
-    models = tiny_models()
-    roots = roots_of(env, infos, models, range(8), models)
-    cfg = SearchConfig(k=3, seeds=2, horizon='steps:1', scratch=48)
-    monkeypatch.setattr(search, 'VALUE_ROWS', 3)
-    baseline = Lookahead(env, cfg, DEVICE, seed=15)
-    expected = baseline.search(env, roots)
-    candidate = Lookahead(env, cfg, DEVICE, seed=15)
-    scratch = candidate.scratch
-    sizes = []
-
-    def observe_value(slots, team):
-        sizes.append(len(slots))
-        return {k: v for k, v in scratch.observe(slots, team=team).items() if k in VALUE_INPUTS}
-
-    monkeypatch.setattr(scratch, 'observe_value', observe_value, raising=False)
-    actual = candidate.search(env, roots)
-    assert max(sizes) <= 3 and sum(sizes) == baseline.stats['value_rows'] > 3
-    for old, new in zip(expected, actual):
-        assert (old.row, old.cands) == (new.row, new.cands)
-        if old.searched:
-            np.testing.assert_allclose(old.u, new.u, rtol=0, atol=1e-6)
-            np.testing.assert_allclose(old.target, new.target, rtol=0, atol=2e-6)
-
-
-@pytest.mark.parametrize('horizon', ['steps:1', 'turns:1', 'rounds:1'])
-def test_search_leaves_the_game_alone_and_returns_valid_targets(horizon):
+def test_search_leaves_game_alone_and_returns_valid_targets_and_v_search():
     env = FakeBatchEnv(6)
     infos = start(env, 6, EXTERNAL)
     models = tiny_models()
-    la = Lookahead(env, SearchConfig(k=3, seeds=2, horizon=horizon, scratch=16), DEVICE, seed=1)
+    la = Lookahead(env, SearchConfig(sims=12, k=4, chance_seeds=2, scratch=64, skip_p=1.0), DEVICE, seed=1)
     roots = roots_of(env, infos, models, range(6), models)
-    before = env.observe([r.slot for r in roots])
-    before = {k: v.copy() for k, v in before.items()}
+    before = {k: v.copy() for k, v in env.observe([r.slot for r in roots]).items()}
     info_before = env.info([r.slot for r in roots])
     results = la.search(env, roots, explore=False)
     after = env.observe([r.slot for r in roots])
@@ -172,68 +84,92 @@ def test_search_leaves_the_game_alone_and_returns_valid_targets(horizon):
         L = len(root.logits)
         assert 0 <= res.row < L
         if res.searched:
-            assert res.row in res.cands and len(res.cands) == min(3, L) and res.q.shape == (len(res.cands),)
-            assert res.u.shape == (len(res.cands), 2) and np.isfinite(res.u).all()
-            assert res.target.shape == (L,) and abs(res.target.sum() - 1) < 1e-5 and (res.target > 0).all()
-            assert res.row == res.cands[int(np.argmax(res.q))]      # select=q
-            assert np.all(np.abs(res.q) <= 2)
+            assert res.row in res.cands and len(res.cands) == min(4, L)
+            assert res.q.shape == (len(res.cands),) and np.isfinite(res.q).all()
+            assert res.visits.shape == (len(res.cands),) and int(res.visits.sum()) <= 12 and (res.visits >= 1).all()
+            assert res.target.shape == (L,) and abs(res.target.sum() - 1.0) < 1e-5 and (res.target > 0).all()
+            assert np.isfinite(res.v_search) and abs(res.v_search) <= 3.0
     s = la.summary()
-    assert s['leaves'] == s['forks'] == sum(len(r.cands) * 2 for r in results if r.searched)
-    assert s['hidden_roots'] == 0
+    assert s['searched'] > 0 and s['nodes'] > 0 and s['hidden_roots'] == 0
 
 
-def test_horizons_order_rollout_depth_and_mix_follows_the_prior_for_large_tau():
+def test_multi_ply_tree_explores_beyond_depth_1_and_saves_deterministic_forks():
     env = FakeBatchEnv(8)
     infos = start(env, 8, EXTERNAL, seed=4)
     models = tiny_models(1)
-    depth = {}
-    for horizon in ('steps:1', 'turns:1', 'rounds:2'):
-        la = Lookahead(env, SearchConfig(k=2, seeds=2, horizon=horizon, scratch=64), DEVICE, seed=2)
-        la.search(env, roots_of(env, infos, models, range(8), models))
-        depth[horizon] = la.summary()['mean_depth']
-    assert depth['steps:1'] <= depth['turns:1'] <= depth['rounds:2']
-    la = Lookahead(env, SearchConfig(k=3, seeds=2, select='mix', tau=1e6, scratch=64), DEVICE, seed=2)
-    roots = roots_of(env, infos, models, range(8), models)
-    for root, res in zip(roots, la.search(env, roots)):
-        assert res.row == int(np.argmax(root.logits))   # Q/tau vanishes: the prior's choice
+    cfg = SearchConfig(sims=12, k=4, chance_seeds=2, scratch=256, skip_p=1.0)
+    la = Lookahead(env, cfg, DEVICE, seed=2)
+    la.search(env, roots_of(env, infos, models, range(8), models))
+    # Multi-ply tree must actually descend beyond root depth 1!
+    assert la.stats['max_depth'] >= 2
+    # Deterministic moves (dice_rolls == 0) must use ONLY 1 fork instead of chance_seeds=2!
+    det = la.stats['deterministic_edges']
+    sto = la.stats['stochastic_edges']
+    assert det > 0
+    assert la.stats['forks'] == det * 1 + sto * cfg.chance_seeds
 
 
-def test_common_seeds_make_identical_candidates_agree_and_explore_samples_gumbel_candidates():
-    env = FakeBatchEnv(4)
-    infos = start(env, 4, EXTERNAL, seed=9)
-    models = tiny_models(2)
-    roots = roots_of(env, infos, models, range(4), models)
-    la = Lookahead(env, SearchConfig(k=1, seeds=3, scratch=64), DEVICE, seed=5)
-    # k=1: one candidate, three seeds; a second search with the same rng state repeats it exactly
-    state = la.rng.bit_generator.state
-    first = la.search(env, roots)
-    la.rng.bit_generator.state = state
-    again = la.search(env, roots)
-    for a, b in zip(first, again):
-        if a.searched:
-            assert np.array_equal(a.u, b.u)
-    la = Lookahead(env, SearchConfig(k=2, seeds=2, scratch=64), DEVICE, seed=6)
-    chosen = set()
-    for _ in range(6):
-        for res in la.search(env, roots, explore=True):
-            if res.searched:
-                chosen.add(tuple(res.cands))
-    assert len(chosen) > 1     # Gumbel-top-k varies the candidates
+def test_adversarial_minimax_enemy_nodes_minimize_root_utility():
+    """Verify interior PUCT maximizes root utility on own-team nodes and minimizes on enemy nodes."""
+    env = FakeBatchEnv(2)
+    la = Lookahead(env, SearchConfig(sims=8, k=2, c_puct=0.0, scratch=16), DEVICE, seed=0)
+    dummy_root = Root(slot=0, team='heroes', logits=np.zeros(2), value=0.0, round=1, actor=0,
+                      potential=0.0, models={})
+    res = la.search(env, [], explore=False)
+    assert res == []
+    from ember_rl.search import Result
+    tr = _Tree(0, dummy_root, Result(row=-1, searched=True, prior=np.array([0.5, 0.5])),
+               np.zeros(2), np.zeros(2), [0, 1], np.array([1, 2]), sims=8)
+
+    # Own-team interior node: action 0 has Q=+0.8, action 1 has Q=-0.6 -> must pick action 0 (max)
+    own_node = _Node(slot=1, team=0, done=False, v_root_persp=0.0, cum_cost=0.0,
+                     prior=np.array([0.5, 0.5]), cands=[0, 1])
+    e0 = _Edge(0, [_Node(slot=-2, team=-1, done=True, v_root_persp=0.8, cum_cost=0.0)], False)
+    e0.visits, e0.value_sum = 2, 1.6
+    e1 = _Edge(1, [_Node(slot=-2, team=-1, done=True, v_root_persp=-0.6, cum_cost=0.0)], False)
+    e1.visits, e1.value_sum = 2, -1.2
+    own_node.edges = {0: e0, 1: e1}
+    tr.root_node.edges[0] = _Edge(0, [own_node], False)
+    outcome_own = la._descend(tr, 0, SearchConfig(c_puct=0.0, scratch=16))
+    assert outcome_own[0] == 'backup' and outcome_own[1] == pytest.approx(0.8)
+
+    # Enemy interior node (team=1 != heroes=0): action 0 has Q=+0.8, action 1 has Q=-0.6 -> enemy picks action 1 (min!)
+    opp_node = _Node(slot=2, team=1, done=False, v_root_persp=0.0, cum_cost=0.0,
+                     prior=np.array([0.5, 0.5]), cands=[0, 1])
+    opp_node.edges = {0: e0, 1: e1}
+    tr.root_node.edges[1] = _Edge(1, [opp_node], False)
+    outcome_opp = la._descend(tr, 1, SearchConfig(c_puct=0.0, scratch=16))
+    assert outcome_opp[0] == 'backup' and outcome_opp[1] == pytest.approx(-0.6)
 
 
-def test_skip_p_and_native_opponents_with_and_without_a_policy_model():
+def test_skip_p_and_skip_hidden_and_native_vs_policy_opponents():
     env = FakeBatchEnv(6)
     infos = start(env, 6, HEROES_ONLY, seed=3)
     models = tiny_models(3)
     roots = roots_of(env, infos, models, range(6), dict(heroes=models['heroes'], monsters=None))
     assert all(r.team == 'heroes' for r in roots)
-    la = Lookahead(env, SearchConfig(k=2, seeds=2, skip_p=0., scratch=64), DEVICE)
+
+    # skip_p = 0 skips every root
+    la = Lookahead(env, SearchConfig(sims=4, k=2, skip_p=0.0, scratch=64), DEVICE)
     assert not any(r.searched for r in la.search(env, roots)) and la.stats['skipped'] == len(roots)
-    # the env plays the native monsters in the forks
-    la = Lookahead(env, SearchConfig(k=2, seeds=2, horizon='rounds:1', scratch=64), DEVICE)
+
+    # skip_hidden=True skips roots with hidden enemy tokens (no oracle peeking!)
+    for r in roots:
+        r.hidden = True
+    la_hide = Lookahead(env, SearchConfig(sims=4, k=2, skip_p=1.0, skip_hidden=True, scratch=64), DEVICE)
+    assert not any(r.searched for r in la_hide.search(env, roots))
+    assert la_hide.stats['hidden_skipped'] == len(roots)
+    la_nohide = Lookahead(env, SearchConfig(sims=4, k=2, skip_p=1.0, skip_hidden=False, scratch=64), DEVICE)
+    assert any(r.searched for r in la_nohide.search(env, roots))
+    for r in roots:
+        r.hidden = False
+
+    # opponent=env lets native monsters run in Rust
+    la = Lookahead(env, SearchConfig(sims=6, k=2, chance_seeds=2, skip_p=1.0, scratch=64), DEVICE)
     assert any(r.searched for r in la.search(env, roots))
-    # opponent=policy hands them to a policy: one must be given
-    la = Lookahead(env, SearchConfig(k=2, seeds=2, horizon='rounds:1', opponent='policy', scratch=64), DEVICE)
+
+    # opponent=policy requires a monsters model when monsters act
+    la = Lookahead(env, SearchConfig(sims=12, k=2, chance_seeds=1, opponent='policy', skip_p=1.0, scratch=64), DEVICE)
     with pytest.raises(RuntimeError, match='monsters'):
         la.search(env, roots)
     roots = roots_of(env, infos, models, range(6), models)
@@ -241,13 +177,91 @@ def test_skip_p_and_native_opponents_with_and_without_a_policy_model():
     assert la.stats['forward_rows'] > 0
 
 
-def test_terminal_utilities_are_in_the_searching_teams_terms():
+def test_common_seeds_determinism_and_explore_gumbel_diversity():
+    env = FakeBatchEnv(4)
+    infos = start(env, 4, EXTERNAL, seed=9)
+    models = tiny_models(2)
+    roots = roots_of(env, infos, models, range(4), models)
+    la = Lookahead(env, SearchConfig(sims=6, k=3, chance_seeds=2, skip_p=1.0, scratch=64), DEVICE, seed=5)
+    state = la.rng.bit_generator.state
+    first = la.search(env, roots, explore=False)
+    la.rng.bit_generator.state = state
+    again = la.search(env, roots, explore=False)
+    for a, b in zip(first, again):
+        assert a.row == b.row and a.cands == b.cands
+        if a.searched:
+            np.testing.assert_allclose(a.q, b.q, atol=1e-6)
+            np.testing.assert_allclose(a.target, b.target, atol=1e-6)
+            assert a.v_search == pytest.approx(b.v_search, abs=1e-6)
+
+    la_exp = Lookahead(env, SearchConfig(sims=4, k=2, chance_seeds=1, skip_p=1.0, scratch=64), DEVICE, seed=6)
+    chosen = set()
+    for _ in range(6):
+        for res in la_exp.search(env, roots, explore=True):
+            if res.searched:
+                chosen.add(tuple(res.cands))
+    assert len(chosen) > 1
+
+
+def test_terminal_utilities_and_move_penalty():
+    from ember_rl.general_env import MOVE_KIND
     cur = dict(task_end=np.array([1, 1, 1, 2]), winner=np.array([0, 1, -1, -1]), score=np.array([0., 0., 0., .4]))
     assert [Lookahead._terminal(cur, g, 0) for g in range(4)] == [1., -1., 0., .4]
     assert [Lookahead._terminal(cur, g, 1) for g in range(4)] == [-1., 1., 0., -.4]
 
+    env = FakeBatchEnv(6)
+    infos = start(env, 6, EXTERNAL, seed=11)
+    models = tiny_models(5)
+    roots = roots_of(env, infos, models, range(6), models)
+    runs = {}
+    for penalty in (0.0, 0.25):
+        la = Lookahead(env, SearchConfig(sims=3, k=3, chance_seeds=1, skip_p=1.0, scratch=64, move_penalty=penalty),
+                       DEVICE, seed=4)
+        runs[penalty] = la.search(env, roots)
+    moved = 0
+    for root, a, b in zip(roots, runs[0.0], runs[0.25]):
+        if not a.searched:
+            continue
+        assert a.cands == b.cands
+        for c, row in enumerate(a.cands):
+            if root.kinds[row] == MOVE_KIND:
+                assert b.q[c] <= a.q[c] - 0.25 + 1e-6
+                moved += 1
+    assert moved > 0
 
-def test_search_on_ember_rs():
+    class NoMoved(FakeBatchEnv):
+        def info(self, slots):
+            out = super().info(slots)
+            out.pop('moved')
+            return out
+
+    for r in roots:
+        r.kinds = None
+    la = Lookahead(env, SearchConfig(sims=2, k=2, chance_seeds=1, skip_p=1.0, move_penalty=0.1, scratch=32),
+                   DEVICE, scratch=NoMoved(32))
+    with pytest.raises(ValueError, match='kinds'):
+        la.search(env, roots)
+
+
+def test_search_threads_and_tiny_scratch_safety():
+    env = FakeBatchEnv(12, scores=False, max_rounds=12)
+    infos = start(env, 12, EXTERNAL)
+    models = tiny_models(3)
+    roots = roots_of(env, infos, models, range(12), models)
+    # Multi-worker threads cleanly process all roots
+    la_mt = Lookahead(env, SearchConfig(sims=8, k=4, chance_seeds=2, skip_p=1.0, scratch=128), DEVICE,
+                      seed=9, search_threads=2)
+    res_mt = la_mt.search(env, roots, explore=True)
+    assert len(res_mt) == len(roots) and sum(r.searched for r in res_mt) > 0
+    assert la_mt.stats['nodes'] > 0
+
+    # Tiny scratch smaller than sims * chance_seeds must never crash or corrupt slots
+    la_tiny = Lookahead(env, SearchConfig(sims=12, k=4, chance_seeds=2, skip_p=1.0, scratch=6), DEVICE, seed=7)
+    res_tiny = la_tiny.search(env, roots[:3], explore=False)
+    assert len(res_tiny) == 3 and all(0 <= r.row < len(rt.logits) for r, rt in zip(res_tiny, roots[:3]))
+
+
+def test_search_on_ember_rs_with_dice_rolls():
     ember_rs = pytest.importorskip('ember_rs')
     if not hasattr(ember_rs.BatchEnv, 'fork'):
         pytest.skip('ember_rs without BatchEnv.fork')
@@ -256,103 +270,15 @@ def test_search_on_ember_rs():
     specs = [EpisodeSpec(e, 0, 11 + k, 21 + k, 0, 0) for k, e in enumerate(ids)]
     info = env.reset(range(4), specs, [HEROES_ONLY] * 4)
     infos = [info_row(info, i) for i in range(4)]
-    models = tiny_models(4, env.dims)       # the wheel's own feature version
+    models = tiny_models(4, env.dims)
     roots = roots_of(env, infos, models, range(4), dict(heroes=models['heroes'], monsters=None))
     before = env.info(range(4))
-    la = Lookahead(env, SearchConfig(k=2, seeds=2, horizon='turns:1', scratch=32), DEVICE, threads=2)
+    la = Lookahead(env, SearchConfig(sims=8, k=4, chance_seeds=2, skip_p=1.0, scratch=64), DEVICE, threads=2)
     results = la.search(env, roots)
     assert all(np.array_equal(before[k], env.info(range(4))[k]) for k in before)
     assert any(r.searched for r in results) and all(0 <= r.row < len(root.logits) for r, root in zip(results, roots))
-    la = Lookahead(env, SearchConfig(k=2, seeds=2, horizon='turns:1', opponent='policy', scratch=32), DEVICE, threads=2)
-    roots = roots_of(env, infos, models, range(4), models)
-    la.search(env, roots, explore=True)
-    assert la.stats['forward_rows'] > 0
-
-
-def test_move_penalty_charges_own_moves_between_root_and_leaf():
-    from ember_rl.general_env import MOVE_KIND
-    env = FakeBatchEnv(6)
-    infos = start(env, 6, EXTERNAL, seed=11)
-    models = tiny_models(5)
-    roots = roots_of(env, infos, models, range(6), models)
-    obs = env.observe([r.slot for r in roots])
-    for i, r in enumerate(roots):
-        r.kinds = obs['cand_ids'][i, :len(r.logits), 0]
-    runs = {}
-    for penalty in (0., .25):
-        la = Lookahead(env, SearchConfig(k=3, seeds=2, horizon='rounds:1', scratch=64, move_penalty=penalty), DEVICE, seed=4)
-        runs[penalty] = la.search(env, roots)
-    moved = 0
-    for root, a, b in zip(roots, runs[0.], runs[.25]):
-        if not a.searched:
-            continue
-        assert a.cands == b.cands
-        assert np.all(b.u <= a.u + 1e-9)           # same rollouts (same seeds), minus the penalties
-        for c, row in enumerate(a.cands):
-            if root.kinds[row] == MOVE_KIND:
-                assert np.all(b.u[c] <= a.u[c] - .25 + 1e-9)    # the candidate's own step at least
-                moved += 1
-    assert moved
-    # The penalty counts the squares each step walked (info['moved']); only an environment without that
-    # field needs Root.kinds (one square per move row).
-    for r in roots:
-        r.kinds = None
-    Lookahead(env, SearchConfig(k=2, seeds=1, move_penalty=.1, scratch=64), DEVICE).search(env, roots)
-
-    class NoMoved(FakeBatchEnv):
-        def info(self, slots):
-            out = super().info(slots)
-            out.pop('moved')
-            return out
-
-    la = Lookahead(env, SearchConfig(k=2, seeds=1, move_penalty=.1, scratch=64), DEVICE, scratch=NoMoved(64))
-    with pytest.raises(ValueError, match='kinds'):
-        la.search(env, roots)
-
-
-@pytest.mark.parametrize('explore', [False, True])
-@pytest.mark.parametrize('pipeline', [False, True])
-def test_search_threads_search_the_same_games_as_one_thread(explore, pipeline):
-    """Both schedules preserve root noise, fork dice and utility placement across odd-sized waves."""
-    def run(search_threads, piped=False):
-        env = FakeBatchEnv(24, scores=False, max_rounds=12)
-        infos = start(env, 24, EXTERNAL)
-        models = tiny_models(3)
-        la = Lookahead(env, SearchConfig(k=3, seeds=2, horizon='rounds:1', skip_p=1.1, scratch=47), DEVICE, seed=9,
-                       search_threads=search_threads, pipeline=piped)
-        results = la.search(env, roots_of(env, infos, models, range(24), models), explore=explore)
-        return la, results
-
-    one, base = run(1)
-    many, split = run(1, True) if pipeline else run(3)
-    assert [w.n_slots for w in many.workers] == ([24, 23] if pipeline else [16, 16, 16])
-    assert sum(r.searched for r in base) > 8                # enough forks to leave the single-thread shortcut
-    for a, b in zip(base, split):
-        assert a.searched == b.searched and a.cands == b.cands
-        if a.row != b.row:
-            # The two schedules batch the leaves differently, so utilities agree to 1e-5, not to the bit.
-            # The choice is argmax Q: it may differ only between candidates tied within that tolerance.
-            assert a.searched
-            q = a.u.mean(axis=1)
-            assert abs(q[a.cands.index(a.row)] - q[a.cands.index(b.row)]) <= 2e-5
-        if a.searched:
-            np.testing.assert_allclose(a.u, b.u, rtol=0, atol=1e-5)
-            np.testing.assert_allclose(a.target, b.target, rtol=0, atol=1e-5)
-    for name in ('roots', 'searched', 'candidates', 'forks', 'leaves', 'depth', 'forward_rows', 'value_rows'):
-        assert one.stats[name] == many.stats[name], name
-
-
-def test_a_callers_scratch_env_keeps_the_search_on_one_thread():
-    env = FakeBatchEnv(4, scores=False, max_rounds=12)
-    la = Lookahead(env, SearchConfig(k=2, seeds=1, scratch=16), DEVICE, scratch=FakeBatchEnv(16, scores=False,
-                                                                                              max_rounds=12), search_threads=4)
-    assert la.search_threads == 1 and la.pool is None
-
-
-@pytest.mark.parametrize('config,kwargs', [
-    (SearchConfig(scratch=1), {}), (SearchConfig(rollout='sample'), {}),
-    (SearchConfig(), {'search_threads': 2}), (SearchConfig(), {'scratch': object()}),
-])
-def test_pipeline_requires_two_private_halves_and_greedy_rollouts(config, kwargs):
-    with pytest.raises(ValueError, match='pipelined search'):
-        Lookahead(FakeBatchEnv(2), config, DEVICE, pipeline=True, **kwargs)
+    la2 = Lookahead(env, SearchConfig(sims=8, k=4, chance_seeds=2, opponent='policy', skip_p=1.0, scratch=64),
+                    DEVICE, threads=2)
+    roots2 = roots_of(env, infos, models, range(4), models)
+    la2.search(env, roots2, explore=True)
+    assert la2.stats['forward_rows'] > 0 and la2.stats['max_depth'] >= 2

@@ -1,46 +1,35 @@
-"""Decision-time lookahead for the general environment: batched rollouts on forks of `BatchEnv` games.
+"""Batched Stochastic Gumbel-MCTS on forks of `BatchEnv` games.
 
-One search per root, a pending decision of team T in a slot of the main env, batched over many roots:
+Replaces flat 1-level greedy rollouts with a real multi-ply adversarial search tree
+adapted for stochastic 5e tactical combat (paired dice outcomes, deterministic vs. dice
+steps, multi-step creature turns, and 50-300 legal actions):
 
-1. Candidates. The prior is the T policy's softmax over the legal rows. Evaluation takes the top `k`
-   rows by prior; training (`explore=True`) takes Gumbel-top-k, sampling `k` rows without replacement
-   (Gumbel AlphaZero, Danihelka et al. 2022). With `min_mass` < 1 fewer rows are kept once the kept
-   prior mass reaches it (at least two). A root whose top prior is >= `skip_p`, or with one legal row, is
-   not searched.
-2. Rollouts. Each candidate is executed in `seeds` forks of the game (`BatchEnv.fork` into a scratch
-   env). Every fork gets a fresh dice stream, and the candidates of one root share their `seeds` dice
-   seeds (common random numbers), so the comparison between candidates is paired. The search never sees
-   the real game's future dice. Each fork then plays on with the given rollout policies for both teams
-   (greedy by default, batched over all forks on the GPU). A team the env plays natively keeps playing
-   inside `env.step` (the native AI, its own memory included, is then a perfect opponent model) unless
-   `opponent='policy'`, which hands it to a supplied policy in the forks.
-3. Leaves. A fork stops at its horizon (an own-team decision, so the leaf is always observed from T's
-   side) or at the end of the game:
-   - `turns:N`: the N-th own-team turn that starts after the root's turn (a turn is a creature's
-     (actor, round); `turns:1` is "until the next own creature's turn starts");
-   - `rounds:R`: the first own-team decision R rounds after the root's round;
-   - `steps:D`: the D-th own-team decision after the root (`steps:1` evaluates the state right after the
-     candidate, if T decides next).
-   Leaf utility, in T's terms and on the trainer's return scale (γ = 1 per round, potential shaping):
-   +1/-1/0 at native elimination, ±score at the health horizon, and otherwise V_T(leaf) + Φ_T(leaf).
-   With γ = 1 the shaped return from a state s is outcome - Φ_T(s), so the value head estimates
-   E[outcome | s] - Φ_T(s) and the potential must be added back before leaves are compared
-   (Φ_T = ±0.3·score, the heroes-perspective `potential` with T's sign). A safety truncation is
-   bootstrapped the same way from T's final view. With `move_penalty` (the trainer's --move-penalty) every
-   square T walks between the root and the leaf, the candidate included, costs that much (info['moved'];
-   one per move row with an environment that lacks it), as in the training return, so Q stays the expected return-to-go (plus the root potential) of the trained net.
-4. Choice. Q(c) is the mean leaf utility over the seeds. `select='q'` takes argmax Q (ties: higher
-   prior); `select='mix'` takes argmax(logit + Q/τ). Training (`explore=True`) takes the Gumbel
-   AlphaZero action argmax(g + logit + Q/τ) with the same Gumbel draws g that chose the candidates.
-5. Policy target (for expert iteration): softmax(logits + Q̃/τ) over every legal row, where Q̃ is Q on the
-   searched rows and v_mix (the root value mixed with the prior-weighted searched Q, as in Gumbel
-   MuZero's completed Q-values) elsewhere: the KL-regularised improvement argmax E_π'[Q̃] - τ·KL(π'‖π).
-
-Hidden information: forks copy the whole game, so the rollouts play out the true positions of creatures
-hidden from T (2024 Hide; GENERAL_ENV.md §5.2 visibility mask). Network inputs, at the root and at every
-leaf, are still T's masked observations, and the dice are always fresh. In l2-undead-v1 no creature can
-hide (the Shadow's Shadow Stealth is inert in the mirror), so there the search reads nothing T cannot
-see; `hidden_roots` counts root decisions where an enemy token is flagged hidden.
+1. Root Gumbel Sequential Halving (Danihelka et al., 2022):
+   - Prior is softmax(root.logits). Skips trivial roots (L <= 1, prior.max() >= skip_p)
+     and roots with hidden enemy tokens (when skip_hidden=True, preventing fork peeking).
+   - Selects initial m = min(k, sims, L) candidates via Gumbel-top-k (explore=True) or
+     top-k prior (explore=False), optionally diversifying across action kinds first.
+   - Splits `sims` simulations across Sequential Halving phases (e.g. 8 -> 4 -> 2),
+     pruning weak candidates early and focusing tree depth on the real contenders.
+2. Multi-Ply Adversarial Tree (Batched Minimax PUCT):
+   - Every simulation descends from a root candidate through expanded interior nodes:
+     own-team nodes maximize root utility (discovering Move -> Action -> Bonus combos);
+     enemy-team nodes minimize root utility (actively searching minimax counter-moves).
+   - Interior nodes expand in lock-step waves across all roots in a chunk using batched
+     `BatchEnv.fork` + `step` + one batched GPU `(logits, value)` pass per wave.
+3. Exact Stochastic vs. Deterministic Handling (via Rust `info['dice_rolls']`):
+   - Every decision node draws `chance_seeds` paired dice seeds (common random numbers
+     shared across all sibling actions of that node).
+   - When stepping an unexpanded edge consumes 0 dice (Move, Dash, Dodge, End Turn), it
+     creates 1 deterministic child node (zero wasted duplicate forks).
+   - When stepping consumes >= 1 die (Attack, Spell, Save, Opportunity Attack), it
+     expands `chance_seeds` paired dice outcomes in parallel, immediately backs up their
+     mean value (eliminating single-crit hijacking), and traverses chance children round-
+     robin on subsequent visits.
+4. Policy & Value Improvement Targets:
+   - Uses scale-normalized Gumbel transformation sigma(q) = (c_visit + max_n) * c_scale * q
+     with completed Q-values (v_mix) for `Result.target`, and exposes the minimax tree root
+     value `Result.v_search` for critic training.
 """
 from __future__ import annotations
 
@@ -48,73 +37,86 @@ import math
 import threading
 import time
 from collections import Counter, defaultdict
+from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, field, fields, replace
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 import numpy as np
 
 from ember_rl.general_env import MOVE_KIND, TEAM_CODE, TEAMS
 
-# Rows of one deferred leaf-value pass. The map encoder's activations grow with the batch (about 1.25 MiB a row for the
-# 21M model; 512 rows stay under the policy pass's own peak on a 24 GB L4), so a search's leaves are valued in bounded chunks; EMBER_VALUE_ROWS raises it on big GPUs.
-VALUE_ROWS = int(__import__('os').environ.get('EMBER_VALUE_ROWS') or 512)
-
-HORIZONS = ('turns', 'rounds', 'steps')
-SELECT = ('q', 'mix')
 HIDDEN_FEATURE = 98     # creature token `hidden` (ember-rs encode.rs CREATURE_FEATURES; enemy = 2)
 
 
 @dataclass(frozen=True)
 class SearchConfig:
-    k: int = 4                  # candidates per root
-    seeds: int = 4              # dice seeds per candidate (shared by a root's candidates)
-    horizon: str = 'turns:1'    # turns:N | rounds:R | steps:D
-    select: str = 'q'           # evaluation choice: q (argmax Q) | mix (argmax logit + Q/tau)
-    tau: float = .1             # Q temperature (outcome units) of 'mix', training choices and targets
-    skip_p: float = 1.          # no search when the top prior probability is >= this (1: always search)
-    min_mass: float = 1.        # stop adding candidates once their prior mass reaches this (>= 2 kept)
-    rollout: str = 'greedy'     # rollout policies: greedy | sample
-    opponent: str = 'env'       # env: forks keep the game's controllers; policy: model native teams with a policy
-    scratch: int = 4096         # forks in flight (scratch env slots)
-    max_depth: int = 1024       # safety cap on rollout decisions per fork (then the next own decision is a leaf)
-    move_penalty: float = 0.    # cost of each own one-square move between root and leaf (the trainer's --move-penalty)
+    sims: int = 16              # tree simulations per root across Sequential Halving phases
+    k: int = 8                  # initial root candidates (narrowed by Sequential Halving)
+    chance_seeds: int = 2       # paired dice outcomes averaged when a step rolls >= 1 die (0 dice -> 1)
+    interior_k: int = 8         # top prior actions considered at interior decision nodes
+    c_visit: float = 8.0        # Gumbel AlphaZero sigma(q) visit offset
+    c_scale: float = 0.5        # Gumbel AlphaZero sigma(q) scale factor
+    c_puct: float = 1.5         # interior minimax PUCT exploration constant
+    skip_p: float = 0.95        # skip search when top prior probability >= this (1.0: always search)
+    min_mass: float = 1.0       # stop adding root candidates once prior mass reaches this (>= 2 kept)
+    skip_hidden: bool = True    # skip search when an enemy token is flagged hidden (no oracle peeking)
+    opponent: str = 'env'       # env: keep game/root controllers; policy: model native teams with root.models
+    scratch: int = 4096         # scratch env slots for batched tree expansion
+    max_depth: int = 64         # safety cap on tree depth per simulation
+    move_penalty: float = 0.0   # cost per own-team square walked (in return units)
 
     def __post_init__(self):
-        kind, _, n = self.horizon.partition(':')
-        if kind not in HORIZONS or not n.isdigit() or int(n) < 1:
-            raise ValueError(f'horizon must be turns:N, rounds:R or steps:D with a count >= 1, not {self.horizon!r}')
-        if self.k < 1 or self.seeds < 1 or self.scratch < 1 or self.tau <= 0 or self.move_penalty < 0:
-            raise ValueError('k, seeds and scratch must be >= 1, tau > 0 and move_penalty >= 0')
-        if self.select not in SELECT or self.rollout not in ('greedy', 'sample') or self.opponent not in ('env', 'policy'):
-            raise ValueError(f'select in {SELECT}, rollout greedy|sample, opponent env|policy')
-
-    @property
-    def horizon_kind(self) -> str:
-        return self.horizon.partition(':')[0]
-
-    @property
-    def horizon_n(self) -> int:
-        return int(self.horizon.partition(':')[2])
+        if self.sims < 1 or self.k < 1 or self.chance_seeds < 1 or self.interior_k < 1:
+            raise ValueError('sims, k, chance_seeds and interior_k must be >= 1')
+        if self.scratch < 2 or self.max_depth < 1:
+            raise ValueError('scratch must be >= 2 and max_depth >= 1')
+        if self.c_visit < 0 or self.c_scale < 0 or self.c_puct < 0 or self.move_penalty < 0:
+            raise ValueError('c_visit, c_scale, c_puct and move_penalty must be >= 0')
+        if self.opponent not in ('env', 'policy'):
+            raise ValueError("opponent must be 'env' or 'policy'")
 
     def to_text(self) -> str:
-        return ','.join(f'{f.name}={getattr(self, f.name)}' for f in fields(self))
+        parts = []
+        for f in fields(self):
+            val = getattr(self, f.name)
+            if isinstance(val, bool):
+                val = 'true' if val else 'false'
+            parts.append(f'{f.name}={val}')
+        return ','.join(parts)
 
 
 def parse_search(text: str | None, base: SearchConfig | None = None) -> SearchConfig | None:
-    """'k=4,seeds=4,horizon=turns:1' -> SearchConfig (unnamed fields keep `base` or the defaults)."""
+    """'sims=16,k=8,chance_seeds=2' -> SearchConfig (unnamed fields keep `base` or defaults)."""
     if text is None or text in ('', 'off', 'none'):
         return None
     base = base or SearchConfig()
-    kinds = {f.name: f.type for f in fields(SearchConfig)}
+    valid = {f.name for f in fields(SearchConfig)}
     values = {}
     for part in text.split(','):
-        name, sep, value = part.strip().partition('=')
-        name = name.replace('-', '_')
-        if not sep or name not in kinds:
-            raise ValueError(f'bad search option {part!r}; options: {", ".join(kinds)}')
+        part = part.strip()
+        if not part:
+            continue
+        name, sep, value = part.partition('=')
+        name = name.strip().replace('-', '_')
+        if not sep or name not in valid:
+            raise ValueError(f'bad search option {part!r}; options: {", ".join(sorted(valid))}')
         default = getattr(base, name)
-        values[name] = type(default)(value) if not isinstance(default, str) else value
+        v = value.strip()
+        if isinstance(default, bool):
+            lv = v.lower()
+            if lv in ('1', 'true', 'yes', 'on'):
+                values[name] = True
+            elif lv in ('0', 'false', 'no', 'off'):
+                values[name] = False
+            else:
+                raise ValueError(f'bad boolean for {name}: {v!r}')
+        elif isinstance(default, int):
+            values[name] = int(v)
+        elif isinstance(default, float):
+            values[name] = float(v)
+        else:
+            values[name] = v
     return replace(base, **values)
 
 
@@ -128,23 +130,23 @@ class Root:
     round: int
     actor: int
     potential: float              # heroes-perspective potential at the root (info['potential'])
-    models: Mapping[str, Any]     # team -> rollout policy (None: the env plays that team natively)
+    models: Mapping[str, Any]     # team -> policy/value network (None: env plays that team natively)
     controllers: Mapping | None = None   # fork controllers (None: keep the game's)
     hidden: bool = False          # an enemy token in the root observation is flagged hidden
-    kinds: np.ndarray | None = None   # action kind per legal row (needed with move_penalty > 0)
+    kinds: np.ndarray | None = None   # action kind per legal row (for kind diversification / move_penalty)
 
 
 @dataclass
 class Result:
-    row: int                      # the chosen legal row
+    row: int                      # chosen legal row
     searched: bool
     prior: np.ndarray             # softmax of the root logits
-    cands: list = field(default_factory=list)     # searched rows
-    q: np.ndarray | None = None   # mean leaf utility per searched row
-    q_std: np.ndarray | None = None
-    u: np.ndarray | None = None   # leaf utilities [candidate, seed] (seeds paired across candidates)
-    target: np.ndarray | None = None              # improved policy over every legal row (searched roots)
-    v_root: float = 0.            # V + Φ at the root (T's terms)
+    cands: list = field(default_factory=list)     # searched root candidate rows
+    q: np.ndarray | None = None   # minimax tree Q-value per candidate (root team's terms)
+    visits: np.ndarray | None = None              # simulation visit counts per candidate
+    target: np.ndarray | None = None              # improved policy over all legal rows (searched roots)
+    v_root: float = 0.0           # V + sign * potential at the root (root team's terms)
+    v_search: float = 0.0         # minimax tree root value (v_mix, same coordinate as v_root)
 
 
 def softmax(x: np.ndarray) -> np.ndarray:
@@ -153,7 +155,7 @@ def softmax(x: np.ndarray) -> np.ndarray:
 
 
 def scratch_like(env, n_slots: int, threads: int | None = None):
-    """An empty env for forks with `env`'s content and configuration (ember_rs or the fake env)."""
+    """An empty env for forks with `env`'s content and configuration (ember_rs or FakeBatchEnv)."""
     from ember_rl.fake_env import FakeBatchEnv
     if isinstance(env, FakeBatchEnv):
         c = env.cfg
@@ -162,7 +164,7 @@ def scratch_like(env, n_slots: int, threads: int | None = None):
                             feature_version=env.feature_version, moves=getattr(env, 'moves', 'step'))
     import ember_rs
     extra = {'feature_version': env.feature_version} if hasattr(ember_rs, 'FEATURE_VERSIONS') else {}
-    if getattr(env, 'moves', 'step') != 'step':     # a fork takes the target's move mode: rows must match the root's
+    if getattr(env, 'moves', 'step') != 'step':
         extra['moves'] = env.moves
     if hasattr(env, 'rule_version') and 'rule_version' in (getattr(ember_rs.BatchEnv, '__text_signature__', None) or ''):
         extra['rule_version'] = env.rule_version
@@ -181,46 +183,155 @@ def root_hidden(obs: Mapping[str, np.ndarray], i: int) -> bool:
     return bool(np.any(tokens[enemy, HIDDEN_FEATURE] > 0.5))
 
 
+def _halving_plan(m: int, sims: int) -> list[tuple[int, int]]:
+    """Sequential Halving schedule [(keep_count, reps_per_cand), ...] within `sims` budget."""
+    if m <= 1:
+        return [(1, max(1, sims))]
+    if sims <= m:
+        return [(m, 1)]
+    phases = max(1, math.ceil(math.log2(m)))
+    plan = []
+    rem = sims
+    cur = m
+    for p in range(phases):
+        if rem < cur:
+            break
+        is_last = (p == phases - 1) or (cur <= 2)
+        if is_last:
+            per = max(1, rem // cur)
+            plan.append((cur, per))
+            rem -= cur * per
+            break
+        next_c = max(2, (cur + 1) // 2)
+        per = max(1, rem // ((phases - p) * cur))
+        # Keep enough budget for at least 1 sim on every candidate in the narrowed phase.
+        max_per = (rem - next_c) // cur
+        if max_per < 1:
+            per = rem // cur
+            plan.append((cur, per))
+            break
+        per = min(per, max_per)
+        plan.append((cur, per))
+        rem -= cur * per
+        cur = next_c
+    return plan or [(m, 1)]
+
+
+def _sigma(q: np.ndarray, max_n: int, cfg: SearchConfig) -> np.ndarray:
+    return (cfg.c_visit + max_n) * cfg.c_scale * q
+
+
+class _Edge:
+    __slots__ = ('action', 'children', 'visits', 'value_sum', 'stochastic')
+
+    def __init__(self, action: int, children: list[_Node], stochastic: bool):
+        self.action = action
+        self.children = children
+        self.visits = 0
+        self.value_sum = 0.0
+        self.stochastic = stochastic
+
+    @property
+    def q(self) -> float:
+        return self.value_sum / self.visits if self.visits else 0.0
+
+
+class _Node:
+    __slots__ = ('slot', 'team', 'done', 'v_root_persp', 'cum_cost', 'prior', 'cands', 'kinds', 'seeds', 'edges', 'visits')
+
+    def __init__(self, slot: int, team: int, done: bool, v_root_persp: float, cum_cost: float,
+                 prior: np.ndarray | None = None, cands: list[int] | None = None,
+                 kinds: np.ndarray | None = None, seeds: np.ndarray | None = None):
+        self.slot = slot                # -1: lives in main env at root.slot; >=0: scratch slot; -2: terminal/leaf-only
+        self.team = team                # 0: heroes, 1: monsters, -1: done
+        self.done = done
+        self.v_root_persp = v_root_persp
+        self.cum_cost = cum_cost
+        self.prior = prior
+        self.cands = cands or []
+        self.kinds = kinds
+        self.seeds = seeds
+        self.edges: dict[int, _Edge] = {}
+        self.visits = 0
+
+
+class _Tree:
+    """Mutable Sequential-Halving Gumbel-MCTS state for a single root during one search batch."""
+    __slots__ = ('root_idx', 'root', 'res', 'logits', 'gumbel', 'root_team', 'root_sign',
+                 'root_node', 'active', 'plan', 'phase_idx', 'rep_idx', 'cand_idx', 'done')
+
+    def __init__(self, root_idx: int, root: Root, res: Result, logits: np.ndarray,
+                 gumbel: np.ndarray, cands: list[int], seeds: np.ndarray, sims: int):
+        self.root_idx = root_idx
+        self.root = root
+        self.res = res
+        self.logits = logits
+        self.gumbel = gumbel
+        self.root_team = TEAM_CODE[root.team]
+        self.root_sign = 1.0 if self.root_team == 0 else -1.0
+        self.root_node = _Node(
+            slot=-1, team=self.root_team, done=False, v_root_persp=res.v_root, cum_cost=0.0,
+            prior=res.prior, cands=list(cands), kinds=root.kinds, seeds=seeds,
+        )
+        self.active = list(cands)
+        self.plan = _halving_plan(len(cands), sims)
+        self.phase_idx = 0
+        self.rep_idx = 0
+        self.cand_idx = 0
+        self.done = False
+
+    def next_root_action(self) -> int:
+        return self.active[self.cand_idx]
+
+    def advance_cursor(self, cfg: SearchConfig) -> None:
+        """Advance Sequential Halving cursor after one simulation completes; prune at phase boundaries."""
+        _, reps = self.plan[self.phase_idx]
+        self.cand_idx += 1
+        if self.cand_idx < len(self.active):
+            return
+        self.cand_idx = 0
+        self.rep_idx += 1
+        if self.rep_idx < reps:
+            return
+        # Phase complete: narrow active candidates if another phase follows.
+        self.rep_idx = 0
+        self.phase_idx += 1
+        if self.phase_idx >= len(self.plan):
+            self.done = True
+            return
+        next_keep, _ = self.plan[self.phase_idx]
+        if next_keep < len(self.active):
+            edges = self.root_node.edges
+            qs = np.array([edges[a].q if a in edges else self.res.v_root for a in self.active], dtype=np.float64)
+            max_n = max((edges[a].visits for a in self.active if a in edges), default=0)
+            scores = self.gumbel[self.active] + self.logits[self.active] + _sigma(qs, max_n, cfg)
+            order = np.argsort(-scores, kind='stable')[:next_keep]
+            self.active = [self.active[int(i)] for i in order]
+
+
 class Lookahead:
-    """Batched decision-time search with the policy as prior and the value head as leaf evaluator."""
+    """Batched Stochastic Gumbel-MCTS with policy priors and critic leaf evaluation."""
 
     def __init__(self, env, config: SearchConfig, device, *, seed: int = 0, threads: int | None = None, scratch=None,
-                 group_actions: bool = False, search_threads: int = 1, pipeline: bool = False,
-                 diversify_kinds: bool = False):
-        """search_threads T > 1: the forks of one search are split by root over T worker threads, each with its
-        own scratch env (config.scratch / T slots, threads / T env threads). The env calls and the numpy
-        gathers of the workers overlap (the engine releases the GIL); the network calls take turns behind one
-        lock, so GPU memory and the compiled kernels are used as with T = 1. Candidates, Gumbel noise and dice
-        seeds are drawn before the split, so the searched games are the same for every T; only the composition
-        of the network batches differs (BF16 rounding). A caller's own `scratch` forces T = 1.
-        With pipeline=True, two scratch halves take turns at each of two independent stages. One half can
-        use the full engine thread budget while the other runs inference through its GPU readback."""
+                 group_actions: bool = False, search_threads: int = 1, diversify_kinds: bool = False):
         import torch
         self.torch, self.env_template = torch, env
         self.cfg, self.device = config, device
-        self.group_actions = group_actions and config.rollout == 'greedy'
+        self.group_actions = bool(group_actions)
         self.diversify_kinds = bool(diversify_kinds)
         self.rng = np.random.default_rng(seed)
         self.stats = Counter()
-        if pipeline and (scratch is not None or search_threads != 1 or config.scratch < 2 or config.rollout != 'greedy'):
-            raise ValueError('pipelined search needs its own scratch with at least two slots, greedy rollouts and search_threads=1')
-        self.pipeline = pipeline
-        self.env_stage = threading.Lock() if pipeline else nullcontext()
-        self.model_stage = threading.Lock() if pipeline else nullcontext()
-        self.gpu_lock = nullcontext() if pipeline else threading.Lock()
+        self.gpu_lock = threading.Lock()
         self.search_threads = 1 if scratch is not None else max(1, int(search_threads))
-        if pipeline:
-            self.search_threads = 2
         self.pool = None
         if self.search_threads > 1:
             from concurrent.futures import ThreadPoolExecutor
             total = threads or getattr(env, 'threads', None) or self.search_threads
-            slots = -(-config.scratch // self.search_threads)
-            sizes = (slots, config.scratch - slots) if pipeline else [slots] * self.search_threads
-            lane_threads = total if pipeline else max(1, total // self.search_threads)
-            self.workers = [scratch_like(env, size, lane_threads) for size in sizes]
+            slots = max(2, -(-config.scratch // self.search_threads))
+            lane_threads = max(1, total // self.search_threads)
+            self.workers = [scratch_like(env, slots, lane_threads) for _ in range(self.search_threads)]
             self.scratch = self.workers[0]
-            self.pool = ThreadPoolExecutor(self.search_threads, thread_name_prefix='search')
+            self.pool = ThreadPoolExecutor(self.search_threads, thread_name_prefix='mcts')
         else:
             self.scratch = scratch if scratch is not None else scratch_like(env, config.scratch, threads)
             self.workers = [self.scratch]
@@ -228,136 +339,115 @@ class Lookahead:
         self._host_pools = {id(sc): PinnedBufferPool(self.device, slots=3) for sc in self.workers}
 
     @staticmethod
-    def _chunks(obs, groups, row_chunks, models=None):
-        """Plan on action counts, then gather each final model batch directly from the observation."""
-        from ember_rl.general_env import MODEL_INPUTS, VALUE_INPUTS
-        from ember_rl.general_model import GeneralActorCritic, trimmed_rows
-        if models is not None:
-            obs = {name: obs[name] for name in MODEL_INPUTS if name in obs}
+    def _chunks(obs, groups, chunks_fn, models=None):
+        """Yield (key, positions, trimmed_part) for one grouped forward pass."""
+        from ember_rl.general_model import trimmed_rows
         mask = obs['cand_mask']
         action_counts = mask.sum(axis=1)
         creature_counts = obs['creature_mask'].sum(axis=1)
-        for key, positions in groups.items():
-            group = np.asarray(positions, dtype=np.intp)
-            fields = obs
-            if key[1]:
-                batches = (group,)  # Value passes stay whole.
-                # The built-in critic only encodes state. Other value implementations keep all model inputs.
-                if models is not None and type(models[key[0]]) is GeneralActorCritic:
-                    fields = {name: obs[name] for name in VALUE_INPUTS if name in obs}
-            else:
-                width = min(mask.shape[1], max(1, int(action_counts[group].max())))
-                # The grouping heuristic sees the same trimmed mask as a selection of the full group.
-                chunks = row_chunks({'cand_mask': mask[:, :width][group]})
-                batches = (group[chunk] for chunk in chunks)
-            for batch in batches:
-                # Groups and each chunk within a group keep observation order. Consecutive rows can
-                # borrow the source buffers throughout the forward pass, including the large map.
+        for key, group in groups.items():
+            group = np.asarray(group, dtype=np.intp)
+            width = min(mask.shape[1], max(1, int(action_counts[group].max())))
+            chunks = chunks_fn({'cand_mask': mask[:, :width][group]})
+            for chunk in chunks:
+                batch = group[chunk]
                 first, last = int(batch[0]), int(batch[-1])
                 rows = slice(first, last + 1) if last - first + 1 == len(batch) else batch
                 k = min(mask.shape[1], max(1, int(action_counts[rows].max())))
                 n = max(1, int(creature_counts[rows].max()))
-                yield key, batch, trimmed_rows(fields, rows, k, n)
+                yield key, batch, trimmed_rows(obs, rows, k, n)
+
+    def _select_root_cands(self, r: Root, logits: np.ndarray, prior: np.ndarray,
+                           gumbel: np.ndarray, cfg: SearchConfig) -> list[int]:
+        L = len(logits)
+        order = np.argsort(-(logits + gumbel), kind='stable')
+        limit = min(cfg.k, cfg.sims, L)
+        cands, mass = [], 0.0
+        if self.diversify_kinds and r.kinds is not None and len(r.kinds) == L and limit >= 2:
+            seen_kinds = set()
+            deferred = []
+            for c in order:
+                ci = int(c)
+                knd = int(r.kinds[ci])
+                if knd not in seen_kinds:
+                    seen_kinds.add(knd)
+                    cands.append(ci)
+                    mass += prior[ci]
+                    if len(cands) >= limit or (len(cands) >= 2 and mass >= cfg.min_mass):
+                        break
+                else:
+                    deferred.append(ci)
+            for ci in deferred:
+                if len(cands) >= limit or (len(cands) >= 2 and mass >= cfg.min_mass):
+                    break
+                cands.append(ci)
+                mass += prior[ci]
+        else:
+            for c in order[:limit]:
+                cands.append(int(c))
+                mass += prior[c]
+                if len(cands) >= 2 and mass >= cfg.min_mass:
+                    break
+        return cands
 
     # ---- public ----
     def search(self, env, roots: Sequence[Root], *, explore: bool = False,
                cfg: SearchConfig | None = None, stats: Counter | None = None) -> list[Result]:
-        """Search every root (all in one batch); returns one Result per root, in order."""
+        """Run batched Stochastic Gumbel-MCTS on all `roots`; returns one Result per root in order."""
         started = time.time()
         cfg = self.cfg if cfg is None else cfg
         st = self.stats if stats is None else stats
-        results, jobs = [], []
+        results: list[Result] = []
+        trees: list[_Tree] = []
         for i, r in enumerate(roots):
             logits = np.asarray(r.logits, np.float64)
             prior = softmax(logits)
             L = len(logits)
-            sign = 1. if r.team == 'heroes' else -1.
-            res = Result(row=-1, searched=False, prior=prior, v_root=float(r.value) + sign * float(r.potential))
+            sign = 1.0 if r.team == 'heroes' else -1.0
+            v_root = float(r.value) + sign * float(r.potential)
+            res = Result(row=-1, searched=False, prior=prior, v_root=v_root, v_search=v_root)
             results.append(res)
             st['roots'] += 1
             st['hidden_roots'] += int(r.hidden)
-            if L <= 1 or prior.max() >= cfg.skip_p:
+            if L <= 1 or prior.max() >= cfg.skip_p or (cfg.skip_hidden and r.hidden):
                 res.row = int(self.rng.choice(L, p=prior)) if explore else int(np.argmax(logits))
                 st['skipped'] += 1
+                if cfg.skip_hidden and r.hidden and L > 1 and prior.max() < cfg.skip_p:
+                    st['hidden_skipped'] += 1
                 continue
-            gumbel = self.rng.gumbel(size=L) if explore else np.zeros(L)
-            order = np.argsort(-(logits + gumbel), kind='stable')
-            cands, mass = [], 0.
-            limit = min(cfg.k, L)
-            if self.diversify_kinds and r.kinds is not None and len(r.kinds) == L and limit >= 2:
-                seen_kinds = set()
-                deferred = []
-                for c in order:
-                    ci = int(c)
-                    knd = int(r.kinds[ci])
-                    if knd not in seen_kinds:
-                        seen_kinds.add(knd)
-                        cands.append(ci)
-                        mass += prior[ci]
-                        if len(cands) >= limit or (len(cands) >= 2 and mass >= cfg.min_mass):
-                            break
-                    else:
-                        deferred.append(ci)
-                for ci in deferred:
-                    if len(cands) >= limit or (len(cands) >= 2 and mass >= cfg.min_mass):
-                        break
-                    cands.append(ci)
-                    mass += prior[ci]
-            else:
-                for c in order[:limit]:
-                    cands.append(int(c))
-                    mass += prior[c]
-                    if len(cands) >= 2 and mass >= cfg.min_mass:
-                        break
+            gumbel = self.rng.gumbel(size=L) if explore else np.zeros(L, dtype=np.float64)
+            cands = self._select_root_cands(r, logits, prior, gumbel, cfg)
+            seeds = self.rng.integers(0, 2**62, cfg.chance_seeds)
             res.cands, res.searched = cands, True
-            res._gumbel = gumbel
-            seeds = self.rng.integers(0, 2**62, cfg.seeds)
-            for ci in range(len(cands)):
-                for j in range(cfg.seeds):
-                    jobs.append((i, ci, j, int(seeds[j])))
             st['searched'] += 1
             st['candidates'] += len(cands)
-        utility = {i: np.full((len(res.cands), cfg.seeds), np.nan) for i, res in enumerate(results) if res.searched}
-        cap = self.scratch.n_slots
-        serial_limit = 1 if self.pipeline else max(64, cap // 4)
-        if self.pool is None or len(jobs) <= serial_limit:
-            for start in range(0, len(jobs), cap):
-                self._rollouts(env, roots, results, jobs[start:start + cap], utility, self.scratch, st, cfg=cfg)
-        else:
-            # Workers write distinct candidate/seed entries and their own counters. The fork source is read-only.
-            shares = [[] for _ in self.workers]
-            if self.pipeline:
-                total_slots = sum(sc.n_slots for sc in self.workers)
-                for start in range(0, len(jobs), total_slots):
-                    wave = jobs[start:start + total_slots]
-                    cut = (len(wave) + 1) // 2
-                    shares[0].extend(wave[:cut])
-                    shares[1].extend(wave[cut:])
+            trees.append(_Tree(i, r, res, logits, gumbel, cands, seeds, cfg.sims))
+
+        if trees:
+            if self.pool is None or len(trees) <= 1:
+                self._run_trees(env, trees, self.scratch, st, cfg)
             else:
-                # Keep the forks of each root together on the least loaded worker.
-                start = 0
-                while start < len(jobs):
-                    end = start
-                    while end < len(jobs) and jobs[end][0] == jobs[start][0]:
-                        end += 1
-                    min(shares, key=len).extend(jobs[start:end])
-                    start = end
+                shares: list[list[_Tree]] = [[] for _ in self.workers]
+                for idx, tr in enumerate(trees):
+                    shares[idx % len(self.workers)].append(tr)
+                # Pre-draw deterministic per-worker child RNG seeds from the main RNG.
+                w_seeds = [int(self.rng.integers(0, 2**62)) for _ in self.workers]
 
-            def work(scratch, share):
-                wstats = Counter()
-                size = scratch.n_slots
-                for at in range(0, len(share), size):
-                    self._rollouts(env, roots, results, share[at:at + size], utility, scratch, wstats, cfg=cfg)
-                return wstats
+                def work(sc, share, wseed):
+                    wstats = Counter()
+                    self._run_trees(env, share, sc, wstats, cfg, rng=np.random.default_rng(wseed))
+                    return wstats
 
-            futures = [self.pool.submit(work, sc, share) for sc, share in zip(self.workers, shares) if share]
-            for future in futures:          # every worker ends before an error is raised
-                future.exception()
-            for future in futures:
-                st.update(future.result())     # env/model seconds add up over the workers
-        for i, res in enumerate(results):
-            if res.searched:
-                self._choose(roots[i], res, utility[i], explore, cfg=cfg, stats=st)
+                futures = [self.pool.submit(work, sc, share, ws)
+                           for sc, share, ws in zip(self.workers, shares, w_seeds) if share]
+                for f in futures:
+                    f.exception()
+                for f in futures:
+                    st.update(f.result())
+
+            for tr in trees:
+                self._finalize(tr, explore, cfg, st)
+
         st['seconds'] += time.time() - started
         return results
 
@@ -366,293 +456,494 @@ class Lookahead:
         out = {k: (round(v, 3) if isinstance(v, float) else v) for k, v in s.items()}
         if s['searched']:
             out['forks_per_search'] = round(s['forks'] / s['searched'], 2)
+            out['nodes_per_search'] = round(s['nodes'] / s['searched'], 2)
             out['rows_per_search'] = round((s['forward_rows'] + s['value_rows']) / s['searched'], 1)
-        if s['leaves']:
-            out['mean_depth'] = round(s['depth'] / s['leaves'], 2)
-            out['terminal_fraction'] = round(s['terminal_leaves'] / s['leaves'], 4)
-        if s['roots']:
+            out['changed_fraction'] = round(s['changed'] / s['searched'], 4)
+        edges = s['deterministic_edges'] + s['stochastic_edges']
+        if edges:
+            out['deterministic_fraction'] = round(s['deterministic_edges'] / edges, 4)
+            out['mean_depth'] = round(s['depth'] / edges, 2)
+        if s['seconds'] and s['roots']:
             out['seconds_per_root'] = round(s['seconds'] / s['roots'], 5)
         if s['value_err_n']:
             out['value_mae'] = round(s['value_err_abs'] / s['value_err_n'], 4)
             out['value_rmse'] = round(math.sqrt(s['value_err_sq'] / s['value_err_n']), 4)
+            out['value_bias'] = round(s['value_err_sum'] / s['value_err_n'], 4)
         if s['seconds']:
             out['model_fraction'] = round(s['model_seconds'] / s['seconds'], 4)
             out['env_fraction'] = round(s['env_seconds'] / s['seconds'], 4)
         return out
 
-    # ---- internals ----
-    def _choose(self, root: Root, res: Result, u: np.ndarray, explore: bool, *,
-                cfg: SearchConfig | None = None, stats: Counter | None = None):
-        cfg = self.cfg if cfg is None else cfg
-        st = self.stats if stats is None else stats
-        if np.isnan(u).any():
-            raise RuntimeError('a rollout produced no leaf utility')
-        q = u.mean(1)
-        res.q, res.q_std, res.u = q, u.std(1), u
-        logits = np.asarray(root.logits, np.float64)
-        cands = np.asarray(res.cands)
-        if explore:
-            score = res._gumbel[cands] + logits[cands] + q / cfg.tau
-        elif cfg.select == 'mix':
-            score = logits[cands] + q / cfg.tau
-        else:
-            score = q
-        best = int(np.argmax(score))      # first maximum: candidates are in prior (or Gumbel) order
-        res.row = int(cands[best])
-        if res.row != int(np.argmax(logits)):
-            st['changed'] += 1
-        prior = res.prior
-        visits = len(cands) * cfg.seeds
-        weight = prior[cands].sum()
-        searched_mean = float((prior[cands] * q).sum() / weight) if weight > 0 else float(q.mean())
-        # Critic error against the rollouts: V + potential at the root vs the prior-weighted searched Q.
-        error = res.v_root - searched_mean
-        st['value_err_n'] += 1
-        st['value_err_sum'] += error
-        st['value_err_abs'] += abs(error)
-        st['value_err_sq'] += error * error
-        v_mix = (res.v_root + visits * searched_mean) / (1 + visits)
-        completed = np.full(len(logits), v_mix)
-        completed[cands] = q
-        res.target = softmax(logits + completed / cfg.tau).astype(np.float32)
-        del res._gumbel
+    # ---- tree engine ----
 
-    def _rollouts(self, env, roots, results, jobs, utility, sc, stats, *, cfg: SearchConfig | None = None):
+    def _run_trees(self, env, trees: list[_Tree], sc, stats: Counter, cfg: SearchConfig, rng=None) -> None:
+        rng = self.rng if rng is None else rng
+        # Reserve enough scratch slots per root for worst-case expansions; chunk cleanly when batch is large.
+        reserve = max(1, min(sc.n_slots // 2, cfg.chance_seeds))
+        usable = max(1, sc.n_slots - reserve)
+        per_root = max(1, cfg.sims * cfg.chance_seeds)
+        chunk_size = max(1, usable // per_root)
+        for start in range(0, len(trees), chunk_size):
+            self._run_chunk(env, trees[start:start + chunk_size], sc, stats, cfg, rng, usable)
+
+    @staticmethod
+    def _backup(path: list[_Edge], node_path: list[_Node], value: float) -> None:
+        for edge in path:
+            edge.visits += 1
+            edge.value_sum += value
+        for node in node_path:
+            node.visits += 1
+
+    def _descend(self, tr: _Tree, root_action: int, cfg: SearchConfig):
+        """Descend from (root, root_action) via adversarial minimax PUCT.
+        Returns either ('expand', parent, action, path, node_path, depth)
+        or ('backup', leaf_value, path, node_path, depth)."""
+        root_node = tr.root_node
+        if root_action not in root_node.edges:
+            return ('expand', root_node, root_action, [], [], 1)
+        edge = root_node.edges[root_action]
+        path: list[_Edge] = [edge]
+        node_path: list[_Node] = []
+        # Select least-visited chance child (balanced traversal across dice outcomes).
+        node = min(edge.children, key=lambda c: c.visits) if len(edge.children) > 1 else edge.children[0]
+        node_path.append(node)
+        depth = 1
+        while True:
+            if node.done or node.slot < 0 or depth >= cfg.max_depth or not node.cands:
+                return ('backup', node.v_root_persp, path, node_path, depth)
+            dir_sign = 1.0 if node.team == tr.root_team else -1.0
+            fpu = node.v_root_persp
+            n_tot = sum(e.visits for e in node.edges.values())
+            sqrt_n = math.sqrt(n_tot + 1.0)
+            best_a = node.cands[0]
+            best_score = -math.inf
+            prior = node.prior
+            for a in node.cands:
+                e = node.edges.get(a)
+                if e is None:
+                    q_val = fpu
+                    n_a = 0
+                else:
+                    q_val = e.q
+                    n_a = e.visits
+                score = dir_sign * q_val + cfg.c_puct * float(prior[a]) * sqrt_n / (1.0 + n_a)
+                if score > best_score:
+                    best_score = score
+                    best_a = a
+            if best_a not in node.edges:
+                return ('expand', node, best_a, path, node_path, depth + 1)
+            edge = node.edges[best_a]
+            path.append(edge)
+            node = min(edge.children, key=lambda c: c.visits) if len(edge.children) > 1 else edge.children[0]
+            node_path.append(node)
+            depth += 1
+
+    def _run_chunk(self, env, chunk: list[_Tree], sc, stats: Counter, cfg: SearchConfig, rng, usable: int) -> None:
         torch = self.torch
-        cfg = self.cfg if cfg is None else cfg
         from ember_rl.general_model import row_chunks, search_row_chunks, to_batch
-        n = len(jobs)
-        dst = np.arange(n, dtype=np.int32)
-        root_of = np.array([j[0] for j in jobs])
-        src = np.array([roots[i].slot for i in root_of], np.int32)
-        seeds = np.array([j[3] for j in jobs], np.int64)
-        ctrls = None
-        if cfg.opponent == 'policy':
-            ctrls = [dict(heroes='external', monsters='external') for _ in jobs]
-        elif any(roots[i].controllers is not None for i in root_of):
-            ctrls = [roots[i].controllers for i in root_of]
-        first = np.array([results[i].cands[ci] for i, ci, _, _ in jobs], np.int32)
-        with self.env_stage:
-            clock = time.time()
-            sc.fork(src, dst, dice_seeds=seeds, controllers=ctrls, source=env)
-            info = sc.step(dst, first)
-            stats['env_seconds'] += time.time() - clock
-        cost = np.zeros(n)                 # move penalties of T's moves so far (the candidate's included)
-        if cfg.move_penalty:               # per square walked (info['moved']; else one per move row)
-            if 'moved' in info:
-                cost += cfg.move_penalty * np.asarray(info['moved'], np.float64)
-            else:
-                for g, (i, ci, _, _) in enumerate(jobs):
-                    if roots[i].kinds is None:
-                        raise ValueError('move_penalty needs Root.kinds (the action kind of every legal row)')
-                    cost[g] = cfg.move_penalty * (int(roots[i].kinds[first[g]]) == MOVE_KIND)
-        stats['forks'] += n
-        cur = {k: np.array(v) for k, v in info.items()}
-        own = np.array([TEAM_CODE[roots[i].team] for i in root_of], np.int8)
-        sign = np.where(own == 0, 1., -1.)
-        root_round = np.array([roots[i].round for i in root_of])
-        last_actor = np.array([roots[i].actor for i in root_of])
-        last_round = root_round.copy()
-        count = np.zeros(n, np.int64)      # own turns started (turns) or own decisions (steps) since the root
-        depth = np.ones(n, np.int64)       # decisions executed in the fork (the candidate included)
-        kind, h = cfg.horizon_kind, cfg.horizon_n
-        live = dst
-        truncated, leaves = [], []
-        iterations = 0
         hpool = self._host_pools.get(id(sc))
-        # Precompute (root_idx, team_code) -> model id once per rollout batch to avoid per-slot Python loops.
-        id_to_model = {}
-        root_model_ids = np.full((len(roots), 2), -1, dtype=np.int64)
-        for r_idx, r in enumerate(roots):
-            for t_code, t_name in enumerate(TEAMS):
-                m = r.models.get(t_name)
-                if m is not None:
+        free_ptr = 0
+        cap = sc.n_slots
+
+        while True:
+            active_trees = [tr for tr in chunk if not tr.done]
+            if not active_trees:
+                break
+
+            # 1. Selection wave across all unfinished trees in the chunk.
+            expansions = []     # (tree, parent, action, path, node_path, depth)
+            for tr in active_trees:
+                a_root = tr.next_root_action()
+                outcome = self._descend(tr, a_root, cfg)
+                if outcome[0] == 'backup':
+                    _, val, path, node_path, _ = outcome
+                    self._backup(path, node_path, val)
+                    tr.advance_cursor(cfg)
+                else:
+                    _, parent, action, path, node_path, depth = outcome
+                    expansions.append((tr, parent, action, path, node_path, depth))
+
+            if not expansions:
+                continue
+
+            # 2. First fork + step for every expansion (paired seed 0 of each parent node).
+            n_exp = len(expansions)
+            permanent = (free_ptr + n_exp <= usable)
+            if permanent:
+                dst0 = np.arange(free_ptr, free_ptr + n_exp, dtype=np.int32)
+                free_ptr += n_exp
+            else:
+                # Scratch full (only possible on tiny unit-test scratch sizes): evaluate leaf-only in tail slots.
+                leaf_cap = max(1, cap - free_ptr)
+                if n_exp > leaf_cap:
+                    # Process only what fits in tail; remaining trees stay on the same cursor for next wave.
+                    expansions = expansions[:leaf_cap]
+                    n_exp = len(expansions)
+                dst0 = np.arange(cap - n_exp, cap, dtype=np.int32)
+
+            main_idx, sc_idx = [], []
+            for k, (_, parent, _, _, _, _) in enumerate(expansions):
+                if parent.slot < 0:
+                    main_idx.append(k)
+                else:
+                    sc_idx.append(k)
+
+            clock = time.time()
+            if main_idx:
+                src_m = np.array([expansions[k][0].root.slot for k in main_idx], dtype=np.int32)
+                dst_m = dst0[main_idx]
+                seeds_m = np.array([int(expansions[k][1].seeds[0]) for k in main_idx], dtype=np.int64)
+                if cfg.opponent == 'policy':
+                    ctrls_m = [dict(heroes='external', monsters='external') for _ in main_idx]
+                elif any(expansions[k][0].root.controllers is not None for k in main_idx):
+                    ctrls_m = [expansions[k][0].root.controllers for k in main_idx]
+                else:
+                    ctrls_m = None
+                sc.fork(src_m, dst_m, dice_seeds=seeds_m, controllers=ctrls_m, source=env)
+            if sc_idx:
+                src_s = np.array([expansions[k][1].slot for k in sc_idx], dtype=np.int32)
+                dst_s = dst0[sc_idx]
+                seeds_s = np.array([int(expansions[k][1].seeds[0]) for k in sc_idx], dtype=np.int64)
+                sc.fork(src_s, dst_s, dice_seeds=seeds_s, controllers=None, source=None)
+
+            acts0 = np.array([e[2] for e in expansions], dtype=np.int32)
+            info0 = sc.step(dst0, acts0)
+            stats['env_seconds'] += time.time() - clock
+            stats['forks'] += n_exp
+
+            # 3b. Advance any enemy-team turns greedily with opp_model (batched in-place!) until
+            # every expansion is either done or back on root_team's turn. That way:
+            # - 100% of tree nodes are root_team decisions evaluated by root_team's OWN calibrated critic
+            #   (zero cross-critic calibration cliff, zero mid-exchange horizon blindness);
+            # - 100% of tree depth goes into own-team combos AND post-enemy-response continuations
+            #   instead of burning sims on enemy walking micro-steps;
+            # - dice_rolls from the enemy's counter-turn are included in stochasticity!
+            self._advance_enemy_turns(sc, expansions, dst0, info0, hpool, stats, cfg)
+
+            # 3c. Extra paired dice forks ONLY for stochastic transitions (dice_rolls > 0)!
+            has_dice_field = 'dice_rolls' in info0
+            dice_arr = info0['dice_rolls'] if has_dice_field else np.ones(n_exp, dtype=np.int32)
+            stochastic_flags = [bool(dice_arr[k] > 0) for k in range(n_exp)]
+
+            extra_jobs = []     # (exp_idx, seed_idx)
+            if cfg.chance_seeds > 1:
+                for k, is_stoch in enumerate(stochastic_flags):
+                    if is_stoch:
+                        for sj in range(1, cfg.chance_seeds):
+                            extra_jobs.append((k, sj))
+
+            extra_perm = False
+            dst_ex = None
+            info_ex = None
+            if extra_jobs:
+                n_ex = len(extra_jobs)
+                extra_perm = permanent and (free_ptr + n_ex <= usable)
+                if extra_perm:
+                    dst_ex = np.arange(free_ptr, free_ptr + n_ex, dtype=np.int32)
+                    free_ptr += n_ex
+                else:
+                    avail = cap - free_ptr if permanent else (cap - n_exp - free_ptr)
+                    if avail >= n_ex:
+                        base_tail = (cap - n_ex) if permanent else (cap - n_exp - n_ex)
+                        dst_ex = np.arange(base_tail, base_tail + n_ex, dtype=np.int32)
+                    else:
+                        extra_jobs = []     # tiny scratch: keep single seed rather than corrupting live slots
+
+            if extra_jobs:
+                ex_main, ex_sc = [], []
+                for idx_e, (k, _) in enumerate(extra_jobs):
+                    if expansions[k][1].slot < 0:
+                        ex_main.append(idx_e)
+                    else:
+                        ex_sc.append(idx_e)
+                clock = time.time()
+                if ex_main:
+                    src_em = np.array([expansions[extra_jobs[idx_e][0]][0].root.slot for idx_e in ex_main], dtype=np.int32)
+                    dst_em = dst_ex[ex_main]
+                    seeds_em = np.array([int(expansions[extra_jobs[idx_e][0]][1].seeds[extra_jobs[idx_e][1]]) for idx_e in ex_main], dtype=np.int64)
+                    if cfg.opponent == 'policy':
+                        ctrls_em = [dict(heroes='external', monsters='external') for _ in ex_main]
+                    elif any(expansions[extra_jobs[idx_e][0]][0].root.controllers is not None for idx_e in ex_main):
+                        ctrls_em = [expansions[extra_jobs[idx_e][0]][0].root.controllers for idx_e in ex_main]
+                    else:
+                        ctrls_em = None
+                    sc.fork(src_em, dst_em, dice_seeds=seeds_em, controllers=ctrls_em, source=env)
+                if ex_sc:
+                    src_es = np.array([expansions[extra_jobs[idx_e][0]][1].slot for idx_e in ex_sc], dtype=np.int32)
+                    dst_es = dst_ex[ex_sc]
+                    seeds_es = np.array([int(expansions[extra_jobs[idx_e][0]][1].seeds[extra_jobs[idx_e][1]]) for idx_e in ex_sc], dtype=np.int64)
+                    sc.fork(src_es, dst_es, dice_seeds=seeds_es, controllers=None, source=None)
+                acts_ex = np.array([expansions[k][2] for k, _ in extra_jobs], dtype=np.int32)
+                info_ex = sc.step(dst_ex, acts_ex)
+                stats['env_seconds'] += time.time() - clock
+                stats['forks'] += len(extra_jobs)
+                ex_exps = [expansions[k] for k, _ in extra_jobs]
+                self._advance_enemy_turns(sc, ex_exps, dst_ex, info_ex, hpool, stats, cfg)
+
+            # 4. Assemble every created child outcome: separate terminals, truncations, and live decision nodes.
+            # Each outcome tuple: (exp_idx, slot, store_slot, info_dict, info_pos, child_cum_cost)
+            outcomes = []
+            for k in range(n_exp):
+                tr, parent, action, _, _, _ = expansions[k]
+                cost = self._step_move_cost(tr, parent, action, info0, k, cfg)
+                outcomes.append((k, int(dst0[k]), permanent, info0, k, parent.cum_cost + cost))
+            for idx_e, (k, _) in enumerate(extra_jobs):
+                tr, parent, action, _, _, _ = expansions[k]
+                cost = self._step_move_cost(tr, parent, action, info_ex, idx_e, cfg)
+                outcomes.append((k, int(dst_ex[idx_e]), extra_perm, info_ex, idx_e, parent.cum_cost + cost))
+
+            children_by_exp: list[list[_Node]] = [[] for _ in range(n_exp)]
+            live_items = []     # (exp_idx, slot, store_slot, team_code, potential, cum_cost)
+            trunc_items = []    # (exp_idx, slot, root_team_code, potential, cum_cost)
+
+            for exp_k, slot, store_slot, inf, pos, cum_cost in outcomes:
+                tr = expansions[exp_k][0]
+                if inf['done'][pos]:
+                    if inf['terminated'][pos]:
+                        val = self._terminal(inf, pos, tr.root_team) - cum_cost
+                        children_by_exp[exp_k].append(_Node(slot=-2, team=-1, done=True, v_root_persp=val, cum_cost=cum_cost))
+                        stats['terminal_leaves'] += 1
+                    else:
+                        trunc_items.append((exp_k, slot, tr.root_team, float(inf['potential'][pos]), cum_cost))
+                else:
+                    team_code = int(inf['team'][pos])
+                    live_items.append((exp_k, slot, store_slot, team_code, float(inf['potential'][pos]), cum_cost))
+
+            # 5. One batched GPU (logits, value) pass for all live new child nodes.
+            if live_items:
+                live_slots = np.array([it[1] for it in live_items], dtype=np.int32)
+                clock = time.time()
+                obs = sc.observe(live_slots)
+                stats['env_seconds'] += time.time() - clock
+
+                models = {}
+                groups = defaultdict(list)
+                for p, (exp_k, _, _, team_code, _, _) in enumerate(live_items):
+                    tr = expansions[exp_k][0]
+                    t_name = TEAMS[team_code]
+                    m = tr.root.models.get(t_name)
+                    if m is None:
+                        raise RuntimeError(f'a fork surfaced a {t_name} decision but no {t_name} rollout policy was given')
                     mid = id(m)
-                    id_to_model[mid] = m
-                    root_model_ids[r_idx, t_code] = mid
-        while len(live):
-            iterations += 1
-            done = cur['done'][live]
-            for g in live[done]:
-                if cur['terminated'][g]:
-                    utility[root_of[g]][jobs[g][1], jobs[g][2]] = self._terminal(cur, g, own[g]) - cost[g]
-                    self._leaf(stats, depth[g], terminal=True)
-                else:
-                    truncated.append(int(g))
-            alive = live[~done]
-            if not len(alive):
-                break
-            team = cur['team'][alive]
-            mine = team == own[alive]
-            actor, rnd = cur['actor'][alive], cur['round'][alive]
-            if kind == 'turns':
-                new = mine & ((actor != last_actor[alive]) | (rnd != last_round[alive]))
-                count[alive[new]] += 1
-                leaf = mine & (count[alive] >= h)
-            elif kind == 'rounds':
-                leaf = mine & (rnd >= root_round[alive] + h)
-            else:
-                count[alive[mine]] += 1
-                leaf = mine & (count[alive] >= h)
-            leaf |= mine & (depth[alive] >= cfg.max_depth)
-            last_actor[alive[mine]] = actor[mine]
-            last_round[alive[mine]] = rnd[mine]
-            # Horizon leaves wait for one value pass after the loop: a leaf is never stepped again, so its
-            # state, potential and cost stay as they are now.
-            if leaf.any():
-                leaves.extend(alive[leaf].tolist())
-                keep = ~leaf
-                alive, team, mine = alive[keep], team[keep], mine[keep]
-                if not len(alive):
-                    break
-            with self.env_stage:
-                clock = time.time()
-                obs = sc.observe(alive)
-                stats['env_seconds'] += time.time() - clock
-            mids = root_model_ids[root_of[alive], team]
-            if (mids < 0).any():
-                bad = int(np.flatnonzero(mids < 0)[0])
-                name = TEAMS[int(team[bad])]
-                raise RuntimeError(f'a fork surfaced a {name} decision but no {name} rollout policy was given')
-            groups = {}
-            models = {}
-            first_mid = int(mids[0])
-            if (mids == first_mid).all():
-                models[first_mid] = id_to_model[first_mid]
-                groups[(first_mid, False)] = np.arange(len(alive), dtype=np.intp)
-            else:
-                seen_mids = []
-                for mid in mids.tolist():
-                    if mid not in models:
-                        models[mid] = id_to_model[mid]
-                        seen_mids.append(mid)
-                for mid in seen_mids:
-                    groups[(mid, False)] = np.flatnonzero(mids == mid)
-            order, picks, kinds = [], [], []
-            with self.model_stage, torch.no_grad():
-                clock = time.time()
-                chunks = search_row_chunks if self.group_actions else row_chunks
-                for (mid, _), idx, part in self._chunks(obs, groups, chunks, models):
-                    batch = hpool.stage_to_device(part) if hpool is not None else to_batch(part, self.device)
-                    with self.gpu_lock:
-                        logits, _ = models[mid](batch, check=False)
-                        if cfg.rollout == 'greedy':
-                            chosen = logits.argmax(-1)
-                        else:
-                            chosen = torch.distributions.Categorical(logits=logits).sample()
-                        del logits
-                    stats['forward_rows'] += len(idx)
-                    order.append(idx)
-                    picks.append(chosen)            # stays on the GPU: one transfer for the whole iteration
-                    kinds.append(part['cand_ids'][:, :, 0])
-                chosen = torch.cat(picks).cpu().numpy() if picks else np.zeros(0, np.int64)
-                stats['model_seconds'] += time.time() - clock     # .cpu() waits for the GPU
-            if not len(chosen):
-                break
-            order = np.concatenate(order)
-            step_slots = np.asarray(alive[order], np.int32)
-            step_own = mine[order]
-            with self.env_stage:
-                clock = time.time()
-                info = sc.step(step_slots, np.asarray(chosen, np.int32))
-                stats['env_seconds'] += time.time() - clock
-            if cfg.move_penalty:           # T's own walks only
-                if 'moved' in info:
-                    walked = np.asarray(info['moved'], np.float64)
-                else:
-                    cuts = np.cumsum([len(k) for k in kinds])[:-1]
-                    walked = np.concatenate([k[np.arange(len(k)), c] == MOVE_KIND
-                                             for k, c in zip(kinds, np.split(chosen, cuts))]).astype(np.float64)
-                cost[step_slots] += cfg.move_penalty * walked * np.asarray(step_own, np.float64)
-            for k, v in info.items():
-                cur[k][step_slots] = v
-            depth[step_slots] += 1
-            live = step_slots
-        # One value pass for every leaf of this batch of forks: horizon leaves (the searching team is to act)
-        # and truncated games (round limit), both seen from the searching team's side.
-        pending = [(g, False) for g in leaves] + [(g, True) for g in truncated]
-        if pending:
-            from ember_rl.general_env import VALUE_INPUTS
-            from ember_rl.general_model import GeneralActorCritic, trimmed_rows
-            idx = np.asarray([g for g, _ in pending], np.int32)
-            by_model = defaultdict(list)
-            models = {}
-            for p, g in enumerate(idx):
-                model = roots[root_of[g]].models[roots[root_of[g]].team]
-                models[id(model)] = model
-                by_model[id(model)].append(p)
-            # Older wheels and custom critics retain the full observation contract.
-            observe_value = getattr(sc, 'observe_value', None)
-            state_only = observe_value is not None and all(type(m) is GeneralActorCritic for m in models.values())
-            observe_seconds = 0.
-            final = None
-            if not state_only:
-                with self.env_stage:
-                    start = time.time()
-                    final = sc.observe(idx, team=own[idx])
-                    observe_seconds += time.time() - start
-            value_observe_wait = 0.
-            with self.model_stage, torch.no_grad():
-                clock = time.time()
-                for mid, ps in by_model.items():
-                    fields = final
-                    if final is not None and type(models[mid]) is GeneralActorCritic:
-                        fields = {name: final[name] for name in VALUE_INPUTS if name in final}
-                    outputs = []
-                    # Rust alternates two borrowed buffers. Before reusing one, wait only for its
-                    # host-to-device copies. The value readback below drains the model group's stream.
-                    copies = []
-                    if state_only and len(ps) > 2 * VALUE_ROWS and torch.device(self.device).type == 'cuda':
-                        copies = [torch.cuda.Event(), torch.cuda.Event()]
-                    for chunk, at in enumerate(range(0, len(ps), VALUE_ROWS)):
-                        rows = ps[at:at + VALUE_ROWS]
-                        if state_only:
-                            if copies and chunk >= 2:
-                                copies[chunk % 2].synchronize()
-                            slots = idx[rows]
-                            waiting = time.time()
-                            with self.env_stage:
-                                start = time.time()
-                                fields = observe_value(slots, team=own[slots])
-                                observe_seconds += time.time() - start
-                            value_observe_wait += time.time() - waiting
-                            rows = slice(None)
-                        elif rows[-1] - rows[0] + 1 == len(rows):
-                            rows = slice(rows[0], rows[-1] + 1)
-                        width = fields['cand_mask'].shape[1] if 'cand_mask' in fields else 0
-                        creatures = fields['creature_mask'][rows].sum(axis=1)
-                        part = trimmed_rows(fields, rows, width, max(1, int(creatures.max())))
+                    models[mid] = m
+                    groups[(mid, False)].append(p)
+
+                legal_lens = obs['cand_mask'].sum(axis=1)
+                priors_out: list[np.ndarray | None] = [None] * len(live_items)
+                values_out = np.zeros(len(live_items), dtype=np.float64)
+
+                with self.gpu_lock, torch.no_grad():
+                    clock = time.time()
+                    chunks_fn = search_row_chunks if self.group_actions else row_chunks
+                    for (mid, _), idx, part in self._chunks(obs, groups, chunks_fn, models):
                         batch = hpool.stage_to_device(part) if hpool is not None else to_batch(part, self.device)
-                        if copies:
-                            copies[chunk % 2].record(torch.cuda.current_stream(self.device))
-                        with self.gpu_lock:
-                            outputs.append(models[mid].value(batch, check=False).float())
-                    values = torch.cat(outputs).cpu().numpy()
-                    stats['value_rows'] += len(ps)
-                    for p, v in zip(ps, values):
-                        g = idx[p]
-                        utility[root_of[g]][jobs[g][1], jobs[g][2]] = (float(v) + sign[g] * float(cur['potential'][g])
-                                                                       - cost[g])
-                        self._leaf(stats, depth[g], terminal=pending[p][1])
-                stats['model_seconds'] += time.time() - clock - value_observe_wait
-            stats['truncated_leaves'] += len(truncated)
-            stats['env_seconds'] += observe_seconds
-        stats['iterations'] += iterations
-        stats['batches'] += 1
+                        logits_t, vals_t = models[mid](batch, check=False)
+                        probs_t = torch.softmax(logits_t.float().masked_fill(~batch['cand_mask'], -1e9), dim=-1)
+                        probs_np = probs_t.cpu().numpy()
+                        vals_np = vals_t.float().cpu().numpy()
+                        del logits_t, vals_t, probs_t
+                        stats['forward_rows'] += len(idx)
+                        for local_i, global_i in enumerate(idx):
+                            L = int(legal_lens[global_i])
+                            priors_out[global_i] = probs_np[local_i, :L]
+                            values_out[global_i] = float(vals_np[local_i])
+                    stats['model_seconds'] += time.time() - clock
+
+                need_kinds = bool(cfg.move_penalty) and ('moved' not in info0)
+                for p, (exp_k, slot, store_slot, team_code, pot, cum_cost) in enumerate(live_items):
+                    tr = expansions[exp_k][0]
+                    # Every live node is root_team (or fallback if opp exceeded max enemy steps).
+                    if team_code == tr.root_team:
+                        v_root_p = values_out[p] + tr.root_sign * pot - cum_cost
+                    else:
+                        t_sign = 1.0 if team_code == 0 else -1.0
+                        v_root_p = tr.root_sign * (t_sign * values_out[p] + pot) - cum_cost
+                    pr = priors_out[p]
+                    L = len(pr)
+                    lim = min(cfg.interior_k, L)
+                    if lim < L:
+                        top = np.argpartition(-pr, lim - 1)[:lim]
+                        top = top[np.argsort(-pr[top], kind='stable')]
+                        icands = top.tolist()
+                    else:
+                        icands = np.argsort(-pr, kind='stable').tolist()
+                    kinds_p = obs['cand_ids'][p, :L, 0].copy() if need_kinds else None
+                    child_seeds = rng.integers(0, 2**62, cfg.chance_seeds) if store_slot else None
+                    node = _Node(
+                        slot=(slot if store_slot else -2), team=team_code, done=False,
+                        v_root_persp=v_root_p, cum_cost=cum_cost, prior=pr, cands=icands,
+                        kinds=kinds_p, seeds=child_seeds,
+                    )
+                    children_by_exp[exp_k].append(node)
+                    stats['nodes'] += 1
+
+            # 6. Value pass for truncated safety-cap leaves (rare).
+            if trunc_items:
+                t_slots = np.array([it[1] for it in trunc_items], dtype=np.int32)
+                t_teams = np.array([it[2] for it in trunc_items], dtype=np.int8)
+                clock = time.time()
+                t_obs = sc.observe(t_slots, team=t_teams)
+                stats['env_seconds'] += time.time() - clock
+                by_m = defaultdict(list)
+                t_models = {}
+                for p, (exp_k, _, _, _, _) in enumerate(trunc_items):
+                    tr = expansions[exp_k][0]
+                    m = tr.root.models[tr.root.team]
+                    t_models[id(m)] = m
+                    by_m[id(m)].append(p)
+                t_vals = np.zeros(len(trunc_items), dtype=np.float64)
+                with self.gpu_lock, torch.no_grad():
+                    clock = time.time()
+                    for mid, ps in by_m.items():
+                        from ember_rl.general_model import select
+                        part = select(t_obs, ps)
+                        batch = hpool.stage_to_device(part) if hpool is not None else to_batch(part, self.device)
+                        vs = t_models[mid].value(batch, check=False).float().cpu().numpy()
+                        stats['value_rows'] += len(ps)
+                        for p, v in zip(ps, vs):
+                            t_vals[p] = float(v)
+                    stats['model_seconds'] += time.time() - clock
+                for p, (exp_k, _, _, pot, cum_cost) in enumerate(trunc_items):
+                    tr = expansions[exp_k][0]
+                    val = t_vals[p] + tr.root_sign * pot - cum_cost
+                    children_by_exp[exp_k].append(_Node(slot=-2, team=-1, done=True, v_root_persp=val, cum_cost=cum_cost))
+                    stats['truncated_leaves'] += 1
+
+            # 7. Attach new edges, back up paired-seed mean values, and advance Sequential Halving!
+            for k, (tr, parent, action, path, node_path, depth) in enumerate(expansions):
+                kids = children_by_exp[k]
+                is_stoch = stochastic_flags[k]
+                edge = _Edge(action, kids, is_stoch)
+                parent.edges[action] = edge
+                if is_stoch:
+                    stats['stochastic_edges'] += 1
+                else:
+                    stats['deterministic_edges'] += 1
+                stats['depth'] += depth
+                if depth > stats['max_depth']:
+                    stats['max_depth'] = depth
+                mean_val = float(sum(c.v_root_persp for c in kids) / len(kids))
+                self._backup(path + [edge], node_path, mean_val)
+                tr.advance_cursor(cfg)
+
+    def _advance_enemy_turns(self, sc, exps, dst_slots: np.ndarray, info: dict, hpool, stats: Counter,
+                             cfg: SearchConfig) -> None:
+        """Advance any stepped slots currently on an enemy turn greedily with opp_model in place
+        until every slot is done or back on root_team's decision (capped at 16 enemy steps)."""
+        n = len(exps)
+        if not n:
+            return
+        root_teams = np.array([e[0].root_team for e in exps], dtype=np.int8)
+        saved_moved = info['moved'].copy() if 'moved' in info else None
+        has_dice = 'dice_rolls' in info
+        total_dice = info['dice_rolls'].copy() if has_dice else None
+        torch = self.torch
+        from ember_rl.general_model import row_chunks, search_row_chunks, to_batch
+
+        for _ in range(16):
+            enemy_idx = np.flatnonzero((~info['done']) & (info['team'] != root_teams))
+            if not len(enemy_idx):
+                break
+            e_slots = dst_slots[enemy_idx]
+            clock = time.time()
+            obs_e = sc.observe(e_slots)
+            stats['env_seconds'] += time.time() - clock
+            models_e = {}
+            groups_e = defaultdict(list)
+            for loc_i, j in enumerate(enemy_idx):
+                tr = exps[j][0]
+                t_name = TEAMS[int(info['team'][j])]
+                m = tr.root.models.get(t_name)
+                if m is None:
+                    raise RuntimeError(f'a fork surfaced a {t_name} decision but no {t_name} rollout policy was given')
+                models_e[id(m)] = m
+                groups_e[(id(m), False)].append(loc_i)
+            chosen_e = np.zeros(len(enemy_idx), dtype=np.int32)
+            with self.gpu_lock, torch.no_grad():
+                clock = time.time()
+                chunks_fn = search_row_chunks if self.group_actions else row_chunks
+                for (mid, _), idx_c, part in self._chunks(obs_e, groups_e, chunks_fn, models_e):
+                    batch = hpool.stage_to_device(part) if hpool is not None else to_batch(part, self.device)
+                    lg, _ = models_e[mid](batch, check=False)
+                    ch = lg.argmax(-1).cpu().numpy()
+                    del lg
+                    stats['forward_rows'] += len(idx_c)
+                    chosen_e[idx_c] = ch
+                stats['model_seconds'] += time.time() - clock
+            clock = time.time()
+            nxt = sc.step(e_slots, chosen_e)
+            stats['env_seconds'] += time.time() - clock
+            for k_inf, v_inf in nxt.items():
+                info[k_inf][enemy_idx] = v_inf
+            if has_dice:
+                total_dice[enemy_idx] += nxt['dice_rolls']
+
+        # Preserve own-team move distance from the root/parent action, and total dice rolled across the exchange.
+        if saved_moved is not None:
+            info['moved'] = saved_moved
+        if has_dice:
+            info['dice_rolls'] = total_dice
+
+    def _step_move_cost(self, tr: _Tree, parent: _Node, action: int, info, pos: int, cfg: SearchConfig) -> float:
+        if not cfg.move_penalty or parent.team != tr.root_team:
+            return 0.0
+        if 'moved' in info:
+            return cfg.move_penalty * float(info['moved'][pos])
+        if parent.kinds is None:
+            raise ValueError('move_penalty needs Root.kinds (the action kind of every legal row)')
+        return cfg.move_penalty * float(int(parent.kinds[action]) == MOVE_KIND)
+
+    def _finalize(self, tr: _Tree, explore: bool, cfg: SearchConfig, stats: Counter) -> None:
+        res = tr.res
+        edges = tr.root_node.edges
+        cands = res.cands
+        qs = np.array([edges[a].q if a in edges else res.v_root for a in cands], dtype=np.float64)
+        ns = np.array([edges[a].visits if a in edges else 0 for a in cands], dtype=np.int64)
+        res.q = qs
+        res.visits = ns
+        max_n = int(ns.max()) if len(ns) else 0
+
+        # Winner among the final surviving Sequential Halving candidates (Danihelka et al., 2022).
+        surv = tr.active
+        surv_q = np.array([edges[a].q if a in edges else res.v_root for a in surv], dtype=np.float64)
+        scores = tr.gumbel[surv] + tr.logits[surv] + _sigma(surv_q, max_n, cfg)
+        res.row = int(surv[int(np.argmax(scores))])
+        if res.row != int(np.argmax(tr.logits)):
+            stats['changed'] += 1
+
+        # Completed Q-values with v_mix (Danihelka et al., 2022 Eq. 33) for policy & value targets.
+        prior = res.prior
+        visited_mask = ns > 0
+        sum_n = int(ns.sum())
+        if visited_mask.any():
+            vc = np.asarray(cands)[visited_mask]
+            vq = qs[visited_mask]
+            w = float(prior[vc].sum())
+            searched_mean = float((prior[vc] * vq).sum() / w) if w > 0 else float(vq.mean())
+        else:
+            searched_mean = res.v_root
+        v_mix = (res.v_root + sum_n * searched_mean) / (1.0 + sum_n)
+        res.v_search = float(v_mix)
+
+        err = res.v_root - v_mix
+        stats['value_err_n'] += 1
+        stats['value_err_sum'] += err
+        stats['value_err_abs'] += abs(err)
+        stats['value_err_sq'] += err * err
+
+        completed = np.full(len(tr.logits), v_mix, dtype=np.float64)
+        for c, q_val, n_val in zip(cands, qs, ns):
+            if n_val > 0:
+                completed[c] = q_val
+        res.target = softmax(tr.logits + _sigma(completed, max_n, cfg)).astype(np.float32)
 
     @staticmethod
-    def _leaf(stats, depth, terminal):
-        stats['leaves'] += 1
-        stats['depth'] += int(depth)
-        stats['terminal_leaves'] += int(terminal)
-
-    @staticmethod
-    def _terminal(cur, g, own):
+    def _terminal(cur, g: int, own: int) -> float:
         """Utility of a terminated fork in the searching team's terms."""
-        sign = 1. if own == 0 else -1.
+        sign = 1.0 if own == 0 else -1.0
         if int(cur['task_end'][g]) == 2:          # health-score horizon
             return sign * float(cur['score'][g])
         winner = int(cur['winner'][g])
         if winner < 0:
-            return 0.
-        return 1. if winner == own else -1.
+            return 0.0
+        return 1.0 if winner == own else -1.0

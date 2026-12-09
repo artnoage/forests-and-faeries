@@ -165,7 +165,7 @@ class _Game:
         self.round, self.turn, self.steps = 1, 0, 0
         self.terminated = self.truncated = False
         self.task_end, self.winner = 0, -1
-        self.forced = self.native_actions = 0
+        self.forced = self.native_actions = self.moved = self.dice_rolls = self._dice_draws = 0
         self.history = []
         self.pending = None
         self.reset_terminal = False
@@ -325,12 +325,15 @@ class _Game:
         return choice
 
     def _attack_roll(self, attacker, target, to_hit):
+        self._dice_draws += 1
         roll = int(self.dice.integers(1, 21))
         if target.dodging:
+            self._dice_draws += 1
             roll = min(roll, int(self.dice.integers(1, 21)))
         return roll == 20 or (roll != 1 and roll + to_hit >= target.ac)
 
     def _damage(self, mean):
+        self._dice_draws += 1
         return int(self.dice.integers(max(1, int(mean * .5)), int(mean * 1.5) + 1))
 
     def execute(self, rows, k):
@@ -372,8 +375,10 @@ class _Game:
             for index, darts in row['targets']:
                 target = self.units[index]
                 if a.spell == MAGIC_MISSILE:
+                    self._dice_draws += darts
                     damage = sum(int(self.dice.integers(1, 5)) + 1 for _ in range(darts))
                 else:
+                    self._dice_draws += 4
                     damage = sum(int(self.dice.integers(1, 7)) for _ in range(3))
                     if int(self.dice.integers(1, 21)) + 2 >= 13:
                         damage //= 2
@@ -476,11 +481,12 @@ class FakeBatchEnv:
                 raise ValueError(f'slot {slot}: row {row} is not legal ({len(game.pending)} rows)')
         for slot, row in zip(slots, rows):
             game = self.games[slot]
-            game.forced = game.native_actions = 0
+            game.forced = game.native_actions = game._dice_draws = 0
             game.execute(game.pending, int(row))
             game.moved = game.last_moved
             game.steps += 1
             game.advance()
+            game.dice_rolls = game._dice_draws
         return self.info(slots)
 
     def info(self, slots):
@@ -497,6 +503,7 @@ class FakeBatchEnv:
             out['round'][i], out['score'][i], out['potential'][i] = g.round, g.score(), g.potential()
             out['forced'][i], out['native_actions'][i] = g.forced, g.native_actions
             out['moved'][i] = getattr(g, 'moved', 0)
+            out['dice_rolls'][i] = getattr(g, 'dice_rolls', 0)
         return out
 
     def observe(self, slots, team=None):
@@ -538,7 +545,7 @@ class FakeBatchEnv:
         game = copy.deepcopy(snapshot)
         if dice_seed is not None:
             game.dice = np.random.default_rng(int(dice_seed))
-        game.forced = game.native_actions = game.moved = 0
+        game.forced = game.native_actions = game.moved = game.dice_rolls = game._dice_draws = 0
         if game.cfg.get('moves', 'step') != self.cfg['moves']:
             game.cfg = dict(game.cfg, moves=self.cfg['moves'])
             if game.pending is not None:
@@ -574,7 +581,7 @@ class FakeBatchEnv:
                 game.controllers, game.external_units = teams, ext
                 if game.pending is not None and not game.is_external(game.actor_index()):
                     raise ValueError(f'slot {s}: the pending actor must stay external')
-            game.forced = game.native_actions = game.moved = 0
+            game.forced = game.native_actions = game.moved = game.dice_rolls = game._dice_draws = 0
             if game.cfg.get('moves', 'step') != self.cfg['moves']:    # the target env's move mode
                 game.cfg = dict(game.cfg, moves=self.cfg['moves'])
                 if game.pending is not None:

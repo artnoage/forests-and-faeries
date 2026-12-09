@@ -61,7 +61,7 @@ def make_run(root, name, arm, phases, age_h=0.):
 
 
 ROUND = ['--ember-env', 'fake', '--device', 'cpu', '--threads', '1', '--slots', '16', '--include-smoke',
-         '--opponents', '3', '--min-games', '1', '--search', 'k=2,seeds=2,horizon=rounds:1,scratch=64,skip_p=0.999',
+         '--opponents', '3', '--min-games', '1', '--search', 'sims=4,k=2,chance_seeds=2,scratch=64,skip_p=0.999',
          '--search-specs', '2', '--search-slots', '8', '--anchor-hours', '2']
 
 

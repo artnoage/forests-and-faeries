@@ -53,12 +53,12 @@ def active_stage(schedule: list[tuple[int, object]], updates: int, default):
 
 def parse_opp_search_ladder(spec: str, move_penalty: float = 0.0,
                             default_scratch: int = 2048) -> list[tuple[float, object]]:
-    """Parse semicolon-separated frozen-opponent lookahead curriculum stages:
-    ``prob:k=...,seeds=...,horizon=...,skip_p=...;...`` -> ``[(prob, SearchConfig), ...]``."""
+    """Parse semicolon-separated frozen-opponent MCTS curriculum stages:
+    ``prob:sims=...,k=...,chance_seeds=...,skip_p=...;...`` -> ``[(prob, SearchConfig), ...]``."""
     if not spec or not spec.strip():
         return []
     from ember_rl.search import SearchConfig, parse_search
-    base = SearchConfig(select='mix', tau=0.12, skip_p=0.92, scratch=default_scratch, move_penalty=move_penalty)
+    base = SearchConfig(skip_p=0.92, scratch=default_scratch, move_penalty=move_penalty)
     stages = []
     for raw in spec.split(';'):
         raw = raw.strip()
@@ -66,7 +66,7 @@ def parse_opp_search_ladder(spec: str, move_penalty: float = 0.0,
             continue
         p_str, sep, cfg_str = raw.partition(':')
         if not sep:
-            raise ValueError(f'bad opp-search stage {raw!r}; expected PROB:k=...,seeds=...,horizon=...')
+            raise ValueError(f'bad opp-search stage {raw!r}; expected PROB:sims=...,k=...,chance_seeds=...')
         prob = float(p_str.strip())
         if not (0.0 <= prob <= 1.0):
             raise ValueError(f'opp-search prob must be in [0, 1], got {prob}')
@@ -138,7 +138,7 @@ def r37_parser():
     p.add_argument('--hof-share', type=float, default=0.5,
                    help='Fraction of pool-opponent draws taken from seeded Hall-of-Fame models when both HoF and dynamic snapshots exist')
     p.add_argument('--opp-search-ladder', default='',
-                   help='Semicolon-separated frozen-opponent lookahead stages: PROB:k=...,seeds=...,horizon=...,skip_p=...;...')
+                   help='Semicolon-separated frozen-opponent MCTS stages: PROB:sims=...,k=...,chance_seeds=...,skip_p=...;...')
     p.add_argument('--opp-search-target', choices=('hof', 'pool'), default='hof',
                    help='Which frozen pool opponents receive escalating lookahead (hof: seeded HoF only; pool: all pool models)')
     p.add_argument('--opp-search-promote-wr', type=float, default=0.52,
@@ -369,12 +369,13 @@ class R37Trainer(GeneralTrainer):
             prob, cfg = self._opp_search_stage(t)
             teams[t] = dict(
                 level=int(st['level']), max_level=len(self._opp_ladder) - 1,
-                prob=prob, k=cfg.k, seeds=cfg.seeds, horizon=cfg.horizon,
+                prob=prob, sims=cfg.sims, k=cfg.k, chance_seeds=cfg.chance_seeds,
                 stage_games=int(st['stage_games']), total_games=int(st['total_games']),
                 ema_wr=round(float(st['ema_wr']), 4),
             )
         row = dict(teams=teams)
-        for k in ('roots', 'searched', 'skipped', 'changed', 'forks', 'seconds'):
+        for k in ('roots', 'searched', 'skipped', 'changed', 'forks', 'nodes',
+                  'deterministic_edges', 'stochastic_edges', 'seconds'):
             if delta.get(k):
                 row[k] = round(delta[k], 2) if isinstance(delta[k], float) else delta[k]
         out['opp_search'] = row
@@ -553,7 +554,7 @@ class R37Trainer(GeneralTrainer):
 
     def search_learner(self, team, live, index, sub):
         from ember_rl.general_model import forward_in_chunks, select
-        from ember_rl.search import Root
+        from ember_rl.search import Root, root_hidden
         la = self.lookahead
         if self.lookahead is not None and getattr(self.args, 'diversify_search_cands', False):
             self.lookahead.diversify_kinds = True
@@ -579,9 +580,15 @@ class R37Trainer(GeneralTrainer):
             src_env, slot_id = self._active_search_env_and_slot(g)
             info = self.infos[g]
             state = self.slot_state[g]
-            use_model_opp = p_model_opp > 0.0 and la.rng.random() < p_model_opp
-            if use_model_opp:
-                models = {team: self.policies.learner[team], opp_team: self.policies.learner[opp_team]}
+            game_opp = state['controllers'][opp_team]
+            if is_env_bot(game_opp):
+                # Exact fast Rust model of the actual bot playing this game!
+                bot_name = 'native' if game_opp[0] == 'native' else game_opp[1]
+                models = {team: self.policies.learner[team], opp_team: None}
+                controllers = {team: 'external', opp_team: bot_name}
+            elif p_model_opp <= 0.0 or la.rng.random() < p_model_opp:
+                # Exact neural model of the opponent in this game (learner or frozen Boss/snapshot).
+                models = {team: self.policies.learner[team], opp_team: self.policies.model_for(game_opp)}
                 controllers = {team: 'external', opp_team: 'external'}
             else:
                 models = {team: self.policies.learner[team], opp_team: None}
@@ -589,7 +596,7 @@ class R37Trainer(GeneralTrainer):
             roots.append(Root(slot=slot_id, team=team, logits=logits[p, :legal[p]], value=float(values[p]),
                               round=info['round'], actor=info['actor'], potential=info['potential'],
                               models=models, controllers=controllers,
-                              kinds=part['cand_ids'][p, :legal[p], 0]))
+                              hidden=root_hidden(part, p), kinds=part['cand_ids'][p, :legal[p], 0]))
         results = la.search(src_env, roots, explore=True)
         self._searched = True
         out = {}
@@ -681,6 +688,8 @@ class R37Trainer(GeneralTrainer):
                         result = searched.get(j)
                         if result is not None:
                             pending['target'] = result.target
+                            sign = 1. if team == 'heroes' else -1.
+                            pending['search_value'] = float(result.v_search - sign * info['potential'])
                             if self.args.search_mode == 'act':
                                 choice = pending['choice'] = result.row
                                 pending['ppo'] = False
@@ -844,6 +853,13 @@ class R37Trainer(GeneralTrainer):
         advantages, returns = torch.from_numpy(adv), torch.from_numpy(ret)
         ev = explained_variance(torch.tensor([t['value'] for t in samples], dtype=torch.float32), returns)
         self.last_ev[team] = float(ev)
+        v_blend = float(getattr(args, 'search_value_blend', 0.0) or 0.0)
+        if v_blend > 0.0:
+            returns = returns.clone()
+            for idx_s, s_item in enumerate(samples):
+                sv = s_item.get('search_value')
+                if sv is not None:
+                    returns[idx_s] = (1.0 - v_blend) * returns[idx_s] + v_blend * float(sv)
         advantages = (advantages - advantages.mean()) / (advantages.std(unbiased=False) + 1e-8)
         choices = torch.tensor([t['choice'] for t in samples], dtype=torch.long)
         old_lp = torch.tensor([t['log_prob'] for t in samples], dtype=torch.float32)

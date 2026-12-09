@@ -536,7 +536,7 @@ def duel_trainer():
 
 # --------------------------------------------------------------------------- search warm-up and statistics
 
-SEARCH = ['--search', 'k=2,seeds=2,horizon=turns:1,tau=0.1,scratch=64', '--search-prob', '1']
+SEARCH = ['--search', 'sims=4,k=2,chance_seeds=2,scratch=64,skip_p=1.0', '--search-prob', '1']
 
 
 def test_search_waits_for_its_ppo_warmup_then_logs_its_statistics(tmp_path):

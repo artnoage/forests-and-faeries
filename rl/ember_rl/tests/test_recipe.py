@@ -20,7 +20,7 @@ TINY = ['--backend', 'ember', '--ember-env', 'fake', '--slots', '8', '--device',
         '--objective', 'health_score', '--standing-weight', '.5', '--time-unit', 'round', '--gamma', '1',
         '--max-rounds', '3', '--log-seconds', '1', '--hours', '0.2']
 PPO = ['--rollout', '64', '--minibatch', '32', '--micro-batch', '16', '--epochs', '1', '--eval-episodes', '2']
-SEARCH = ['--search', 'k=2,seeds=2,horizon=turns:1,tau=0.1,scratch=64']
+SEARCH = ['--search', 'sims=4,k=2,chance_seeds=2,scratch=64,skip_p=1.0']
 GATED_SEARCH = ['--schedule', 'gated', '--dev-every', '128', '--dev-episodes', '4', '--min-phase-decisions', '0',
                 '--gate-threshold', '-1', '--eval-slot-fraction', '.5', '--eval-every', '1000', '--search-prob', '1']
 TRIO = ('guy', 'elion', 'curogana')
