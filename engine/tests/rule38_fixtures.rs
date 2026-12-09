@@ -2,7 +2,9 @@
 //! difference. The set-ups are in `validation/rule38-setups.jsonl`: those of the rule
 //! 37 tapes, and new ones for the three rule 38 changes (Speed 0 while Paralyzed or
 //! Unconscious, the Reaction back at every turn start, the Stunned walk) and for
-//! Sleep's first stage, which keeps its Speed and walks like Stunned.
+//! Sleep's first stage, which keeps its Speed and walks like Stunned; and, since the
+//! pin `f63c6827`, for three older gaps: Sleep ends with its caster's Concentration,
+//! Shake Awake wakes a 2024 sleeper, and a push out of reach ends a grapple.
 //! `oracle/validation/record_rule38.py` in the Natural20 tree records all of them again.
 
 use std::collections::HashMap;
@@ -77,6 +79,9 @@ fn rule38_tapes_cover_the_rule37_setups() {
         ("r37_cassian", 8),
         ("r37_rowan", 8),
         ("r38_", 3),
+        ("r38_sleep_conc_end_", 7),
+        ("r38_shake_awake_", 1),
+        ("r38_grapple_push_", 1),
     ] {
         let n = names.iter().filter(|n| n.starts_with(prefix)).count();
         assert!(n >= least, "{prefix}: {n} tapes, expected at least {least}");

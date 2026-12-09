@@ -25,7 +25,7 @@ Monsters in the live game are played by the engine's built-in AI.
 
 `engine/` reimplements Natural20's rules and its heuristic AI in Rust. "Identical" is checked, not assumed:
 
-- **Natural20 games replayed in Rust.** Recorded games are replayed decision by decision and dice roll by dice roll. `engine/fixtures/` holds 477 such tapes (465 recorded from Natural20, and 12 reference games for the Large-creature rules that were also replayed in Natural20); `cargo test` replays them all.
+- **Natural20 games replayed in Rust.** Recorded games are replayed decision by decision and dice roll by dice roll. `engine/fixtures/` holds 486 such tapes (474 recorded from Natural20, and 12 reference games for the Large-creature rules that were also replayed in Natural20); `cargo test` replays them all.
 - **Rust games replayed in Natural20.** Games the Rust engine plays, including the trainer's games (recorded with `BatchEnv.record`), are replayed in Natural20 and must match there too. Training runs do this every day.
 - **Versioned rules.** Every rules change gets a new rule version. Older versions stay available and byte-identical, so recorded games and running experiments keep their exact rules. The current version is **38**, which follows Joseph Dayo's own rulings on upstream Natural20 where the SRD leaves room (squeezing, cover between multi-square creatures, grapple drags, a Stunned creature's movement). When the two engines disagree, we fix both and report the difference upstream.
 
