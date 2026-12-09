@@ -1351,8 +1351,14 @@ impl WebArena {
     pub(super) fn open_turn_loop(&mut self) {
         while !self.finish_if_needed() {
             let (actor, mut acted_ready) = self.fight.as_mut().unwrap().open_turn_step();
-            let moves_only = !acted_ready && self.human_controlled_fight(actor)
-                && self.fight.as_ref().unwrap().can_move_incapacitated(actor);
+            // Rule 37: a player's Stunned creature walks; rule 38: every one does
+            // (`open_turn_step` already reports it ready).
+            let moves_only = if self.fight.as_ref().unwrap().rule_version >= 38 {
+                acted_ready && self.fight.as_ref().unwrap().can_move_incapacitated(actor)
+            } else {
+                !acted_ready && self.human_controlled_fight(actor)
+                    && self.fight.as_ref().unwrap().can_move_incapacitated(actor)
+            };
             acted_ready |= moves_only;
             self.drop_stale_decision();
             let evs = self.fight.as_mut().unwrap().take_web_events();

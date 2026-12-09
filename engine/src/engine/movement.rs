@@ -519,7 +519,16 @@ impl Fight {
                         } else if self.grid.light_level(prev) < 2 || self.units[e].has(St::Blinded) {
                             self.clone().can_see_at(e, mover, prev)
                         } else {
-                            self.grid.los(self.units[e].pos, prev)
+                            // From rule 38 the sight test itself (`sees_lit_square`: partial walls
+                            // from rule 37, every square of a big observer), as Natural20's
+                            // `map.can_see(enemy, mover, entity_2_pos=prev)`. Rule 37 kept the
+                            // canonical ray, which misses a reach weapon's attack past a wall corner.
+                            let sight = if self.rule_version >= 38 {
+                                self.sees_lit_square(e, prev)
+                            } else {
+                                self.grid.los(self.units[e].pos, prev)
+                            };
+                            sight
                                 && !self.units[mover].hidden()
                                 && (!self.units[mover].invisible() || self.can_see(e, mover))
                         }

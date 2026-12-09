@@ -241,21 +241,27 @@ impl Fight {
         }
     }
 
-    /// `GeneralArena._can_take_turn`: a turned or lured creature still gets its turn.
+    /// `GeneralArena._can_take_turn`: a turned or lured creature still gets its turn;
+    /// from rule 38 so does a Stunned (or plainly Incapacitated) one, which walks.
     pub fn can_take_turn(&mut self, u: usize) -> bool {
         if !self.units[u].conscious() {
             return false;
         }
         !self.units[u].incapacitated() || self.can_flee(u) || self.can_lure_move(u)
+            || (self.rule_version >= 38 && self.can_move_incapacitated(u))
     }
 
-    /// Stunned and plain Incapacitated stop actions, not movement (SRD 5.2.1
-    /// pp. 184, 189); Paralyzed and Unconscious set the Speed to 0. Only
-    /// players use it: computer-controlled creatures stay where they are.
+    /// `movement.can_move_incapacitated`: Stunned and plain Incapacitated stop
+    /// actions, not movement (SRD 5.2.1 pp. 184, 189); Paralyzed, Petrified and
+    /// Unconscious set the Speed to 0, and so does Sleep. Rule 37: only players
+    /// use it (computer-controlled creatures stay where they are). Rule 38: the
+    /// native AI walks such a creature too, and `speed_of` is 0 for Paralyzed
+    /// and asleep creatures, so they need no test of their own.
     pub fn can_move_incapacitated(&self, u: usize) -> bool {
         let unit = &self.units[u];
-        self.rule_version >= 37 && unit.conscious() && unit.incapacitated() && !unit.has(St::Paralyzed)
-            && !unit.druid_state.as_deref().is_some_and(|ds| ds.sleep_stage > 0)
+        self.rule_version >= 37 && unit.conscious() && unit.incapacitated()
+            && (self.rule_version >= 38
+                || (!unit.has(St::Paralyzed) && !unit.druid_state.as_deref().is_some_and(|ds| ds.sleep_stage > 0)))
             && !unit.is_grappled() && unit.riding.is_none() && !self.is_turned(u) && !self.is_lured(u)
             && !self.has_effect(u, EffKey::Commanded) && self.speed_of(u) > 0
     }
@@ -265,6 +271,22 @@ impl Fight {
         self.skip_dead_turns();
         let actor = self.current();
         self.start_turn();
+        if self.rule_version >= 38 {
+            // Every turn start refreshes the creature's turn (`Battle.while_active`):
+            // its Reaction comes back (SRD 5.2.1 p. 10) and its start-of-turn effects
+            // run even while it is Incapacitated, which leaves it no Action or Bonus
+            // Action. A Stunned creature still walks (`can_take_turn`).
+            if self.units[actor].dead() {
+                return (actor, false);
+            }
+            self.reset_turn(actor);
+            if self.units[actor].incapacitated() {
+                self.units[actor].action = 0;
+                self.units[actor].bonus = 0;
+            }
+            let ready = self.can_take_turn(actor);
+            return (actor, ready);
+        }
         if self.can_take_turn(actor) || self.can_move_incapacitated(actor) {
             self.reset_turn(actor);
             if self.can_take_turn(actor) {

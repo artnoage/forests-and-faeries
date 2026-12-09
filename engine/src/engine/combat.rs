@@ -2023,7 +2023,12 @@ impl Fight {
             }
         }
         if self.rule_version >= 37 && taken > 0 {
-            self.r29_wake_sleep(u);
+            // Natural20 wakes a sleeper before the damage lands (`resolve_trigger('damage')`
+            // runs before the Hit Points drop, and Sleep's dismiss lifts Unconscious and
+            // Incapacitated), so from rule 38 a sleeper this hit drops or kills keeps
+            // neither. Rule 37 judged it after the drop.
+            let hp = if self.rule_version >= 38 { hp_before } else { self.units[u].hp };
+            self.r29_wake_sleep_at(u, hp);
         }
         if self.rule_version >= 37 && total > 0 {
             if self.units[u].homunculus_sleep {

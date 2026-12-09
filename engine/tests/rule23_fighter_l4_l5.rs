@@ -178,8 +178,8 @@ fn build_fight_with_custom(doc_val: &Value, units: &[(&str, i32, i32)], seed: u6
 
 #[test]
 fn rule23_template_gate_and_replay_version_isolation() {
-    assert_eq!(CURRENT_RULE_VERSION, 37);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 40);
+    assert_eq!(CURRENT_RULE_VERSION, 38);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 41);
 
     let l4_val = make_fighter_doc_value("custom_f4", 4, true, "greatsword");
     let l5_val = make_fighter_doc_value("custom_f5", 5, true, "greatsword");
@@ -192,13 +192,13 @@ fn rule23_template_gate_and_replay_version_isolation() {
         ])
         .unwrap();
 
-    // New Fighter L4/L5 and multi-square templates require CURRENT_RULE_VERSION; Rule-1 templates stay 1.
-    assert_eq!(Fight::min_rule_version_for_template(pool.template(pool.tid("custom_f4").unwrap())), CURRENT_RULE_VERSION);
-    assert_eq!(Fight::min_rule_version_for_template(pool.template(pool.tid("custom_f5").unwrap())), CURRENT_RULE_VERSION);
+    // New Fighter L4/L5 and multi-square templates require rule 37; Rule-1 templates stay 1.
+    assert_eq!(Fight::min_rule_version_for_template(pool.template(pool.tid("custom_f4").unwrap())), 37);
+    assert_eq!(Fight::min_rule_version_for_template(pool.template(pool.tid("custom_f5").unwrap())), 37);
     assert_eq!(Fight::min_rule_version_for_template(pool.template(pool.tid("guy").unwrap())), 1);
     assert_eq!(Fight::min_rule_version_for_template(pool.template(pool.tid("mara").unwrap())), 1);
-    assert_eq!(Fight::min_rule_version_for_template(pool.template(pool.tid("ogre").unwrap())), CURRENT_RULE_VERSION);
-    assert_eq!(Fight::min_rule_version_for_template(pool.template(pool.tid("owlbear").unwrap())), CURRENT_RULE_VERSION);
+    assert_eq!(Fight::min_rule_version_for_template(pool.template(pool.tid("ogre").unwrap())), 37);
+    assert_eq!(Fight::min_rule_version_for_template(pool.template(pool.tid("owlbear").unwrap())), 37);
 
     // WebArena v24 (rule 22) must reject L5 Fighter; v25 (rule 23) accepts it.
     let level = LevelInput {

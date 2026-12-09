@@ -40,8 +40,8 @@ fn find_unit(f: &Fight, id: &str) -> usize {
 
 #[test]
 fn rule28_pins_and_all_12_templates_load() {
-    assert_eq!(CURRENT_RULE_VERSION, 37);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 40);
+    assert_eq!(CURRENT_RULE_VERSION, 38);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 41);
     assert_eq!(natural20_commit_for_rule_version(17), NATURAL20_COMMIT_RULE_17);
     assert_eq!(natural20_commit_for_rule_version(CURRENT_RULE_VERSION), NATURAL20_COMMIT.trim());
 
@@ -58,7 +58,7 @@ fn rule28_pins_and_all_12_templates_load() {
         assert!(t.pc, "{id} must be pc");
         assert_eq!(t.level, lvl);
         assert_eq!(t.sneak_attack_dice, dice, "{id} sneak_attack_dice");
-        assert_eq!(Fight::min_rule_version_for_template(t), CURRENT_RULE_VERSION);
+        assert_eq!(Fight::min_rule_version_for_template(t), 37);
     }
     let r5 = pool.template(pool.tid("rogue_l5").unwrap());
     assert!(r5.cunning_action);
@@ -76,7 +76,7 @@ fn rule28_pins_and_all_12_templates_load() {
     for id in ["orc_fighter_l2", "orc_barbarian_l3", "orc_chief_l5", "orrin_valecourt"] {
         let t = pool.template(pool.tid(id).expect(id));
         assert!(t.pc, "{id} must have pc=true (death saves at 0 HP)");
-        assert_eq!(Fight::min_rule_version_for_template(t), CURRENT_RULE_VERSION);
+        assert_eq!(Fight::min_rule_version_for_template(t), 37);
     }
     let orc_chief = pool.template(pool.tid("orc_chief_l5").unwrap());
     assert!(orc_chief.relentless_endurance);

@@ -126,6 +126,16 @@ impl Fight {
         if self.is_restrained(u) || self.has_effect(u, EffKey::HypnoticPattern) {
             return 0;
         }
+        // Rule 38 (SRD 5.2.1 pp. 186, 191): Paralyzed, Petrified and Unconscious
+        // each set the Speed to 0, and so does Sleep at either stage (natural20's
+        // `sleep` status). The engine models no Petrified creature.
+        let unit = &self.units[u];
+        if self.rule_version >= 38
+            && (unit.has(St::Paralyzed) || unit.has(St::Unconscious) || unit.has(St::Dead)
+                || unit.druid_state.as_deref().is_some_and(|ds| ds.sleep_stage > 0))
+        {
+            return 0;
+        }
         if self.rule_version >= 37 && self.units[u].steady_aim_zero_speed {
             return 0;
         }

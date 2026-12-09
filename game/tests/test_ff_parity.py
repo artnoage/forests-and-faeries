@@ -524,10 +524,12 @@ def test_batch_env_rule_version_isolation_and_rule17_curogana_compat(tmp_path: P
     assert hdr17['version'] == 17
     assert hdr17['n20_commit'] == 'ef91112bf07b933734bff12a94d7e724ca8f3fee'
 
-    # Retained live rule pins: 17 (RL baseline) and CURRENT_RULE_VERSION (37).
-    # Retired intermediate versions (2..16, 18..36) fail closed pointing to archived reader 08fd73e.
+    # Retained live rule pins: 17 (RL baseline), 37 (RL training runs, fixtures/r37) and
+    # CURRENT_RULE_VERSION (38). Retired intermediate versions (2..16, 18..36) fail closed
+    # pointing to archived reader 08fd73e.
     rule_pins = {
         17: 'ef91112bf07b933734bff12a94d7e724ca8f3fee',
+        37: '21a455e7586384ce4b77cbb4944330899450b6e9',
         ember_rs.CURRENT_RULE_VERSION: ember_rs.NATURAL20_COMMIT,
     }
     for rv, expected_commit in rule_pins.items():
@@ -560,6 +562,7 @@ def test_batch_env_rule_version_isolation_and_rule17_curogana_compat(tmp_path: P
             text=True,
         )
         assert rule_pins[17] in hist
+        assert rule_pins[37] in hist
     priv_repo = repo_root.parent / 'forests-and-faeries-private'
     if (priv_repo / '.git').exists():
         import subprocess

@@ -603,7 +603,8 @@ impl Fight {
 
     /// Minimum retained engine rule version required by a creature template.
     /// Any post-Rule-17 template (multi-square Large/Huge, L4–L5 classes, Rogue,
-    /// Druid, Paladin, Monk, Warlock, Ranger) requires `CURRENT_RULE_VERSION`.
+    /// Druid, Paladin, Monk, Warlock, Ranger) requires rule 37, or the template's
+    /// own `min_rule_version` when that is later.
     #[inline]
     pub fn min_rule_version_for_template(t: &Template) -> i32 {
         let needs_current = t.ranger_level > 0
@@ -692,9 +693,9 @@ impl Fight {
                             )
                     })
             })
-            || t.min_rule_version >= super::CURRENT_RULE_VERSION;
+            || t.min_rule_version >= 37;
         if needs_current {
-            super::CURRENT_RULE_VERSION
+            t.min_rule_version.max(37)
         } else {
             1
         }
@@ -759,11 +760,11 @@ impl Fight {
     }
 
     /// The map's sight rays follow the retained rule versions: symmetric from
-    /// rule 17+, canonical Bresenham ray from rule 37 (`CURRENT_RULE_VERSION`).
+    /// rule 17+, canonical Bresenham ray from rule 37.
     pub(crate) fn sync_sight_grid(&mut self) {
         let version = self.rule_version;
         let sym = version >= 17;
-        let canon = version >= super::CURRENT_RULE_VERSION;
+        let canon = version >= 37;
         if self.grid.symmetric_sight != sym || self.grid.canonical_sight != canon {
             self.grid = Grid::shared_for_sight(&self.grid.rows, sym, canon).expect("validated map");
         }

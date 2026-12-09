@@ -1,5 +1,6 @@
 use ember_rs::batch::{
     natural20_commit_for_rule_version, DEFAULT_BATCH_RULE_VERSION, NATURAL20_COMMIT, NATURAL20_COMMIT_RULE_17,
+    NATURAL20_COMMIT_RULE_37,
 };
 use ember_rs::content::{ContentDoc, ContentPool, SpellId, Template};
 use ember_rs::effects::{EffKey, ObjKind};
@@ -254,11 +255,13 @@ fn make_custom_hero_input(id: &str, doc: Value) -> CustomHeroInput {
 #[test]
 fn rule24_versioning_pins_and_template_gating() {
     assert_eq!(DEFAULT_BATCH_RULE_VERSION, 17);
-    assert_eq!(CURRENT_RULE_VERSION, 37);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 40);
+    assert_eq!(CURRENT_RULE_VERSION, 38);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 41);
     assert_eq!(natural20_commit_for_rule_version(17), NATURAL20_COMMIT_RULE_17);
     assert_eq!(natural20_commit_for_rule_version(CURRENT_RULE_VERSION), NATURAL20_COMMIT.trim());
-    assert_eq!(natural20_commit_for_rule_version(33), NATURAL20_COMMIT.trim());
+    // Rule 37 stays live on its own pin; the retired versions before it map there too.
+    assert_eq!(natural20_commit_for_rule_version(37), NATURAL20_COMMIT_RULE_37);
+    assert_eq!(natural20_commit_for_rule_version(33), NATURAL20_COMMIT_RULE_37);
 
     let pool = ContentPool::global();
     // Shipped Barbarian controls stay Rule 1!
@@ -268,11 +271,11 @@ fn rule24_versioning_pins_and_template_gating() {
         assert!(!t.fast_movement);
         assert_eq!(t.speed, 30);
     }
-    // Shipped Fighter L5 and Barbarian L5 require CURRENT_RULE_VERSION!
+    // Shipped Fighter L5 and Barbarian L5 require rule 37!
     let f5 = pool.template(pool.tid("fighter_l5").unwrap());
-    assert_eq!(Fight::min_rule_version_for_template(f5), CURRENT_RULE_VERSION);
+    assert_eq!(Fight::min_rule_version_for_template(f5), 37);
     let b5 = pool.template(pool.tid("barbarian_l5").unwrap());
-    assert_eq!(Fight::min_rule_version_for_template(b5), CURRENT_RULE_VERSION);
+    assert_eq!(Fight::min_rule_version_for_template(b5), 37);
     assert_eq!(b5.barbarian_level, 5);
     assert_eq!(b5.extra_attacks, 2);
     assert!(b5.fast_movement);
@@ -293,9 +296,9 @@ fn rule24_versioning_pins_and_template_gating() {
     let t5_heavy = Template::from_custom_doc(&d5_heavy).unwrap();
 
     assert_eq!(Fight::min_rule_version_for_template(&t3), 1);
-    assert_eq!(Fight::min_rule_version_for_template(&t4), CURRENT_RULE_VERSION);
-    assert_eq!(Fight::min_rule_version_for_template(&t5), CURRENT_RULE_VERSION);
-    assert_eq!(Fight::min_rule_version_for_template(&t5_heavy), CURRENT_RULE_VERSION);
+    assert_eq!(Fight::min_rule_version_for_template(&t4), 37);
+    assert_eq!(Fight::min_rule_version_for_template(&t5), 37);
+    assert_eq!(Fight::min_rule_version_for_template(&t5_heavy), 37);
     assert_eq!(t3.max_hp, 29);
     assert_eq!(t4.max_hp, 41);
     assert_eq!(t5.max_hp, 50);

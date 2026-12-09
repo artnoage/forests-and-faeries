@@ -283,7 +283,10 @@ impl Fight {
                     ..blank(vec![Act::Move(path), Act::EndTurn])
                 };
             }
-            return Decision { native_choice: Some(0), forced: Some(Forced::EndTurn), ..blank(vec![Act::EndTurn]) };
+            // Rule 38: a Stunned creature walks; its list is the planner's.
+            if self.rule_version < 38 || !self.can_move_incapacitated(u) {
+                return Decision { native_choice: Some(0), forced: Some(Forced::EndTurn), ..blank(vec![Act::EndTurn]) };
+            }
         }
         if let Some(target) = self.grapple_release_target(u) {
             return Decision {

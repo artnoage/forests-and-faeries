@@ -682,12 +682,20 @@ impl Fight {
 
     /// Wake a target from 2024 Sleep on taking damage or Shake Awake.
     pub fn r29_wake_sleep(&mut self, u: usize) {
+        let hp = self.units[u].hp;
+        self.r29_wake_sleep_at(u, hp);
+    }
+
+    /// Wake a sleeper judged at `hp` Hit Points: a creature at 0 keeps Sleep's
+    /// Unconscious and Incapacitated (it is dying). The damage path passes the Hit
+    /// Points before the hit from rule 38 (see `take_damage`).
+    pub fn r29_wake_sleep_at(&mut self, u: usize, hp: i32) {
         let stage = self.druid_state(u).map_or(0, |s| s.sleep_stage);
         if stage > 0 {
-            if stage == 2 && self.units[u].hp > 0 {
+            if stage == 2 && hp > 0 {
                 self.units[u].statuses.retain(|&s| s != St::Unconscious);
             }
-            if !self.units[u].has(St::Paralyzed) && self.units[u].hp > 0 {
+            if !self.units[u].has(St::Paralyzed) && hp > 0 {
                 self.units[u].statuses.retain(|&s| s != St::Incapacitated);
             }
             if let Some(ds) = self.units[u].druid_state.as_mut() {

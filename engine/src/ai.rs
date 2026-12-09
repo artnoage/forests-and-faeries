@@ -908,6 +908,11 @@ impl Fight {
             self.units[u].pools_init = true;
             self.spell_candidates(u, &mut acts);
         }
+        // Rule 38: a Stunned (or plainly Incapacitated) creature only walks or
+        // stands up (`movement.moves_only` in `available_actions`).
+        if self.rule_version >= 38 && self.units[u].incapacitated() && self.can_move_incapacitated(u) {
+            acts.retain(|a| matches!(a, Act::Move(_) | Act::Stand));
+        }
         acts
     }
 
@@ -2014,11 +2019,16 @@ impl Fight {
         if self.units[u].incapacitated() {
             // a turned or lured creature takes its forced step
             let step = self.flee_step(u).or_else(|| self.lure_step(u)).map(Act::Move);
-            if self.trace.on() {
-                self.pending = Some((String::from("turn"), vec![], vec![]));
+            // Rule 38: a Stunned (or plainly Incapacitated) creature walks: it
+            // goes on to the planner, which finds only movement (no Action or
+            // Bonus Action this turn).
+            if step.is_some() || self.rule_version < 38 || !self.can_move_incapacitated(u) {
+                if self.trace.on() {
+                    self.pending = Some((String::from("turn"), vec![], vec![]));
+                }
+                self.emit_decision(u, &[], step.as_ref());
+                return step;
             }
-            self.emit_decision(u, &[], step.as_ref());
-            return step;
         }
         if let Some(target) = self.grapple_release_target(u) {
             let act = Act::DropGrapple { target };

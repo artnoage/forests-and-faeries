@@ -103,11 +103,11 @@ pub fn special_traits_for(t: &Template) -> CreatureTraitSummary {
 }
 
 /// Preserved SRD 5.2.1 `Sleep` (p. 163) & `Trance` (p. 85) immunity predicate.
-/// - Current Rule 37: Fey Ancestry / Elf / Trance / Exhaustion immunity (exact SRD 5.2.1 p. 163).
+/// - Rule 37 on: Fey Ancestry / Elf / Trance / Exhaustion immunity (exact SRD 5.2.1 p. 163).
 /// - Legacy Rule 1/17: retains Undead / Construct / Incapacitated-immunity gate for parity.
 #[inline]
 pub fn is_sleep_2024_immune(t: &Template, rule_version: i32) -> bool {
-    if rule_version >= crate::engine::CURRENT_RULE_VERSION {
+    if rule_version >= 37 {
         t.fey_ancestry || t.elf || t.trance || t.immune_exhaustion
     } else {
         t.fey_ancestry
@@ -122,10 +122,10 @@ pub fn is_sleep_2024_immune(t: &Template, rule_version: i32) -> bool {
 
 /// Isolated legacy compatibility hook (Rule 1 & Rule 17 ONLY):
 /// Preserves Curogana's historical `Burning Hands` slot on pre-See-Invisibility
-/// Rule 1 / Rule 17 recordings (`rule_version < 37`). Never fires on Rule 37.
+/// Rule 1 / Rule 17 recordings (`rule_version < 37`). Never fires on Rule 37 or later.
 #[inline]
 pub fn is_legacy_curogana_burning_hands(t: &Template, rule_version: i32) -> bool {
-    rule_version < crate::engine::CURRENT_RULE_VERSION && &*t.id == "curogana"
+    rule_version < 37 && &*t.id == "curogana"
 }
 
 #[cfg(test)]

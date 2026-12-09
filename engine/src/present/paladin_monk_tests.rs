@@ -331,7 +331,8 @@ fn stunned_player_may_move_but_not_act() {
             assert_ne!(game.fight.as_ref().unwrap().units[victim].pos, from);
             assert!(log_has(&game, "Incapacitated: movement only."));
         }
-        // The computer leaves such a creature where it is.
+        // Rule 38: the computer walks such a creature too (upstream issue #34 Q5), and every
+        // turn start gives the Reaction back, also to a creature that cannot move (SRD 5.2.1 p. 10).
         let (mut game, _) = web("kahiko_l5", (1, 1), &[("ogre-1", "ogre", (6, 5))], 3);
         let f = game.fight.as_mut().unwrap();
         let ogre = f.units.iter().position(|u| u.id == "ogre-1").unwrap();
@@ -340,8 +341,16 @@ fn stunned_player_may_move_but_not_act() {
         let pos = f.units[ogre].pos;
         game.end_turn_flow();
         let f = game.fight.as_ref().unwrap();
-        assert!(f.current() != ogre && f.units[ogre].pos == pos);
-        assert_eq!(f.units[ogre].reaction == 1, may_move, "a turn taken gives the Reaction back");
+        assert_eq!(f.units[ogre].reaction, 1, "{status:?}: the turn start gives the Reaction back");
+        assert_eq!(f.current() == ogre, may_move, "{status:?}");
+        if may_move {
+            assert!(log_has(&game, "Incapacitated: movement only."));
+            game.advance(false).unwrap();
+            let f = game.fight.as_ref().unwrap();
+            assert!(f.current() != ogre && f.units[ogre].pos != pos, "{status:?}: the computer walks it");
+        } else {
+            assert_eq!(f.units[ogre].pos, pos);
+        }
     }
 }
 

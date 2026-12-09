@@ -25,9 +25,9 @@ Monsters in the live game are played by the engine's built-in AI.
 
 `engine/` reimplements Natural20's rules and its heuristic AI in Rust. "Identical" is checked, not assumed:
 
-- **Natural20 games replayed in Rust.** Recorded games are replayed decision by decision and dice roll by dice roll. `engine/fixtures/` holds 185 such tapes (173 recorded from Natural20, and 12 reference games for the Large-creature rules that were also replayed in Natural20); `cargo test` replays them all.
+- **Natural20 games replayed in Rust.** Recorded games are replayed decision by decision and dice roll by dice roll. `engine/fixtures/` holds 475 such tapes (463 recorded from Natural20, and 12 reference games for the Large-creature rules that were also replayed in Natural20); `cargo test` replays them all.
 - **Rust games replayed in Natural20.** Games the Rust engine plays, including the trainer's games (recorded with `BatchEnv.record`), are replayed in Natural20 and must match there too. Training runs do this every day.
-- **Versioned rules.** Every rules change gets a new rule version. Older versions stay available and byte-identical, so recorded games and running experiments keep their exact rules. The current version is **21**, which follows Joseph Dayo's own rulings on upstream Natural20 (squeezing, cover between multi-square creatures, grapple drags). When the two engines disagree, we fix both and report the difference upstream.
+- **Versioned rules.** Every rules change gets a new rule version. Older versions stay available and byte-identical, so recorded games and running experiments keep their exact rules. The current version is **38**, which follows Joseph Dayo's own rulings on upstream Natural20 where the SRD leaves room (squeezing, cover between multi-square creatures, grapple drags, a Stunned creature's movement). When the two engines disagree, we fix both and report the difference upstream.
 
 ## Built on Natural20: thank you, Joseph Dayo
 
@@ -100,7 +100,7 @@ info = env.step(range(256), rows)            # one chosen row per slot
 
 **Objective and info.** `info` reports `terminated` (elimination, or the round limit under the health objective), `truncated`, `winner`, `round`, a health score (the difference between the two teams' remaining hit-point and standing-creature fractions, from −1 to +1), a shaping potential, and how many squares the deciding creature walked. The round limit (`max_rounds`, default 30) and a cap on decisions per game (`max_steps`) end runaway fights.
 
-**Rule versions.** `rule_version` picks the rules, from 1 to the current 21. It defaults to 17, the version the current training runs started on, so that they keep exact rules; newer rules are opt-in.
+**Rule versions.** `rule_version` picks the rules: 1, 17, 37 or the current 38 (the archived reader `08fd73e` replays the retired ones). It defaults to 17, the version the current training runs started on, so that they keep exact rules; newer rules are opt-in.
 
 **Speed.** On 8 hardware threads (4 physical cores) of a cloud AMD EPYC server, 256 slots stepped and observed at about **30,900 decisions per second**, and `fork` copied about **148,000 games per second** (measured on 2026-11-26). Destination moves cost more, because a decision then has 5 to 10 times as many rows. The engine is not what limits training: a run on one GPU makes a few hundred learner decisions per second, most of the time going to the network and the search. For comparison, the first Python environment on Natural20 made about 29 steps per second on one core.
 

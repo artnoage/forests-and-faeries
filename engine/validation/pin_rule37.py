@@ -4,11 +4,17 @@ Run it after `record_rule37.py --commit SHA` (Natural20 `oracle/validation/`) wr
 every set-up of `rule37-setups.jsonl` to TAPES_DIR. It replaces `fixtures/r37/`,
 writes `reference/NATURAL20_COMMIT` and updates the provenance of the content files
 exported at the old pin. Then run `cargo test --release --test rule37_fixtures`.
+
+Frozen since rule 38: `fixtures/r37/` keeps its pin (`batch::NATURAL20_COMMIT_RULE_37`),
+and `reference/NATURAL20_COMMIT` and the content provenance follow the current rule
+(`pin_rule38.py`), so this script no longer runs.
 """
 import hashlib
 import json
 import sys
 from pathlib import Path
+
+raise SystemExit('rule 37 is frozen at batch::NATURAL20_COMMIT_RULE_37; pin the current rule with pin_rule38.py')
 
 sha, tree, tapes = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
 engine = Path(__file__).resolve().parents[1]

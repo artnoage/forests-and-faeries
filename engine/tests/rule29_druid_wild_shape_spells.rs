@@ -49,8 +49,8 @@ fn find_unit(f: &Fight, id: &str) -> usize {
 
 #[test]
 fn rule29_version_pins_and_templates_load() {
-    assert_eq!(CURRENT_RULE_VERSION, 37);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 40);
+    assert_eq!(CURRENT_RULE_VERSION, 38);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 41);
     assert_eq!(natural20_commit_for_rule_version(17), NATURAL20_COMMIT_RULE_17);
     assert_eq!(natural20_commit_for_rule_version(CURRENT_RULE_VERSION), NATURAL20_COMMIT.trim());
 
@@ -67,7 +67,7 @@ fn rule29_version_pins_and_templates_load() {
         assert_eq!(t.max_hp, hp, "{id} max_hp");
         assert_eq!(t.ac, ac, "{id} ac");
         assert_eq!(t.wild_shape_forms.len(), ws_forms, "{id} wild_shape_forms");
-        assert_eq!(Fight::min_rule_version_for_template(t), CURRENT_RULE_VERSION, "{id} min_rule_version");
+        assert_eq!(Fight::min_rule_version_for_template(t), 37, "{id} min_rule_version");
     }
 
     for (id, hp, ac, spd) in [
@@ -83,7 +83,7 @@ fn rule29_version_pins_and_templates_load() {
         assert_eq!(t.max_hp, hp, "{id} max_hp");
         assert_eq!(t.ac, ac, "{id} ac");
         assert_eq!(t.speed, spd, "{id} speed");
-        assert_eq!(Fight::min_rule_version_for_template(t), CURRENT_RULE_VERSION, "{id} min_rule_version");
+        assert_eq!(Fight::min_rule_version_for_template(t), 37, "{id} min_rule_version");
     }
 
     let wolf = pool.template(pool.tid("wolf").unwrap());

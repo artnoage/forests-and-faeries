@@ -52,8 +52,8 @@ fn open_fight(units: &[(&str, (i32, i32))], seed: u64) -> Fight {
 
 #[test]
 fn rule33_version_constants_and_v6_encoder() {
-    assert_eq!(CURRENT_RULE_VERSION, 37);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 40);
+    assert_eq!(CURRENT_RULE_VERSION, 38);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 41);
     assert_eq!(Version::V6.name(), FEATURE_VERSION_V6);
     assert_eq!(Version::parse("ember-gen-v6").unwrap(), Version::V6);
     assert_eq!(Version::V6.creature(), Version::V5.creature());

@@ -49,8 +49,8 @@ fn make_fight(rows: &[&str], units: &[(&str, (i32, i32))], rv: i32) -> Fight {
 
 #[test]
 fn rule30_version_pins() {
-    assert_eq!(CURRENT_RULE_VERSION, 37);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 40);
+    assert_eq!(CURRENT_RULE_VERSION, 38);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 41);
 }
 
 #[test]

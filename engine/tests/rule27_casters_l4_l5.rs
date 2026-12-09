@@ -36,8 +36,8 @@ fn make_fight(units: &[(&str, &str, u8, (i32, i32))], seed: u64, rule_version: i
 
 #[test]
 fn rule27_pins_and_four_l5_caster_templates_load() {
-    assert_eq!(CURRENT_RULE_VERSION, 37);
-    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 40);
+    assert_eq!(CURRENT_RULE_VERSION, 38);
+    assert_eq!(CURRENT_WEB_REPLAY_VERSION, 41);
     assert_eq!(natural20_commit_for_rule_version(17), NATURAL20_COMMIT_RULE_17);
     assert_eq!(natural20_commit_for_rule_version(CURRENT_RULE_VERSION), NATURAL20_COMMIT.trim());
 
@@ -49,21 +49,21 @@ fn rule27_pins_and_four_l5_caster_templates_load() {
     assert!(cl.sear_undead);
     assert_eq!(cl.caster.as_ref().unwrap().slots, [0, 4, 3, 2]);
     assert_eq!(cl.caster.as_ref().unwrap().diamond, 1);
-    assert_eq!(Fight::min_rule_version_for_template(cl), CURRENT_RULE_VERSION);
+    assert_eq!(Fight::min_rule_version_for_template(cl), 37);
 
     let wz = pool.template(pool.tid("wizard_l5").expect("wizard_l5"));
     assert_eq!(wz.max_hp, 37);
     assert_eq!(wz.ac, 11);
     assert_eq!(wz.caster.as_ref().unwrap().slots, [0, 4, 3, 2]);
     assert!(wz.potent_cantrip);
-    assert_eq!(Fight::min_rule_version_for_template(wz), CURRENT_RULE_VERSION);
+    assert_eq!(Fight::min_rule_version_for_template(wz), 37);
 
     let sr = pool.template(pool.tid("sorcerer_l5").expect("sorcerer_l5"));
     assert_eq!(sr.max_hp, 32);
     assert_eq!(sr.ac, 17);
     assert_eq!(sr.caster.as_ref().unwrap().slots, [0, 4, 3, 2]);
     assert_eq!(sr.caster.as_ref().unwrap().sorcery_points, 5);
-    assert_eq!(Fight::min_rule_version_for_template(sr), CURRENT_RULE_VERSION);
+    assert_eq!(Fight::min_rule_version_for_template(sr), 37);
 
     let bd = pool.template(pool.tid("bard_l5").expect("bard_l5"));
     assert_eq!(bd.max_hp, 38);
@@ -72,7 +72,7 @@ fn rule27_pins_and_four_l5_caster_templates_load() {
     assert_eq!(bd.bardic_inspiration_uses, 4);
     assert_eq!(bd.bardic_inspiration_die.sides, 8);
     assert_eq!(bd.caster.as_ref().unwrap().slots, [0, 4, 3, 2]);
-    assert_eq!(Fight::min_rule_version_for_template(bd), CURRENT_RULE_VERSION);
+    assert_eq!(Fight::min_rule_version_for_template(bd), 37);
 
     // Shipped L3 casters must stay below Rule 27 min_rule_version
     for id in ["elion", "ilyra_l3", "curogana", "vesper"] {
