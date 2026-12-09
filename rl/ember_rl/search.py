@@ -414,7 +414,7 @@ class Lookahead:
 
     def _rollouts(self, env, roots, results, jobs, utility, sc, stats):
         torch, cfg = self.torch, self.cfg
-        from ember_rl.general_model import row_chunks, search_row_chunks, select, to_batch
+        from ember_rl.general_model import row_chunks, search_row_chunks, to_batch
         n = len(jobs)
         dst = np.arange(n, dtype=np.int32)
         root_of = np.array([j[0] for j in jobs])

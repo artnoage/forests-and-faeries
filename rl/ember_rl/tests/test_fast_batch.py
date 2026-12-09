@@ -19,9 +19,8 @@ from ember_rl.fast_batch import (
     precompute_teacher_logs,
 )
 from ember_rl.distill import teacher_kl, teacher_kl_from_log_probs
-from ember_rl.general_model import GeneralActorCritic, build_general, general_config
-from ember_rl.general_duel import GeneralTrainer, search_targets
-from ember_rl.general_model import collate, split_obs, to_batch
+from ember_rl.general_duel import GeneralTrainer
+from ember_rl.general_model import GeneralActorCritic, build_general, collate, general_config, map_transform, split_obs, to_batch
 from ember_rl.r37_trainer import R37Trainer, r37_parser
 
 
@@ -98,9 +97,14 @@ def test_fast_search_targets_and_prefetch_collator(device_str):
     for chunk, b, tidx, q in prefetch.iter_chunks(chunks, pack):
         seen_chunks.append(chunk)
         ref_b = collate([wrapped[i]['obs'] for i in chunk], dev, native=False)
-        ref_q = search_targets([wrapped[i] for i in chunk], ref_b['cand_mask'].shape[1], dev, pin=False)
+        k_w = ref_b['cand_mask'].shape[1]
+        ref_q = np.zeros((len(chunk), k_w), np.float32)
+        for row, ci in enumerate(chunk):
+            tgt = wrapped[ci]['target']
+            if tgt is not None:
+                ref_q[row, :len(tgt)] = tgt
         assert tidx.cpu().tolist() == chunk
-        assert torch.equal(q.cpu(), ref_q.cpu())
+        assert torch.equal(q.cpu(), torch.from_numpy(ref_q))
         for k in ref_b:
             assert torch.equal(b[k].cpu(), ref_b[k].cpu())
     assert seen_chunks == chunks
@@ -210,12 +214,25 @@ def test_pipeline_env_r37_trainer_with_search(tmp_path):
 
 @pytest.mark.parametrize('device_str', ['cpu'] + (['cuda'] if torch.cuda.is_available() else []))
 def test_expand_map_bit_exact_all_256_values(device_str):
+    import torch.nn.functional as F
     dev = torch.device(device_str)
     m = GeneralActorCritic(map_channels=18, relations=6, d_model=32, heads=2,
                            encoder_layers=1, decoder_layers=1, cnn_channels=16, cnn_layers=1).to(dev)
     vals = torch.arange(256, dtype=torch.uint8, device=dev).view(1, 1, 16, 16).expand(2, 18, 16, 16).contiguous()
     dtype = torch.bfloat16 if dev.type == 'cuda' else torch.float32
-    ref = torch.cat([getattr(m, name).to(dtype)[vals[:, c].long()] for c, name in enumerate(m.lut_names)], -1).permute(0, 3, 1, 2)
+    u = torch.arange(256, dtype=torch.float32, device=dev)
+    luts = []
+    for spec in map_transform(18):
+        if spec[0] == 'bin':
+            luts.append(u.clamp(max=1.)[:, None].to(dtype))
+        elif spec[0] == 'onehot':
+            luts.append(F.one_hot(u.long().clamp(max=spec[1] - 1), spec[1]).to(dtype))
+        elif spec[0] == 'scale':
+            luts.append((u.clamp(max=4 * spec[1]) / spec[1])[:, None].to(dtype))
+        elif spec[0] == 'cost':
+            reach = u < 255
+            luts.append(torch.stack([torch.where(reach, u.clamp(max=254) / spec[1], 0.), (~reach).float()], 1).to(dtype))
+    ref = torch.cat([luts[c][vals[:, c].long()] for c in range(18)], -1).permute(0, 3, 1, 2)
     got = m._expand_map(vals, dtype)
     assert got.shape == ref.shape and got.dtype == ref.dtype
     assert torch.equal(got, ref), f'max diff={(got.float() - ref.float()).abs().max().item()}'

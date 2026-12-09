@@ -270,10 +270,11 @@ def fast_collate(
     device='cpu',
     *,
     native: bool = False,
+    pin: bool = False,
     pool: PinnedBufferPool | None = None,
     slot: int = 0,
 ):
-    """Bit-identical drop-in replacement for `general_model.collate` using reusable pinned buffers."""
+    """Pad per-sample observations to the batch's widest K and N (uses reusable pinned buffers when `pool` is given)."""
     if not samples:
         raise ValueError('cannot collate an empty batch')
     dev = torch.device(device)
@@ -284,6 +285,7 @@ def fast_collate(
     inputs = tuple(name for name in MODEL_INPUTS if name in first0)
     fields = inputs + (NATIVE_FIELDS if native else ())
     use_pool = pool is not None and dev.type == 'cuda'
+    pin_one_shot = (not use_pool) and pin and dev.type == 'cuda'
 
     host_tensors: dict[str, Tensor] = {}
     for name in fields:
@@ -322,7 +324,7 @@ def fast_collate(
                 ht = torch.from_numpy(arr)
             for i, s in enumerate(samples):
                 arr[i] = s[name]
-        host_tensors[name] = ht
+        host_tensors[name] = ht.pin_memory() if pin_one_shot else ht
 
     batch = {name: host_tensors[name].to(dev, non_blocking=True) for name in inputs}
     if not native:

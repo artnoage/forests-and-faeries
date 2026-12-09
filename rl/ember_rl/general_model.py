@@ -104,26 +104,6 @@ def map_transform(channels: int) -> tuple:
                                             for c in range(len(MAP_TRANSFORM), channels))
 
 
-def _map_luts(channels: int):
-    luts = []
-    values = torch.arange(256, dtype=torch.float32)
-    for spec in map_transform(channels):
-        kind = spec[0]
-        if kind == 'bin':
-            lut = values.clamp(max=1.)[:, None]
-        elif kind == 'onehot':
-            lut = F.one_hot(values.long().clamp(max=spec[1] - 1), spec[1]).float()
-        elif kind == 'scale':
-            lut = (values.clamp(max=4 * spec[1]) / spec[1])[:, None]
-        elif kind == 'cost':
-            reachable = values < 255
-            lut = torch.stack([torch.where(reachable, values.clamp(max=254) / spec[1], 0.), (~reachable).float()], 1)
-        else:
-            raise ValueError(kind)
-        luts.append(lut)
-    return luts
-
-
 class _MapCNN(nn.Module):
     """3x3 convolutions with pre-activation residual connections, then a per-cell LayerNorm.
 
@@ -241,13 +221,7 @@ class GeneralActorCritic(nn.Module):
             raise ValueError(f'id_slots must name exactly {sorted(EMBEDDINGS)}')
         d = d_model
         self.d_model, self.canvas, self.patch = d, canvas, patch
-        self.lut_names = []
         self._map_specs = map_transform(map_channels)
-        for c, lut in enumerate(_map_luts(map_channels)):
-            self.register_buffer(f'lut{c}', lut, persistent=False)
-            self.lut_names.append(f'lut{c}')
-        in_channels = sum(getattr(self, n).shape[1] for n in self.lut_names)
-        self._map_in_channels = in_channels
         # Group contiguous same-kind channels into zero-copy slice runs for fast uint8 -> bf16/fp32 expansion.
         self._map_ops: list[tuple] = []
         out_c = 0
@@ -283,7 +257,8 @@ class GeneralActorCritic(nn.Module):
                 out_c += 2
             else:
                 raise ValueError(kind)
-        self.cnn = _MapCNN(in_channels, cnn_channels, cnn_layers)
+        self._map_in_channels = out_c
+        self.cnn = _MapCNN(out_c, cnn_channels, cnn_layers)
         project = lambda n: nn.Sequential(nn.Linear(n, d), nn.LayerNorm(d))
         self.patch_proj = project(cnn_channels)
         side = canvas // patch
@@ -760,52 +735,10 @@ def to_batch(obs: Mapping[str, np.ndarray], device='cpu') -> dict[str, Tensor]:
             for name in MODEL_INPUTS if name in obs}
 
 
-def _device(array: np.ndarray, device, pin: bool) -> Tensor:
-    tensor = torch.from_numpy(array)
-    if pin:   # page-locked staging: the copy is truly asynchronous (a pageable one syncs the stream)
-        tensor = tensor.pin_memory()
-    return tensor.to(device, non_blocking=True)
-
-
 def collate(samples: Sequence[Mapping[str, np.ndarray]], device='cpu', *, native: bool = False, pin: bool = False):
-    """Pad per-sample observations (from `split_obs`) to the batch's widest K and N.
-
-    Returns the model-input batch, plus (native=True) a dict with native_raw
-    f32[B,K], native_dropped bool[B,K], native_choice int64[B] and is_move
-    bool[B,K], kept apart from the model inputs. pin=True (CUDA only) copies through
-    page-locked memory without blocking the host, so collation overlaps GPU work."""
-    if not samples:
-        raise ValueError('cannot collate an empty batch')
-    b = len(samples)
-    k = max(s['cand_mask'].shape[0] for s in samples)
-    n = max(1, max(s['creature_mask'].shape[0] for s in samples))
-    inputs = tuple(name for name in MODEL_INPUTS if name in samples[0])
-    fields = inputs + (NATIVE_FIELDS if native else ())
-    out = {}
-    for name in fields:
-        first = samples[0][name]
-        if name in CAND_FIELDS or name in CREATURE_FIELDS:
-            width = k if name in CAND_FIELDS else n
-            array = np.full((b, width) + first.shape[1:], _FILL.get(name, 0), first.dtype)
-            for i, s in enumerate(samples):
-                value = s[name]
-                array[i, :value.shape[0]] = value
-        elif name in PAIR_FIELDS:
-            array = np.zeros((b, n, n) + first.shape[2:], first.dtype)
-            for i, s in enumerate(samples):
-                value = s[name]
-                array[i, :value.shape[0], :value.shape[1]] = value
-        else:
-            array = np.stack([s[name] for s in samples])
-        out[name] = array
-    batch = {name: _device(out[name], device, pin) for name in inputs}
-    if not native:
-        return batch
-    targets = dict(native_raw=_device(out['native_raw'], device, pin),
-                   native_dropped=_device(out['native_dropped'], device, pin),
-                   native_choice=_device(out['native_choice'].astype(np.int64), device, pin),
-                   is_move=batch['cand_ids'][..., 0] == MOVE_KIND)
-    return batch, targets
+    """Pad per-sample observations (from `split_obs`) to the batch's widest K and N."""
+    from ember_rl.fast_batch import fast_collate
+    return fast_collate(samples, device, native=native, pin=pin)
 
 
 def drop_ids(creature_ids: np.ndarray, p: float, rng: np.random.Generator) -> np.ndarray:

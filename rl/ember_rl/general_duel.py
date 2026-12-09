@@ -1228,7 +1228,6 @@ class GeneralTrainer(Trainer):
         return True
 
     def finish_games(self, slots):
-        from ember_rl.general_model import to_batch
         need = defaultdict(list)
         for g in slots:
             info = self.infos[g]
@@ -1633,18 +1632,6 @@ def _lane_step_reset_observe(
 
     return (step_local, step_info, reset_local, reset_info,
             observe_local, obs, train_pos, tact_raw, next_carry)
-
-
-def search_targets(samples, k, device, pin):
-    """[B, K] search policy targets of a chunk (zero rows for samples without one)."""
-    import torch
-    from ember_rl.general_model import _device
-    q = np.zeros((len(samples), k), np.float32)
-    for row, sample in enumerate(samples):
-        target = sample.get('target')
-        if target is not None:
-            q[row, :len(target)] = target
-    return _device(q, device, pin)
 
 
 def search_ppo_loss(newlog, oldlog, advantages, values, returns, entropy, logits, mask, ppo, q, *, weight, n_ppo,

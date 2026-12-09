@@ -81,8 +81,7 @@ def teacher_kl(teacher, logits: Tensor, batch: Mapping[str, Tensor]) -> Tensor:
     with torch.no_grad():
         teacher_logits, _ = teacher(batch)
         teacher_log = masked_log_softmax(teacher_logits, mask)
-        probabilities = teacher_log.exp().masked_fill(~mask, 0.)
-    loss = (probabilities * (teacher_log - masked_log_softmax(logits, mask))).sum(-1).mean()
+    loss = teacher_kl_from_log_probs(teacher_log, logits, mask)
     if not bool(torch.isfinite(loss)):
         raise FloatingPointError('Nonfinite teacher KL')
     return loss
