@@ -617,9 +617,10 @@ def test_frozen_team_trains_one_side_in_gated_phases(tmp_path, catalog):
     """--frozen-team heroes: every phase is a monsters' phase against the heroes' selected policy (and league);
     each phase scores its baseline first, ends on the gate or budget and archives its selection."""
     out = tmp_path / 'frozen'
-    duel.main(['--output', str(out), '--max-updates', '6', '--gate-threshold', '1', '--phase-budget', '64',
-               '--frozen-team', 'heroes', '--league', '--league-size', '2',
-               *strata_args(catalog), *PPO, *TINY, *GATED])      # --first-team heroes (default) is overridden
+    argv = ['--output', str(out), '--max-updates', '6', '--gate-threshold', '1', '--phase-budget', '64',
+            '--frozen-team', 'heroes', '--league', '--league-size', '2',
+            *strata_args(catalog), *PPO, *TINY, *GATED]          # --first-team heroes (default) is overridden
+    make_trainer(winning_candidates(), argv, synthetic_catalog(**SMALL)).run()
     r = rows(out)
     phases = [x for x in r if x['type'] == 'phase']
     assert len(phases) >= 2 and all(p['finished'] == 'monsters' and p['active'] == 'monsters' for p in phases)
