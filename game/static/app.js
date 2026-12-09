@@ -5394,10 +5394,11 @@
       banner.innerHTML = '';
     }
 
-    const errByTab = new Map();
+    const errByTab = new Map(), realByTab = new Map();
     for (const e of builderState.errors) {
       const t = FIELD_TO_TAB[e.field] || 'identity';
       errByTab.set(t, (errByTab.get(t) || 0) + 1);
+      if (!builderTodo(e, r)) realByTab.set(t, (realByTab.get(t) || 0) + 1);
     }
     const isCaster = CASTER_SET.has(r.class_id);
     const tabs = BUILDER_TABS.filter(t => isCaster || t.id !== 'spells');
@@ -5405,7 +5406,8 @@
     $('builder-tabs').innerHTML = tabs.map(t => {
       const on = t.id === builderState.tab;
       const cnt = errByTab.get(t.id) || 0;
-      return `<button type="button" class="builder-tab ${on ? 'is-active' : ''} ${cnt ? 'has-error' : ''}" data-builder-tab="${t.id}" role="tab" aria-selected="${on}">${escape(t.label)}${cnt ? `<span class="builder-tab-badge">${cnt}</span>` : ''}</button>`;
+      const mark = cnt ? (realByTab.get(t.id) ? 'has-error' : 'has-todo') : '';
+      return `<button type="button" class="builder-tab ${on ? 'is-active' : ''} ${mark}" data-builder-tab="${t.id}" role="tab" aria-selected="${on}">${escape(t.label)}${cnt ? `<span class="builder-tab-badge">${cnt}</span>` : ''}</button>`;
     }).join('');
 
     const idx = tabs.findIndex(t => t.id === builderState.tab);
@@ -5987,17 +5989,38 @@
     }
   }
 
-  // "Choose 1 more class skill" for a list that is only short of picks; null for a real rule problem.
+  // "Choose 1 more class skill" for a choice that is only unfinished; null for a real rule problem.
   const BUILDER_PICK_WORDS = {
     class_skills: 'class skill', skilled_skills: 'Skilled skill', lore_skills: 'College of Lore skill', expertise: 'Expertise skill',
     class_cantrips: 'cantrip', class_prepared: 'prepared spell', mi_cleric_cantrips: 'Magic Initiate (Cleric) cantrip',
     mi_wizard_cantrips: 'Magic Initiate (Wizard) cantrip', wizard_spellbook: 'spellbook spell', evocation_savant: 'Evocation Savant spell',
-    weapon_masteries: 'Weapon Mastery', eldritch_invocations: 'Eldritch Invocation',
+    weapon_masteries: 'Weapon Mastery', eldritch_invocations: 'Eldritch Invocation', metamagic: 'Metamagic option',
   };
+  // Single choices count as unfinished while nothing is picked.
+  const BUILDER_SINGLE_PICKS = {
+    species_skill: r => (r?.species === 'elf' ? 'Choose a Keen Senses skill' : 'Choose a Skillful skill'),
+    lineage: 'Choose a lineage', versatile_feat: 'Choose a Versatile Origin feat', fighting_style: 'Choose a Fighting Style',
+    hunters_prey: "Choose Hunter's Prey", divine_order: 'Choose a Divine Order', primal_order: 'Choose a Primal Order',
+    land_terrain: 'Choose a Circle of the Land terrain', primal_knowledge_skill: 'Choose a Primal Knowledge skill',
+    scholar_skill: 'Choose a Scholar skill', mi_cleric_spell: 'Choose a Magic Initiate (Cleric) spell',
+    mi_wizard_spell: 'Choose a Magic Initiate (Wizard) spell',
+  };
+  const BUILDER_BONUS_PICKS = { '2_1': 2, '1_1_1': 3, '2': 1, '1_1': 2 };
   function builderTodo(e, r = builderState.recipe) {
-    const word = BUILDER_PICK_WORDS[e.field], need = Number(/(\d+) distinct/.exec(e.message || '')?.[1]);
-    const left = need - (Array.isArray(r?.[e.field]) ? r[e.field].length : 0);
-    return word && left > 0 ? `Choose ${left} more ${left === 1 ? word : word.replace(/y$/, 'ie') + 's'}` : null;
+    const val = r?.[e.field], msg = e.message || '';
+    const plural = (n, w) => (n === 1 ? w : w.replace(/y$/, 'ie') + 's');
+    const single = BUILDER_SINGLE_PICKS[e.field];
+    if (single) return val == null || val === '' ? (typeof single === 'function' ? single(r) : single) : null;
+    if (e.field === 'bg_asi' || e.field === 'l4_asi') {
+      const mode = e.field === 'bg_asi' ? r?.bg_asi_mode : r?.l4_asi_mode;
+      const left = (BUILDER_BONUS_PICKS[mode] || 0) - Object.keys(val && typeof val === 'object' ? val : {}).length;
+      if (left <= 0) return null;
+      return e.field === 'bg_asi' ? `Choose ${left} more background ${plural(left, 'ability')}` : `Choose ${left} more ${plural(left, 'ability score')} for Level 4`;
+    }
+    const word = BUILDER_PICK_WORDS[e.field];
+    const need = Number((/(?:choose|pick|prepare|requires|contain) (\d+)/.exec(msg) || /(\d+) distinct/.exec(msg))?.[1]);
+    const left = need - (Array.isArray(val) ? val.length : 0);
+    return word && left > 0 ? `Choose ${left} more ${plural(left, word)}` : null;
   }
 
   function renderBuilderPreview() {

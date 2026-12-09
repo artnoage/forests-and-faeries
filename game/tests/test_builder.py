@@ -1698,3 +1698,23 @@ def test_druid_l1_to_l5_sheet_parity_and_rust():
             assert 'lands_aid' in fids and 'circle_of_the_land_spells' in fids
         if lv >= 5:
             assert 'wild_resurgence' in fids
+
+
+def test_unfinished_class_skills_do_not_also_fail_expertise_or_scholar():
+    """While a class skill list is one short, the skills still ticked count for Expertise and
+    Scholar, so the player sees only "choose 1 more class skill" (2026-12-09)."""
+    def fields(recipe):
+        with pytest.raises(builder.BuilderError) as exc:
+            builder.validate_and_derive(recipe, unit_id='short', validate_rust=False)
+        return [e['field'] for e in exc.value.errors]
+
+    wizard = base_wizard(level=2, scholar_skill='investigation')
+    builder.validate_and_derive(wizard, unit_id='whole', validate_rust=False)
+    assert fields({**wizard, 'class_skills': ['investigation']}) == ['class_skills']
+
+    bard = base_bard(level=2)
+    builder.validate_and_derive(bard, unit_id='whole', validate_rust=False)
+    assert fields({**bard, 'class_skills': ['arcana', 'persuasion']}) == ['class_skills']
+
+    # A skill that is no longer ticked still fails Expertise.
+    assert fields({**bard, 'class_skills': ['arcana', 'stealth']}) == ['class_skills', 'expertise']

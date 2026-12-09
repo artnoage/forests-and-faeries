@@ -1248,3 +1248,25 @@ test('Monster SRD stat block on Easy/Medium and Hard fog-of-war gating across mo
   assert.match(css, /\.monster-peek-card\b/);
   assert.match(css, /\.sb-abilities\b/);
 });
+
+test('builder: unfinished choices read as "still to choose", real problems stay red', () => {
+  const app = read('static/app.js');
+  const start = app.indexOf('const BUILDER_PICK_WORDS'), end = app.indexOf('function renderBuilderPreview');
+  assert.ok(start > 0 && end > start, 'builderTodo block found');
+  const builderTodo = new Function('builderState', `${app.slice(start, end)}; return builderTodo;`)({ recipe: {} });
+  const todo = (field, message, recipe) => builderTodo({ field, message }, recipe);
+  assert.equal(todo('species_skill', 'Human Skillful requires choosing 1 skill proficiency.', { species: 'human', species_skill: null }), 'Choose a Skillful skill');
+  assert.equal(todo('species_skill', 'Elf Keen Senses must choose Insight, Perception, or Survival.', { species: 'elf', species_skill: null }), 'Choose a Keen Senses skill');
+  assert.equal(todo('species_skill', 'perception is already proficient; choose another skill for Skillful.', { species: 'human', species_skill: 'perception' }), null);
+  assert.equal(todo('scholar_skill', 'Wizard Scholar must pick a proficient skill from Arcana, History, Investigation, Medicine, Nature, or Religion.', { scholar_skill: null }), 'Choose a Scholar skill');
+  assert.equal(todo('bg_asi', 'Mode +1/+1/+1 requires +1 to all three background abilities.', { bg_asi_mode: '1_1_1', bg_asi: { str: 1 } }), 'Choose 2 more background abilities');
+  assert.equal(todo('bg_asi', 'Mode +2/+1 requires +2 to one background ability and +1 to another.', { bg_asi_mode: '2_1', bg_asi: { str: 2, con: 2 } }), null);
+  assert.equal(todo('l4_asi', 'Mode +1/+1 requires +1 to exactly two distinct ability scores.', { l4_asi_mode: '1_1', l4_asi: { dex: 1 } }), 'Choose 1 more ability score for Level 4');
+  assert.equal(todo('l4_asi', 'Mode +1/+1 requires +1 to exactly two distinct ability scores.', { l4_asi_mode: '1_1', l4_asi: { dex: 1, con: 2 } }), null);
+  assert.equal(todo('expertise', 'Level 2+ Ranger (Deft Explorer) must choose 1 proficient skill for Expertise.', { expertise: [] }), 'Choose 1 more Expertise skill');
+  assert.equal(todo('metamagic', 'Level 2–3 Sorcerer must pick 2 distinct Metamagic options (Empowered Spell, Heightened Spell).', { metamagic: ['empowered_spell'] }), 'Choose 1 more Metamagic option');
+  assert.equal(todo('class_skills', 'Monk must choose 2 distinct class skills.', { class_skills: ['stealth'] }), 'Choose 1 more class skill');
+  assert.equal(todo('class_skills', 'Monk must choose 2 distinct class skills.', { class_skills: ['stealth', 'stealth'] }), null);
+  assert.equal(todo('wizard_spellbook', 'At Level 3, at most 4 spellbook spells can be Level 2 (the first 8 spells learned at Levels 1–2 are Level 1).', { wizard_spellbook: [] }), null);
+  assert.equal(todo('equipped_weapons', 'Spear (Versatile + Thrown) requires an equipped Shield or non-thrown off-hand weapon.', { equipped_weapons: ['spear'] }), null);
+});

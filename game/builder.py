@@ -1734,6 +1734,11 @@ def validate_and_derive(
     allowed_cls_skills = set(cls['skills'])
     if len(class_skills) != cls['skill_count'] or len(set(class_skills)) != cls['skill_count']:
         err('class_skills', f"{cls['name']} must choose {cls['skill_count']} distinct class skills.")
+        # The picks made so far still count, so an unfinished list does not also fail
+        # Expertise or Scholar for a skill that is still ticked.
+        for s in class_skills:
+            if s in allowed_cls_skills and s not in skills:
+                skills.append(s)
     else:
         for s in class_skills:
             if s not in allowed_cls_skills:

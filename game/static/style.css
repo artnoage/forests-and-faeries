@@ -2517,12 +2517,20 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
   border-color: rgba(255, 120, 102, 0.7);
   color: #ffb1a3;
 }
+.builder-tab.has-todo {
+  border-color: rgba(245, 169, 59, 0.6);
+  color: #ffe3ab;
+}
 .builder-tab-badge {
   font-size: 9.5px;
   padding: 1px 5px;
   border-radius: 99px;
   background: rgba(255, 110, 90, 0.24);
   color: #ffb1a3;
+}
+.builder-tab.has-todo .builder-tab-badge {
+  background: rgba(245, 169, 59, 0.22);
+  color: #ffe3ab;
 }
 .builder-layout {
   display: grid;
