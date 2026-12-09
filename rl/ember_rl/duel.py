@@ -1441,6 +1441,8 @@ def add_ember_arguments(p):
                         'envs, whose engine calls overlap; network calls take turns. Speed only (default 1)')
     g.add_argument('--pipeline-search', action='store_true',
                    help='overlap greedy GPU rollouts on one scratch half with engine steps on the other')
+    g.add_argument('--pipeline-env', action='store_true',
+                   help='overlap GPU inference on one half of BatchEnv slots with Rust step/reset/observe on the other half')
     g.add_argument('--search-start-decisions', type=int, default=0,
                    help='PPO-only warm-up: a team\'s learner decisions are searched only after this many of them')
     g.add_argument('--search-start-ev', type=float, default=None,

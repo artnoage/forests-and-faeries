@@ -64,13 +64,15 @@ def needs_scores(args) -> bool:
     return args.env_scores == 'on' or (args.env_scores == 'auto' and wanted)
 
 
-def make_batch_env(args, scores: bool):
+def make_batch_env(args, scores: bool, *, n_slots: int | None = None, threads: int | None = None, content=None):
     kwargs = dict(scores=scores, objective=args.objective, max_rounds=args.max_rounds,
-                  standing_weight=args.standing_weight, max_steps=args.max_steps, threads=args.env_threads)
+                  standing_weight=args.standing_weight, max_steps=args.max_steps,
+                  threads=args.env_threads if threads is None else threads)
     if args.catalog:   # the env plays the catalog's encounters (ember_rs G6); else its own catalog
         kwargs['catalog'] = load_catalogs(catalog_entries(args))[0]     # several files: one merged list
     version = getattr(args, 'feature_version', FEATURE_VERSION)
-    n_slots = args.slots + getattr(args, 'eval_slots', 0)     # --eval-slots: extra slots for evaluation games
+    if n_slots is None:
+        n_slots = args.slots + getattr(args, 'eval_slots', 0)     # --eval-slots: extra slots for evaluation games
     if args.ember_env == 'fake':
         from ember_rl.fake_env import FakeBatchEnv
         env = FakeBatchEnv(n_slots, feature_version=version, moves=getattr(args, 'moves', 'step'), **kwargs)
@@ -99,7 +101,8 @@ def make_batch_env(args, scores: bool):
         elif version != ember_rs.FEATURE_VERSION:
             raise SystemExit(f'this ember_rs wheel only has {ember_rs.FEATURE_VERSION!r}, not {version!r}: '
                              'install a wheel of ember-rs 596b2a6 or later')
-        env = ember_rs.BatchEnv(n_slots=n_slots, content=ember_rs.ContentPool(list(args.content)), **kwargs)
+        pool = content if content is not None else ember_rs.ContentPool(list(args.content))
+        env = ember_rs.BatchEnv(n_slots=n_slots, content=pool, **kwargs)
     else:
         import importlib
         module, _, name = args.ember_env.partition(':')
@@ -284,7 +287,51 @@ class GeneralTrainer(Trainer):
     def __init__(self, args, env=None):
         from ember_rl.distill import RewardConfig
         scores = needs_scores(args)
-        self.env = env if env is not None else make_batch_env(args, scores)
+        use_pipe = bool(getattr(args, 'pipeline_env', False)) and env is None and args.slots >= 2
+        self._lanes = None
+        self._active_lane = None
+        self._prefetched_tact = None
+        if use_pipe:
+            eval_total = getattr(args, 'eval_slots', 0)
+            train0 = args.slots // 2
+            train1 = args.slots - train0
+            eval0 = eval_total // 2
+            eval1 = eval_total - eval0
+            lane_threads = max(1, args.env_threads // 2) if getattr(args, 'search', '') else args.env_threads
+            lane0 = make_batch_env(args, scores, n_slots=train0 + eval0, threads=lane_threads)
+            lane1 = make_batch_env(args, scores, n_slots=train1 + eval1, threads=lane_threads,
+                                   content=getattr(lane0, 'content', None))
+            self._lanes = [lane0, lane1]
+            self._lane_train = [train0, train1]
+            self._lane_eval = [eval0, eval1]
+            total_slots = args.slots + eval_total
+            self._slot_to_lane = [0] * total_slots
+            self._slot_to_local = [0] * total_slots
+            self._local_to_global = [[0] * (train0 + eval0), [0] * (train1 + eval1)]
+            for i in range(train0):
+                self._slot_to_lane[i] = 0
+                self._slot_to_local[i] = i
+                self._local_to_global[0][i] = i
+            for i in range(train1):
+                g = train0 + i
+                self._slot_to_lane[g] = 1
+                self._slot_to_local[g] = i
+                self._local_to_global[1][i] = g
+            for i in range(eval0):
+                g = args.slots + i
+                ls = train0 + i
+                self._slot_to_lane[g] = 0
+                self._slot_to_local[g] = ls
+                self._local_to_global[0][ls] = g
+            for i in range(eval1):
+                g = args.slots + eval0 + i
+                ls = train1 + i
+                self._slot_to_lane[g] = 1
+                self._slot_to_local[g] = ls
+                self._local_to_global[1][ls] = g
+            self.env = lane0
+        else:
+            self.env = env if env is not None else make_batch_env(args, scores)
         check_env(self.env, scores, getattr(args, 'feature_version', FEATURE_VERSION))
         self.feature_version = self.env.feature_version
         self.specs = spec_source(args, self.env)
@@ -329,6 +376,9 @@ class GeneralTrainer(Trainer):
                                       tilt_max=getattr(args, 'balance_tilt_max', 6.))
         self.balance_stats = Counter()
         super().__init__(args)
+        from ember_rl.fast_batch import PinnedBufferPool, PrefetchCollator
+        self._prefetch = PrefetchCollator(self.device, slots=3)
+        self._act_pool = PinnedBufferPool(self.device, slots=3)
         if self.search_config is not None:
             from dataclasses import replace
             from ember_rl.search import Lookahead
@@ -594,7 +644,27 @@ class GeneralTrainer(Trainer):
         return annealed(args.native_kl, args.native_kl_final, args.native_kl_decay_updates, self.ppo_updates(team))
 
     # ---- main loop ----
+    def _controller_names(self, controllers, units=None):
+        return controller_names(controllers, units)
+
+    def _needs_tactical_labels(self) -> bool:
+        return False
+
+    def _observe_slots(self, slots, **kwargs):
+        if self._lanes is None:
+            return self.env.observe(slots, **kwargs)
+        lane_id = self._slot_to_lane[slots[0]]
+        local = [self._slot_to_local[g] for g in slots]
+        return self._lanes[lane_id].observe(local, **kwargs)
+
+    def _active_search_env_and_slot(self, g: int):
+        if self._lanes is not None and self._active_lane is not None:
+            return self._lanes[self._active_lane], self._slot_to_local[g]
+        return self.env, g
+
     def run(self):
+        if self._lanes is not None:
+            return self._run_pipelined()
         args, env = self.args, self.env
         n = env.n_slots
         self.total_slots, self.slots_in_eval = n, 0
@@ -676,6 +746,257 @@ class GeneralTrainer(Trainer):
             raise
         finally:
             self.finish_run(reason, previous_handler)
+
+    def _run_pipelined(self):
+        """Two-lane Rust/Python pipelined loop (--pipeline-env): overlaps GPU decide_batch + search on
+        lane L with GIL-free Rust step + reset + observe (+ tactical_choices) on lane 1 - L."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        args = self.args
+        lanes = self._lanes
+        n = sum(lane.n_slots for lane in lanes)
+        self.total_slots, self.slots_in_eval = n, 0
+        self.slot_state = [None] * n
+        self.infos = [None] * n
+        self.train_slots = n - self.eval_only
+        lane_idle = [set(), set()]
+        lane_to_reset = [[], []]
+        for g in range(self.train_slots):
+            lane_to_reset[self._slot_to_lane[g]].append(g)
+        for g in range(self.train_slots, n):
+            self.infos[g] = dict(done=True)
+            lane_idle[self._slot_to_lane[g]].add(g)
+
+        next_checkpoint = time.time() + args.checkpoint_minutes * 60
+        last_log, log_decisions = time.time(), sum(self.decisions.values())
+        deadline = run_deadline(self.started, args)
+        if not args.resume:
+            self.schedule_eval()
+
+        lane_is_eval = [np.zeros(lane.n_slots, dtype=np.bool_) for lane in lanes]
+        lane_ctrl_rank = [np.zeros((lane.n_slots, 2), dtype=np.int32) for lane in lanes]
+        ctrl_ids: dict[object, int] = {}
+
+        def ctrl_code(key) -> int:
+            # Pool/frozen controller tuples can hold model instances; key by hashable identity.
+            hkey = (key[0], key[1], id(key[3])) if (key[0] == 'pool' and len(key) >= 4) else key
+            code = ctrl_ids.get(hkey)
+            if code is None:
+                code = len(ctrl_ids)
+                ctrl_ids[hkey] = code
+            return code
+
+        def release(slots):
+            for g in slots:
+                lid = self._slot_to_lane[g]
+                (lane_idle[lid].add(g) if g >= self.train_slots else lane_to_reset[lid].append(g))
+
+        def prepare_resets(lid: int):
+            globals_to_reset = []
+            if lane_to_reset[lid]:
+                globals_to_reset.extend(lane_to_reset[lid])
+                lane_to_reset[lid].clear()
+            if lane_idle[lid] and self.eval_queue:
+                take = sorted(lane_idle[lid])[:len(self.eval_queue)]
+                lane_idle[lid].difference_update(take)
+                globals_to_reset.extend(take)
+            local_slots, specs, ctrls = [], [], []
+            for g in globals_to_reset:
+                previous = self.slot_state[g]
+                ctrl, job, item = self.new_episode(g)
+                self.slot_state[g] = dict(controllers=ctrl, pending={}, eval=item, spec=job['spec'],
+                                          episode=previous['episode'] + 1 if previous else 0, units=job.get('units'),
+                                          moves=Counter(), walks=Counter(), decided=Counter(), balance=job.get('balance'))
+                ls = self._slot_to_local[g]
+                lane_is_eval[lid][ls] = item is not None
+                lane_ctrl_rank[lid][ls, 0] = ctrl_code(ctrl['heroes'])
+                lane_ctrl_rank[lid][ls, 1] = ctrl_code(ctrl['monsters'])
+                local_slots.append(ls)
+                specs.append(job['spec'])
+                ctrls.append(self._controller_names(ctrl, job.get('units')))
+            return local_slots, specs, ctrls
+
+        def submit_lane(executor, lid: int, step_local, step_rows, reset_local, reset_specs, reset_ctrls,
+                        carry_pairs, skip_eval_obs: bool):
+            return executor.submit(
+                _lane_step_reset_observe,
+                lanes[lid],
+                step_local,
+                step_rows,
+                reset_local,
+                reset_specs,
+                reset_ctrls,
+                carry_pairs,
+                lane_is_eval[lid].copy(),
+                lane_ctrl_rank[lid].copy(),
+                self._needs_tactical_labels(),
+                getattr(args, 'bc_profile', 'tactical_preview'),
+                self.collection_paused(),
+                skip_eval_obs,
+            )
+
+        reason, previous_handler = 'crash', self.install_stop_signal()
+        stalls = 0
+        prev_kinds = [None, None]
+        prev_rows = [None, None]
+        prev_deciders = [None, None]
+        lane_eval_deferred = [False, False]
+        futures = [None, None]
+        executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='env-pipe')
+        try:
+            for lid in (0, 1):
+                r_loc, r_specs, r_ctrls = prepare_resets(lid)
+                futures[lid] = submit_lane(executor, lid, [], None, r_loc, r_specs, r_ctrls, [], False)
+
+            lid = 0
+            while not self.should_end(deadline):
+                self._active_lane = lid
+                (step_local, step_info, reset_local, reset_info,
+                 observe_local, obs, train_pos, tact_raw, carry_pairs) = futures[lid].result()
+                futures[lid] = None
+                l2g = self._local_to_global[lid]
+
+                finished = []
+                if step_info is not None:
+                    step_global = [l2g[ls] for ls in step_local]
+                    for i, g in enumerate(step_global):
+                        self.infos[g] = info_row(step_info, i)
+                        if self.infos[g]['done']:
+                            finished.append(g)
+                    self._record_moves_from_kinds(step_global, prev_kinds[lid], prev_deciders[lid])
+                    prev_kinds[lid] = prev_rows[lid] = prev_deciders[lid] = None
+
+                if reset_info is not None:
+                    listing = getattr(lanes[lid], 'units', None)
+                    for i, ls in enumerate(reset_local):
+                        g = l2g[ls]
+                        self.infos[g] = info_row(reset_info, i)
+                        units = self.slot_state[g]['units']
+                        if units and listing is not None:
+                            self.check_single(g, units, listing(ls))
+                        if self.infos[g]['done']:
+                            finished.append(g)
+
+                if finished:
+                    finished.sort()
+                    # Rust BatchEnv.observe returns views into an internal double buffer; detach `obs`
+                    # if finish_games will call lanes[lid].observe() to bootstrap truncated games.
+                    if obs is not None and any(
+                        self.infos[g]['truncated'] and not self.infos[g]['terminated'] and self.slot_state[g]['pending']
+                        for g in finished
+                    ):
+                        obs = {k: np.array(v, copy=True) for k, v in obs.items()}
+                    self.finish_games(finished)
+                    release(finished)
+
+                if observe_local:
+                    stalls = 0
+                    self._searched = False
+                    observe_global = [l2g[ls] for ls in observe_local]
+                    if tact_raw is not None:
+                        self._prefetched_tact = {
+                            pos: int(r) for pos, r in zip(train_pos, tact_raw.tolist(), strict=True)
+                        }
+                    elif train_pos is not None:
+                        self._prefetched_tact = {}
+                    else:
+                        self._prefetched_tact = None
+                    try:
+                        rows = self.decide_batch(observe_global, obs)
+                    finally:
+                        self._prefetched_tact = None
+                    prev_kinds[lid] = obs['cand_ids'][np.arange(len(observe_global)), rows, 0].copy()
+                    prev_rows[lid] = rows
+                    prev_deciders[lid] = [self.infos[g]['team'] for g in observe_global]
+                    obs = None
+                    next_step_local, next_step_rows = observe_local, rows
+                else:
+                    stalls += 1
+                    if stalls > 10_000:
+                        raise RuntimeError('every reset ends before an external decision')
+                    next_step_local, next_step_rows = [], None
+
+                # Run deferred eval_substeps AFTER decide_batch has consumed `obs` so lanes[lid].observe()
+                # never overwrites the Rust double-buffered training observation.
+                if lane_eval_deferred[lid]:
+                    lane_eval_deferred[lid] = False
+                    if args.eval_substeps:
+                        done_eval = self._lane_eval_substeps(lid, args.eval_substeps)
+                        if done_eval:
+                            release(done_eval)
+                    carry_pairs = [
+                        (ls, TEAM_CODE[self.infos[l2g[ls]]['team']])
+                        for ls, _ in carry_pairs
+                        if not self.infos[l2g[ls]]['done']
+                    ]
+
+                next_r_loc, next_r_specs, next_r_ctrls = prepare_resets(lid)
+                skip_eval = bool(self._searched and args.eval_substeps and lane_is_eval[lid].any())
+                lane_eval_deferred[lid] = skip_eval
+                futures[lid] = submit_lane(
+                    executor, lid, next_step_local, next_step_rows,
+                    next_r_loc, next_r_specs, next_r_ctrls, carry_pairs, skip_eval,
+                )
+                self._active_lane = None
+
+                for team in TEAMS:
+                    if len(self.buffer[team]) >= args.rollout and not self.gate_paused(team):
+                        self.update(team)
+                        self.maybe_switch_phase()
+                self.maybe_gate()
+                if time.time() - last_log > args.log_seconds:
+                    total = sum(self.decisions.values())
+                    self.log_progress((total - log_decisions) / (time.time() - last_log))
+                    last_log, log_decisions = time.time(), total
+                if time.time() >= next_checkpoint:
+                    self.save()
+                    next_checkpoint = time.time() + args.checkpoint_minutes * 60
+                if not self.eval_queue and not self.eval_rounds and \
+                        sum(self.updates.values()) >= (self.eval_index * args.eval_every):
+                    self.schedule_eval()
+                lid = 1 - lid
+            reason = self.end_reason(deadline)
+        except KeyboardInterrupt:
+            reason = 'interrupt'
+            raise
+        finally:
+            self._active_lane = None
+            for f in futures:
+                if f is not None:
+                    try:
+                        f.result()
+                    except Exception:
+                        pass
+            executor.shutdown(wait=True)
+            self.finish_run(reason, previous_handler)
+
+    def _lane_eval_substeps(self, lid: int, k: int):
+        """Run up to `k` eval-only substeps on lane `lid` (used by --pipeline-env after a search step)."""
+        lane = self._lanes[lid]
+        l2g = self._local_to_global[lid]
+        done = []
+        for _ in range(k):
+            local_live = [
+                ls for ls in range(lane.n_slots)
+                if not self.infos[l2g[ls]]['done'] and self.slot_state[l2g[ls]]['eval'] is not None
+            ]
+            if not local_live:
+                break
+            global_live = [l2g[ls] for ls in local_live]
+            obs = lane.observe(local_live)
+            rows = self.decide_batch(global_live, obs)
+            info = lane.step(local_live, rows)
+            finished = []
+            for i, g in enumerate(global_live):
+                self.infos[g] = info_row(info, i)
+                if self.infos[g]['done']:
+                    finished.append(g)
+            self.search_counts['eval_substeps'] += 1
+            self.search_counts['eval_substep_decisions'] += len(local_live)
+            if finished:
+                self.finish_games(finished)
+                done.extend(finished)
+        return done
 
     def eval_substeps(self, k):
         """--search: after a loop step that searched (one batched search takes seconds), step the
@@ -789,7 +1110,8 @@ class GeneralTrainer(Trainer):
                     sub['creature_ids'] = drop_ids(sub['creature_ids'], self.args.p_id, self.np_rng)
                 model = self.policies.model_for(key)
                 # Frozen keys drive development, evaluation and phase-opponent games: greedy.
-                chosen, log_probs, values = act_in_chunks(model, sub, self.device, greedy=key[0] == 'frozen')
+                chosen, log_probs, values = act_in_chunks(model, sub, self.device, greedy=key[0] == 'frozen',
+                                                          pool=self._act_pool)
                 for j, (i, choice, log_prob, value) in enumerate(zip(index, chosen.tolist(), log_probs.tolist(), values.tolist())):
                     g = live[i]
                     slot_state, info = self.slot_state[g], self.infos[g]
@@ -829,7 +1151,7 @@ class GeneralTrainer(Trainer):
             return {}
         part = select(sub, pick)
         started = time.time()
-        logits, values = forward_in_chunks(self.policies.learner[team], part, self.device)
+        logits, values = forward_in_chunks(self.policies.learner[team], part, self.device, pool=self._act_pool)
         logits, values = logits.float().cpu().numpy(), values.float().cpu().numpy()
         la.stats['root_model_seconds'] += time.time() - started
         legal = part['cand_mask'].sum(1)
@@ -838,8 +1160,10 @@ class GeneralTrainer(Trainer):
         # mixed: one draw per search (root). A root's candidates are compared on shared dice seeds, so all of
         # its forks face the same opponent and its Q values stay a paired comparison against one player.
         p_trained = self.search_trained_prob(team) if mode == 'mixed' else None
+        src_env = self.env
         for p, j in enumerate(pick):
             g = live[index[j]]
+            src_env, slot_id = self._active_search_env_and_slot(g)
             info = self.infos[g]
             state = self.slot_state[g]
             # The game's own controllers: the phase's frozen policy or the league opponent drawn for this game
@@ -861,10 +1185,10 @@ class GeneralTrainer(Trainer):
                 controllers = {team: 'external', OTHER[team]: 'native'}
                 models[OTHER[team]] = None
             opponents.append(kind)
-            roots.append(Root(slot=g, team=team, logits=logits[p, :legal[p]], value=float(values[p]),
+            roots.append(Root(slot=slot_id, team=team, logits=logits[p, :legal[p]], value=float(values[p]),
                               round=info['round'], actor=info['actor'], potential=info['potential'], models=models,
                               controllers=controllers, kinds=part['cand_ids'][p, :legal[p], 0]))
-        results = la.search(self.env, roots, explore=True)
+        results = la.search(src_env, roots, explore=True)
         self._searched = True
         for kind, result in zip(opponents, results):
             if result.searched:
@@ -902,8 +1226,9 @@ class GeneralTrainer(Trainer):
         with self.torch.no_grad():
             for team, group in need.items():
                 # Safety truncation: bootstrap from this team's view of the final state.
-                final = self.env.observe(group, team=np.full(len(group), TEAM_CODE[team], np.int8))
-                for g, value in zip(group, self.policies.learner[team].value(to_batch(final, self.device)).tolist()):
+                final = self._observe_slots(group, team=np.full(len(group), TEAM_CODE[team], np.int8))
+                for g, value in zip(group, self.policies.learner[team].value(
+                        self._act_pool.stage_to_device(final)).tolist()):
                     values[(g, team)] = value
         for g in slots:
             slot_state, info = self.slot_state[g], self.infos[g]
@@ -988,6 +1313,9 @@ class GeneralTrainer(Trainer):
         its move penalty and counted per game (squares and walks)."""
         rows = np.asarray(rows)
         kinds = obs['cand_ids'][np.arange(len(live)), rows, 0]
+        self._record_moves_from_kinds(live, kinds, deciders)
+
+    def _record_moves_from_kinds(self, live, kinds, deciders):
         for i, g in enumerate(live):
             slot_state, team = self.slot_state[g], deciders[i]
             if slot_state['eval'] is not None or team is None or slot_state['controllers'][team][0] != 'learner':
@@ -1025,8 +1353,11 @@ class GeneralTrainer(Trainer):
         before the optimizer step. The arithmetic is unchanged."""
         torch, args = self.torch, self.args
         from torch.distributions import Categorical
-        from ember_rl.distill import distill_loss, explained_variance, soft_target, teacher_kl
-        from ember_rl.general_model import collate, finite
+        from ember_rl.distill import distill_loss, explained_variance, soft_target, teacher_kl_from_log_probs
+        from ember_rl.fast_batch import (
+            fast_collate, fast_int64_tensor, fast_search_targets, fast_teacher_logs, precompute_teacher_logs,
+        )
+        from ember_rl.general_model import finite
         from ember_rl.model import clipped_ppo_loss, compute_gae, compute_gae_streams
         started = time.time()
         if self.device.type == 'cuda':
@@ -1078,7 +1409,12 @@ class GeneralTrainer(Trainer):
         model.train()
         micro = args.micro_batch or args.minibatch
         device = self.device
-        pin = device.type == 'cuda'
+        need_native = native_coef > 0
+        cached_teacher_logs = (
+            precompute_teacher_logs(teacher, samples, device, pool=self._prefetch.pool,
+                                    chunk_size=max(micro, 128))
+            if (teacher is not None and not warm) else None
+        )
         on_device = {name: tensor.to(device) for name, tensor in
                      (('returns', returns), ('advantages', advantages), ('choices', choices), ('old', old_log_probs))}
         if search:
@@ -1093,11 +1429,27 @@ class GeneralTrainer(Trainer):
                               sum(samples[i].get('target') is not None for i in idx))
                 optimizer.zero_grad(set_to_none=True)
                 parts, legal, finite_flags, metric_flags = [], [], [], []
-                for offset in range(0, len(idx), micro):
-                    chunk = idx[offset:offset + micro]
-                    batch, native = collate([samples[i]['obs'] for i in chunk], device, native=True, pin=pin)
-                    tidx = torch.as_tensor(np.asarray(chunk, dtype=np.int64))
-                    tidx = (tidx.pin_memory() if pin else tidx).to(device, non_blocking=True)
+                chunks = [idx[offset:offset + micro] for offset in range(0, len(idx), micro)]
+
+                def _pack(chunk, pool, sl):
+                    if need_native:
+                        batch, native = fast_collate([samples[i]['obs'] for i in chunk], device,
+                                                     native=True, pool=pool, slot=sl)
+                    else:
+                        batch = fast_collate([samples[i]['obs'] for i in chunk], device,
+                                             native=False, pool=pool, slot=sl)
+                        native = None
+                    tidx = fast_int64_tensor(chunk, device, pool=pool, slot=sl)
+                    k_w = batch['cand_mask'].shape[1]
+                    q_search = (fast_search_targets([samples[i] for i in chunk], k_w,
+                                                    device, pool=pool, slot=sl)
+                                if (search and not warm) else None)
+                    tlog = (fast_teacher_logs(cached_teacher_logs, chunk, k_w,
+                                              device, pool=pool, slot=sl)
+                            if cached_teacher_logs is not None else None)
+                    return (batch, native, tidx, q_search, tlog)
+
+                for chunk, batch, native, tidx, q_search, tlog in self._prefetch.iter_chunks(chunks, _pack):
                     target = on_device['returns'][tidx]
                     if warm:
                         values = model.value(batch, detach_trunk=True, check=False)
@@ -1115,26 +1467,25 @@ class GeneralTrainer(Trainer):
                         if search:
                             loss, detail = search_ppo_loss(
                                 log_prob, on_device['old'][tidx], on_device['advantages'][tidx], values, target, entropy,
-                                logits, batch['cand_mask'], on_device['ppo'][tidx],
-                                search_targets([samples[i] for i in chunk], batch['cand_mask'].shape[1], device, pin),
+                                logits, batch['cand_mask'], on_device['ppo'][tidx], q_search,
                                 weight=len(chunk) / len(idx), n_ppo=counts[0], n_target=counts[1], clip=args.clip,
                                 vf=args.value_coef, ent=args.entropy_coef, coef=args.search_coef)
                         else:
                             loss, detail = clipped_ppo_loss(log_prob, on_device['old'][tidx], on_device['advantages'][tidx],
                                                             values, target, entropy, clip=args.clip, vf=args.value_coef,
                                                             ent=args.entropy_coef, validate=False)
-                        metric_flags.append(torch.isfinite(torch.stack(list(detail.values()))).all())
-                        if teacher is not None:
-                            prior = teacher_kl(teacher, logits, batch)
+                        if tlog is not None:
+                            prior = teacher_kl_from_log_probs(tlog, logits, batch['cand_mask'])
                             loss = loss + coef * prior
                             detail['teacher_kl'] = prior.detach()
-                        if native_coef > 0:
+                        if need_native:
                             q = soft_target(native['native_raw'], native['native_dropped'], native['native_choice'],
                                             batch['cand_mask'], native['is_move'], t_move=args.t_move,
                                             t_act=args.t_act, alpha=args.alpha)
                             ce = distill_loss(logits, q, batch['cand_mask'])
                             loss = loss + native_coef * ce
                             detail['native_ce'] = ce.detach()
+                        metric_flags.append(torch.isfinite(torch.stack(list(detail.values()))).all())
                     weight = len(chunk) / len(idx)
                     (loss * weight).backward()
                     parts.append((weight, detail))
@@ -1189,6 +1540,81 @@ class GeneralTrainer(Trainer):
             row['value_warmup_ended'] = self.warmup[team]['ended']
         with (self.out / 'metrics.jsonl').open('a') as stream:
             stream.write(json.dumps(row) + '\n')
+
+
+def _lane_step_reset_observe(
+    lane_env,
+    step_local: list[int],
+    step_rows,
+    reset_local: list[int],
+    reset_specs: list,
+    reset_ctrls: list,
+    carry_pairs: list[tuple[int, int]],
+    is_eval_mask: np.ndarray,
+    ctrl_rank: np.ndarray,
+    need_tact: bool,
+    bc_profile: str,
+    pause_train: bool,
+    skip_eval_obs: bool,
+):
+    """Background worker for --pipeline-env: runs GIL-free Rust step, reset, observe, and optional
+    tactical_choices on one BatchEnv lane while the main thread runs GPU inference on the other lane."""
+    step_info = lane_env.step(step_local, step_rows) if step_local else None
+    reset_info = lane_env.reset(reset_local, reset_specs, reset_ctrls) if reset_local else None
+
+    alive_pairs: list[tuple[int, int]] = list(carry_pairs)
+    if step_info is not None:
+        done = step_info['done']
+        teams = step_info['team']
+        for i, ls in enumerate(step_local):
+            if not bool(done[i]):
+                alive_pairs.append((ls, int(teams[i])))
+    if reset_info is not None:
+        done = reset_info['done']
+        teams = reset_info['team']
+        for i, ls in enumerate(reset_local):
+            if not bool(done[i]):
+                alive_pairs.append((ls, int(teams[i])))
+
+    next_carry: list[tuple[int, int]] = []
+    if alive_pairs:
+        if skip_eval_obs:
+            obs_pairs = []
+            for ls, tm in alive_pairs:
+                if bool(is_eval_mask[ls]):
+                    next_carry.append((ls, tm))
+                else:
+                    obs_pairs.append((ls, tm))
+        else:
+            obs_pairs = alive_pairs
+        if pause_train and obs_pairs:
+            eval_only = [(ls, tm) for ls, tm in obs_pairs if bool(is_eval_mask[ls])]
+            if eval_only:
+                next_carry.extend((ls, tm) for ls, tm in obs_pairs if not bool(is_eval_mask[ls]))
+                obs_pairs = eval_only
+    else:
+        obs_pairs = []
+
+    if obs_pairs:
+        # Group by controller rank (matching by_controller) so each controller's rows are a contiguous slice.
+        if len(obs_pairs) > 1:
+            keys = np.fromiter((ctrl_rank[ls, tm] for ls, tm in obs_pairs), dtype=np.int32, count=len(obs_pairs))
+            order = np.argsort(keys, kind='stable')
+            observe_local = [obs_pairs[int(i)][0] for i in order]
+        else:
+            observe_local = [obs_pairs[0][0]]
+        obs = lane_env.observe(observe_local)
+        if need_tact and hasattr(lane_env, 'tactical_choices'):
+            train_pos = [i for i, ls in enumerate(observe_local) if not bool(is_eval_mask[ls])]
+            tact_raw = (lane_env.tactical_choices([observe_local[i] for i in train_pos], bc_profile)
+                        if train_pos else None)
+        else:
+            train_pos, tact_raw = None, None
+    else:
+        observe_local, obs, train_pos, tact_raw = [], None, None, None
+
+    return (step_local, step_info, reset_local, reset_info,
+            observe_local, obs, train_pos, tact_raw, next_carry)
 
 
 def search_targets(samples, k, device, pin):

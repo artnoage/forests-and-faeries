@@ -204,6 +204,9 @@ class R37Trainer(GeneralTrainer):
         frac = min(1.0, u / float(decay))
         return base + (final - base) * frac
 
+    def _controller_names(self, controllers, units=None):
+        return r37_controller_names(controllers, units)
+
     def _needs_tactical_labels(self) -> bool:
         if any(not self._bc_done[t] for t in TEAMS):
             return True
@@ -352,7 +355,7 @@ class R37Trainer(GeneralTrainer):
             return {}
         part = select(sub, pick)
         started = time.time()
-        logits, values = forward_in_chunks(self.policies.learner[team], part, self.device)
+        logits, values = forward_in_chunks(self.policies.learner[team], part, self.device, pool=self._act_pool)
         logits, values = logits.float().cpu().numpy(), values.float().cpu().numpy()
         la.stats['root_model_seconds'] += time.time() - started
         legal = part['cand_mask'].sum(1)
@@ -360,8 +363,10 @@ class R37Trainer(GeneralTrainer):
         opp_ctrl = self.args.search_opponent_ctrl
         p_model_opp = self._search_model_opp_prob(team)
         opp_team = OTHER[team]
+        src_env = self.env
         for p, j in enumerate(pick):
             g = live[index[j]]
+            src_env, slot_id = self._active_search_env_and_slot(g)
             info = self.infos[g]
             state = self.slot_state[g]
             use_model_opp = p_model_opp > 0.0 and la.rng.random() < p_model_opp
@@ -371,11 +376,11 @@ class R37Trainer(GeneralTrainer):
             else:
                 models = {team: self.policies.learner[team], opp_team: None}
                 controllers = {team: 'external', opp_team: opp_ctrl}
-            roots.append(Root(slot=g, team=team, logits=logits[p, :legal[p]], value=float(values[p]),
+            roots.append(Root(slot=slot_id, team=team, logits=logits[p, :legal[p]], value=float(values[p]),
                               round=info['round'], actor=info['actor'], potential=info['potential'],
                               models=models, controllers=controllers,
                               kinds=part['cand_ids'][p, :legal[p], 0]))
-        results = la.search(self.env, roots, explore=True)
+        results = la.search(src_env, roots, explore=True)
         self._searched = True
         out = {}
         for j, res in zip(pick, results, strict=True):
@@ -399,13 +404,21 @@ class R37Trainer(GeneralTrainer):
         need_tact = self._needs_tactical_labels()
         tact_rows = None
         if need_tact:
-            train_positions = [i for i, g in enumerate(live) if self.slot_state[g]['eval'] is None]
-            if train_positions:
-                train_slots = [live[i] for i in train_positions]
-                raw = self.env.tactical_choices(train_slots, self.args.bc_profile)
-                tact_rows = {pos: int(r) for pos, r in zip(train_positions, raw.tolist(), strict=True)}
+            if self._prefetched_tact is not None:
+                tact_rows = self._prefetched_tact
             else:
-                tact_rows = {}
+                train_positions = [i for i, g in enumerate(live) if self.slot_state[g]['eval'] is None]
+                if train_positions:
+                    if self._lanes is not None and self._active_lane is not None:
+                        src_env = self._lanes[self._active_lane]
+                        train_slots = [self._slot_to_local[live[i]] for i in train_positions]
+                    else:
+                        src_env = self.env
+                        train_slots = [live[i] for i in train_positions]
+                    raw = src_env.tactical_choices(train_slots, self.args.bc_profile)
+                    tact_rows = {pos: int(r) for pos, r in zip(train_positions, raw.tolist(), strict=True)}
+                else:
+                    tact_rows = {}
 
         groups = defaultdict(list)
         for i, g in enumerate(live):
@@ -424,7 +437,8 @@ class R37Trainer(GeneralTrainer):
                 if learner and self.args.p_id > 0:
                     sub['creature_ids'] = drop_ids(sub['creature_ids'], self.args.p_id, self.np_rng)
                 model = self.policies.model_for(key)
-                chosen, log_probs, values = act_in_chunks(model, sub, self.device, greedy=key[0] == 'frozen')
+                chosen, log_probs, values = act_in_chunks(model, sub, self.device, greedy=key[0] == 'frozen',
+                                                          pool=self._act_pool)
                 for j, (i, choice, log_prob, value) in enumerate(zip(index, chosen.tolist(), log_probs.tolist(), values.tolist())):
                     g = live[i]
                     slot_state, info = self.slot_state[g], self.infos[g]
@@ -472,7 +486,7 @@ class R37Trainer(GeneralTrainer):
         torch, args = self.torch, self.args
         import torch.nn.functional as F
         from ember_rl.distill import explained_variance
-        from ember_rl.general_model import collate
+        from ember_rl.fast_batch import fast_collate, fast_int64_tensor
         from ember_rl.model import compute_gae_streams
 
         started = time.time()
@@ -500,7 +514,6 @@ class R37Trainer(GeneralTrainer):
         ev = explained_variance(torch.tensor([t['value'] for t in samples], dtype=torch.float32), returns)
 
         device = self.device
-        pin = device.type == 'cuda'
         on_dev_ret = returns.to(device)
         on_dev_tact = tact.to(device)
         micro = args.micro_batch or args.minibatch
@@ -511,34 +524,38 @@ class R37Trainer(GeneralTrainer):
             for start in range(0, len(samples), args.minibatch):
                 idx = sorted(perm[start:start + args.minibatch], key=lambda i: samples[i]['obs']['cand_mask'].shape[0])
                 optimizer.zero_grad(set_to_none=True)
-                ce_sum = v_sum = acc_sum = 0.0
-                for offset in range(0, len(idx), micro):
-                    chunk = idx[offset:offset + micro]
-                    batch = collate([samples[i]['obs'] for i in chunk], device, pin=pin)
-                    tidx = torch.as_tensor(np.asarray(chunk, dtype=np.int64))
-                    tidx = (tidx.pin_memory() if pin else tidx).to(device, non_blocking=True)
+                chunks = [idx[offset:offset + micro] for offset in range(0, len(idx), micro)]
+
+                def _pack_bc(chunk, pool, sl):
+                    batch = fast_collate([samples[i]['obs'] for i in chunk], device, native=False, pool=pool, slot=sl)
+                    tidx = fast_int64_tensor(chunk, device, pool=pool, slot=sl)
+                    return (batch, tidx)
+
+                ce_acc = torch.zeros((), device=device)
+                v_acc = torch.zeros((), device=device)
+                acc_acc = torch.zeros((), device=device)
+                for chunk, batch, tidx in self._prefetch.iter_chunks(chunks, _pack_bc):
                     logits, values = model(batch, check=False)
                     tgt = on_dev_tact[tidx]
                     safe_logits = logits.float().masked_fill(~batch['cand_mask'], -1e9)
                     tgt_c = tgt.clamp(0, logits.shape[1] - 1)
                     legal_tgt = batch['cand_mask'].gather(1, tgt_c[:, None]).squeeze(1)
                     valid = (tgt >= 0) & (tgt < logits.shape[1]) & legal_tgt
-                    if bool(valid.any()):
-                        lp_v = F.log_softmax(safe_logits[valid], dim=-1)
-                        ce = -lp_v.gather(1, tgt_c[valid, None]).squeeze(1).mean()
-                        acc = (safe_logits[valid].argmax(dim=-1) == tgt_c[valid]).float().mean()
-                    else:
-                        ce = torch.zeros((), device=device)
-                        acc = torch.zeros((), device=device)
+                    valid_f = valid.to(safe_logits.dtype)
+                    denom = valid_f.sum().clamp(min=1.0)
+                    lp_v = F.log_softmax(safe_logits, dim=-1)
+                    ce = (-(lp_v.gather(1, tgt_c[:, None]).squeeze(1)) * valid_f).sum() / denom
+                    acc = ((safe_logits.argmax(dim=-1) == tgt_c).to(safe_logits.dtype) * valid_f).sum() / denom
                     vloss = 0.5 * (values.float() - on_dev_ret[tidx]).square().mean()
                     loss = ce + args.value_coef * vloss
                     w = len(chunk) / len(idx)
                     (loss * w).backward()
-                    ce_sum += float(ce.detach()) * w
-                    v_sum += float(vloss.detach()) * w
-                    acc_sum += float(acc.detach()) * w
+                    ce_acc = ce_acc + ce.detach() * w
+                    v_acc = v_acc + vloss.detach() * w
+                    acc_acc = acc_acc + acc.detach() * w
                 norm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), args.max_grad_norm))
                 optimizer.step()
+                ce_sum, v_sum, acc_sum = torch.stack((ce_acc, v_acc, acc_acc)).tolist()
                 metrics.append(dict(bc_ce=ce_sum, value_loss=v_sum, bc_acc=acc_sum, grad_norm=norm))
 
         model.eval()
@@ -567,12 +584,17 @@ class R37Trainer(GeneralTrainer):
         torch, args = self.torch, self.args
         import torch.nn.functional as F
         from torch.distributions import Categorical
-        from ember_rl.distill import explained_variance, teacher_kl
-        from ember_rl.general_duel import search_ppo_loss, search_targets
-        from ember_rl.general_model import collate, finite
+        from ember_rl.distill import explained_variance, teacher_kl_from_log_probs
+        from ember_rl.fast_batch import (
+            fast_collate, fast_int64_tensor, fast_search_targets, fast_teacher_logs, precompute_teacher_logs,
+        )
+        from ember_rl.general_duel import search_ppo_loss
+        from ember_rl.general_model import finite
         from ember_rl.model import clipped_ppo_loss, compute_gae_streams
 
         started = time.time()
+        if self.device.type == 'cuda':
+            torch.cuda.reset_peak_memory_stats(self.device)
         model, optimizer = self.policies.learner[team], self.policies.optimizer[team]
         entries, self.buffer[team] = self.buffer[team], []
         by_stream = defaultdict(list)
@@ -604,12 +626,16 @@ class R37Trainer(GeneralTrainer):
         search = self.lookahead is not None and any(t.get('target') is not None for t in samples)
 
         device = self.device
-        pin = device.type == 'cuda'
         on_dev = {k: v.to(device) for k, v in (('returns', returns), ('advantages', advantages),
                                                ('choices', choices), ('old', old_lp), ('tact', tact))}
         if search:
             on_dev['ppo'] = torch.tensor([t.get('ppo', True) for t in samples], dtype=torch.bool).to(device)
         micro = args.micro_batch or args.minibatch
+        cached_teacher_logs = (
+            precompute_teacher_logs(teacher, samples, device, pool=self._prefetch.pool,
+                                    chunk_size=max(micro, 128))
+            if teacher is not None else None
+        )
         model.train()
         metrics = []
         for _ in range(args.epochs):
@@ -621,11 +647,21 @@ class R37Trainer(GeneralTrainer):
                 counts = (sum(1 for i in idx if samples[i].get('ppo', True)),
                           sum(1 for i in idx if samples[i].get('target') is not None)) if search else (0, 0)
                 parts, legal, finite_flags = [], [], []
-                for offset in range(0, len(idx), micro):
-                    chunk = idx[offset:offset + micro]
-                    batch = collate([samples[i]['obs'] for i in chunk], device, pin=pin)
-                    tidx = torch.as_tensor(np.asarray(chunk, dtype=np.int64))
-                    tidx = (tidx.pin_memory() if pin else tidx).to(device, non_blocking=True)
+                chunks = [idx[offset:offset + micro] for offset in range(0, len(idx), micro)]
+
+                def _pack_ppo(chunk, pool, sl):
+                    batch = fast_collate([samples[i]['obs'] for i in chunk], device, native=False, pool=pool, slot=sl)
+                    tidx = fast_int64_tensor(chunk, device, pool=pool, slot=sl)
+                    k_w = batch['cand_mask'].shape[1]
+                    q_search = (fast_search_targets([samples[i] for i in chunk], k_w,
+                                                    device, pool=pool, slot=sl)
+                                if search else None)
+                    tlog = (fast_teacher_logs(cached_teacher_logs, chunk, k_w,
+                                              device, pool=pool, slot=sl)
+                            if cached_teacher_logs is not None else None)
+                    return (batch, tidx, q_search, tlog)
+
+                for chunk, batch, tidx, q_search, tlog in self._prefetch.iter_chunks(chunks, _pack_ppo):
                     chosen = on_dev['choices'][tidx]
                     legal.append(batch['cand_mask'].gather(1, chosen[:, None]).all())
                     logits, values = model(batch, check=False)
@@ -636,8 +672,7 @@ class R37Trainer(GeneralTrainer):
                     if search:
                         loss, detail = search_ppo_loss(
                             lp, on_dev['old'][tidx], on_dev['advantages'][tidx], values, on_dev['returns'][tidx], ent,
-                            logits, batch['cand_mask'], on_dev['ppo'][tidx],
-                            search_targets([samples[i] for i in chunk], batch['cand_mask'].shape[1], device, pin),
+                            logits, batch['cand_mask'], on_dev['ppo'][tidx], q_search,
                             weight=len(chunk) / len(idx), n_ppo=counts[0], n_target=counts[1], clip=args.clip,
                             vf=args.value_coef, ent=args.entropy_coef, coef=args.search_coef)
                     else:
@@ -649,20 +684,19 @@ class R37Trainer(GeneralTrainer):
                     tgt_c = tgt.clamp(0, logits.shape[1] - 1)
                     legal_tgt = batch['cand_mask'].gather(1, tgt_c[:, None]).squeeze(1)
                     valid = (tgt >= 0) & (tgt < logits.shape[1]) & legal_tgt
-                    if bool(valid.any()):
-                        lp_v = F.log_softmax(safe_logits[valid], dim=-1)
-                        tce = -lp_v.gather(1, tgt_c[valid, None]).squeeze(1).mean()
-                        tacc = (safe_logits[valid].argmax(dim=-1) == tgt_c[valid]).float().mean()
-                    else:
-                        tce = torch.zeros((), device=device)
-                        tacc = torch.zeros((), device=device)
+                    valid_f = valid.to(safe_logits.dtype)
+                    denom = valid_f.sum().clamp(min=1.0)
+                    lp_v = F.log_softmax(safe_logits, dim=-1)
+                    tce = (-(lp_v.gather(1, tgt_c[:, None]).squeeze(1)) * valid_f).sum() / denom
+                    tacc = ((safe_logits.argmax(dim=-1) == tgt_c).to(safe_logits.dtype) * valid_f).sum() / denom
                     loss = loss + bc_coef * tce
                     detail['tactical_ce'] = tce.detach()
                     detail['tactical_acc'] = tacc.detach()
-                    if teacher is not None:
-                        prior = teacher_kl(teacher, logits, batch)
+                    if tlog is not None:
+                        prior = teacher_kl_from_log_probs(tlog, logits, batch['cand_mask'])
                         loss = loss + t_coef * prior
                         detail['teacher_kl'] = prior.detach()
+                    finite_flags.append(torch.isfinite(torch.stack(list(detail.values()))).all())
                     w = len(chunk) / len(idx)
                     (loss * w).backward()
                     parts.append((w, detail))
@@ -684,11 +718,14 @@ class R37Trainer(GeneralTrainer):
 
         model.eval()
         self.updates[team] += 1
+        elapsed_u = round(time.time() - started, 3)
         row = dict(type='update', team=team, update=self.updates[team], decisions=dict(self.decisions),
                    samples=len(samples), explained_variance=round(float(ev), 4),
                    tactical_bc_coef=round(bc_coef, 5),
                    search_model_opp_prob=round(self._search_model_opp_prob(team), 4),
-                   seconds=round(time.time() - started, 3))
+                   seconds=elapsed_u, update_seconds=round(elapsed_u, 2),
+                   peak_gpu_mb=(round(torch.cuda.max_memory_allocated(self.device) / 2**20)
+                                if self.device.type == 'cuda' else None))
         for k in metrics[0]:
             row[k] = round(float(np.mean([m[k] for m in metrics])), 5)
         self.log_row(row, f'UPD {team}')

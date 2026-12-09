@@ -224,6 +224,8 @@ class Lookahead:
         else:
             self.scratch = scratch if scratch is not None else scratch_like(env, config.scratch, threads)
             self.workers = [self.scratch]
+        from ember_rl.fast_batch import PinnedBufferPool
+        self._host_pools = {id(sc): PinnedBufferPool(self.device, slots=3) for sc in self.workers}
 
     @staticmethod
     def _chunks(obs, groups, row_chunks, models=None):
@@ -451,6 +453,17 @@ class Lookahead:
         live = dst
         truncated, leaves = [], []
         iterations = 0
+        hpool = self._host_pools.get(id(sc))
+        # Precompute (root_idx, team_code) -> model id once per rollout batch to avoid per-slot Python loops.
+        id_to_model = {}
+        root_model_ids = np.full((len(roots), 2), -1, dtype=np.int64)
+        for r_idx, r in enumerate(roots):
+            for t_code, t_name in enumerate(TEAMS):
+                m = r.models.get(t_name)
+                if m is not None:
+                    mid = id(m)
+                    id_to_model[mid] = m
+                    root_model_ids[r_idx, t_code] = mid
         while len(live):
             iterations += 1
             done = cur['done'][live]
@@ -490,21 +503,31 @@ class Lookahead:
                 clock = time.time()
                 obs = sc.observe(alive)
                 stats['env_seconds'] += time.time() - clock
-            groups = defaultdict(list)          # (model id, False) -> positions in alive
+            mids = root_model_ids[root_of[alive], team]
+            if (mids < 0).any():
+                bad = int(np.flatnonzero(mids < 0)[0])
+                name = TEAMS[int(team[bad])]
+                raise RuntimeError(f'a fork surfaced a {name} decision but no {name} rollout policy was given')
+            groups = {}
             models = {}
-            for p, g in enumerate(alive):
-                name = TEAMS[int(team[p])]
-                model = roots[root_of[g]].models.get(name)
-                if model is None:
-                    raise RuntimeError(f'a fork surfaced a {name} decision but no {name} rollout policy was given')
-                models[id(model)] = model
-                groups[(id(model), False)].append(p)
+            first_mid = int(mids[0])
+            if (mids == first_mid).all():
+                models[first_mid] = id_to_model[first_mid]
+                groups[(first_mid, False)] = np.arange(len(alive), dtype=np.intp)
+            else:
+                seen_mids = []
+                for mid in mids.tolist():
+                    if mid not in models:
+                        models[mid] = id_to_model[mid]
+                        seen_mids.append(mid)
+                for mid in seen_mids:
+                    groups[(mid, False)] = np.flatnonzero(mids == mid)
             order, picks, kinds = [], [], []
             with self.model_stage, torch.no_grad():
                 clock = time.time()
                 chunks = search_row_chunks if self.group_actions else row_chunks
                 for (mid, _), idx, part in self._chunks(obs, groups, chunks, models):
-                    batch = to_batch(part, self.device)
+                    batch = hpool.stage_to_device(part) if hpool is not None else to_batch(part, self.device)
                     with self.gpu_lock:
                         logits, _ = models[mid](batch, check=False)
                         if cfg.rollout == 'greedy':
@@ -593,7 +616,7 @@ class Lookahead:
                         width = fields['cand_mask'].shape[1] if 'cand_mask' in fields else 0
                         creatures = fields['creature_mask'][rows].sum(axis=1)
                         part = trimmed_rows(fields, rows, width, max(1, int(creatures.max())))
-                        batch = to_batch(part, self.device)
+                        batch = hpool.stage_to_device(part) if hpool is not None else to_batch(part, self.device)
                         if copies:
                             copies[chunk % 2].record(torch.cuda.current_stream(self.device))
                         with self.gpu_lock:

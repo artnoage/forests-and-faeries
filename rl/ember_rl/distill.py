@@ -67,6 +67,12 @@ def distill_loss(logits: Tensor, q: Tensor, mask: Tensor) -> Tensor:
     return torch.where(has.all(), ce.mean(), partial)
 
 
+def teacher_kl_from_log_probs(teacher_log: Tensor, logits: Tensor, mask: Tensor) -> Tensor:
+    """Mean KL(teacher || learner) from precomputed masked_log_softmax of a frozen teacher (zero host sync)."""
+    probabilities = teacher_log.exp().masked_fill(~mask, 0.)
+    return (probabilities * (teacher_log - masked_log_softmax(logits, mask))).sum(-1).mean()
+
+
 def teacher_kl(teacher, logits: Tensor, batch: Mapping[str, Tensor]) -> Tensor:
     """Mean KL(teacher || learner) for general models on identical candidate sets."""
     if teacher.training or any(p.requires_grad for p in teacher.parameters()):

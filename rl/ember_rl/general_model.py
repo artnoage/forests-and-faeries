@@ -549,14 +549,16 @@ def _row_order(chunks, device):
     return torch.from_numpy(np.argsort(order, kind='stable')).to(device)
 
 
-def forward_in_chunks(model, obs: Mapping[str, np.ndarray], device, max_rows: int | None = None, **kwargs):
+def forward_in_chunks(model, obs: Mapping[str, np.ndarray], device, max_rows: int | None = None,
+                      pool=None, **kwargs):
     """model(batch) over a batched observation in width-grouped chunks: logits [B, K of obs] (-inf beyond each
     row's own rows) and values [B], in row order."""
     chunks = grouped_row_chunks(obs, max_rows)
+    stage = (lambda part: pool.stage_to_device(part)) if pool is not None else (lambda part: to_batch(part, device))
     if len(chunks) == 1:
-        return model(to_batch(obs, device), **kwargs)
+        return model(stage(obs), **kwargs)
     k = obs['cand_mask'].shape[1]
-    parts = [model(to_batch(select(obs, c), device), **kwargs) for c in chunks]
+    parts = [model(stage(select(obs, c)), **kwargs) for c in chunks]
     logits = torch.cat([F.pad(l, (0, k - l.shape[1]), value=-torch.inf) for l, _ in parts])
     values = torch.cat([v for _, v in parts])
     back = _row_order(chunks, logits.device)
@@ -564,12 +566,13 @@ def forward_in_chunks(model, obs: Mapping[str, np.ndarray], device, max_rows: in
 
 
 @torch.no_grad()
-def _checked_chunk_actions(model, obs, chunks, device, greedy):
+def _checked_chunk_actions(model, obs, chunks, device, greedy, pool=None):
     # Keep only the policy outputs while checking every chunk on device. Sampling after the
     # single flag readback also keeps invalid distributions out of the CUDA sampler.
+    stage = (lambda part: pool.stage_to_device(part)) if pool is not None else (lambda part: to_batch(part, device))
     outputs, flags = [], []
     for chunk in chunks:
-        batch = to_batch(select(obs, chunk), device)
+        batch = stage(select(obs, chunk))
         names, input_ok = model._check(batch, need_candidates=True, defer=True)
         logits, values = model(batch, check=False)
         output_ok = finite(logits, values, batch['cand_mask'])
@@ -583,18 +586,20 @@ def _checked_chunk_actions(model, obs, chunks, device, greedy):
     return [_actions_from_logits(logits, values, greedy) for logits, values in outputs]
 
 
-def act_in_chunks(model, obs: Mapping[str, np.ndarray], device, greedy: bool = False, max_rows: int | None = None):
+def act_in_chunks(model, obs: Mapping[str, np.ndarray], device, greedy: bool = False,
+                  max_rows: int | None = None, pool=None):
     """model.act over a batched observation in width-grouped chunks: indices, log_probs, values [B], in row
     order. Rows of similar action counts share a pass, so a row with 40 actions is not padded to the 372 of the
     widest; sampled rows draw their random numbers in chunk order."""
     chunks = grouped_row_chunks(obs, max_rows)
+    stage = (lambda part: pool.stage_to_device(part)) if pool is not None else (lambda part: to_batch(part, device))
     if len(chunks) == 1:
-        return model.act(to_batch(obs, device), greedy=greedy)
+        return model.act(stage(obs), greedy=greedy)
     # Custom policies and action wrappers keep their own sampling and validation.
     if type(model) is GeneralActorCritic and 'act' not in vars(model) and '_check' not in vars(model):
-        parts = _checked_chunk_actions(model, obs, chunks, device, greedy)
+        parts = _checked_chunk_actions(model, obs, chunks, device, greedy, pool=pool)
     else:
-        parts = [model.act(to_batch(select(obs, chunk), device), greedy=greedy) for chunk in chunks]
+        parts = [model.act(stage(select(obs, chunk)), greedy=greedy) for chunk in chunks]
     indices, log_probs, values = (torch.cat(x) for x in zip(*parts))
     back = _row_order(chunks, indices.device)
     if back is not None:
