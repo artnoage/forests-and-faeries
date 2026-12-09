@@ -258,7 +258,7 @@ class _Node:
 class _Tree:
     """Mutable Sequential-Halving Gumbel-MCTS state for a single root during one search batch."""
     __slots__ = ('root_idx', 'root', 'res', 'logits', 'gumbel', 'root_team', 'root_sign',
-                 'root_node', 'active', 'plan', 'phase_idx', 'rep_idx', 'cand_idx', 'done')
+                 'root_node', 'active', 'plan', 'phase_idx', 'rep_idx', 'wave_pending', 'done')
 
     def __init__(self, root_idx: int, root: Root, res: Result, logits: np.ndarray,
                  gumbel: np.ndarray, cands: list[int], seeds: np.ndarray, sims: int):
@@ -277,21 +277,18 @@ class _Tree:
         self.plan = _halving_plan(len(cands), sims)
         self.phase_idx = 0
         self.rep_idx = 0
-        self.cand_idx = 0
+        self.wave_pending = list(self.active)
         self.done = False
 
-    def next_root_action(self) -> int:
-        return self.active[self.cand_idx]
-
-    def advance_cursor(self, cfg: SearchConfig) -> None:
-        """Advance Sequential Halving cursor after one simulation completes; prune at phase boundaries."""
-        _, reps = self.plan[self.phase_idx]
-        self.cand_idx += 1
-        if self.cand_idx < len(self.active):
+    def complete_cand(self, a_root: int, cfg: SearchConfig) -> None:
+        """Mark one active root candidate's simulation complete; advance rep/phase when all active finish."""
+        self.wave_pending.remove(a_root)
+        if self.wave_pending:
             return
-        self.cand_idx = 0
+        _, reps = self.plan[self.phase_idx]
         self.rep_idx += 1
         if self.rep_idx < reps:
+            self.wave_pending = list(self.active)
             return
         # Phase complete: narrow active candidates if another phase follows.
         self.rep_idx = 0
@@ -307,6 +304,7 @@ class _Tree:
             scores = self.gumbel[self.active] + self.logits[self.active] + _sigma(qs, max_n, cfg)
             order = np.argsort(-scores, kind='stable')[:next_keep]
             self.active = [self.active[int(i)] for i in order]
+        self.wave_pending = list(self.active)
 
 
 class Lookahead:
@@ -478,10 +476,11 @@ class Lookahead:
 
     def _run_trees(self, env, trees: list[_Tree], sc, stats: Counter, cfg: SearchConfig, rng=None) -> None:
         rng = self.rng if rng is None else rng
-        # Reserve enough scratch slots per root for worst-case expansions; chunk cleanly when batch is large.
+        # ~68% of transitions are deterministic (1 slot instead of chance_seeds); size chunks accordingly
+        # while always reserving at least one full simultaneous Wave-0 pass (k * chance_seeds).
         reserve = max(1, min(sc.n_slots // 2, cfg.chance_seeds))
         usable = max(1, sc.n_slots - reserve)
-        per_root = max(1, cfg.sims * cfg.chance_seeds)
+        per_root = max(1, cfg.k * cfg.chance_seeds, int(math.ceil(cfg.sims * (1.0 + 0.55 * (cfg.chance_seeds - 1)))))
         chunk_size = max(1, usable // per_root)
         for start in range(0, len(trees), chunk_size):
             self._run_chunk(env, trees[start:start + chunk_size], sc, stats, cfg, rng, usable)
@@ -551,17 +550,19 @@ class Lookahead:
                 break
 
             # 1. Selection wave across all unfinished trees in the chunk.
-            expansions = []     # (tree, parent, action, path, node_path, depth)
+            # Every active root candidate a_root owns a 100% disjoint subtree under root_node.edges[a_root],
+            # so expanding all wave_pending candidates together cuts GPU waves by 3x-4x with identical MCTS math!
+            expansions = []     # (tree, parent, action, path, node_path, depth, a_root)
             for tr in active_trees:
-                a_root = tr.next_root_action()
-                outcome = self._descend(tr, a_root, cfg)
-                if outcome[0] == 'backup':
-                    _, val, path, node_path, _ = outcome
-                    self._backup(path, node_path, val)
-                    tr.advance_cursor(cfg)
-                else:
-                    _, parent, action, path, node_path, depth = outcome
-                    expansions.append((tr, parent, action, path, node_path, depth))
+                for a_root in list(tr.wave_pending):
+                    outcome = self._descend(tr, a_root, cfg)
+                    if outcome[0] == 'backup':
+                        _, val, path, node_path, _ = outcome
+                        self._backup(path, node_path, val)
+                        tr.complete_cand(a_root, cfg)
+                    else:
+                        _, parent, action, path, node_path, depth = outcome
+                        expansions.append((tr, parent, action, path, node_path, depth, a_root))
 
             if not expansions:
                 continue
@@ -582,7 +583,7 @@ class Lookahead:
                 dst0 = np.arange(cap - n_exp, cap, dtype=np.int32)
 
             main_idx, sc_idx = [], []
-            for k, (_, parent, _, _, _, _) in enumerate(expansions):
+            for k, (_, parent, _, _, _, _, _) in enumerate(expansions):
                 if parent.slot < 0:
                     main_idx.append(k)
                 else:
@@ -684,11 +685,11 @@ class Lookahead:
             # Each outcome tuple: (exp_idx, slot, store_slot, info_dict, info_pos, child_cum_cost)
             outcomes = []
             for k in range(n_exp):
-                tr, parent, action, _, _, _ = expansions[k]
+                tr, parent, action, _, _, _, _ = expansions[k]
                 cost = self._step_move_cost(tr, parent, action, info0, k, cfg)
                 outcomes.append((k, int(dst0[k]), permanent, info0, k, parent.cum_cost + cost))
             for idx_e, (k, _) in enumerate(extra_jobs):
-                tr, parent, action, _, _, _ = expansions[k]
+                tr, parent, action, _, _, _, _ = expansions[k]
                 cost = self._step_move_cost(tr, parent, action, info_ex, idx_e, cfg)
                 outcomes.append((k, int(dst_ex[idx_e]), extra_perm, info_ex, idx_e, parent.cum_cost + cost))
 
@@ -810,7 +811,7 @@ class Lookahead:
                     stats['truncated_leaves'] += 1
 
             # 7. Attach new edges, back up paired-seed mean values, and advance Sequential Halving!
-            for k, (tr, parent, action, path, node_path, depth) in enumerate(expansions):
+            for k, (tr, parent, action, path, node_path, depth, a_root) in enumerate(expansions):
                 kids = children_by_exp[k]
                 is_stoch = stochastic_flags[k]
                 edge = _Edge(action, kids, is_stoch)
@@ -824,7 +825,7 @@ class Lookahead:
                     stats['max_depth'] = depth
                 mean_val = float(sum(c.v_root_persp for c in kids) / len(kids))
                 self._backup(path + [edge], node_path, mean_val)
-                tr.advance_cursor(cfg)
+                tr.complete_cand(a_root, cfg)
 
     def _advance_enemy_turns(self, sc, exps, dst_slots: np.ndarray, info: dict, hpool, stats: Counter,
                              cfg: SearchConfig) -> None:

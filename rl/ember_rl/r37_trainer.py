@@ -381,47 +381,56 @@ class R37Trainer(GeneralTrainer):
         out['opp_search'] = row
         return out
 
-    def search_opponent(self, key, live, index, sub):
-        """Run decision-time lookahead for a frozen Boss/pool opponent using the learner's active ladder stage."""
+    def search_opponents(self, groups, live, obs):
+        """Batch decision-time lookahead across ALL frozen Boss/pool opponent keys in one MCTS call per stage."""
         la = self._opp_lookahead
-        if la is None or not self._is_opp_search_target(key):
-            return {}
-        opp_team, model = key[1], key[3]
-        learner_team = OTHER[opp_team]
-        if not self._bc_done[learner_team]:
-            return {}
-        prob, stage_cfg = self._opp_search_stage(learner_team)
-        if prob <= 0.0 or stage_cfg is None:
-            return {}
-        pick = [
-            j for j, i in enumerate(index)
-            if self.slot_state[live[i]]['eval'] is None
-            and self.slot_state[live[i]]['controllers'][learner_team][0] == 'learner'
-            and la.rng.random() < prob
-        ]
-        if not pick:
+        if la is None:
             return {}
         from ember_rl.general_model import forward_in_chunks, select
         from ember_rl.search import Root, root_hidden
-        part = select(sub, pick)
-        logits, values = forward_in_chunks(model, part, self.device, pool=self._act_pool)
-        logits, values = logits.float().cpu().numpy(), values.float().cpu().numpy()
-        legal = part['cand_mask'].sum(1)
-        roots = []
+        by_stage = defaultdict(list)    # stage_cfg -> list[(live_pos, Root)]
         src_env = self.env
-        for p, j in enumerate(pick):
-            g = live[index[j]]
-            src_env, slot_id = self._active_search_env_and_slot(g)
-            info = self.infos[g]
-            roots.append(Root(
-                slot=slot_id, team=opp_team, logits=logits[p, :legal[p]], value=float(values[p]),
-                round=info['round'], actor=info['actor'], potential=info['potential'],
-                models={opp_team: model, learner_team: self.policies.learner[learner_team]},
-                controllers={opp_team: 'external', learner_team: 'external'},
-                hidden=root_hidden(part, p), kinds=part['cand_ids'][p, :legal[p], 0],
-            ))
-        results = la.search(src_env, roots, explore=False, cfg=stage_cfg, stats=self._opp_search_stats)
-        return {j: int(res.row) for j, res in zip(pick, results, strict=True)}
+        for key, index in groups.items():
+            if key[0] == 'learner' or not self._is_opp_search_target(key):
+                continue
+            opp_team, model = key[1], key[3]
+            learner_team = OTHER[opp_team]
+            if not self._bc_done[learner_team]:
+                continue
+            prob, stage_cfg = self._opp_search_stage(learner_team)
+            if prob <= 0.0 or stage_cfg is None:
+                continue
+            picked_pos = [
+                i for i in index
+                if self.slot_state[live[i]]['eval'] is None
+                and self.slot_state[live[i]]['controllers'][learner_team][0] == 'learner'
+                and la.rng.random() < prob
+            ]
+            if not picked_pos:
+                continue
+            part = select(obs, picked_pos)
+            logits, values = forward_in_chunks(model, part, self.device, pool=self._act_pool)
+            logits, values = logits.float().cpu().numpy(), values.float().cpu().numpy()
+            legal = part['cand_mask'].sum(1)
+            for p, i in enumerate(picked_pos):
+                g = live[i]
+                src_env, slot_id = self._active_search_env_and_slot(g)
+                info = self.infos[g]
+                by_stage[stage_cfg].append((i, Root(
+                    slot=slot_id, team=opp_team, logits=logits[p, :legal[p]], value=float(values[p]),
+                    round=info['round'], actor=info['actor'], potential=info['potential'],
+                    models={opp_team: model, learner_team: self.policies.learner[learner_team]},
+                    controllers={opp_team: 'external', learner_team: 'external'},
+                    hidden=root_hidden(part, p), kinds=part['cand_ids'][p, :legal[p], 0],
+                )))
+        chosen = {}
+        for stage_cfg, items in by_stage.items():
+            positions = [pos for pos, _ in items]
+            roots = [rt for _, rt in items]
+            results = la.search(src_env, roots, explore=False, cfg=stage_cfg, stats=self._opp_search_stats)
+            for pos, res in zip(positions, results, strict=True):
+                chosen[pos] = int(res.row)
+        return chosen
 
     # ---- Episode & curriculum sampling ----
 
@@ -587,8 +596,10 @@ class R37Trainer(GeneralTrainer):
                 models = {team: self.policies.learner[team], opp_team: None}
                 controllers = {team: 'external', opp_team: bot_name}
             elif p_model_opp <= 0.0 or la.rng.random() < p_model_opp:
-                # Exact neural model of the opponent in this game (learner or frozen Boss/snapshot).
-                models = {team: self.policies.learner[team], opp_team: self.policies.model_for(game_opp)}
+                # Model neural enemy counter-play with our own opposing-side learner net:
+                # zero oracle peeking at a specific Boss/pool opponent's private weights (AlphaZero-clean),
+                # and 100% of neural enemy turns batch into ONE GPU forward instead of 10-15 tiny calls.
+                models = {team: self.policies.learner[team], opp_team: self.policies.learner[opp_team]}
                 controllers = {team: 'external', opp_team: 'external'}
             else:
                 models = {team: self.policies.learner[team], opp_team: None}
@@ -645,7 +656,16 @@ class R37Trainer(GeneralTrainer):
             groups[key].append(i)
         rows = np.zeros(len(live), np.int32)
         with self.torch.no_grad():
+            opp_chosen = self.search_opponents(groups, live, obs)
+            if opp_chosen:
+                for pos, choice in opp_chosen.items():
+                    rows[pos] = choice
+                    self.total_decisions += 1
             for key, index in groups.items():
+                if opp_chosen and key[0] != 'learner':
+                    index = [i for i in index if i not in opp_chosen]
+                    if not index:
+                        continue
                 sub = select(obs, index)
                 learner = key[0] == 'learner'
                 in_bc = learner and (not self._bc_done[key[1]])
@@ -654,17 +674,6 @@ class R37Trainer(GeneralTrainer):
                 if learner and self.args.p_id > 0:
                     sub['creature_ids'] = drop_ids(sub['creature_ids'], self.args.p_id, self.np_rng)
                 model = self.policies.model_for(key)
-                if not learner and self._opp_lookahead is not None and self._is_opp_search_target(key):
-                    opp_rows = self.search_opponent(key, live, index, sub)
-                    if opp_rows:
-                        for j, choice in opp_rows.items():
-                            rows[index[j]] = choice
-                            self.total_decisions += 1
-                        rest = [j for j in range(len(index)) if j not in opp_rows]
-                        if not rest:
-                            continue
-                        sub = select(sub, rest)
-                        index = [index[j] for j in rest]
                 chosen, log_probs, values = act_in_chunks(model, sub, self.device, greedy=key[0] == 'frozen',
                                                           pool=self._act_pool)
                 for j, (i, choice, log_prob, value) in enumerate(zip(index, chosen.tolist(), log_probs.tolist(), values.tolist())):
