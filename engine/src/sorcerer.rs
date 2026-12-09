@@ -127,12 +127,12 @@ impl Fight {
             return 0;
         }
         // Rule 38 (SRD 5.2.1 pp. 186, 191): Paralyzed, Petrified and Unconscious
-        // each set the Speed to 0, and so does Sleep at either stage (natural20's
-        // `sleep` status). The engine models no Petrified creature.
+        // each set the Speed to 0. Sleep's first stage is only Incapacitated
+        // (p. 163), which leaves the Speed alone; its second stage is Unconscious.
+        // The engine models no Petrified creature.
         let unit = &self.units[u];
         if self.rule_version >= 38
-            && (unit.has(St::Paralyzed) || unit.has(St::Unconscious) || unit.has(St::Dead)
-                || unit.druid_state.as_deref().is_some_and(|ds| ds.sleep_stage > 0))
+            && (unit.has(St::Paralyzed) || unit.has(St::Unconscious) || unit.has(St::Dead))
         {
             return 0;
         }

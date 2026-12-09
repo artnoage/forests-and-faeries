@@ -1,7 +1,8 @@
 //! Rule 38 parity with Natural20: every tape in `fixtures/r38/` replays without a
 //! difference. The set-ups are in `validation/rule38-setups.jsonl`: those of the rule
 //! 37 tapes, and new ones for the three rule 38 changes (Speed 0 while Paralyzed or
-//! Unconscious, the Reaction back at every turn start, the Stunned walk).
+//! Unconscious, the Reaction back at every turn start, the Stunned walk) and for
+//! Sleep's first stage, which keeps its Speed and walks like Stunned.
 //! `oracle/validation/record_rule38.py` in the Natural20 tree records all of them again.
 
 use std::collections::HashMap;
@@ -104,12 +105,14 @@ fn has(unit: &Value, status: &str) -> bool {
 }
 
 /// Each rule 38 change happens in at least one tape: a Stunned creature walks on its
-/// own turn; a creature that spent its Reaction gets it back at a turn it starts
+/// own turn, and so does one in Sleep's first stage (only Incapacitated, SRD 5.2.1
+/// p. 163); a creature that spent its Reaction gets it back at a turn it starts
 /// Paralyzed or Unconscious (rule 37 left it spent until its next active turn); a caster
 /// weighs Blur next to a Paralyzed or Unconscious foe (Speed 0).
 #[test]
 fn rule38_tapes_show_the_rule38_changes() {
     let (mut walks, mut reactions, mut blurs) = (Vec::new(), Vec::new(), Vec::new());
+    let mut sleepwalks = Vec::new();
     for f in tapes() {
         let name = f.file_name().unwrap().to_string_lossy().into_owned();
         let text = std::fs::read_to_string(&f).unwrap();
@@ -149,9 +152,13 @@ fn rule38_tapes_show_the_rule38_changes() {
                 }
                 Some("act") => {
                     let who = e["who"].as_str().unwrap();
-                    let stunned = state["units"].as_array().is_some_and(|us| us.iter().any(|u| u["id"] == who && has(u, "stunned")));
-                    if stunned && e["a"].as_str().is_some_and(|a| a.starts_with("move:")) {
+                    let me = state["units"].as_array().and_then(|us| us.iter().find(|u| u["id"] == who));
+                    let moves = e["a"].as_str().is_some_and(|a| a.starts_with("move:"));
+                    if moves && me.is_some_and(|u| has(u, "stunned")) {
                         walks.push(format!("{name}: {who}"));
+                    }
+                    if moves && me.is_some_and(|u| has(u, "sleep") && !has(u, "unconscious")) {
+                        sleepwalks.push(format!("{name}: {who}"));
                     }
                 }
                 Some("dec") => {
@@ -176,6 +183,7 @@ fn rule38_tapes_show_the_rule38_changes() {
         }
     }
     assert!(!walks.is_empty(), "no tape has a Stunned creature walking on its turn");
+    assert!(!sleepwalks.is_empty(), "no tape has a creature in Sleep's first stage walking on its turn");
     assert!(!reactions.is_empty(), "no tape has a Reaction back after a Paralyzed or Unconscious turn");
     assert!(!blurs.is_empty(), "no tape has Blur weighed next to a Paralyzed or Unconscious foe");
 }

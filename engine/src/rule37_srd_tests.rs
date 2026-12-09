@@ -1198,3 +1198,27 @@ fn playtest_r37_part3_hold_person_upcast_has_no_30ft_spread_limit() {
     let s = crate::web_events::fmt_save_info(Ability::Dex, Some("0 = 1"), 13);
     assert!(!s.contains("0 = 1") && s.contains("auto-fail") && s.contains("DC 13"), "got: {s}");
 }
+
+/// Rule 38, Sleep (SRD 5.2.1 p. 163): the first failed save gives only the
+/// Incapacitated condition, which has no Speed clause (p. 184), so the sleeper keeps
+/// its Speed and may walk like a Stunned creature; the second gives Unconscious,
+/// whose Speed is 0 (p. 191). Rule 37 keeps the old rule: no walk while asleep.
+#[test]
+fn rule38_sleep_first_stage_keeps_speed_second_stage_does_not() {
+    let rows = ["HHHHHHHHHH", "H........H", "H........H", "H........H", "HHHHHHHHHH"];
+    let mut f = fight_on(&rows, &["druid_l5", "goblin_warrior-1"], &[(2, 2), (6, 2)], 7);
+    let base = f.speed_of(1);
+    assert!(base > 0);
+    f.units[1].add_status(St::Incapacitated);
+    f.druid_state_mut(1).sleep_stage = 1;
+    f.set_rule_version(38);
+    assert_eq!(f.speed_of(1), base, "Sleep's first stage keeps the Speed at rule 38");
+    assert!(f.can_move_incapacitated(1), "a first-stage sleeper walks at rule 38");
+    f.set_rule_version(37);
+    assert!(!f.can_move_incapacitated(1), "rule 37: no walk while asleep");
+    f.set_rule_version(38);
+    f.units[1].add_status(St::Unconscious);
+    f.druid_state_mut(1).sleep_stage = 2;
+    assert_eq!(f.speed_of(1), 0, "Sleep's second stage is Unconscious: Speed 0");
+    assert!(!f.can_move_incapacitated(1));
+}

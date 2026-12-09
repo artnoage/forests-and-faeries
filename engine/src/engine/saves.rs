@@ -253,10 +253,12 @@ impl Fight {
 
     /// `movement.can_move_incapacitated`: Stunned and plain Incapacitated stop
     /// actions, not movement (SRD 5.2.1 pp. 184, 189); Paralyzed, Petrified and
-    /// Unconscious set the Speed to 0, and so does Sleep. Rule 37: only players
-    /// use it (computer-controlled creatures stay where they are). Rule 38: the
-    /// native AI walks such a creature too, and `speed_of` is 0 for Paralyzed
-    /// and asleep creatures, so they need no test of their own.
+    /// Unconscious set the Speed to 0. Rule 37: only players use it
+    /// (computer-controlled creatures stay where they are), and Sleep at either
+    /// stage stops it. Rule 38: the native AI walks such a creature too, Sleep's
+    /// first stage (only Incapacitated, p. 163) walks like Stunned, and
+    /// `speed_of` is 0 for Paralyzed and Unconscious creatures, so they need no
+    /// test of their own.
     pub fn can_move_incapacitated(&self, u: usize) -> bool {
         let unit = &self.units[u];
         self.rule_version >= 37 && unit.conscious() && unit.incapacitated()

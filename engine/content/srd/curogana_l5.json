@@ -5,7 +5,7 @@
  "licence": "CC-BY-4.0",
  "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
  "provenance": {
-  "natural20_commit": "ff53a1a3d69b3256b6fe8d4de151a2d51153a75b",
+  "natural20_commit": "45cfb1c1ec24789199d88778bc96515d8de84a8c",
   "exporter": "validation/export_content.py",
   "files": {
    "scenarios/general/campaign/characters/curogana_l5.yml": "6cf1c1d5fba3c7d47599378f5878eca5f9a4b218c341a38d727f2a7449591cd4",
