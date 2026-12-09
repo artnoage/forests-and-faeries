@@ -260,10 +260,12 @@ class Lookahead:
                 yield key, batch, trimmed_rows(fields, rows, k, n)
 
     # ---- public ----
-    def search(self, env, roots: Sequence[Root], *, explore: bool = False) -> list[Result]:
+    def search(self, env, roots: Sequence[Root], *, explore: bool = False,
+               cfg: SearchConfig | None = None, stats: Counter | None = None) -> list[Result]:
         """Search every root (all in one batch); returns one Result per root, in order."""
         started = time.time()
-        cfg = self.cfg
+        cfg = self.cfg if cfg is None else cfg
+        st = self.stats if stats is None else stats
         results, jobs = [], []
         for i, r in enumerate(roots):
             logits = np.asarray(r.logits, np.float64)
@@ -272,11 +274,11 @@ class Lookahead:
             sign = 1. if r.team == 'heroes' else -1.
             res = Result(row=-1, searched=False, prior=prior, v_root=float(r.value) + sign * float(r.potential))
             results.append(res)
-            self.stats['roots'] += 1
-            self.stats['hidden_roots'] += int(r.hidden)
+            st['roots'] += 1
+            st['hidden_roots'] += int(r.hidden)
             if L <= 1 or prior.max() >= cfg.skip_p:
                 res.row = int(self.rng.choice(L, p=prior)) if explore else int(np.argmax(logits))
-                self.stats['skipped'] += 1
+                st['skipped'] += 1
                 continue
             gumbel = self.rng.gumbel(size=L) if explore else np.zeros(L)
             order = np.argsort(-(logits + gumbel), kind='stable')
@@ -313,20 +315,21 @@ class Lookahead:
             for ci in range(len(cands)):
                 for j in range(cfg.seeds):
                     jobs.append((i, ci, j, int(seeds[j])))
-            self.stats['searched'] += 1
-            self.stats['candidates'] += len(cands)
+            st['searched'] += 1
+            st['candidates'] += len(cands)
         utility = {i: np.full((len(res.cands), cfg.seeds), np.nan) for i, res in enumerate(results) if res.searched}
         cap = self.scratch.n_slots
         serial_limit = 1 if self.pipeline else max(64, cap // 4)
         if self.pool is None or len(jobs) <= serial_limit:
             for start in range(0, len(jobs), cap):
-                self._rollouts(env, roots, results, jobs[start:start + cap], utility, self.scratch, self.stats)
+                self._rollouts(env, roots, results, jobs[start:start + cap], utility, self.scratch, st, cfg=cfg)
         else:
             # Workers write distinct candidate/seed entries and their own counters. The fork source is read-only.
             shares = [[] for _ in self.workers]
             if self.pipeline:
-                for start in range(0, len(jobs), cfg.scratch):
-                    wave = jobs[start:start + cfg.scratch]
+                total_slots = sum(sc.n_slots for sc in self.workers)
+                for start in range(0, len(jobs), total_slots):
+                    wave = jobs[start:start + total_slots]
                     cut = (len(wave) + 1) // 2
                     shares[0].extend(wave[:cut])
                     shares[1].extend(wave[cut:])
@@ -341,21 +344,21 @@ class Lookahead:
                     start = end
 
             def work(scratch, share):
-                stats = Counter()
+                wstats = Counter()
                 size = scratch.n_slots
                 for at in range(0, len(share), size):
-                    self._rollouts(env, roots, results, share[at:at + size], utility, scratch, stats)
-                return stats
+                    self._rollouts(env, roots, results, share[at:at + size], utility, scratch, wstats, cfg=cfg)
+                return wstats
 
             futures = [self.pool.submit(work, sc, share) for sc, share in zip(self.workers, shares) if share]
             for future in futures:          # every worker ends before an error is raised
                 future.exception()
             for future in futures:
-                self.stats.update(future.result())     # env/model seconds add up over the workers
+                st.update(future.result())     # env/model seconds add up over the workers
         for i, res in enumerate(results):
             if res.searched:
-                self._choose(roots[i], res, utility[i], explore)
-        self.stats['seconds'] += time.time() - started
+                self._choose(roots[i], res, utility[i], explore, cfg=cfg, stats=st)
+        st['seconds'] += time.time() - started
         return results
 
     def summary(self) -> dict:
@@ -378,8 +381,10 @@ class Lookahead:
         return out
 
     # ---- internals ----
-    def _choose(self, root: Root, res: Result, u: np.ndarray, explore: bool):
-        cfg = self.cfg
+    def _choose(self, root: Root, res: Result, u: np.ndarray, explore: bool, *,
+                cfg: SearchConfig | None = None, stats: Counter | None = None):
+        cfg = self.cfg if cfg is None else cfg
+        st = self.stats if stats is None else stats
         if np.isnan(u).any():
             raise RuntimeError('a rollout produced no leaf utility')
         q = u.mean(1)
@@ -395,25 +400,26 @@ class Lookahead:
         best = int(np.argmax(score))      # first maximum: candidates are in prior (or Gumbel) order
         res.row = int(cands[best])
         if res.row != int(np.argmax(logits)):
-            self.stats['changed'] += 1
+            st['changed'] += 1
         prior = res.prior
         visits = len(cands) * cfg.seeds
         weight = prior[cands].sum()
         searched_mean = float((prior[cands] * q).sum() / weight) if weight > 0 else float(q.mean())
         # Critic error against the rollouts: V + potential at the root vs the prior-weighted searched Q.
         error = res.v_root - searched_mean
-        self.stats['value_err_n'] += 1
-        self.stats['value_err_sum'] += error
-        self.stats['value_err_abs'] += abs(error)
-        self.stats['value_err_sq'] += error * error
+        st['value_err_n'] += 1
+        st['value_err_sum'] += error
+        st['value_err_abs'] += abs(error)
+        st['value_err_sq'] += error * error
         v_mix = (res.v_root + visits * searched_mean) / (1 + visits)
         completed = np.full(len(logits), v_mix)
         completed[cands] = q
         res.target = softmax(logits + completed / cfg.tau).astype(np.float32)
         del res._gumbel
 
-    def _rollouts(self, env, roots, results, jobs, utility, sc, stats):
-        torch, cfg = self.torch, self.cfg
+    def _rollouts(self, env, roots, results, jobs, utility, sc, stats, *, cfg: SearchConfig | None = None):
+        torch = self.torch
+        cfg = self.cfg if cfg is None else cfg
         from ember_rl.general_model import row_chunks, search_row_chunks, to_batch
         n = len(jobs)
         dst = np.arange(n, dtype=np.int32)

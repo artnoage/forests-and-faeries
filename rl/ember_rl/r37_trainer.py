@@ -51,6 +51,32 @@ def active_stage(schedule: list[tuple[int, object]], updates: int, default):
     return val
 
 
+def parse_opp_search_ladder(spec: str, move_penalty: float = 0.0,
+                            default_scratch: int = 2048) -> list[tuple[float, object]]:
+    """Parse semicolon-separated frozen-opponent lookahead curriculum stages:
+    ``prob:k=...,seeds=...,horizon=...,skip_p=...;...`` -> ``[(prob, SearchConfig), ...]``."""
+    if not spec or not spec.strip():
+        return []
+    from ember_rl.search import SearchConfig, parse_search
+    base = SearchConfig(select='mix', tau=0.12, skip_p=0.92, scratch=default_scratch, move_penalty=move_penalty)
+    stages = []
+    for raw in spec.split(';'):
+        raw = raw.strip()
+        if not raw:
+            continue
+        p_str, sep, cfg_str = raw.partition(':')
+        if not sep:
+            raise ValueError(f'bad opp-search stage {raw!r}; expected PROB:k=...,seeds=...,horizon=...')
+        prob = float(p_str.strip())
+        if not (0.0 <= prob <= 1.0):
+            raise ValueError(f'opp-search prob must be in [0, 1], got {prob}')
+        cfg = parse_search(cfg_str.strip(), base=base)
+        if cfg is None:
+            raise ValueError(f'opp-search stage {raw!r} must define a valid SearchConfig')
+        stages.append((prob, cfg))
+    return stages
+
+
 def r37_controller_names(controllers, units=None) -> dict:
     """Map controller tuples to ``ember_rs.BatchEnv`` controller strings."""
     if units:
@@ -111,23 +137,69 @@ def r37_parser():
                    help='Permanent Hall-of-Fame monster checkpoint paths added to the league opponent rotation')
     p.add_argument('--hof-share', type=float, default=0.5,
                    help='Fraction of pool-opponent draws taken from seeded Hall-of-Fame models when both HoF and dynamic snapshots exist')
+    p.add_argument('--opp-search-ladder', default='',
+                   help='Semicolon-separated frozen-opponent lookahead stages: PROB:k=...,seeds=...,horizon=...,skip_p=...;...')
+    p.add_argument('--opp-search-target', choices=('hof', 'pool'), default='hof',
+                   help='Which frozen pool opponents receive escalating lookahead (hof: seeded HoF only; pool: all pool models)')
+    p.add_argument('--opp-search-promote-wr', type=float, default=0.52,
+                   help='Per-team rolling win-rate threshold against searched opponents to promote to the next ladder level (<=0 disables adaptive promotion)')
+    p.add_argument('--opp-search-min-games', type=int, default=200,
+                   help='Minimum completed games against searched opponents at the current level before promotion')
+    p.add_argument('--opp-search-ema-alpha', type=float, default=0.01,
+                   help='EMA smoothing factor for per-team win rate against searched opponents')
+    p.add_argument('--opp-search-stage-updates', type=int, default=0,
+                   help='Fixed post-BC updates per ladder stage when --opp-search-promote-wr <= 0')
+    p.add_argument('--opp-search-scratch', type=int, default=2048,
+                   help='Scratch env slots for opponent lookahead when learner --search is off')
     p.add_argument('--eval-tactical', action='store_true',
                    help='Evaluate both teams against tactical_preview in addition to native')
     return p
 
 
 class R37Trainer(GeneralTrainer):
-    """Unified Rule-37 trainer supporting Tactical opponents, lookahead, BC warmstart,
-    online Tactical KL shaping, and hero-level / opponent curricula."""
+    """Unified Rule-37/39 trainer supporting Tactical opponents, lookahead, escalating
+    opponent-lookahead curricula, BC warmstart, online Tactical KL shaping, and curricula."""
 
-    def __init__(self, args):
+    def __init__(self, args, env=None):
         self._opp_sched = parse_schedule(args.opp_curriculum, str)
         self._lvl_sched = parse_schedule(args.hero_level_curriculum, int)
         self._hero_levels: dict[str, int] = {}
         if args.hero_levels_file:
             self._hero_levels = json.loads(Path(args.hero_levels_file).read_text())
         self._bc_done = {t: (args.bc_warmup_updates <= 0) for t in TEAMS}
-        super().__init__(args)
+        self._opp_ladder = parse_opp_search_ladder(
+            getattr(args, 'opp_search_ladder', ''),
+            move_penalty=getattr(args, 'move_penalty', 0.0),
+            default_scratch=int(getattr(args, 'opp_search_scratch', 2048) or 2048),
+        )
+        self._opp_search_state = {
+            t: dict(level=0, stage_games=0, total_games=0, ema_wr=0.5) for t in TEAMS
+        }
+        self._opp_search_stats: Counter = Counter()
+        self._opp_search_logged: Counter = Counter()
+        super().__init__(args, env=env)
+
+        self._opp_lookahead = None
+        if self._opp_ladder:
+            if self.lookahead is not None:
+                self._opp_lookahead = self.lookahead
+            else:
+                if not hasattr(self.env, 'fork'):
+                    raise SystemExit('--opp-search-ladder needs BatchEnv.fork')
+                from ember_rl.search import Lookahead
+                self._opp_lookahead = Lookahead(
+                    self.env, self._opp_ladder[0][1], self.device, seed=args.seed + 17917,
+                    group_actions=getattr(args, 'group_search_actions', False),
+                    threads=args.env_threads, diversify_kinds=True,
+                )
+            self.log_row(dict(
+                type='opp_search_ladder',
+                target=getattr(args, 'opp_search_target', 'hof'),
+                promote_wr=float(getattr(args, 'opp_search_promote_wr', 0.52)),
+                min_games=int(getattr(args, 'opp_search_min_games', 200)),
+                stages=[dict(level=i, prob=p, search=c.to_text()) for i, (p, c) in enumerate(self._opp_ladder)],
+                state=copy.deepcopy(self._opp_search_state),
+            ), 'OPP_SEARCH_LADDER')
 
         # On --resume, preserve completed BC warmup state, PPO LR, and trim pool to requested pool_size.
         for team in TEAMS:
@@ -211,6 +283,144 @@ class R37Trainer(GeneralTrainer):
         if any(not self._bc_done[t] for t in TEAMS):
             return True
         return self.args.tactical_bc_coef > 0.0 or self.args.tactical_bc_final > 0.0
+
+    # ---- Escalating opponent-lookahead curriculum ----
+
+    def _is_opp_search_target(self, ctrl) -> bool:
+        if not self._opp_ladder or ctrl[0] != 'pool':
+            return False
+        target = getattr(self.args, 'opp_search_target', 'hof')
+        return target == 'pool' or str(ctrl[2]).startswith('hof:')
+
+    def _opp_search_stage(self, learner_team: str):
+        if not self._opp_ladder:
+            return 0.0, None
+        max_idx = len(self._opp_ladder) - 1
+        st = self._opp_search_state[learner_team]
+        if float(getattr(self.args, 'opp_search_promote_wr', 0.52)) <= 0.0:
+            step = int(getattr(self.args, 'opp_search_stage_updates', 0) or 0)
+            if step > 0:
+                u = max(0, self.updates.get(learner_team, 0) - int(self.args.bc_warmup_updates))
+                st['level'] = min(max_idx, u // step)
+        lvl = max(0, min(max_idx, int(st['level'])))
+        return self._opp_ladder[lvl]
+
+    def record_opponent(self, controllers, info):
+        super().record_opponent(controllers, info)
+        if not self._opp_ladder:
+            return
+        for learner_team in TEAMS:
+            opp_team = OTHER[learner_team]
+            if controllers[learner_team][0] != 'learner' or not self._bc_done[learner_team]:
+                continue
+            if not self._is_opp_search_target(controllers[opp_team]):
+                continue
+            outcome, _ = self.eval_outcome(learner_team, info)
+            win = 1.0 if outcome in ('win', 'horizon_win') else (0.5 if outcome in ('draw', 'horizon_draw') else 0.0)
+            st = self._opp_search_state[learner_team]
+            st['total_games'] += 1
+            st['stage_games'] += 1
+            alpha = max(1e-4, min(1.0, float(getattr(self.args, 'opp_search_ema_alpha', 0.01))))
+            eff_alpha = max(alpha, 1.0 / st['stage_games'])
+            st['ema_wr'] = eff_alpha * win + (1.0 - eff_alpha) * st['ema_wr']
+            promote_wr = float(getattr(self.args, 'opp_search_promote_wr', 0.52))
+            min_games = int(getattr(self.args, 'opp_search_min_games', 200))
+            if promote_wr > 0.0 and st['level'] + 1 < len(self._opp_ladder):
+                if st['stage_games'] >= min_games and st['ema_wr'] >= promote_wr:
+                    old_lvl = st['level']
+                    prev_wr, prev_games = round(st['ema_wr'], 4), st['stage_games']
+                    st['level'] = old_lvl + 1
+                    st['stage_games'] = 0
+                    st['ema_wr'] = 0.5
+                    prob, cfg = self._opp_ladder[st['level']]
+                    self.log_row(dict(
+                        type='opp_search_promote', team=learner_team, from_level=old_lvl, to_level=st['level'],
+                        prev_wr=prev_wr, prev_games=prev_games, prob=prob, search=cfg.to_text(),
+                        updates=dict(self.updates), decisions=dict(self.decisions),
+                    ), f'BOSS_UP {learner_team}')
+
+    def extra_state(self):
+        state = super().extra_state()
+        if self._opp_ladder:
+            state['opp_search'] = copy.deepcopy(self._opp_search_state)
+            state['opp_search_stats'] = dict(self._opp_search_stats)
+        return state
+
+    def load_extra_state(self, payload):
+        super().load_extra_state(payload)
+        saved = payload.get('opp_search')
+        if isinstance(saved, dict):
+            for t in TEAMS:
+                if isinstance(saved.get(t), dict):
+                    self._opp_search_state[t].update(saved[t])
+        if isinstance(payload.get('opp_search_stats'), dict):
+            self._opp_search_stats.update(payload['opp_search_stats'])
+
+    def extra_progress(self):
+        out = super().extra_progress()
+        if not self._opp_ladder:
+            return out
+        now = Counter(self._opp_search_stats)
+        delta = {k: v - self._opp_search_logged.get(k, 0) for k, v in now.items()}
+        self._opp_search_logged = now
+        teams = {}
+        for t in TEAMS:
+            st = self._opp_search_state[t]
+            prob, cfg = self._opp_search_stage(t)
+            teams[t] = dict(
+                level=int(st['level']), max_level=len(self._opp_ladder) - 1,
+                prob=prob, k=cfg.k, seeds=cfg.seeds, horizon=cfg.horizon,
+                stage_games=int(st['stage_games']), total_games=int(st['total_games']),
+                ema_wr=round(float(st['ema_wr']), 4),
+            )
+        row = dict(teams=teams)
+        for k in ('roots', 'searched', 'skipped', 'changed', 'forks', 'seconds'):
+            if delta.get(k):
+                row[k] = round(delta[k], 2) if isinstance(delta[k], float) else delta[k]
+        out['opp_search'] = row
+        return out
+
+    def search_opponent(self, key, live, index, sub):
+        """Run decision-time lookahead for a frozen Boss/pool opponent using the learner's active ladder stage."""
+        la = self._opp_lookahead
+        if la is None or not self._is_opp_search_target(key):
+            return {}
+        opp_team, model = key[1], key[3]
+        learner_team = OTHER[opp_team]
+        if not self._bc_done[learner_team]:
+            return {}
+        prob, stage_cfg = self._opp_search_stage(learner_team)
+        if prob <= 0.0 or stage_cfg is None:
+            return {}
+        pick = [
+            j for j, i in enumerate(index)
+            if self.slot_state[live[i]]['eval'] is None
+            and self.slot_state[live[i]]['controllers'][learner_team][0] == 'learner'
+            and la.rng.random() < prob
+        ]
+        if not pick:
+            return {}
+        from ember_rl.general_model import forward_in_chunks, select
+        from ember_rl.search import Root, root_hidden
+        part = select(sub, pick)
+        logits, values = forward_in_chunks(model, part, self.device, pool=self._act_pool)
+        logits, values = logits.float().cpu().numpy(), values.float().cpu().numpy()
+        legal = part['cand_mask'].sum(1)
+        roots = []
+        src_env = self.env
+        for p, j in enumerate(pick):
+            g = live[index[j]]
+            src_env, slot_id = self._active_search_env_and_slot(g)
+            info = self.infos[g]
+            roots.append(Root(
+                slot=slot_id, team=opp_team, logits=logits[p, :legal[p]], value=float(values[p]),
+                round=info['round'], actor=info['actor'], potential=info['potential'],
+                models={opp_team: model, learner_team: self.policies.learner[learner_team]},
+                controllers={opp_team: 'external', learner_team: 'external'},
+                hidden=root_hidden(part, p), kinds=part['cand_ids'][p, :legal[p], 0],
+            ))
+        results = la.search(src_env, roots, explore=False, cfg=stage_cfg, stats=self._opp_search_stats)
+        return {j: int(res.row) for j, res in zip(pick, results, strict=True)}
 
     # ---- Episode & curriculum sampling ----
 
@@ -437,6 +647,17 @@ class R37Trainer(GeneralTrainer):
                 if learner and self.args.p_id > 0:
                     sub['creature_ids'] = drop_ids(sub['creature_ids'], self.args.p_id, self.np_rng)
                 model = self.policies.model_for(key)
+                if not learner and self._opp_lookahead is not None and self._is_opp_search_target(key):
+                    opp_rows = self.search_opponent(key, live, index, sub)
+                    if opp_rows:
+                        for j, choice in opp_rows.items():
+                            rows[index[j]] = choice
+                            self.total_decisions += 1
+                        rest = [j for j in range(len(index)) if j not in opp_rows]
+                        if not rest:
+                            continue
+                        sub = select(sub, rest)
+                        index = [index[j] for j in rest]
                 chosen, log_probs, values = act_in_chunks(model, sub, self.device, greedy=key[0] == 'frozen',
                                                           pool=self._act_pool)
                 for j, (i, choice, log_prob, value) in enumerate(zip(index, chosen.tolist(), log_probs.tolist(), values.tolist())):

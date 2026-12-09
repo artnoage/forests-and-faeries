@@ -309,3 +309,118 @@ def test_cross_decoder_invariants_and_checkpoint_roundtrip(device_str, tmp_path)
         logits2, values2 = reloaded(batch)
         assert torch.equal(logits2[batch['cand_mask']], logits[batch['cand_mask']])
         assert torch.equal(values2, values)
+
+
+def test_parse_opp_search_ladder():
+    from ember_rl.r37_trainer import parse_opp_search_ladder
+    stages = parse_opp_search_ladder(
+        '0.15:k=2,seeds=1,horizon=turns:1; 0.80:k=6,seeds=2,horizon=rounds:1,skip_p=0.9',
+        move_penalty=0.001, default_scratch=512,
+    )
+    assert len(stages) == 2
+    p0, c0 = stages[0]
+    p1, c1 = stages[1]
+    assert p0 == pytest.approx(0.15) and c0.k == 2 and c0.seeds == 1 and c0.horizon == 'turns:1'
+    assert c0.select == 'mix' and c0.skip_p == pytest.approx(0.92) and c0.scratch == 512 and c0.move_penalty == pytest.approx(0.001)
+    assert p1 == pytest.approx(0.80) and c1.k == 6 and c1.seeds == 2 and c1.horizon == 'rounds:1' and c1.skip_p == pytest.approx(0.9)
+    with pytest.raises(ValueError):
+        parse_opp_search_ladder('1.5:k=2,seeds=1')
+    with pytest.raises(ValueError):
+        parse_opp_search_ladder('bad-stage')
+
+
+def test_lookahead_per_call_cfg_and_isolated_stats():
+    from collections import Counter
+    from ember_rl.search import Lookahead, Root, SearchConfig
+    env = FakeBatchEnv(4, scores=False, feature_version='ember-gen-v3')
+    cfg = general_config(env.dims, d_model=32, heads=2, encoder_layers=1, decoder_layers=1,
+                         cnn_channels=16, cnn_layers=1)
+    h_model = build_general(cfg).eval()
+    m_model = build_general(cfg).eval()
+    from ember_rl.general_env import EpisodeSpec
+    info = env.reset(
+        np.arange(4, dtype=np.int32),
+        [EpisodeSpec(f'fake-train-{i}', i, i, i, -1, -1) for i in range(4)],
+        [dict(heroes='external', monsters='external')] * 4,
+    )
+    obs = env.observe(np.arange(4, dtype=np.int32))
+    base_cfg = SearchConfig(k=4, seeds=2, horizon='turns:1', scratch=32, skip_p=1.0)
+    la = Lookahead(env, base_cfg, torch.device('cpu'), seed=11)
+    roots = []
+    for s in range(4):
+        legal = int(obs['cand_mask'][s].sum())
+        team = 'heroes' if int(info['team'][s]) == 0 else 'monsters'
+        roots.append(Root(slot=s, team=team, logits=np.zeros(legal, dtype=np.float32), value=0.0,
+                          round=int(info['round'][s]), actor=int(info['actor'][s]),
+                          potential=float(info['potential'][s]),
+                          models={'heroes': h_model, 'monsters': m_model},
+                          controllers={'heroes': 'external', 'monsters': 'external'},
+                          kinds=obs['cand_ids'][s, :legal, 0]))
+    custom = Counter()
+    override = SearchConfig(k=2, seeds=1, horizon='turns:1', scratch=32, skip_p=1.0, select='mix')
+    results = la.search(env, roots, explore=False, cfg=override, stats=custom)
+    assert len(results) == 4
+    assert sum(la.stats.values()) == 0          # default stats stayed completely clean
+    assert custom['roots'] == 4 and custom['searched'] > 0
+    assert custom['forks'] == custom['candidates'] * 1
+
+
+def test_opp_search_ladder_e2e_promotion_and_resume(tmp_path):
+    import json
+    from ember_rl.model import save_checkpoint
+    env = FakeBatchEnv(4, scores=False, feature_version='ember-gen-v3')
+    cfg = general_config(env.dims, d_model=32, heads=2, encoder_layers=1, decoder_layers=1,
+                         cnn_channels=16, cnn_layers=1)
+    hof_dir = tmp_path / 'hof_c1'
+    hof_dir.mkdir()
+    for team in ('heroes', 'monsters'):
+        save_checkpoint(hof_dir / f'best-{team}.pt', build_general(cfg).eval(),
+                        extra={'feature_version': 'ember-gen-v3', 'team': team})
+
+    out = tmp_path / 'run_boss'
+    ladder = '1.0:k=2,seeds=1,horizon=turns:1,skip_p=1.0;1.0:k=3,seeds=2,horizon=turns:1,skip_p=1.0'
+    argv = [
+        '--backend', 'ember', '--ember-env', 'fake', '--feature-version', 'ember-gen-v3',
+        '--output', str(out), '--device', 'cpu',
+        '--slots', '8', '--eval-slots', '2', '--env-threads', '2',
+        '--rollout', '16', '--minibatch', '8', '--micro-batch', '4', '--epochs', '1',
+        '--d-model', '32', '--heads', '2', '--encoder-layers', '1', '--decoder-layers', '1',
+        '--cnn-channels', '16', '--cnn-layers', '1',
+        '--eval-episodes', '2', '--eval-every', '2', '--dev-episodes', '2', '--allow-uncovered',
+        '--max-updates', '2', '--pipeline-env', '--search', 'off',
+        '--self-play-prob', '0', '--native-prob', '0', '--hof-share', '1.0',
+        '--seed-pool-heroes', str(hof_dir / 'best-heroes.pt'),
+        '--seed-pool-monsters', str(hof_dir / 'best-monsters.pt'),
+        '--opp-search-ladder', ladder, '--opp-search-target', 'hof',
+        '--opp-search-promote-wr', '0.50', '--opp-search-min-games', '2', '--opp-search-scratch', '16',
+    ]
+    args = prepare_args(r37_parser().parse_args(argv))
+    trainer = R37Trainer(args)
+    trainer.run()
+    assert trainer._opp_search_stats['roots'] > 0
+    assert trainer._opp_search_stats['forks'] > 0
+
+    # Force deterministic adaptive promotion on heroes only and verify independent team state + resume!
+    boss_m = trainer._hof_pool['monsters'][0]
+    ctrls = {'heroes': ('learner', 'heroes'), 'monsters': ('pool', 'monsters', boss_m[0], boss_m[1])}
+    win_info = dict(terminated=True, truncated=False, task_end='native', winner='heroes', score=1.0)
+    trainer._opp_search_state['heroes'].update(level=0, stage_games=0, ema_wr=0.5)
+    trainer._opp_search_state['monsters'].update(level=0, stage_games=0, ema_wr=0.5)
+    trainer.record_opponent(ctrls, win_info)
+    assert trainer._opp_search_state['heroes']['level'] == 0
+    trainer.record_opponent(ctrls, win_info)
+    assert trainer._opp_search_state['heroes']['level'] == 1
+    assert trainer._opp_search_state['heroes']['stage_games'] == 0
+    assert trainer._opp_search_state['monsters']['level'] == 0
+    trainer.save(reason='test')
+
+    rows = [json.loads(l) for l in (out / 'metrics.jsonl').read_text().splitlines() if l.strip()]
+    assert any(r.get('type') == 'opp_search_promote' and r.get('team') == 'heroes' and r.get('to_level') == 1 for r in rows)
+
+    args2 = prepare_args(r37_parser().parse_args(argv + ['--resume', str(out / 'checkpoint.pt'), '--max-updates', '3']))
+    trainer2 = R37Trainer(args2)
+    assert trainer2._opp_search_state['heroes']['level'] == 1
+    assert trainer2._opp_search_state['monsters']['level'] == 0
+    assert trainer2._opp_search_stats['forks'] == trainer._opp_search_stats['forks']
+    trainer2.run()
+    assert sum(trainer2.updates.values()) >= 3
