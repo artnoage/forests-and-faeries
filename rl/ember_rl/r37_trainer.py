@@ -95,6 +95,22 @@ def r37_parser():
                    help='PPO updates over which --tactical-bc-coef decays linearly')
     p.add_argument('--search-opponent-ctrl', choices=('native', 'tactical', 'tactical_preview'),
                    default='native', help='Rust bot controller inside lookahead forks')
+    p.add_argument('--search-model-opp-start', type=float, default=0.0,
+                   help='Initial probability that lookahead uses our own neural model for opponent replies instead of --search-opponent-ctrl')
+    p.add_argument('--search-model-opp-end', type=float, default=0.0,
+                   help='Final probability that lookahead uses our own neural model for opponent replies')
+    p.add_argument('--search-model-opp-decay-updates', type=int, default=300,
+                   help='Post-BC updates over which lookahead opponent probability anneals from start to end')
+    p.add_argument('--search-model-opp-min-ev', type=float, default=0.70,
+                   help='Minimum critic explained_variance required on both teams before annealing lookahead opponent to our neural model')
+    p.add_argument('--diversify-search-cands', action='store_true',
+                   help='Diversify top-k lookahead candidates across distinct action kinds (move/attack/spell/feature) before repeating kinds')
+    p.add_argument('--seed-pool-heroes', nargs='*', default=[],
+                   help='Permanent Hall-of-Fame hero checkpoint paths added to the league opponent rotation')
+    p.add_argument('--seed-pool-monsters', nargs='*', default=[],
+                   help='Permanent Hall-of-Fame monster checkpoint paths added to the league opponent rotation')
+    p.add_argument('--hof-share', type=float, default=0.5,
+                   help='Fraction of pool-opponent draws taken from seeded Hall-of-Fame models when both HoF and dynamic snapshots exist')
     p.add_argument('--eval-tactical', action='store_true',
                    help='Evaluate both teams against tactical_preview in addition to native')
     return p
@@ -136,6 +152,25 @@ class R37Trainer(GeneralTrainer):
                 target_lr = args.bc_lr if not self._bc_done[team] else args.lr
                 for pg in self.policies.optimizer[team].param_groups:
                     pg['lr'] = target_lr
+        if self.lookahead is not None and getattr(args, 'diversify_search_cands', False):
+            self.lookahead.diversify_kinds = True
+
+        # Permanent Hall-of-Fame opponent pool (supports mixed d_model checkpoints without polluting checkpoint.pt)
+        self._hof_pool: dict[str, list[tuple[str, object]]] = {t: [] for t in TEAMS}
+        for team, paths in (('heroes', getattr(args, 'seed_pool_heroes', None) or []),
+                            ('monsters', getattr(args, 'seed_pool_monsters', None) or [])):
+            for p_str in paths:
+                if not p_str:
+                    continue
+                pth = Path(p_str)
+                lbl = f'hof:{pth.parent.name}:{pth.stem}' if pth.parent.name else f'hof:{pth.stem}'
+                m = self.policies.load_frozen(str(pth), team)
+                self._hof_pool[team].append((lbl, m))
+        if any(self._hof_pool.values()):
+            self.log_row(dict(type='hof_pool',
+                              heroes=[l for l, _ in self._hof_pool['heroes']],
+                              monsters=[l for l, _ in self._hof_pool['monsters']],
+                              hof_share=float(getattr(args, 'hof_share', 0.5))), 'HOF_POOL')
 
         # Unified dual benchmarks: native + tactical_preview
         self.benchmarks = {}
@@ -175,6 +210,16 @@ class R37Trainer(GeneralTrainer):
         return self.args.tactical_bc_coef > 0.0 or self.args.tactical_bc_final > 0.0
 
     # ---- Episode & curriculum sampling ----
+
+    def choose_pool(self, team):
+        hof = self._hof_pool.get(team, [])
+        dyn = self.policies.pool.get(team, [])
+        if hof and dyn:
+            share = max(0.0, min(1.0, float(getattr(self.args, 'hof_share', 0.5))))
+            return self.rng.choice(hof if self.rng.random() < share else dyn)
+        if hof:
+            return self.rng.choice(hof)
+        return super().choose_pool(team)
 
     def new_episode(self, gslot):
         args = self.args
@@ -277,10 +322,28 @@ class R37Trainer(GeneralTrainer):
 
     # ---- Tactical Lookahead opponent controller override ----
 
+    def _search_model_opp_prob(self, team: str) -> float:
+        args = self.args
+        start = float(getattr(args, 'search_model_opp_start', 0.0))
+        end = float(getattr(args, 'search_model_opp_end', 0.0))
+        if start <= 0.0 and end <= 0.0:
+            return 0.0
+        min_ev = float(getattr(args, 'search_model_opp_min_ev', 0.70))
+        ev_self = self.last_ev.get(team)
+        ev_opp = self.last_ev.get(OTHER[team])
+        if ev_self is None or ev_opp is None or ev_self < min_ev or ev_opp < min_ev:
+            return 0.0
+        decay = int(getattr(args, 'search_model_opp_decay_updates', 300))
+        u = max(0, self.updates.get(team, 0) - int(args.bc_warmup_updates))
+        frac = 1.0 if decay <= 0 else min(1.0, u / float(decay))
+        return max(0.0, min(1.0, start + (end - start) * frac))
+
     def search_learner(self, team, live, index, sub):
         from ember_rl.general_model import forward_in_chunks, select
         from ember_rl.search import Root
         la = self.lookahead
+        if self.lookahead is not None and getattr(self.args, 'diversify_search_cands', False):
+            self.lookahead.diversify_kinds = True
         if self.args.search_step_prob < 1 and la.rng.random() >= self.args.search_step_prob:
             return {}
         pick = [j for j, i in enumerate(index)
@@ -295,14 +358,19 @@ class R37Trainer(GeneralTrainer):
         legal = part['cand_mask'].sum(1)
         roots = []
         opp_ctrl = self.args.search_opponent_ctrl
+        p_model_opp = self._search_model_opp_prob(team)
+        opp_team = OTHER[team]
         for p, j in enumerate(pick):
             g = live[index[j]]
             info = self.infos[g]
             state = self.slot_state[g]
-            models = {t: None if is_env_bot(c) else self.policies.model_for(c)
-                      for t, c in state['controllers'].items()}
-            controllers = {team: 'external', OTHER[team]: opp_ctrl}
-            models[OTHER[team]] = None
+            use_model_opp = p_model_opp > 0.0 and la.rng.random() < p_model_opp
+            if use_model_opp:
+                models = {team: self.policies.learner[team], opp_team: self.policies.learner[opp_team]}
+                controllers = {team: 'external', opp_team: 'external'}
+            else:
+                models = {team: self.policies.learner[team], opp_team: None}
+                controllers = {team: 'external', opp_team: opp_ctrl}
             roots.append(Root(slot=g, team=team, logits=logits[p, :legal[p]], value=float(values[p]),
                               round=info['round'], actor=info['actor'], potential=info['potential'],
                               models=models, controllers=controllers,
@@ -494,7 +562,8 @@ class R37Trainer(GeneralTrainer):
                 self.schedule_eval()
 
     def _ppo_with_tactical_bc_update(self, team, bc_coef: float):
-        """Standard GeneralTrainer PPO update + decaying online Tactical AI CE regularization."""
+        """Standard GeneralTrainer PPO update + decaying online Tactical AI CE regularization
+        (and search_ppo_loss when lookahead search targets are present)."""
         torch, args = self.torch, self.args
         import torch.nn.functional as F
         from torch.distributions import Categorical
@@ -525,15 +594,13 @@ class R37Trainer(GeneralTrainer):
                                        col('discount'), col('lam'), lengths)
         advantages, returns = torch.from_numpy(adv), torch.from_numpy(ret)
         ev = explained_variance(torch.tensor([t['value'] for t in samples], dtype=torch.float32), returns)
+        self.last_ev[team] = float(ev)
         advantages = (advantages - advantages.mean()) / (advantages.std(unbiased=False) + 1e-8)
         choices = torch.tensor([t['choice'] for t in samples], dtype=torch.long)
         old_lp = torch.tensor([t['log_prob'] for t in samples], dtype=torch.float32)
         tact = torch.tensor([t.get('tactical_row', -1) for t in samples], dtype=torch.long)
         t_coef = self.teacher_coef(team)
         teacher = self.policies.initial.get(team) if t_coef > 0 else None
-
-        # Same search branch as GeneralTrainer.update: searched actions were not sampled by the policy (act mode),
-        # so they leave the PPO ratio and train the policy through the search target instead.
         search = self.lookahead is not None and any(t.get('target') is not None for t in samples)
 
         device = self.device
@@ -550,10 +617,9 @@ class R37Trainer(GeneralTrainer):
             kls = []
             for start in range(0, len(samples), args.minibatch):
                 idx = sorted(perm[start:start + args.minibatch], key=lambda i: samples[i]['obs']['cand_mask'].shape[0])
-                if search:
-                    counts = (sum(samples[i].get('ppo', True) for i in idx),
-                              sum(samples[i].get('target') is not None for i in idx))
                 optimizer.zero_grad(set_to_none=True)
+                counts = (sum(1 for i in idx if samples[i].get('ppo', True)),
+                          sum(1 for i in idx if samples[i].get('target') is not None)) if search else (0, 0)
                 parts, legal, finite_flags = [], [], []
                 for offset in range(0, len(idx), micro):
                     chunk = idx[offset:offset + micro]
@@ -620,9 +686,9 @@ class R37Trainer(GeneralTrainer):
         self.updates[team] += 1
         row = dict(type='update', team=team, update=self.updates[team], decisions=dict(self.decisions),
                    samples=len(samples), explained_variance=round(float(ev), 4),
-                   searched_samples=sum(t.get('target') is not None for t in samples),
-                   ppo_samples=sum(t.get('ppo', True) for t in samples),
-                   tactical_bc_coef=round(bc_coef, 5), seconds=round(time.time() - started, 3))
+                   tactical_bc_coef=round(bc_coef, 5),
+                   search_model_opp_prob=round(self._search_model_opp_prob(team), 4),
+                   seconds=round(time.time() - started, 3))
         for k in metrics[0]:
             row[k] = round(float(np.mean([m[k] for m in metrics])), 5)
         self.log_row(row, f'UPD {team}')

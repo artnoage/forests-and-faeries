@@ -185,7 +185,8 @@ class Lookahead:
     """Batched decision-time search with the policy as prior and the value head as leaf evaluator."""
 
     def __init__(self, env, config: SearchConfig, device, *, seed: int = 0, threads: int | None = None, scratch=None,
-                 group_actions: bool = False, search_threads: int = 1, pipeline: bool = False):
+                 group_actions: bool = False, search_threads: int = 1, pipeline: bool = False,
+                 diversify_kinds: bool = False):
         """search_threads T > 1: the forks of one search are split by root over T worker threads, each with its
         own scratch env (config.scratch / T slots, threads / T env threads). The env calls and the numpy
         gathers of the workers overlap (the engine releases the GIL); the network calls take turns behind one
@@ -198,6 +199,7 @@ class Lookahead:
         self.torch, self.env_template = torch, env
         self.cfg, self.device = config, device
         self.group_actions = group_actions and config.rollout == 'greedy'
+        self.diversify_kinds = bool(diversify_kinds)
         self.rng = np.random.default_rng(seed)
         self.stats = Counter()
         if pipeline and (scratch is not None or search_threads != 1 or config.scratch < 2 or config.rollout != 'greedy'):
@@ -277,11 +279,32 @@ class Lookahead:
             gumbel = self.rng.gumbel(size=L) if explore else np.zeros(L)
             order = np.argsort(-(logits + gumbel), kind='stable')
             cands, mass = [], 0.
-            for c in order[:min(cfg.k, L)]:
-                cands.append(int(c))
-                mass += prior[c]
-                if len(cands) >= 2 and mass >= cfg.min_mass:
-                    break
+            limit = min(cfg.k, L)
+            if self.diversify_kinds and r.kinds is not None and len(r.kinds) == L and limit >= 2:
+                seen_kinds = set()
+                deferred = []
+                for c in order:
+                    ci = int(c)
+                    knd = int(r.kinds[ci])
+                    if knd not in seen_kinds:
+                        seen_kinds.add(knd)
+                        cands.append(ci)
+                        mass += prior[ci]
+                        if len(cands) >= limit or (len(cands) >= 2 and mass >= cfg.min_mass):
+                            break
+                    else:
+                        deferred.append(ci)
+                for ci in deferred:
+                    if len(cands) >= limit or (len(cands) >= 2 and mass >= cfg.min_mass):
+                        break
+                    cands.append(ci)
+                    mass += prior[ci]
+            else:
+                for c in order[:limit]:
+                    cands.append(int(c))
+                    mass += prior[c]
+                    if len(cands) >= 2 and mass >= cfg.min_mass:
+                        break
             res.cands, res.searched = cands, True
             res._gumbel = gumbel
             seeds = self.rng.integers(0, 2**62, cfg.seeds)

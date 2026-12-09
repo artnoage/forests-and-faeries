@@ -690,7 +690,7 @@ impl Game {
         let hidden = if self.env.fight.rule_version() >= 17 {
             masked_from(&self.env.fight, self.env.fight.units[a].team)
         } else { 0 };
-        let contact = |f: &Fight, p: Pos| f.token_at(p).is_some_and(|u| hidden & (1 << u) != 0);
+        let contact = |f: &Fight, p: Pos| f.unit_cells_at(a, p).any(|c| f.token_at(c).is_some_and(|u| hidden & (1 << u) != 0));
         let limit = path.iter().skip(1).position(|&p| contact(&self.env.fight, p)).map_or(path.len(), |i| i + 1);
         let blocked = limit < path.len();
         let path = &path[..limit];
@@ -1017,5 +1017,39 @@ mod pin_tests {
                 assert!(status.success(), "rule {rv} pin {sha} does not resolve to a real commit in {}", n20_repo.display());
             }
         }
+    }
+
+    #[test]
+    fn large_unit_walk_contacts_hidden_enemy_in_secondary_footprint_cell() {
+        let pool = Box::leak(Box::new(ContentPool::load(&[]).expect("load builtin srd")));
+        let row = serde_json::json!({
+            "id": "test_large_hidden_contact",
+            "split": "train",
+            "map": {"name": "arena", "rows": ["........", "........", "........", "........", "........", "........"]},
+            "party": ["guy"],
+            "roster": ["ogre"],
+            "layout": {"rule": "fixed", "placements": [{"id": "guy", "x": 3, "y": 2}, {"id": "ogre-1", "x": 1, "y": 1}]}
+        });
+        let entry = Arc::new(Entry::from_json(&row, pool).expect("entry"));
+        let cfg = EnvConfig { scores: false, health: true, max_rounds: 30, standing_weight: 0.5, max_steps: 4096 };
+        let mut game = (1u64..64).find_map(|seed| {
+            let spec = EpisodeSpec {
+                encounter: "test_large_hidden_contact".into(),
+                map_seed: 0, layout_seed: 0, dice_seed: seed, offset_x: 0, offset_y: 0,
+            };
+            let g = Game::with_rule_version(
+                &entry, &spec, [Controller::External, Controller::External], &[], &cfg, pool,
+                crate::engine::CURRENT_RULE_VERSION,
+            ).expect("game");
+            (g.env.decision().map(|d| d.actor) == Some(1)).then_some(g)
+        }).expect("seed where ogre acts first");
+        game.moves = MoveMode::Dest;
+        // Ogre (idx 1, 2x2 at (1,1)) steps to anchor (2,1) whose secondary cell (3,2) holds Stealth-hidden guy (idx 0).
+        game.env.fight.units[0].hidden_stealth = Some(30);
+        game.env.fight.units[0].add_status(crate::engine::St::Hidden);
+        let f = &game.env.fight;
+        assert_ne!(masked_from(f, f.units[1].team), 0, "guy must be masked from ogre");
+        let res = game.walk(&[(1, 1), (2, 1)]);
+        assert!(res.is_ok(), "large unit walk into hidden enemy in secondary footprint cell must stop cleanly, got: {res:?}");
     }
 }
