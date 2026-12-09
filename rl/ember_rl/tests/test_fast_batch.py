@@ -15,10 +15,11 @@ from ember_rl.fast_batch import (
     fast_search_targets,
     fast_teacher_logs,
     fast_to_batch,
+    plan_micro_batches,
     precompute_teacher_logs,
 )
 from ember_rl.distill import teacher_kl, teacher_kl_from_log_probs
-from ember_rl.general_model import build_general, general_config
+from ember_rl.general_model import GeneralActorCritic, build_general, general_config
 from ember_rl.general_duel import GeneralTrainer, search_targets
 from ember_rl.general_model import collate, split_obs, to_batch
 from ember_rl.r37_trainer import R37Trainer, r37_parser
@@ -205,3 +206,89 @@ def test_pipeline_env_r37_trainer_with_search(tmp_path):
     assert trainer._lanes is not None and len(trainer._lanes) == 2
     trainer.run()
     assert sum(trainer.updates.values()) >= 2
+
+
+@pytest.mark.parametrize('device_str', ['cpu'] + (['cuda'] if torch.cuda.is_available() else []))
+def test_expand_map_bit_exact_all_256_values(device_str):
+    dev = torch.device(device_str)
+    m = GeneralActorCritic(map_channels=18, relations=6, d_model=32, heads=2,
+                           encoder_layers=1, decoder_layers=1, cnn_channels=16, cnn_layers=1).to(dev)
+    vals = torch.arange(256, dtype=torch.uint8, device=dev).view(1, 1, 16, 16).expand(2, 18, 16, 16).contiguous()
+    dtype = torch.bfloat16 if dev.type == 'cuda' else torch.float32
+    ref = torch.cat([getattr(m, name).to(dtype)[vals[:, c].long()] for c, name in enumerate(m.lut_names)], -1).permute(0, 3, 1, 2)
+    got = m._expand_map(vals, dtype)
+    assert got.shape == ref.shape and got.dtype == ref.dtype
+    assert torch.equal(got, ref), f'max diff={(got.float() - ref.float()).abs().max().item()}'
+
+
+def test_plan_micro_batches_budgets_and_coverage():
+    widths = [20] * 100 + [80] * 60 + [200] * 20 + [360] * 10
+    idx = list(range(len(widths)))
+    fixed = plan_micro_batches(idx, widths, max_batch=32)
+    assert [len(c) for c in fixed] == [32, 32, 32, 32, 32, 30]
+    assert [i for c in fixed for i in c] == idx
+
+    adaptive = plan_micro_batches(idx, widths, max_batch=128, max_tokens=8192, max_attn=1_500_000)
+    assert [i for c in adaptive for i in c] == idx
+    assert len(adaptive[0]) >= 100  # all K=20 rows fit in the first chunk!
+    for c in adaptive:
+        w = max(widths[i] for i in c)
+        assert len(c) <= 128
+        if len(c) > 1:
+            assert len(c) * w <= 8192
+            assert len(c) * w * w <= 1_500_000
+
+
+@pytest.mark.parametrize('device_str', ['cpu'] + (['cuda'] if torch.cuda.is_available() else []))
+def test_cross_decoder_invariants_and_checkpoint_roundtrip(device_str, tmp_path):
+    from ember_rl.model import build_model, load_checkpoint, save_checkpoint
+    dev = torch.device(device_str)
+    env = FakeBatchEnv(4, scores=False, feature_version='ember-gen-v3')
+    obs, _ = _make_fake_samples(4, scores=False)
+    cfg = general_config(env.dims, d_model=32, heads=2, encoder_layers=1, decoder_layers=2,
+                         cnn_channels=16, cnn_layers=1, decoder_kind='cross')
+    assert cfg['decoder_kind'] == 'cross'
+    cfg_full = general_config(env.dims, d_model=32, heads=2, encoder_layers=1, decoder_layers=2,
+                              cnn_channels=16, cnn_layers=1, decoder_kind='full')
+    assert 'decoder_kind' not in cfg_full
+
+    model = build_general(cfg).to(dev).eval()
+    batch = to_batch(obs, dev)
+    with torch.no_grad():
+        logits, values = model(batch)
+
+        # 1. Permutation equivariance over legal candidates
+        k = batch['cand_mask'].shape[1]
+        perm = torch.randperm(k, device=dev)
+        b_perm = dict(batch)
+        for name in ('cands', 'cand_ids', 'cand_tgt', 'cand_tgt_n', 'cand_cell', 'cand_mask'):
+            b_perm[name] = batch[name][:, perm]
+        logits_p, values_p = model(b_perm)
+        ref_p = logits[:, perm]
+        valid = b_perm['cand_mask']
+        tol = 2e-2 if dev.type == 'cuda' else 1e-5
+        assert (logits_p[valid] - ref_p[valid]).abs().max().item() < tol
+        assert (values_p - values).abs().max().item() < tol
+
+        # 2. Padding invariance: appending extra masked candidates changes legal logits by 0
+        b_pad = dict(batch)
+        b_pad['cands'] = torch.cat([batch['cands'], torch.randn_like(batch['cands'][:, :3])], dim=1)
+        b_pad['cand_ids'] = torch.cat([batch['cand_ids'], torch.full_like(batch['cand_ids'][:, :3], -1)], dim=1)
+        b_pad['cand_tgt'] = torch.cat([batch['cand_tgt'], torch.full_like(batch['cand_tgt'][:, :3], -1)], dim=1)
+        b_pad['cand_tgt_n'] = torch.cat([batch['cand_tgt_n'], torch.zeros_like(batch['cand_tgt_n'][:, :3])], dim=1)
+        b_pad['cand_cell'] = torch.cat([batch['cand_cell'], torch.full_like(batch['cand_cell'][:, :3], -1)], dim=1)
+        b_pad['cand_mask'] = torch.cat([batch['cand_mask'], torch.zeros_like(batch['cand_mask'][:, :3])], dim=1)
+        logits_pad, _ = model(b_pad)
+        assert (logits_pad[:, :k][batch['cand_mask']] - logits[batch['cand_mask']]).abs().max().item() < tol
+
+    # 3. Checkpoint save & reload roundtrip
+    ckpt = tmp_path / 'cross.pt'
+    save_checkpoint(ckpt, model, extra={'feature_version': 'ember-gen-v3'})
+    payload = torch.load(ckpt, map_location='cpu', weights_only=False)
+    reloaded = build_model(payload['model_config']).to(dev).eval()
+    load_checkpoint(ckpt, reloaded, restore_rng=False, expected_feature_version='ember-gen-v3')
+    assert reloaded.decoder_kind == 'cross'
+    with torch.no_grad():
+        logits2, values2 = reloaded(batch)
+        assert torch.equal(logits2[batch['cand_mask']], logits[batch['cand_mask']])
+        assert torch.equal(values2, values)

@@ -213,7 +213,20 @@ def model_config(args, env) -> dict:
     from ember_rl.general_model import general_config
     return general_config(env.dims, vocab=args.vocab or None, d_model=args.d_model, heads=args.heads,
                           encoder_layers=args.encoder_layers, decoder_layers=args.decoder_layers,
-                          cnn_channels=args.cnn_channels, cnn_layers=args.cnn_layers, patch=args.patch)
+                          cnn_channels=args.cnn_channels, cnn_layers=args.cnn_layers, patch=args.patch,
+                          decoder_kind=getattr(args, 'decoder_kind', 'full'))
+
+
+def make_adam(params, lr: float, device):
+    """Adam(eps=1e-5) using fused CUDA kernel when available (100% state_dict compatible)."""
+    import torch
+    dev = torch.device(device)
+    if dev.type == 'cuda':
+        try:
+            return torch.optim.Adam(params, lr=lr, eps=1e-5, fused=True)
+        except (TypeError, RuntimeError):
+            pass
+    return torch.optim.Adam(params, lr=lr, eps=1e-5)
 
 
 def load_general(path, device, feature_version, team=None):
@@ -260,7 +273,7 @@ class GeneralPolicies(Policies):
             elif args.teacher_kl <= 0:
                 print(f'WARNING: {team} learner starts from scratch (architecture differs from --init-{team}) '
                       'and --teacher-kl is 0, so the initial policy is only an evaluation benchmark.', flush=True)
-        self.optimizer = {team: torch.optim.Adam(self.learner[team].parameters(), lr=args.lr, eps=1e-5) for team in TEAMS}
+        self.optimizer = {team: make_adam(self.learner[team].parameters(), args.lr, device) for team in TEAMS}
         self.pool = {team: [] for team in TEAMS}
         self.frozen = {}
 
@@ -1355,7 +1368,8 @@ class GeneralTrainer(Trainer):
         from torch.distributions import Categorical
         from ember_rl.distill import distill_loss, explained_variance, soft_target, teacher_kl_from_log_probs
         from ember_rl.fast_batch import (
-            fast_collate, fast_int64_tensor, fast_search_targets, fast_teacher_logs, precompute_teacher_logs,
+            fast_collate, fast_int64_tensor, fast_search_targets, fast_teacher_logs,
+            plan_micro_batches, precompute_teacher_logs,
         )
         from ember_rl.general_model import finite
         from ember_rl.model import clipped_ppo_loss, compute_gae, compute_gae_streams
@@ -1408,11 +1422,14 @@ class GeneralTrainer(Trainer):
         metrics = []
         model.train()
         micro = args.micro_batch or args.minibatch
+        micro_tokens = int(getattr(args, 'micro_tokens', 0) or 0)
+        micro_attn = int(getattr(args, 'micro_attn', 0) or 0)
+        cand_widths = [int(s['obs']['cand_mask'].shape[0]) for s in samples]
         device = self.device
         need_native = native_coef > 0
         cached_teacher_logs = (
             precompute_teacher_logs(teacher, samples, device, pool=self._prefetch.pool,
-                                    chunk_size=max(micro, 128))
+                                    chunk_size=max(micro, 192))
             if (teacher is not None and not warm) else None
         )
         on_device = {name: tensor.to(device) for name, tensor in
@@ -1423,13 +1440,14 @@ class GeneralTrainer(Trainer):
             permutation = self.np_rng.permutation(len(samples))
             kls = []
             for start in range(0, len(samples), args.minibatch):
-                idx = sorted(permutation[start:start + args.minibatch], key=lambda i: samples[i]['obs']['cand_mask'].shape[0])
+                idx = sorted(permutation[start:start + args.minibatch], key=cand_widths.__getitem__)
                 if search:   # PPO rows and search-target rows of the minibatch: the terms are means over them
                     counts = (sum(samples[i].get('ppo', True) for i in idx),
                               sum(samples[i].get('target') is not None for i in idx))
                 optimizer.zero_grad(set_to_none=True)
                 parts, legal, finite_flags, metric_flags = [], [], [], []
-                chunks = [idx[offset:offset + micro] for offset in range(0, len(idx), micro)]
+                chunks = plan_micro_batches(idx, cand_widths, max_batch=micro,
+                                            max_tokens=micro_tokens, max_attn=micro_attn)
 
                 def _pack(chunk, pool, sl):
                     if need_native:

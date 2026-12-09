@@ -486,7 +486,8 @@ class R37Trainer(GeneralTrainer):
         torch, args = self.torch, self.args
         import torch.nn.functional as F
         from ember_rl.distill import explained_variance
-        from ember_rl.fast_batch import fast_collate, fast_int64_tensor
+        from ember_rl.fast_batch import fast_collate, fast_int64_tensor, plan_micro_batches
+        from ember_rl.general_duel import make_adam
         from ember_rl.model import compute_gae_streams
 
         started = time.time()
@@ -517,14 +518,18 @@ class R37Trainer(GeneralTrainer):
         on_dev_ret = returns.to(device)
         on_dev_tact = tact.to(device)
         micro = args.micro_batch or args.minibatch
+        micro_tokens = int(getattr(args, 'micro_tokens', 0) or 0)
+        micro_attn = int(getattr(args, 'micro_attn', 0) or 0)
+        cand_widths = [int(s['obs']['cand_mask'].shape[0]) for s in samples]
         model.train()
         metrics = []
         for _ in range(args.epochs):
             perm = self.np_rng.permutation(len(samples))
             for start in range(0, len(samples), args.minibatch):
-                idx = sorted(perm[start:start + args.minibatch], key=lambda i: samples[i]['obs']['cand_mask'].shape[0])
+                idx = sorted(perm[start:start + args.minibatch], key=cand_widths.__getitem__)
                 optimizer.zero_grad(set_to_none=True)
-                chunks = [idx[offset:offset + micro] for offset in range(0, len(idx), micro)]
+                chunks = plan_micro_batches(idx, cand_widths, max_batch=micro,
+                                            max_tokens=micro_tokens, max_attn=micro_attn)
 
                 def _pack_bc(chunk, pool, sl):
                     batch = fast_collate([samples[i]['obs'] for i in chunk], device, native=False, pool=pool, slot=sl)
@@ -571,7 +576,7 @@ class R37Trainer(GeneralTrainer):
         if self.updates[team] >= args.bc_warmup_updates:
             self._bc_done[team] = True
             self.policies.initial[team] = copy.deepcopy(model).eval().requires_grad_(False)
-            self.policies.optimizer[team] = torch.optim.Adam(model.parameters(), lr=args.lr, eps=1e-5)
+            self.policies.optimizer[team] = make_adam(model.parameters(), args.lr, device)
             self.policies.snapshot(team, f'{team}-bc')
             self.log_row(dict(type='bc_complete', team=team, update=self.updates[team],
                               decisions=dict(self.decisions), bc_acc=row['bc_acc']), f'BC_DONE {team}')
@@ -586,7 +591,8 @@ class R37Trainer(GeneralTrainer):
         from torch.distributions import Categorical
         from ember_rl.distill import explained_variance, teacher_kl_from_log_probs
         from ember_rl.fast_batch import (
-            fast_collate, fast_int64_tensor, fast_search_targets, fast_teacher_logs, precompute_teacher_logs,
+            fast_collate, fast_int64_tensor, fast_search_targets, fast_teacher_logs,
+            plan_micro_batches, precompute_teacher_logs,
         )
         from ember_rl.general_duel import search_ppo_loss
         from ember_rl.general_model import finite
@@ -631,9 +637,12 @@ class R37Trainer(GeneralTrainer):
         if search:
             on_dev['ppo'] = torch.tensor([t.get('ppo', True) for t in samples], dtype=torch.bool).to(device)
         micro = args.micro_batch or args.minibatch
+        micro_tokens = int(getattr(args, 'micro_tokens', 0) or 0)
+        micro_attn = int(getattr(args, 'micro_attn', 0) or 0)
+        cand_widths = [int(s['obs']['cand_mask'].shape[0]) for s in samples]
         cached_teacher_logs = (
             precompute_teacher_logs(teacher, samples, device, pool=self._prefetch.pool,
-                                    chunk_size=max(micro, 128))
+                                    chunk_size=max(micro, 192))
             if teacher is not None else None
         )
         model.train()
@@ -642,12 +651,13 @@ class R37Trainer(GeneralTrainer):
             perm = self.np_rng.permutation(len(samples))
             kls = []
             for start in range(0, len(samples), args.minibatch):
-                idx = sorted(perm[start:start + args.minibatch], key=lambda i: samples[i]['obs']['cand_mask'].shape[0])
+                idx = sorted(perm[start:start + args.minibatch], key=cand_widths.__getitem__)
                 optimizer.zero_grad(set_to_none=True)
                 counts = (sum(1 for i in idx if samples[i].get('ppo', True)),
                           sum(1 for i in idx if samples[i].get('target') is not None)) if search else (0, 0)
                 parts, legal, finite_flags = [], [], []
-                chunks = [idx[offset:offset + micro] for offset in range(0, len(idx), micro)]
+                chunks = plan_micro_batches(idx, cand_widths, max_batch=micro,
+                                            max_tokens=micro_tokens, max_attn=micro_attn)
 
                 def _pack_ppo(chunk, pool, sl):
                     batch = fast_collate([samples[i]['obs'] for i in chunk], device, native=False, pool=pool, slot=sl)

@@ -145,17 +145,85 @@ class _MapCNN(nn.Module):
         return F.gelu(self.norm(x.permute(0, 2, 3, 1).reshape(b, h * w, c)))
 
 
+class _CrossDecoderLayer(nn.Module):
+    """O(K) candidate decoder layer: gated global candidate context (mean+max pool) + SDPA cross-attention + FFN.
+
+    Eliminates quadratic O(B * H * K^2) candidate self-attention while preserving permutation equivariance
+    and padding invariance across legal candidate sets.
+    """
+
+    def __init__(self, d_model: int, nhead: int, dim_feedforward: int):
+        super().__init__()
+        if d_model % nhead != 0:
+            raise ValueError(f'd_model ({d_model}) must be divisible by nhead ({nhead})')
+        self.d_model = d_model
+        self.nhead = nhead
+        self.head_dim = d_model // nhead
+        self.norm1 = nn.LayerNorm(d_model)
+        self.ctx_pool = nn.Linear(2 * d_model, d_model)
+        self.ctx_gate = nn.Linear(d_model, d_model)
+        self.norm2 = nn.LayerNorm(d_model)
+        self.q_proj = nn.Linear(d_model, d_model)
+        self.kv_proj = nn.Linear(d_model, 2 * d_model)
+        self.out_proj = nn.Linear(d_model, d_model)
+        self.norm3 = nn.LayerNorm(d_model)
+        self.ffn = nn.Sequential(nn.Linear(d_model, dim_feedforward), nn.GELU(), nn.Linear(dim_feedforward, d_model))
+
+    def forward(self, x: Tensor, memory: Tensor, legal_mask: Tensor, mem_attend_mask: Tensor) -> Tensor:
+        # 1. O(K) permutation-equivariant & padding-invariant set context mixing
+        xn = self.norm1(x)
+        m = legal_mask.unsqueeze(-1)
+        w = m.to(xn.dtype)
+        mean_pool = (xn * w).sum(dim=1, keepdim=True) / w.sum(dim=1, keepdim=True).clamp(min=1.0)
+        max_pool = xn.masked_fill(~m, -1e9).amax(dim=1, keepdim=True)
+        ctx = self.ctx_pool(torch.cat((mean_pool, max_pool), dim=-1))
+        x = x + torch.sigmoid(self.ctx_gate(xn)) * ctx
+
+        # 2. O(K * M) multi-head cross-attention to encoder memory via PyTorch SDPA
+        B, K, _ = x.shape
+        M = memory.shape[1]
+        q = self.q_proj(self.norm2(x)).view(B, K, self.nhead, self.head_dim).transpose(1, 2)
+        kv = self.kv_proj(memory).view(B, M, 2, self.nhead, self.head_dim)
+        k = kv[:, :, 0].transpose(1, 2)
+        v = kv[:, :, 1].transpose(1, 2)
+        attn = F.scaled_dot_product_attention(q, k, v, attn_mask=mem_attend_mask)
+        x = x + self.out_proj(attn.transpose(1, 2).reshape(B, K, self.d_model))
+
+        # 3. Pointwise FFN
+        return x + self.ffn(self.norm3(x))
+
+
+class _CrossDecoder(nn.Module):
+    def __init__(self, d_model: int, nhead: int, dim_feedforward: int, num_layers: int):
+        super().__init__()
+        self.layers = nn.ModuleList(
+            _CrossDecoderLayer(d_model, nhead, dim_feedforward) for _ in range(num_layers)
+        )
+
+    def forward(self, query: Tensor, memory: Tensor, *, tgt_key_padding_mask: Tensor,
+                memory_key_padding_mask: Tensor) -> Tensor:
+        legal_mask = ~tgt_key_padding_mask
+        mem_attend_mask = ~memory_key_padding_mask[:, None, None, :]
+        x = query
+        for layer in self.layers:
+            x = layer(x, memory, legal_mask, mem_attend_mask)
+        return x
+
+
 class GeneralActorCritic(nn.Module):
     def __init__(self, *, creature_features: int = DEFAULT_DIMS['creature'], global_features: int = DEFAULT_DIMS['global_'],
                  cand_features: int = DEFAULT_DIMS['cand'], map_channels: int = DEFAULT_DIMS['map_channels'],
                  canvas: int = DEFAULT_DIMS['canvas'], patch: int = 4, d_model: int = 384, heads: int = 6,
                  encoder_layers: int = 3, decoder_layers: int = 2, ff_mult: int = 4, cnn_channels: int = 64,
-                 cnn_layers: int = 4, id_slots: Mapping[str, int] | None = None, relations: int = 0):
+                 cnn_layers: int = 4, id_slots: Mapping[str, int] | None = None, relations: int = 0,
+                 decoder_kind: str = 'full'):
         super().__init__()
         if canvas % patch:
             raise ValueError('canvas must be a multiple of the patch size')
         if cnn_layers < 1:
             raise ValueError('cnn_layers counts convolutions and must be >= 1')
+        if decoder_kind not in ('full', 'cross'):
+            raise ValueError(f'decoder_kind must be full or cross, not {decoder_kind!r}')
         self._config = dict(creature_features=creature_features, global_features=global_features,
                             cand_features=cand_features, map_channels=map_channels, canvas=canvas, patch=patch,
                             d_model=d_model, heads=heads, encoder_layers=encoder_layers, decoder_layers=decoder_layers,
@@ -163,6 +231,9 @@ class GeneralActorCritic(nn.Module):
                             id_slots=dict(sorted((id_slots or vocab_id_slots()).items())))
         if relations:     # only then in the config, so ember-gen-v1 configs and checkpoints are unchanged
             self._config['relations'] = int(relations)
+        if decoder_kind != 'full':   # omit default so existing v1-v4 checkpoints keep identical full_config()
+            self._config['decoder_kind'] = decoder_kind
+        self.decoder_kind = decoder_kind
         self.compile_policy = False
         self.graph_leaves = False
         self.relations = int(relations)
@@ -171,10 +242,47 @@ class GeneralActorCritic(nn.Module):
         d = d_model
         self.d_model, self.canvas, self.patch = d, canvas, patch
         self.lut_names = []
+        self._map_specs = map_transform(map_channels)
         for c, lut in enumerate(_map_luts(map_channels)):
             self.register_buffer(f'lut{c}', lut, persistent=False)
             self.lut_names.append(f'lut{c}')
         in_channels = sum(getattr(self, n).shape[1] for n in self.lut_names)
+        self._map_in_channels = in_channels
+        # Group contiguous same-kind channels into zero-copy slice runs for fast uint8 -> bf16/fp32 expansion.
+        self._map_ops: list[tuple] = []
+        out_c = 0
+        src_c = 0
+        specs = self._map_specs
+        while src_c < len(specs):
+            kind = specs[src_c][0]
+            if kind == 'bin':
+                end = src_c + 1
+                while end < len(specs) and specs[end][0] == 'bin':
+                    end += 1
+                count = end - src_c
+                self._map_ops.append(('bin_run', src_c, end, out_c, out_c + count))
+                src_c = end
+                out_c += count
+            elif kind == 'scale':
+                param = float(specs[src_c][1])
+                end = src_c + 1
+                while end < len(specs) and specs[end][0] == 'scale' and float(specs[end][1]) == param:
+                    end += 1
+                count = end - src_c
+                self._map_ops.append(('scale_run', src_c, end, out_c, out_c + count, param))
+                src_c = end
+                out_c += count
+            elif kind == 'onehot':
+                n_cls = int(specs[src_c][1])
+                self._map_ops.append(('onehot', src_c, out_c, n_cls))
+                src_c += 1
+                out_c += n_cls
+            elif kind == 'cost':
+                self._map_ops.append(('cost', src_c, out_c, float(specs[src_c][1])))
+                src_c += 1
+                out_c += 2
+            else:
+                raise ValueError(kind)
         self.cnn = _MapCNN(in_channels, cnn_channels, cnn_layers)
         project = lambda n: nn.Sequential(nn.Linear(n, d), nn.LayerNorm(d))
         self.patch_proj = project(cnn_channels)
@@ -203,7 +311,10 @@ class GeneralActorCritic(nn.Module):
                      batch_first=True, norm_first=True)
         self.encoder = nn.TransformerEncoder(nn.TransformerEncoderLayer(**layer), encoder_layers,
                                              enable_nested_tensor=False)
-        self.decoder = nn.TransformerDecoder(nn.TransformerDecoderLayer(**layer), decoder_layers)
+        if decoder_kind == 'cross':
+            self.decoder = _CrossDecoder(d, heads, ff_mult * d, decoder_layers)
+        else:
+            self.decoder = nn.TransformerDecoder(nn.TransformerDecoderLayer(**layer), decoder_layers)
         self.state_norm = nn.LayerNorm(d)
         self.cand_norm = nn.LayerNorm(d)
         self.policy_head = nn.Sequential(nn.Linear(d, d), nn.GELU(), nn.Linear(d, 1))
@@ -264,14 +375,41 @@ class GeneralActorCritic(nn.Module):
             failed = [name for name, flag in zip(checks, ok.tolist()) if not flag]
             raise ValueError('invalid batch: ' + '; '.join(failed))
 
+    def _expand_map(self, grid_u8: Tensor, dtype: torch.dtype) -> Tensor:
+        """Bit-exact uint8[B,C,S,S] -> dtype[B,C_in,S,S] map expansion via contiguous slice runs."""
+        B, _, H, W = grid_u8.shape
+        x = torch.empty((B, self._map_in_channels, H, W), dtype=dtype, device=grid_u8.device)
+        for op in self._map_ops:
+            kind = op[0]
+            if kind == 'bin_run':
+                _, s0, s1, d0, d1 = op
+                x[:, d0:d1] = (grid_u8[:, s0:s1] > 0).to(dtype)
+            elif kind == 'scale_run':
+                _, s0, s1, d0, d1, param = op
+                cap = min(255, int(4.0 * param))
+                x[:, d0:d1] = grid_u8[:, s0:s1].clamp(max=cap).to(dtype) * (1.0 / param)
+            elif kind == 'onehot':
+                _, sc, dc, n_cls = op
+                ch = grid_u8[:, sc]
+                for k in range(n_cls - 1):
+                    x[:, dc + k] = (ch == k).to(dtype)
+                x[:, dc + n_cls - 1] = (ch >= (n_cls - 1)).to(dtype)
+            elif kind == 'cost':
+                _, sc, dc, param = op
+                ch = grid_u8[:, sc]
+                reach = ch < 255
+                x[:, dc] = (ch.clamp(max=254).to(dtype) * (1.0 / param)).masked_fill(~reach, 0.0)
+                x[:, dc + 1] = (~reach).to(dtype)
+        return x
+
     # ---- network ----
     def _encode(self, b):
         cm = b['creature_mask']
         B, N = cm.shape
-        grid = b['map'].long()
-        dtype = torch.bfloat16 if grid.is_cuda else torch.float32
-        x = torch.cat([getattr(self, name).to(dtype)[grid[:, c]] for c, name in enumerate(self.lut_names)], -1)
-        cells = self.cnn(x.permute(0, 3, 1, 2))                                # [B,S*S,c], cell y*S+x
+        map_u8 = b['map']
+        dtype = torch.bfloat16 if map_u8.is_cuda else torch.float32
+        x = self._expand_map(map_u8, dtype)
+        cells = self.cnn(x)                                                    # [B,S*S,c], cell y*S+x
         side, p = self.canvas // self.patch, self.patch
         patches = cells.reshape(B, side, p, side, p, -1).mean((2, 4)).reshape(B, side * side, -1)   # [B,P,c]
         position = (self.patch_row + self.patch_col).reshape(1, -1, self.d_model)
@@ -299,10 +437,11 @@ class GeneralActorCritic(nn.Module):
         query = (self.cand_proj(b['cands']) + self.embed['action_kind'](ids[..., 0])
                  + self.embed['spell'](ids[..., 1]) + self.embed['attack'](ids[..., 2]))
         target = b['cand_tgt'].long()
-        weight = b['cand_tgt_n'].float() * (target >= 0)
-        gather = torch.zeros(B, am.shape[1], N, device=h.device).scatter_add_(2, target.clamp(min=0), weight)
+        weight = (b['cand_tgt_n'].to(h.dtype) * (target >= 0))
+        gather = torch.zeros(B, am.shape[1], N, device=h.device, dtype=h.dtype).scatter_add_(
+            2, target.clamp(min=0), weight)
         gather = gather / gather.sum(-1, keepdim=True).clamp(min=1.)
-        pointer = torch.bmm(gather.to(h.dtype), h)
+        pointer = torch.bmm(gather, h)
         cell = b['cand_cell'].long()
         cell_features = cells.gather(1, cell.clamp(min=0).unsqueeze(-1).expand(-1, -1, cells.shape[-1]))
         cell_features = cell_features * (cell >= 0).unsqueeze(-1).to(cell_features.dtype)
@@ -391,11 +530,12 @@ def build_general(config: Mapping) -> GeneralActorCritic:
 
 DEFAULT_ARCH = dict(patch=4, d_model=384, heads=6, encoder_layers=3, decoder_layers=2, ff_mult=4,
                     cnn_channels=64, cnn_layers=4)
+OPTIONAL_ARCH = ('decoder_kind',)
 
 
 def general_config(dims: Mapping | None = None, *, vocab: str | Path | None = None, **arch) -> dict:
     """The model config (as stored in checkpoints) for env dims and architecture overrides."""
-    unknown = set(arch) - set(DEFAULT_ARCH)
+    unknown = set(arch) - set(DEFAULT_ARCH) - set(OPTIONAL_ARCH)
     if unknown:
         raise ValueError(f'unknown architecture options {sorted(unknown)}')
     d = normalize_dims(dims)
@@ -403,7 +543,14 @@ def general_config(dims: Mapping | None = None, *, vocab: str | Path | None = No
                   map_channels=d['map_channels'], canvas=d['canvas'], **DEFAULT_ARCH)
     if d['relations']:
         config['relations'] = d['relations']
-    config.update({k: int(v) for k, v in arch.items() if v is not None})
+    for k, v in arch.items():
+        if v is None:
+            continue
+        if k == 'decoder_kind':
+            if v != 'full':
+                config[k] = str(v)
+        else:
+            config[k] = int(v)
     config['id_slots'] = dict(sorted(vocab_id_slots(vocab).items()))
     return config
 

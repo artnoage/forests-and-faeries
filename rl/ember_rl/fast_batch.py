@@ -150,6 +150,48 @@ def fast_teacher_logs(
     return ht.to(dev, non_blocking=True)
 
 
+def plan_micro_batches(
+    idx: Sequence[int],
+    cand_widths: Sequence[int],
+    *,
+    max_batch: int,
+    max_tokens: int = 0,
+    max_attn: int = 0,
+) -> list[list[int]]:
+    """Partition `idx` (sorted ascending by candidate width K) into VRAM-bounded micro-batches.
+
+    When `max_tokens <= 0` and `max_attn <= 0`, returns exact fixed-size chunks of `max_batch`.
+    Otherwise packs narrow-K rows into large batches while automatically shrinking wide-K batches
+    so `count <= max_batch`, `count * widest_k <= max_tokens`, and `count * widest_k^2 <= max_attn`.
+    """
+    n = len(idx)
+    if n == 0:
+        return []
+    cap_b = max(1, int(max_batch))
+    if max_tokens <= 0 and max_attn <= 0:
+        return [list(idx[o:o + cap_b]) for o in range(0, n, cap_b)]
+    chunks: list[list[int]] = []
+    start = 0
+    widest = 0
+    for pos, sample_i in enumerate(idx):
+        k = max(1, int(cand_widths[sample_i]))
+        w = max(widest, k)
+        cnt = pos - start + 1
+        over = cnt > cap_b
+        if not over and max_tokens > 0 and cnt * w > max_tokens:
+            over = True
+        if not over and max_attn > 0 and cnt * w * w > max_attn:
+            over = True
+        if pos > start and over:
+            chunks.append(list(idx[start:pos]))
+            start = pos
+            widest = k
+        else:
+            widest = w
+    chunks.append(list(idx[start:n]))
+    return chunks
+
+
 @torch.no_grad()
 def precompute_teacher_logs(
     teacher,
@@ -157,9 +199,11 @@ def precompute_teacher_logs(
     device,
     *,
     pool: PinnedBufferPool | None = None,
-    chunk_size: int = 64,
+    chunk_size: int = 192,
+    chunk_tokens: int = 16384,
+    chunk_attn: int = 3_200_000,
 ) -> list[np.ndarray]:
-    """Compute frozen teacher masked_log_softmax once per update in width-sorted large no-grad chunks.
+    """Compute frozen teacher masked_log_softmax once per update in width-sorted token-budgeted chunks.
 
     Eliminates (epochs - 1)x redundant teacher forward passes and 3 host-GPU syncs per micro-batch.
     """
@@ -171,20 +215,14 @@ def precompute_teacher_logs(
     dev = torch.device(device)
     fast_check = type(teacher) is GeneralActorCritic
     n = len(samples)
-    order = sorted(range(n), key=lambda i: samples[i]['obs']['cand_mask'].shape[0])
+    widths = [int(s['obs']['cand_mask'].shape[0]) for s in samples]
+    order = sorted(range(n), key=widths.__getitem__)
+    chunks = plan_micro_batches(order, widths, max_batch=max(1, int(chunk_size)),
+                                max_tokens=chunk_tokens, max_attn=chunk_attn)
     out: list[np.ndarray | None] = [None] * n
     finite_flags = []
-    # Bound row * K work per chunk so wide candidate sets stay comfortably under GPU VRAM.
-    step = max(1, min(64, int(chunk_size)))
-    at = 0
     sl = 0
-    while at < n:
-        end = min(n, at + step)
-        max_k = samples[order[end - 1]]['obs']['cand_mask'].shape[0]
-        if max_k > 192 and (end - at) > 32:
-            end = min(n, at + 32)
-        chunk = order[at:end]
-        at = end
+    for chunk in chunks:
         batch = fast_collate([samples[i]['obs'] for i in chunk], dev, native=False,
                              pool=pool, slot=sl if pool is not None else 0)
         sl = (sl + 1) % pool.slots if pool is not None else 0
@@ -193,8 +231,7 @@ def precompute_teacher_logs(
         finite_flags.append(torch.isfinite(tlog).all())
         tlog_np = tlog.cpu().numpy()
         for row, idx in enumerate(chunk):
-            ki = samples[idx]['obs']['cand_mask'].shape[0]
-            out[idx] = tlog_np[row, :ki].copy()
+            out[idx] = tlog_np[row, :widths[idx]].copy()
     if finite_flags and not bool(torch.stack(finite_flags).all()):
         raise FloatingPointError('Nonfinite teacher KL')
     if dev.type == 'cuda':

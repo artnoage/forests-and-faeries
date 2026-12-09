@@ -768,14 +768,20 @@ fn encode_map(cx: &Ctx, map: &mut [u8]) {
     let g = &f.grid;
     let (w, h) = (g.w as usize, g.h as usize);
     let (ox, oy) = (cx.ox as usize, cx.oy as usize);
-    map.fill(0);
-    map[ch::PATH * CELLS..(ch::PATH + 1) * CELLS].fill(255);
+    let path_start = ch::PATH * CELLS;
+    let path_end = path_start + CELLS;
+    map[..path_start].fill(0);
+    map[path_start..path_end].fill(255);
+    map[path_end..].fill(0);
     // static channels (cached per map)
     let st = g.static_planes();
+    let wh = w * h;
     for c in 0..STATIC_PLANES {
+        let base_src = c * wh;
+        let base_dst = c * CELLS + oy * S + ox;
         for y in 0..h {
-            let src = &st[c * w * h + y * w..c * w * h + y * w + w];
-            let dst = c * CELLS + (y + oy) * S + ox;
+            let src = &st[base_src + y * w..base_src + y * w + w];
+            let dst = base_dst + y * S;
             map[dst..dst + w].copy_from_slice(src);
         }
     }
@@ -831,12 +837,11 @@ fn encode_map(cx: &Ctx, map: &mut [u8]) {
         let steps = &cx.sc.steps[src..src + w];
         let (path, rest) = map[ch::PATH * CELLS + dst..].split_at_mut(w);
         let reach = &mut rest[CELLS - w..CELLS];
-        for x in 0..w {
-            let s = steps[x];
+        for ((&s, p_out), r_out) in steps.iter().zip(path.iter_mut()).zip(reach.iter_mut()) {
             if s != INF {
                 let cost = s as i32 * step_cost;
-                path[x] = cost.min(254) as u8;
-                reach[x] = if cost <= budget {
+                *p_out = cost.min(254) as u8;
+                *r_out = if cost <= budget {
                     2
                 } else if cost <= dash_budget {
                     1

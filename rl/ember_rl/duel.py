@@ -1443,6 +1443,12 @@ def add_ember_arguments(p):
                    help='overlap greedy GPU rollouts on one scratch half with engine steps on the other')
     g.add_argument('--pipeline-env', action='store_true',
                    help='overlap GPU inference on one half of BatchEnv slots with Rust step/reset/observe on the other half')
+    g.add_argument('--micro-tokens', type=int, default=0,
+                   help='adaptive PPO micro-batch token budget (max B*K per micro-batch; 0 = fixed --micro-batch)')
+    g.add_argument('--micro-attn', type=int, default=0,
+                   help='adaptive PPO micro-batch quadratic attention budget (max B*K^2 per micro-batch; 0 = off)')
+    g.add_argument('--decoder-kind', choices=('full', 'cross'), default='full',
+                   help='candidate decoder: full (self+cross attn, O(K^2)) or cross (O(K) pooled context + cross attn)')
     g.add_argument('--search-start-decisions', type=int, default=0,
                    help='PPO-only warm-up: a team\'s learner decisions are searched only after this many of them')
     g.add_argument('--search-start-ev', type=float, default=None,
