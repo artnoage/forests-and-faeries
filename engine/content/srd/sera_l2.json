@@ -7,7 +7,7 @@
   "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
   "provenance": {
     "natural20_commit": "46dacc898c5a70ec2171f936d4e5b2d740abd442",
-    "exporter": "SRD 5.2.1 pp. 53\u201356, 83, 86\u201387; Rule 34 working build",
+    "exporter": "SRD 5.2.1 pp. 53\u201356, 83, 86\u201387; Rule 34 working build; starting equipment A p. 53: 6 Javelins (pp. 90-91: 1d6 Piercing, Thrown 30/120, mastery Slow, which Weapon Mastery p. 54 gives her) and a Priest's Pack with one Holy Water (p. 99)",
     "files": {}
   },
   "name": "Sera Bracken",
@@ -108,6 +108,54 @@
       "versatile": "1d10"
     },
     {
+      "name": "javelin",
+      "type": "melee_attack",
+      "range": 5,
+      "range_max": 5,
+      "to_hit": 5,
+      "damage": "1d6+3",
+      "damage_type": "piercing",
+      "ability": "str",
+      "proficient": true,
+      "additional": [],
+      "on_hit": [],
+      "save_attack": null,
+      "multiattack_group": null,
+      "masteries": [
+        "slow"
+      ],
+      "riders": [
+        "savage_attacker"
+      ],
+      "thrown": false,
+      "item": "javelin",
+      "versatile": null
+    },
+    {
+      "name": "javelin",
+      "type": "melee_attack",
+      "range": 30,
+      "range_max": 120,
+      "to_hit": 5,
+      "damage": "1d6+3",
+      "damage_type": "piercing",
+      "ability": "str",
+      "proficient": true,
+      "additional": [],
+      "on_hit": [],
+      "save_attack": null,
+      "multiattack_group": null,
+      "masteries": [
+        "slow"
+      ],
+      "riders": [
+        "savage_attacker"
+      ],
+      "thrown": true,
+      "item": "javelin",
+      "versatile": null
+    },
+    {
       "name": "unarmed_attack",
       "type": "melee_attack",
       "range": 5,
@@ -145,9 +193,16 @@
         "id": "chain_mail",
         "type": "armor",
         "hand_slots": 0.0
+      },
+      {
+        "id": "javelin",
+        "type": "melee_attack",
+        "hand_slots": 1.0
       }
     ],
-    "spares": {},
+    "spares": {
+      "javelin": 5
+    },
     "wearing_armor": true
   },
   "features": [
@@ -239,7 +294,9 @@
         "uses": 1
       }
     ],
-    "resources": {}
+    "resources": {
+      "holy_water": 1
+    }
   },
   "has_poisoners_kit": false,
   "healers_kit_uses": 10

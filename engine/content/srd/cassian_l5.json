@@ -7,7 +7,7 @@
   "attribution": "This work includes material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License.",
   "provenance": {
     "natural20_commit": "575cbc9cd6dda3cf8dbcf05793588c14af0ea124",
-    "exporter": "SRD 5.2.1 pp. 70-76, 83, 86; Rule 36 Warlock build",
+    "exporter": "SRD 5.2.1 pp. 70-76, 83, 86; Rule 36 Warlock build; 2 Holy Water for Protection from Evil and Good (p. 157 consumes a flask; Holy Water p. 97; Vaio 2026-12-10)",
     "files": {}
   },
   "name": "Cassian Vance",
@@ -410,7 +410,9 @@
     "self_only": [
       "false_life"
     ],
-    "resources": {}
+    "resources": {
+      "holy_water": 2
+    }
   },
   "has_poisoners_kit": false,
   "healers_kit_uses": 0
