@@ -1746,3 +1746,40 @@ def test_preview_answers_an_unfinished_hero_without_refusing(ff_app):
     assert wrong.status_code == 400 and wrong.get_json()['valid'] is False
     unknown = post(client, '/api/builder/preview', state, {'recipe': base_wizard(level=1, class_skills=['x'])})
     assert unknown.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# Priest's Pack holds one Holy Water (SRD 5.2.1 p. 99): Cleric and Paladin package A
+# ---------------------------------------------------------------------------
+
+def test_priests_pack_holds_one_holy_water():
+    opts = builder.builder_options()
+    for cid in ('cleric', 'paladin'):
+        items = dict(builder._with_pack_contents(builder.CLASSES[cid]['starting_equipment']['A']['items']))
+        assert items['priests_pack'] == 1 and items['holy_water'] == 1, cid
+        assert 'holy_water' not in dict(builder._with_pack_contents(builder.CLASSES[cid]['starting_equipment']['B']['items']))
+        assert ['holy_water', 1] in opts['classes'][cid]['starting_equipment']['A']['items'], cid
+
+    # Package A: the flask is owned and becomes the hero's holy_water resource
+    a = builder.validate_and_derive(base_cleric(level=3, class_equip_choice='A'))
+    assert a['summary']['owned_counts']['holy_water'] == 1
+    assert a['content_doc']['spellcasting']['resources'].get('holy_water') == 1
+    # buying another flask adds to it
+    b = builder.validate_and_derive(base_cleric(level=3, bg_equip_choice='B', purchases=[{'id': 'holy_water', 'qty': 1}]))
+    assert b['content_doc']['spellcasting']['resources'].get('holy_water') == 2
+
+    # Paladin package A at level 3: Protection from Evil and Good is always prepared and castable
+    pal = base_cleric(
+        level=3, class_id='paladin', model_key='sera', background='soldier', bg_asi={'str': 2, 'con': 1},
+        base_abilities={'str': 15, 'dex': 10, 'con': 13, 'int': 8, 'wis': 12, 'cha': 14},
+        class_skills=['insight', 'persuasion'], divine_order=None, class_cantrips=[],
+        class_prepared=['bless', 'heroism', 'searing_smite', 'cure_wounds'], mi_cleric_cantrips=None, mi_cleric_spell=None,
+        versatile_feat='alert', fighting_style='defense', weapon_masteries=['longsword', 'javelin'],
+        equipped_armor='chain_mail', equipped_shield=True, equipped_weapons=['longsword'],
+    )
+    for k in ('divine_order', 'mi_cleric_cantrips', 'mi_cleric_spell'):
+        pal.pop(k)
+    p = builder.validate_and_derive(pal)
+    assert p['summary']['owned_counts']['holy_water'] == 1
+    assert p['content_doc']['spellcasting']['resources'].get('holy_water') == 1
+    assert 'protection_from_evil_and_good' in p['content_doc']['spellcasting']['spells']

@@ -1055,6 +1055,21 @@ EXTRA_SHOP_ITEMS: dict[str, dict[str, Any]] = {
     },
 }
 
+# Pack contents the game uses (SRD 5.2.1 p. 99): a Priest's Pack holds one flask of Holy Water,
+# the material component Protection from Evil and Good consumes. Counted as owned with the pack.
+PACK_CONTENTS: dict[str, tuple[tuple[str, int], ...]] = {
+    'priests_pack': (('holy_water', 1),),
+}
+
+
+def _with_pack_contents(items) -> list[tuple[str, int]]:
+    """A starting-equipment item list plus what its packs contain (`PACK_CONTENTS`)."""
+    out = [(i, q) for i, q in items]
+    for item_id, qty in items:
+        out.extend((inner, n * qty) for inner, n in PACK_CONTENTS.get(item_id, ()))
+    return out
+
+
 PACK_ITEM_LABELS: dict[str, str] = {
     'flail': 'Flail (can’t be equipped)',
     'longbow': 'Longbow (sheet item; no Practice action)',
@@ -1386,7 +1401,7 @@ def builder_options() -> dict[str, Any]:
             cid: {
                 **{k: (list(v) if isinstance(v, tuple) else v) for k, v in c.items() if k != 'starting_equipment'},
                 'starting_equipment': {
-                    opt: {'label': pkg['label'], 'cp': pkg['cp'], 'items': [[i, q] for i, q in pkg['items']]}
+                    opt: {'label': pkg['label'], 'cp': pkg['cp'], 'items': [[i, q] for i, q in _with_pack_contents(pkg['items'])]}
                     for opt, pkg in c['starting_equipment'].items()
                 },
             }
@@ -1407,7 +1422,7 @@ def builder_options() -> dict[str, Any]:
                 'skills': list(bg['skills']), 'tool': bg['tool'], 'feat': bg['feat'],
                 'caster_only': bg['caster_only'],
                 'equipment': {
-                    opt: {'label': pkg['label'], 'cp': pkg['cp'], 'items': [[i, q] for i, q in pkg['items']]}
+                    opt: {'label': pkg['label'], 'cp': pkg['cp'], 'items': [[i, q] for i, q in _with_pack_contents(pkg['items'])]}
                     for opt, pkg in bg['equipment'].items()
                 },
             }
@@ -1936,9 +1951,9 @@ def validate_and_derive(
         bg_pkg_key = 'A'
 
     owned: dict[str, int] = {}
-    for item_id, qty in cls['starting_equipment'][cls_pkg_key]['items']:
+    for item_id, qty in _with_pack_contents(cls['starting_equipment'][cls_pkg_key]['items']):
         owned[item_id] = owned.get(item_id, 0) + qty
-    for item_id, qty in bg['equipment'][bg_pkg_key]['items']:
+    for item_id, qty in _with_pack_contents(bg['equipment'][bg_pkg_key]['items']):
         owned[item_id] = owned.get(item_id, 0) + qty
     higher_level_cp = HIGHER_LEVEL_BONUS_CP.get(level, 0)
     starting_cp = cls['starting_equipment'][cls_pkg_key]['cp'] + bg['equipment'][bg_pkg_key]['cp'] + higher_level_cp
