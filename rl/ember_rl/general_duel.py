@@ -815,7 +815,7 @@ class GeneralTrainer(Trainer):
                 take = sorted(lane_idle[lid])[:len(self.eval_queue)]
                 lane_idle[lid].difference_update(take)
                 globals_to_reset.extend(take)
-            local_slots, specs, ctrls = [], [], []
+            local_slots, specs, ctrls, hp_scales = [], [], [], []
             for g in globals_to_reset:
                 previous = self.slot_state[g]
                 ctrl, job, item = self.new_episode(g)
@@ -829,10 +829,12 @@ class GeneralTrainer(Trainer):
                 local_slots.append(ls)
                 specs.append(job['spec'])
                 ctrls.append(self._controller_names(ctrl, job.get('units')))
-            return local_slots, specs, ctrls
+                hp_scales.append(1.0 if item is not None else float(job.get('monster_hp_scale', 1.0)))
+            use_scales = hp_scales if any(s > 1.0001 for s in hp_scales) else None
+            return local_slots, specs, ctrls, use_scales
 
         def submit_lane(executor, lid: int, step_local, step_rows, reset_local, reset_specs, reset_ctrls,
-                        carry_pairs, skip_eval_obs: bool):
+                        carry_pairs, skip_eval_obs: bool, reset_hp_scales=None):
             return executor.submit(
                 _lane_step_reset_observe,
                 lanes[lid],
@@ -848,6 +850,7 @@ class GeneralTrainer(Trainer):
                 getattr(args, 'bc_profile', 'tactical_preview'),
                 self.collection_paused(),
                 skip_eval_obs,
+                reset_hp_scales,
             )
 
         reason, previous_handler = 'crash', self.install_stop_signal()
@@ -860,8 +863,8 @@ class GeneralTrainer(Trainer):
         executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='env-pipe')
         try:
             for lid in (0, 1):
-                r_loc, r_specs, r_ctrls = prepare_resets(lid)
-                futures[lid] = submit_lane(executor, lid, [], None, r_loc, r_specs, r_ctrls, [], False)
+                r_loc, r_specs, r_ctrls, r_scales = prepare_resets(lid)
+                futures[lid] = submit_lane(executor, lid, [], None, r_loc, r_specs, r_ctrls, [], False, r_scales)
 
             lid = 0
             while not self.should_end(deadline):
@@ -945,12 +948,12 @@ class GeneralTrainer(Trainer):
                         if not self.infos[l2g[ls]]['done']
                     ]
 
-                next_r_loc, next_r_specs, next_r_ctrls = prepare_resets(lid)
+                next_r_loc, next_r_specs, next_r_ctrls, next_r_scales = prepare_resets(lid)
                 skip_eval = bool(self._searched and args.eval_substeps and lane_is_eval[lid].any())
                 lane_eval_deferred[lid] = skip_eval
                 futures[lid] = submit_lane(
                     executor, lid, next_step_local, next_step_rows,
-                    next_r_loc, next_r_specs, next_r_ctrls, carry_pairs, skip_eval,
+                    next_r_loc, next_r_specs, next_r_ctrls, carry_pairs, skip_eval, next_r_scales,
                 )
                 self._active_lane = None
 
@@ -1587,11 +1590,16 @@ def _lane_step_reset_observe(
     bc_profile: str,
     pause_train: bool,
     skip_eval_obs: bool,
+    reset_hp_scales=None,
 ):
     """Background worker for --pipeline-env: runs GIL-free Rust step, reset, observe, and optional
     tactical_choices on one BatchEnv lane while the main thread runs GPU inference on the other lane."""
     step_info = lane_env.step(step_local, step_rows) if step_local else None
-    reset_info = lane_env.reset(reset_local, reset_specs, reset_ctrls) if reset_local else None
+    if reset_local:
+        reset_info = (lane_env.reset(reset_local, reset_specs, reset_ctrls, reset_hp_scales)
+                      if reset_hp_scales is not None else lane_env.reset(reset_local, reset_specs, reset_ctrls))
+    else:
+        reset_info = None
 
     alive_pairs: list[tuple[int, int]] = list(carry_pairs)
     if step_info is not None:

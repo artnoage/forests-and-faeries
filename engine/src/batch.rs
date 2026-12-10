@@ -540,6 +540,21 @@ impl Game {
         pool: &'static ContentPool,
         version: i32,
     ) -> Result<Game, String> {
+        Self::with_rule_version_hp(entry, spec, teams, units, cfg, pool, version, 1.0)
+    }
+
+    /// Start on the rules of a recorded game with an optional training-only monster HP scale
+    /// (applied as 5e Temp HP when `monster_hp_scale > 1.0`; `1.0` is an exact SRD fight).
+    pub fn with_rule_version_hp(
+        entry: &Arc<Entry>,
+        spec: &EpisodeSpec,
+        teams: [Controller; 2],
+        units: &[UnitRef],
+        cfg: &EnvConfig,
+        pool: &'static ContentPool,
+        version: i32,
+        monster_hp_scale: f32,
+    ) -> Result<Game, String> {
         let placed = entry.place(spec.layout_seed)?;
         let max_rounds = entry.max_rounds.unwrap_or(cfg.max_rounds);
         let external_units = resolve_units(entry, units)?;
@@ -558,6 +573,16 @@ impl Game {
         let mut fight = Fight::on_map(pool, entry.grid.clone(), &entry.units, &placed.placements, max_rounds, Trace::free(spec.dice_seed))?;
         fight.validate_rule_version(version)?;
         fight.set_rule_version(version);
+        if monster_hp_scale > 1.0001 {
+            for u in &mut fight.units {
+                if u.team == 1 && u.hp > 0 {
+                    let bonus = ((u.hp as f32) * (monster_hp_scale - 1.0)).round() as i32;
+                    if bonus > 0 {
+                        u.temp_hp = u.temp_hp.max(bonus);
+                    }
+                }
+            }
+        }
         let start_hp = fight.units.iter().map(|u| u.hp).collect();
         let env = Env::new(fight, Control { teams, external_units }, cfg.scores);
         let mut game = Game {

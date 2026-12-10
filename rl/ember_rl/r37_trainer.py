@@ -153,6 +153,10 @@ def r37_parser():
                    help='Scratch env slots for opponent lookahead when learner --search is off')
     p.add_argument('--eval-tactical', action='store_true',
                    help='Evaluate both teams against tactical_preview in addition to native')
+    p.add_argument('--train-team', choices=('both', 'heroes', 'monsters'), default='both',
+                   help='Train both seats simultaneously or freeze one side and devote 100%% of rollouts to the other')
+    p.add_argument('--monster-hp-curriculum', default='',
+                   help='Monster training Temp-HP scale schedule (eval always 1.0), e.g. 0:1.35,40:1.25,80:1.15,120:1.08,160:1.0')
     return p
 
 
@@ -163,10 +167,15 @@ class R37Trainer(GeneralTrainer):
     def __init__(self, args, env=None):
         self._opp_sched = parse_schedule(args.opp_curriculum, str)
         self._lvl_sched = parse_schedule(args.hero_level_curriculum, int)
+        self._mhp_sched = parse_schedule(getattr(args, 'monster_hp_curriculum', ''), float)
+        self._train_team = getattr(args, 'train_team', 'both')
         self._hero_levels: dict[str, int] = {}
         if args.hero_levels_file:
             self._hero_levels = json.loads(Path(args.hero_levels_file).read_text())
-        self._bc_done = {t: (args.bc_warmup_updates <= 0) for t in TEAMS}
+        self._bc_done = {
+            t: (args.bc_warmup_updates <= 0 or (self._train_team != 'both' and t != self._train_team))
+            for t in TEAMS
+        }
         self._opp_ladder = parse_opp_search_ladder(
             getattr(args, 'opp_search_ladder', ''),
             move_penalty=getattr(args, 'move_penalty', 0.0),
@@ -255,7 +264,14 @@ class R37Trainer(GeneralTrainer):
         self.eval_cases.mkdir(exist_ok=True)
 
     def _mean_updates(self) -> int:
+        if self._train_team != 'both':
+            return int(self.updates[self._train_team])
         return min(self.updates['heroes'], self.updates['monsters'])
+
+    def _current_monster_hp_scale(self) -> float:
+        if not self._mhp_sched:
+            return 1.0
+        return max(1.0, float(active_stage(self._mhp_sched, int(self.updates['monsters']), 1.0)))
 
     def _draw_bot_controller(self):
         mode = active_stage(self._opp_sched, self._mean_updates(), self.args.env_opponent)
@@ -358,6 +374,8 @@ class R37Trainer(GeneralTrainer):
 
     def extra_progress(self):
         out = super().extra_progress()
+        if self._mhp_sched:
+            out['monster_hp_scale'] = round(self._current_monster_hp_scale(), 4)
         if not self._opp_ladder:
             return out
         now = Counter(self._opp_search_stats)
@@ -450,6 +468,22 @@ class R37Trainer(GeneralTrainer):
             item = self.eval_queue.popleft()
             self.slots_in_eval += 1
             return item['controllers'], self.eval_job(item), item
+        # Single-team focused training (--train-team monsters or heroes): 100% of rollouts train one seat
+        # against a fixed, non-drifting opponent mix (frozen HoF/pool + escalating Boss MCTS + bots).
+        if self._train_team != 'both':
+            train_t = self._train_team
+            opp_t = OTHER[train_t]
+            if not self._bc_done[train_t]:
+                controllers = {train_t: ('learner', train_t), opp_t: ('bot', args.bc_profile)}
+                return controllers, self.training_job(controllers), None
+            roll = self.rng.random()
+            if roll < args.native_prob:
+                opp_ctrl = self._draw_bot_controller()
+            else:
+                label, model = self.choose_pool(opp_t)
+                opp_ctrl = ('pool', opp_t, label, model)
+            controllers = {train_t: ('learner', train_t), opp_t: opp_ctrl}
+            return controllers, self.training_job(controllers), None
         # During BC warmup, pair one learner with tactical_preview so trajectories are rich & clean
         if any(not self._bc_done[t] for t in TEAMS):
             team = self.rng.choice(TEAMS)
@@ -467,6 +501,7 @@ class R37Trainer(GeneralTrainer):
         return controllers, self.training_job(controllers), None
 
     def training_job(self, controllers):
+        mhp = self._current_monster_hp_scale()
         if self._lvl_sched:
             max_l = active_stage(self._lvl_sched, self._mean_updates(), 5)
             if max_l < 5:
@@ -475,9 +510,11 @@ class R37Trainer(GeneralTrainer):
                 spec = EpisodeSpec(enc, self.rng.randrange(2**31), self.rng.randrange(2**31),
                                    self.rng.randrange(2**31), -1, -1)
                 return dict(spec=spec, native=tuple(t for t, c in controllers.items() if is_env_bot(c)),
-                            balance=None)
+                            balance=None, monster_hp_scale=mhp)
         job = super().training_job(controllers)
         job['native'] = tuple(t for t, c in controllers.items() if is_env_bot(c))
+        if mhp > 1.0001:
+            job['monster_hp_scale'] = mhp
         return job
 
     def schedule_eval(self):
@@ -524,7 +561,7 @@ class R37Trainer(GeneralTrainer):
 
     def reset_slots(self, slots):
         """Identical to GeneralTrainer.reset_slots but maps ('bot', name) -> Rust bot controller."""
-        specs, controllers = [], []
+        specs, controllers, hp_scales = [], [], []
         for g in slots:
             previous = self.slot_state[g]
             ctrl, job, item = self.new_episode(g)
@@ -533,7 +570,9 @@ class R37Trainer(GeneralTrainer):
                                       moves=Counter(), walks=Counter(), decided=Counter(), balance=job.get('balance'))
             specs.append(job['spec'])
             controllers.append(r37_controller_names(ctrl, job.get('units')))
-        info = self.env.reset(slots, specs, controllers)
+            hp_scales.append(1.0 if item is not None else float(job.get('monster_hp_scale', 1.0)))
+        info = (self.env.reset(slots, specs, controllers, hp_scales)
+                if any(s > 1.0001 for s in hp_scales) else self.env.reset(slots, specs, controllers))
         again = []
         for i, g in enumerate(slots):
             self.infos[g] = info_row(info, i)
@@ -554,8 +593,12 @@ class R37Trainer(GeneralTrainer):
         min_ev = float(getattr(args, 'search_model_opp_min_ev', 0.70))
         ev_self = self.last_ev.get(team)
         ev_opp = self.last_ev.get(OTHER[team])
-        if ev_self is None or ev_opp is None or ev_self < min_ev or ev_opp < min_ev:
-            return 0.0
+        if self._train_team == 'both':
+            if ev_self is None or ev_opp is None or ev_self < min_ev or ev_opp < min_ev:
+                return 0.0
+        else:
+            if min_ev > 0.0 and (ev_self is None or ev_self < min_ev):
+                return 0.0
         decay = int(getattr(args, 'search_model_opp_decay_updates', 300))
         u = max(0, self.updates.get(team, 0) - int(args.bc_warmup_updates))
         frac = 1.0 if decay <= 0 else min(1.0, u / float(decay))

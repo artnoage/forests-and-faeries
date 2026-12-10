@@ -775,13 +775,16 @@ impl BatchEnv {
 
     /// Start a game in each slot (native turns and forced steps run to the
     /// first external decision). Everything is checked first: on an error no
-    /// slot changes.
+    /// slot changes. Optional `monster_hp_scales` applies per-slot training Temp HP
+    /// (`> 1.0`) to monsters; omitted or `1.0` runs exact SRD encounters.
+    #[pyo3(signature = (slots, specs, controllers, monster_hp_scales = None))]
     fn reset<'py>(
         &mut self,
         py: Python<'py>,
         slots: &Bound<'py, PyAny>,
         specs: &Bound<'py, PyAny>,
         controllers: &Bound<'py, PyAny>,
+        monster_hp_scales: Option<&Bound<'py, PyAny>>,
     ) -> PyResult<Bound<'py, PyDict>> {
         let slots = self.slots(slots, true)?;
         let specs: Vec<EpisodeSpec> = specs.try_iter()?.map(|s| episode(&s?)).collect::<PyResult<_>>()?;
@@ -789,6 +792,21 @@ impl BatchEnv {
         if specs.len() != slots.len() || ctrls.len() != slots.len() {
             return Err(verr(format!("{} slots, {} specs, {} controller mappings: one each per slot", slots.len(), specs.len(), ctrls.len())));
         }
+        let hp_scales: Vec<f32> = match monster_hp_scales {
+            None => vec![1.0; slots.len()],
+            Some(seq) => {
+                let v: Vec<f32> = seq.try_iter()?.map(|x| x?.extract::<f32>()).collect::<PyResult<_>>()?;
+                if v.len() != slots.len() {
+                    return Err(verr(format!("{} slots but {} monster_hp_scales", slots.len(), v.len())));
+                }
+                for &s in &v {
+                    if !s.is_finite() || s < 1.0 {
+                        return Err(verr(format!("monster_hp_scale must be finite and >= 1.0, got {s}")));
+                    }
+                }
+                v
+            }
+        };
         let mut entries = Vec::with_capacity(specs.len());
         for s in &specs {
             entries.push(self.catalog.get(&s.encounter).cloned().ok_or_else(|| verr(format!("unknown encounter {:?}", s.encounter)))?);
@@ -798,7 +816,7 @@ impl BatchEnv {
             rt.install(|| {
                 (0..specs.len())
                     .into_par_iter()
-                    .map(|i| Game::with_rule_version(&entries[i], &specs[i], ctrls[i].0, &ctrls[i].1, &cfg, pool, rule_version))
+                    .map(|i| Game::with_rule_version_hp(&entries[i], &specs[i], ctrls[i].0, &ctrls[i].1, &cfg, pool, rule_version, hp_scales[i]))
                     .collect()
             })
         });
