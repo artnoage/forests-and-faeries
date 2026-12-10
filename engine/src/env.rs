@@ -1139,7 +1139,9 @@ impl Env {
             self.close_turn();
             return;
         }
-        if let (false, Act::Move(path)) = (forced, &mut act) {
+        // a steed move is natural20's `MoveAction` too (`GeneralArena.step`'s
+        // `isinstance(action, MoveAction)`), so it gets the same bookkeeping
+        if let (false, Act::Move(path) | Act::MoveSteed { path }) = (forced, &mut act) {
             *path = simplify_path(path);
             if path.len() < 2 {
                 self.close_turn(); // move_for would return None

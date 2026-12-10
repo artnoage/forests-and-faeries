@@ -2083,7 +2083,10 @@ impl Fight {
             return None;
         };
         let selected = cands[idx].clone();
-        if let Act::Move(path) = &selected {
+        // A steed move is natural20's own `MoveAction` (renamed `move_steed`,
+        // `ArenaController`), so the rider's memory notes it like a move.
+        let steed = matches!(selected, Act::MoveSteed { .. });
+        if let Act::Move(path) | Act::MoveSteed { path } = &selected {
             if score < 0.0 && self.enemy_in_melee_range(u) {
                 self.emit_decision(u, &fin, None);
                 return None;
@@ -2102,7 +2105,7 @@ impl Fight {
             if mem.recent.len() > 4 {
                 mem.recent.remove(0);
             }
-            let act = Act::Move(path);
+            let act = if steed { Act::MoveSteed { path } } else { Act::Move(path) };
             self.emit_decision(u, &fin, Some(&act));
             return Some(act);
         }

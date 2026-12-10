@@ -691,7 +691,7 @@ impl Fight {
                 format!("spell:magic_weapon:L{level}:{}:{}:>{}",
                     if *free { "free" } else { "slot" }, self.r34_weapon_label(*holder, *weapon), self.units[*holder].id)
             }
-            // a thrown row of the imbued weapon (Sera's javelin) is told apart from its melee row
+            // a thrown row of the imbued weapon (a held javelin) is told apart from its melee row
             Act::SacredWeaponAttack { atk, target, choice } => {
                 let def = &self.units[src].t.attacks[*atk];
                 let thrown = if def.thrown { ":thrown" } else { "" };

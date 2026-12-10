@@ -40,16 +40,9 @@ fn offered(game: &WebArena, actor: usize, what: &str) -> Vec<String> {
 fn sacred_weapon_is_offered_to_the_player() {
     let (game, sera) = web("sera", (4, 4), &[("zombie-1", "zombie", (5, 4))], 3);
     let f = game.fight.as_ref().unwrap();
-    // two melee weapons in hand (longsword and the equipped javelin, SRD 5.2.1 pp. 53, 91), each with
-    // normal and Radiant damage; the thrown javelin row cannot be imbued
-    for weapon in ["longsword", "javelin"] {
-        let acts: Vec<_> = game.candidates.values()
-            .filter(|c| matches!(c.act, Act::SacredWeaponAttack { atk, .. } if f.units[sera].t.attacks[atk].name == weapon && !f.units[sera].t.attacks[atk].thrown))
-            .collect();
-        assert_eq!(acts.len(), 2, "{weapon}: normal and Radiant damage: {:?}", game.candidates.values().map(|c| f.describe(sera, &c.act)).collect::<Vec<_>>());
-    }
-    let all = game.candidates.values().filter(|c| matches!(c.act, Act::SacredWeaponAttack { .. })).count();
-    assert_eq!(all, 4, "only the two melee rows are imbued");
+    // the longsword is her only weapon in hand (her javelins are carried, SRD 5.2.1 p. 53)
+    let acts: Vec<_> = game.candidates.values().filter(|c| matches!(c.act, Act::SacredWeaponAttack { .. })).collect();
+    assert_eq!(acts.len(), 2, "normal and Radiant damage: {:?}", game.candidates.values().map(|c| f.describe(sera, &c.act)).collect::<Vec<_>>());
 }
 
 fn pending(game: &WebArena) -> Option<(String, Vec<String>)> {

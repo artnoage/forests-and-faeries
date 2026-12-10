@@ -208,3 +208,38 @@ fn cloned_fight_continues_identically() {
         }
     }
 }
+
+/// No hero starts with more than two hands' worth of weapons and shields:
+/// natural20's `Entity.check_equip` refuses a third (`hands_full`), and SRD
+/// 5.2.1 p. 177 lets a weapon be equipped or stowed only as part of an attack.
+/// Known exceptions, reported to Vaio on 2026-12-10 and kept until he decides:
+/// Rowan (longbow 2.0, scimitar and shortsword 0.5 each: 3.0; natural20 counts
+/// his longbow as one hand, since its weapon YAML lacks Two-Handed) and the
+/// Druid (shield, quarterstaff, sickle: 2.5). Sera holds longsword and shield
+/// and carries her javelins, so she has no javelin attack (natural20 attacks
+/// only with equipped items and has no equip action in a fight).
+#[test]
+fn heroes_start_with_at_most_two_hands() {
+    let pool = ContentPool::global();
+    let mut heroes = 0;
+    for t in pool.templates.iter().filter(|t| t.pc) {
+        heroes += 1;
+        let hands: f64 = t.gear.iter().map(|g| g.1).sum();
+        let known = match &*t.base_id {
+            "rowan" => Some(3.0),
+            "druid" => Some(2.5),
+            _ => None,
+        };
+        match known {
+            Some(h) => assert_eq!(hands, h, "{}: {:?}", t.id, t.gear),
+            None => assert!(hands <= 2.0, "{} starts with {hands} hands: {:?}", t.id, t.gear),
+        }
+        if &*t.base_id == "sera" {
+            assert_eq!(hands, 2.0, "{}", t.id);
+            assert!(t.gear.iter().all(|g| &*g.0 != "javelin"), "{}: javelin in hand", t.id);
+            assert!(t.spares.is_empty(), "{}", t.id);
+            assert!(t.attacks.iter().all(|a| a.item.map_or(true, |i| &*t.gear[i as usize].0 != "javelin")), "{}", t.id);
+        }
+    }
+    assert!(heroes >= 60, "only {heroes} hero sheets");
+}
