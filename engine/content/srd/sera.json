@@ -148,6 +148,9 @@
       }
     ],
     "spares": {},
+    "carried": {
+      "javelin": 6
+    },
     "wearing_armor": true
   },
   "features": [

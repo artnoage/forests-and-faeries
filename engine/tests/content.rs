@@ -243,3 +243,25 @@ fn heroes_start_with_at_most_two_hands() {
     }
     assert!(heroes >= 60, "only {heroes} hero sheets");
 }
+
+/// Sera at every level (Paladin equipment A, SRD 5.2.1 p. 53): longsword and
+/// shield in hand (2.0 hands), chain mail worn, no spares, the 6 Javelins
+/// carried (`loadout.carried`, data only), 1 Holy Water from the Priest's
+/// Pack (p. 99), and an opening attack list of longsword and unarmed strike.
+#[test]
+fn sera_opening_loadout_at_every_level() {
+    let pool = ContentPool::global();
+    for id in ["sera_l1", "sera_l2", "sera", "sera_l4", "sera_l5"] {
+        let t = pool.template(pool.tid(id).unwrap_or_else(|| panic!("no {id}")));
+        assert_eq!(&*t.id, id);
+        let gear: Vec<(&str, f64)> = t.gear.iter().map(|g| (&*g.0, g.1)).collect();
+        assert_eq!(gear, [("longsword", 1.0), ("shield", 1.0), ("chain_mail", 0.0)], "{id}");
+        assert_eq!(t.gear.iter().map(|g| g.1).sum::<f64>(), 2.0, "{id}");
+        assert!(t.spares.is_empty(), "{id}");
+        let carried: Vec<(&str, i32)> = t.carried.iter().map(|c| (&*c.0, c.1)).collect();
+        assert_eq!(carried, [("javelin", 6)], "{id}");
+        assert_eq!(t.caster.as_ref().map(|c| c.holy_water), Some(1), "{id}");
+        let attacks: Vec<(&str, bool)> = t.attacks.iter().map(|a| (a.name, a.thrown)).collect();
+        assert_eq!(attacks, [("longsword", false), ("unarmed_attack", false)], "{id}");
+    }
+}

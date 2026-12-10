@@ -813,6 +813,9 @@ pub struct Template {
     /// Heroes: spare copies of an equipped thrown weapon in the inventory
     /// (index into `gear`, count), spent before the held one.
     pub spares: Vec<(u8, i32)>,
+    /// Heroes: weapons carried but not equipped (`loadout.carried`), with
+    /// their counts. Data only: no attack, no encoding, no fight state.
+    pub carried: Vec<(Arc<str>, i32)>,
     /// `wearing_armor()`: armor or a shield equipped (Mage Armor can't target).
     pub wearing_armor: bool,
     /// Expected damage per round for `expected_round_damage` (NPC best
@@ -1385,6 +1388,11 @@ pub struct GearDoc {
 pub struct LoadoutDoc {
     pub equipment: Vec<GearDoc>,
     pub spares: BTreeMap<String, i32>,
+    /// Weapons carried but not equipped (natural20's inventory): data only.
+    /// natural20 attacks only with equipped items and has no action that
+    /// equips one in a fight, so these never give an attack (SRD 5.2.1 p. 177).
+    #[serde(default)]
+    pub carried: BTreeMap<String, i32>,
     pub wearing_armor: bool,
 }
 
@@ -1834,6 +1842,7 @@ impl Template {
             erd: (Vec::new(), 1),
             gear: Vec::new(),
             spares: Vec::new(),
+            carried: Vec::new(),
             wearing_armor: false,
             passive_perception: d.passive_perception,
             pack_tactics: false,
@@ -1971,6 +1980,15 @@ impl Template {
                         return Err(format!("spare {name}: {n}"));
                     }
                     t.spares.push((i as u8, n));
+                }
+                for (name, &n) in &l.carried {
+                    if t.gear.iter().any(|g| &*g.0 == name) {
+                        return Err(format!("carried {name} is equipped (its extra copies are spares)"));
+                    }
+                    if n < 1 {
+                        return Err(format!("carried {name}: {n}"));
+                    }
+                    t.carried.push((Arc::from(name.as_str()), n));
                 }
                 t.wearing_armor = l.wearing_armor;
                 let any_armor = l.equipment.iter().any(|g| g.kind == "armor" || g.kind == "shield");
