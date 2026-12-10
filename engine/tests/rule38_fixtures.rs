@@ -76,9 +76,10 @@ fn rule38_tapes_cover_the_rule37_setups() {
         ("r31_", 7),
         ("r32_", 9),
         ("r33_", 8),
-        ("r37_sera", 8),
+        // Sera's tapes and Cassian's from level 2 on were retired on 2026-12-10 (fixtures/RETIRED-2026-12-10.md);
+        // the rule 39 tapes cover them.
         ("r37_kahiko", 8),
-        ("r37_cassian", 8),
+        ("r37_cassian", 2),
         ("r37_rowan", 8),
         ("r38_", 3),
         ("r38_sleep_conc_end_", 7),

@@ -71,9 +71,10 @@ fn rule37_tapes_cover_the_old_setups_and_the_rules() {
         ("r31_", 7),
         ("r32_", 9),
         ("r33_", 8),
-        ("r37_sera", 8),
+        // Sera's tapes and Cassian's from level 2 on were retired on 2026-12-10 (fixtures/RETIRED-2026-12-10.md);
+        // the rule 39 tapes cover them.
         ("r37_kahiko", 8),
-        ("r37_cassian", 8),
+        ("r37_cassian", 2),
         ("r37_rowan", 8),
     ] {
         let n = names.iter().filter(|n| n.starts_with(prefix)).count();
@@ -89,7 +90,6 @@ fn rule37_tapes_cover_the_old_setups_and_the_rules() {
         "uncanny_dodge",
         "hellish_rebuke",
         "ensnaring_strike",
-        "find_steed",
         "cutting_words",
         "\"a\":\"reckless_attack",
         "\"a\":\"cleave",
@@ -102,8 +102,7 @@ fn rule37_tapes_cover_the_old_setups_and_the_rules() {
         "\"a\":\"luring_song",
         "\"a\":\"flurry_of_blows",
         "\"a\":\"patient_defense",
-        "\"a\":\"lay_on_hands",
-        "\"a\":\"sacred_weapon_attack",
+        // find_steed, lay_on_hands and sacred_weapon_attack were Sera's (retired 2026-12-10, see above)
     ] {
         assert!(text.contains(what), "no tape has {what}");
     }
