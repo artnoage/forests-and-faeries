@@ -24,7 +24,7 @@ import numpy as np
 
 from ember_rl.duel import OTHER, TEAMS, parser as base_parser, prepare_args
 from ember_rl.general_duel import GeneralTrainer, info_row
-from ember_rl.general_env import EpisodeSpec
+from ember_rl.general_env import EpisodeSpec, load_specs
 
 
 def parse_schedule(spec: str, cast=str) -> list[tuple[int, object]]:
@@ -95,6 +95,49 @@ def r37_controller_names(controllers, units=None) -> dict:
 
 def is_env_bot(ctrl) -> bool:
     return ctrl[0] in ('native', 'bot')
+
+
+def benchmark_game(round_id, team, opponent, episode):
+    label = 'native' if opponent[0] == 'native' else opponent[1]
+    controllers = {team: ('frozen', f'eval-{round_id}-{team}'), OTHER[team]: opponent}
+    return dict(controllers=controllers, native=tuple(t for t, c in controllers.items() if is_env_bot(c)),
+                round=round_id, name=f'{team}-vs-{label}', learner_team=team, **episode)
+
+
+def recover_reset_evaluations(payload, checkpoint):
+    """Older pipelined saves could omit games sent to Rust for reset between two lane replies."""
+    rounds = payload.get('evaluations') or {}
+    args = payload.get('args') or {}
+    if not rounds or not args.get('pipeline_env') or 'eval_tactical' not in args:
+        return 0
+    episodes = args.get('eval_native_episodes') or args['eval_episodes']
+    opponents = [('native',), ('bot', 'tactical_preview')] if args['eval_tactical'] else [('native',)]
+    recovered = 0
+    for rid, state in rounds.items():
+        counts = defaultdict(Counter)
+        for name, items in state['record']['items'].items():
+            counts[name].update(item['spec'] for item in items)
+        for item in state['unfinished']:
+            counts[item['name']][item['spec']] += 1
+        matchups = [benchmark_game(rid, team, opponent, {}) for team in TEAMS for opponent in opponents]
+        if all(counts[game['name']].total() == episodes for game in matchups):
+            continue
+        # Every matchup in this frozen round uses the same multiset, including repeated seeds.
+        reference = next((cases for cases in counts.values() if cases.total() == episodes), None)
+        if reference is None:
+            path = Path(checkpoint).parent / 'eval-specs.jsonl'
+            if not path.is_file() and args.get('eval_specs'):
+                path = Path(args['eval_specs'])
+            specs = load_specs(path)
+            reference = Counter(specs[k % len(specs)] for k in range(episodes))
+        for game in matchups:
+            present = counts[game['name']]
+            if present - reference:
+                raise ValueError(f"saved evaluation cases disagree with the fixed panel for {game['name']}")
+            for spec in (reference - present).elements():
+                state['unfinished'].append(dict(game, spec=spec))
+                recovered += 1
+    return recovered
 
 
 def r37_parser():
@@ -186,6 +229,9 @@ class R37Trainer(GeneralTrainer):
         }
         self._opp_search_stats: Counter = Counter()
         self._opp_search_logged: Counter = Counter()
+        # Restoring a checkpoint can finish a round during the base constructor.
+        self.eval_cases = Path(args.output) / 'eval-cases'
+        self.eval_cases.mkdir(exist_ok=True, parents=True)
         super().__init__(args, env=env)
 
         self._opp_lookahead = None
@@ -260,8 +306,6 @@ class R37Trainer(GeneralTrainer):
             if args.eval_tactical:
                 b.append(('bot', 'tactical_preview'))
             self.benchmarks[team] = b
-        self.eval_cases = self.out / 'eval-cases'
-        self.eval_cases.mkdir(exist_ok=True)
 
     def _mean_updates(self) -> int:
         if self._train_team != 'both':
@@ -364,6 +408,9 @@ class R37Trainer(GeneralTrainer):
 
     def load_extra_state(self, payload):
         super().load_extra_state(payload)
+        recovered = recover_reset_evaluations(payload, self.args.resume)
+        if recovered:
+            self.log_row(dict(type='eval_reset_recovered', games=recovered), 'EVAL_RESET_RECOVERED')
         saved = payload.get('opp_search')
         if isinstance(saved, dict):
             for t in TEAMS:
@@ -521,26 +568,16 @@ class R37Trainer(GeneralTrainer):
         """Evaluate every team vs both native and (when enabled) tactical_preview on the exact 512 eval specs."""
         args, round_id = self.args, self.eval_index
         self.eval_index += 1
-        frozen = {}
         for team in TEAMS:
             key = f'eval-{round_id}-{team}'
             self.policies.frozen[key] = copy.deepcopy(self.policies.learner[team]).eval().requires_grad_(False)
-            frozen[team] = ('frozen', key)
         record = dict(round=round_id, updates=dict(self.updates), decisions=dict(self.decisions),
                       elapsed=self.elapsed(), results=defaultdict(list), items=defaultdict(list), pending=0)
         episodes = args.eval_native_episodes or args.eval_episodes
         for learner_team in TEAMS:
-            opponent_team = OTHER[learner_team]
-            for bench in self.benchmarks[opponent_team]:
-                opp_label = 'native' if bench[0] == 'native' else bench[1]
-                name = f'{learner_team}-vs-{opp_label}'
+            for bench in self.benchmarks[OTHER[learner_team]]:
                 for k in range(episodes):
-                    controllers = {learner_team: frozen[learner_team], opponent_team: bench}
-                    native = tuple(t for t, c in controllers.items() if is_env_bot(c))
-                    self.eval_queue.append(dict(
-                        controllers=controllers, native=native, round=round_id, name=name,
-                        learner_team=learner_team, **self.eval_episode(k, True),
-                    ))
+                    self.eval_queue.append(benchmark_game(round_id, learner_team, bench, self.eval_episode(k, True)))
                     record['pending'] += 1
         self.eval_rounds[round_id] = record
 

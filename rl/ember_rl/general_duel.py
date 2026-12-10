@@ -819,6 +819,8 @@ class GeneralTrainer(Trainer):
             for g in globals_to_reset:
                 previous = self.slot_state[g]
                 ctrl, job, item = self.new_episode(g)
+                # The previous episode's terminal info is stale until this lane returns its reset.
+                self.infos[g] = None
                 self.slot_state[g] = dict(controllers=ctrl, pending={}, eval=item, spec=job['spec'],
                                           episode=previous['episode'] + 1 if previous else 0, units=job.get('units'),
                                           moves=Counter(), walks=Counter(), decided=Counter(), balance=job.get('balance'))

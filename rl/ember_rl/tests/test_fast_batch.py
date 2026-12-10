@@ -1,6 +1,8 @@
 """Parity and integration tests for fast_batch.py and --pipeline-env."""
 from __future__ import annotations
 
+from collections import Counter
+
 import numpy as np
 import pytest
 import torch
@@ -175,6 +177,47 @@ def test_pipeline_env_general_trainer_with_search(tmp_path):
     trainer2 = GeneralTrainer(args2)
     trainer2.run()
     assert sum(trainer2.updates.values()) >= 4
+
+
+@pytest.mark.parametrize('all_matchups', [False, True])
+def test_pipeline_checkpoint_during_eval_resets(tmp_path, all_matchups):
+    class StopBeforeLaneReply(R37Trainer):
+        def should_end(self, deadline):
+            return True
+
+    argv = ['--backend', 'ember', '--ember-env', 'fake', '--output', str(tmp_path), '--device', 'cpu',
+            '--slots', '4', '--eval-slots', '2', '--env-threads', '1', '--pipeline-env', '--search', 'off',
+            '--eval-episodes', '2', '--dev-episodes', '2', '--eval-tactical', '--allow-uncovered',
+            '--d-model', '32', '--heads', '2', '--encoder-layers', '1', '--decoder-layers', '1',
+            '--cnn-channels', '16', '--cnn-layers', '1']
+    trainer = StopBeforeLaneReply(prepare_args(r37_parser().parse_args(argv)))
+    trainer.run()
+    payload = torch.load(tmp_path / 'checkpoint.pt', map_location='cpu', weights_only=False)
+    state = payload['evaluations'][0]
+    jobs = state['unfinished']
+    expected = Counter((job['name'], job['spec']) for job in jobs)
+    assert len(expected) == sum(expected.values()) == 8
+
+    # Simulate an older save. Recover from another matchup, or from the original spec file
+    # when every matchup is short. A finished case must never go back in the queue.
+    finished = jobs.pop()
+    state['record']['items'][finished['name']] = [finished]
+    state['record']['results'][finished['name']] = [('win', 1.)]
+    for name in dict.fromkeys(job['name'] for job in list(jobs)):
+        jobs.remove(next(job for job in jobs if job['name'] == name))
+        if not all_matchups:
+            break
+    legacy = tmp_path / 'legacy.pt'
+    torch.save(payload, legacy)
+    resumed = R37Trainer(prepare_args(r37_parser().parse_args(argv + ['--resume', str(legacy)])))
+    restored = list(resumed.eval_queue)
+    expected.subtract([(finished['name'], finished['spec'])])
+    assert Counter((job['name'], job['spec']) for job in restored) == +expected
+    assert resumed.eval_rounds[0]['pending'] == len(restored) == 7
+    for job in restored:
+        team = job['learner_team']
+        assert job['controllers'][team] == ('frozen', f'eval-0-{team}')
+        assert job['controllers'][team][1] in resumed.policies.frozen
 
 
 def test_pipeline_env_r37_trainer_with_search(tmp_path):
