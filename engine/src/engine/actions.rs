@@ -691,13 +691,16 @@ impl Fight {
                 format!("spell:magic_weapon:L{level}:{}:{}:>{}",
                     if *free { "free" } else { "slot" }, self.r34_weapon_label(*holder, *weapon), self.units[*holder].id)
             }
+            // a thrown row of the imbued weapon (Sera's javelin) is told apart from its melee row
             Act::SacredWeaponAttack { atk, target, choice } => {
-                let name = self.units[src].t.attacks[*atk].name;
-                format!("sacred_weapon_attack:{name}:{}:{}:>{}", choice.weapon.copy, choice.key(), self.units[*target].id)
+                let def = &self.units[src].t.attacks[*atk];
+                let thrown = if def.thrown { ":thrown" } else { "" };
+                format!("sacred_weapon_attack:{}{thrown}:{}:{}:>{}", def.name, choice.weapon.copy, choice.key(), self.units[*target].id)
             }
             Act::SacredBlindAttack { atk, square: (x, y), choice } => {
-                let name = self.units[src].t.attacks[*atk].name;
-                format!("sacred_weapon_attack:{name}:{}:{}:@{x},{y}", choice.weapon.copy, choice.key())
+                let def = &self.units[src].t.attacks[*atk];
+                let thrown = if def.thrown { ":thrown" } else { "" };
+                format!("sacred_weapon_attack:{}{thrown}:{}:{}:@{x},{y}", def.name, choice.weapon.copy, choice.key())
             }
             Act::BlindTwoWeaponAttack { atk, square: (x, y), nick } => {
                 let name = self.units[src].t.attacks[*atk].name;

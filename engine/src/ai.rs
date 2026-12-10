@@ -924,8 +924,17 @@ impl Fight {
     /// [`Fight::ai_attack_value`]; `cleave`: the Cleave's extra attack
     /// (`no_ability_mod` damage).
     fn ai_attack_value_ex(&mut self, src: usize, atk: usize, tgt: usize, cleave: bool) -> f64 {
+        self.ai_attack_value_with(src, atk, tgt, cleave, 0, 0)
+    }
+
+    /// [`Fight::ai_attack_value_ex`] with the attack made with another copy of
+    /// the weapon than the default one: its to-hit and damage differ by these
+    /// (a thrown Sacred Weapon attack with the imbued copy, as `do_attack`).
+    fn ai_attack_value_with(&mut self, src: usize, atk: usize, tgt: usize, cleave: bool, hit_delta: i32, dmg_delta: i32) -> f64 {
         let def = &self.units[src].t.attacks[atk];
-        let (to_hit, damage, _) = self.attack_numbers_ex(src, atk, cleave);
+        let (mut to_hit, mut damage, _) = self.attack_numbers_ex(src, atk, cleave);
+        to_hit += hit_delta;
+        damage.modifier += dmg_delta;
         let hit_chance = if let Some((ab, dc)) = def.save_attack {
             let t = &self.units[tgt];
             let auto = matches!(ab, crate::content::Ability::Str | crate::content::Ability::Dex)
@@ -1503,8 +1512,18 @@ impl Fight {
                 | Act::MonkUnarmedOption { .. } => SKIP_NATIVE,
                 Act::MagicWeapon { holder, .. } if self.allies(u, *holder) || u == *holder => 1.5,
                 Act::MagicWeapon { .. } => SKIP_NATIVE,
-                Act::SacredWeaponAttack { atk, target, .. } => {
-                    self.ai_attack_value(u, *atk, *target)
+                Act::SacredWeaponAttack { atk, target, choice } => {
+                    // a thrown row throws the chosen (imbued) copy: its Sacred Weapon and
+                    // Magic Weapon bonuses replace the default copy's (`do_attack`)
+                    let (mut hit_delta, mut dmg_delta) = (0, 0);
+                    if self.units[u].t.attacks[*atk].thrown {
+                        let default = self.r34_default_weapon_handle(u, *atk);
+                        let default_sacred = default.map_or(0, |w| self.r34_sacred_weapon_attack_bonus(u, w));
+                        let default_magic = default.map_or(0, |w| self.r34_magic_weapon_bonus(u, w));
+                        dmg_delta = self.r34_magic_weapon_bonus(u, choice.weapon) - default_magic;
+                        hit_delta = self.r34_sacred_weapon_attack_bonus(u, choice.weapon) - default_sacred + dmg_delta;
+                    }
+                    self.ai_attack_value_with(u, *atk, *target, false, hit_delta, dmg_delta)
                 }
                 Act::MartialArtsUnarmed { target } => {
                     self.r35_unarmed_attack_index(u)
