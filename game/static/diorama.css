@@ -564,7 +564,52 @@ dialog .dialog-heading { padding-bottom: 7px; border-bottom: 1px solid var(--hai
 
 /* Ink, shaded squares and miniature counters on the playable 2D board. */
 .world-layer.is-fallback {
-  background: radial-gradient(ellipse at 60% 48%, #180e09c7, #130a05f0), var(--walnut);
+  --floor: url('./textures/diorama/calm_ashlar.webp?v=ff1') center / 340px;
+  --tint: #3a211477;
+  color: #ffbf5b;
+  background: radial-gradient(ellipse at 60% 48%, var(--tint) 25%, #0c0812d9 100%), var(--floor);
+}
+.world-layer.is-fallback[data-rim="woodland"] {
+  --floor: url('./textures/diorama/grass.webp?v=ff1') center / 380px;
+  --tint: #38431747;
+}
+.world-layer.is-fallback:is([data-rim="winter"],[data-rim="frost"]) {
+  --floor: url('./textures/diorama/snow.webp?v=ff1') center / 400px;
+  --tint: #657f9970;
+}
+.world-layer.is-fallback[data-rim="caverns"] {
+  --floor: url('./textures/diorama/cave.webp?v=ff1') center / 340px;
+  --tint: #13153165;
+  color: #50edff;
+}
+.world-layer.is-fallback[data-rim="catacombs"] {
+  --floor: url('./textures/diorama/moss.webp?v=ff1') center / 380px;
+  --tint: #1714107a;
+}
+.world-layer.is-fallback:is([data-rim="sanctum"],[data-rim="reliquary"]) {
+  --floor: url('./textures/diorama/honed_slate.webp?v=ff1') center / 364px;
+  --tint: #260c3969;
+  color: #dc96ff;
+}
+.world-layer.is-fallback[data-rim="crucible"] { color: #ff751f; --tint: #75230289; }
+.world-layer.is-fallback[data-rim="study"] { color: #ffb638; --floor: var(--walnut); --tint: #71402438; }
+#map-surround { display: none; }
+.world-layer.is-fallback #map-surround {
+  position: absolute;
+  display: block;
+  z-index: 4;
+  top: var(--map-y);
+  left: var(--map-x);
+  width: var(--map-w);
+  height: var(--map-h);
+  pointer-events: none;
+  overflow: visible;
+}
+.is-fallback:not([data-rim="study"]) #map-surround {
+  opacity: .78;
+}
+.world-layer.is-fallback[data-rim="study"] #battlefield {
+  box-shadow: 0 0 0 1px #f4de94, 0 0 0 4px #4c2715, 0 0 0 5px #bf8d4c, 0 0 0 8px #2c1311, 0 5px 0 8px #160906, 0 18px 26px #090503;
 }
 .world-layer.is-fallback #battlefield, .world-layer.minimap-on #battlefield {
   overflow: visible;
@@ -574,6 +619,8 @@ dialog .dialog-heading { padding-bottom: 7px; border-bottom: 1px solid var(--hai
 }
 .world-layer.minimap-on #battlefield { padding: 0; border: 0; }
 #battlefield .cell-wall { fill: url(#map-stone); }
+#battlefield:is([data-theme="woodland"], [data-theme="winter"], [data-theme="frost"], [data-theme="caverns"])
+  .cell-wall:not(.cell-tree, .cell-pit) { fill: url(#map-rock); }
 #battlefield .cell-pit { fill: url(#map-pit); }
 #battlefield .cell-tree { fill: #112308b8; }
 #battlefield .cell-floor { fill: #140f0c2e; }

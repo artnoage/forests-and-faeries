@@ -625,6 +625,28 @@ test('ability info: the sheet text (with its corrections), cost, uses, range, ro
   assert.match(abilityInfo('Break Free', [{ category: 'feature', kind: 'break_free', label: 'Break Free', cost: 'action' }], barb, []).text, /Athletics.*Restrained/);
 });
 
+test('2D surrounds are stable across turns and keep the study independent of terrain', () => {
+  const { flatBorderArt } = appHelpers('flatBorderArt');
+  const { order, turns, columns } = JSON.parse(read('static/ui/maps.json')).props;
+  const cell = kind => {
+    const n = order.indexOf(kind) * turns;
+    assert.ok(n >= 0, 'missing painted prop ' + kind);
+    return [n % columns, Math.floor(n / columns)];
+  };
+  const study = flatBorderArt(15, 11, 'winter', true, cell);
+  assert.equal(study.match(/#rim-candle/g).length, 4);
+  for (const { id } of THEME_CATALOG) {
+    assert.equal(flatBorderArt(15, 11, id, true, cell), study);
+    for (const [w, h] of [[6, 6], [15, 11], [22, 18]]) {
+      const border = flatBorderArt(w, h, id, false, cell);
+      assert.equal(border, flatBorderArt(w, h, id, false, cell));
+      assert.match(border, /#flat-prop-sheet/);
+      assert.doesNotMatch(border, /#rim-candle|NaN|undefined|Infinity/);
+    }
+  }
+  assert.doesNotThrow(() => flatBorderArt(15, 11, 'woodland', false, undefined));
+});
+
 test('short party lists reveal a new active hero without undoing manual scrolling', () => {
   const { revealActiveHero } = appHelpers('revealActiveHero');
   let card = { top: 198, bottom: 258 };

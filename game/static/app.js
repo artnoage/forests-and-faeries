@@ -464,6 +464,7 @@
       if (id === 'setting-select') {
         syncSettingButtons();
         viewer?.setSetting?.(field.value);
+        if (sceneUnavailable && state?.map) paintFlatBorder(state.map, $('battlefield').dataset.theme);
       } else viewer?.setLabelMode?.(field.value);
     });
   }
@@ -1529,9 +1530,9 @@
     flatFrame = requestAnimationFrame(() => {
       flatFrame = 0;
       if (!state?.map || !sceneUnavailable || isBattleBoardCovered()) return;
-      const board = $('battlefield');
+      const layer = $('board-scroll');
       const area = sceneSafeArea();
-      const bounds = $('board-scroll').getBoundingClientRect();
+      const bounds = layer.getBoundingClientRect();
       const mobile = isMobileViewport();
       const left = area.left;
       const right = mobile || !rightDrawerOpen ? area.right : bounds.width - $('right-drawer').offsetWidth - 12;
@@ -1542,11 +1543,89 @@
         (bottom - area.top - 2 * gutter) / state.map.height,
       ));
       const w = size * state.map.width, h = size * state.map.height;
-      board.style.setProperty('--map-x', (left + (right - left - w) / 2) + 'px');
-      board.style.setProperty('--map-y', (area.top + (bottom - area.top - h) / 2) + 'px');
-      board.style.setProperty('--map-w', w + 'px');
-      board.style.setProperty('--map-h', h + 'px');
+      layer.style.setProperty('--map-x', (left + (right - left - w) / 2) + 'px');
+      layer.style.setProperty('--map-y', (area.top + (bottom - area.top - h) / 2) + 'px');
+      layer.style.setProperty('--map-w', w + 'px');
+      layer.style.setProperty('--map-h', h + 'px');
     });
+  }
+
+  // Paint only outside the board. The surround has its own layer so a hover
+  // or a new turn does not rebuild the gallery, trees or candles.
+  function flatBorderArt(width, height, theme, study, propCell) {
+    const pieces = [];
+    let seed = 997 * width + 109 * height;
+    const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+    const at = (id, x, y, scale = 1, angle = 0) => {
+      pieces.push(`<use href="#rim-${id}" transform="translate(${x} ${y}) rotate(${angle}) scale(${scale})"/>`);
+    };
+    function prop(kind, x, y, size, angle) {
+      const cell = propCell?.(kind, 's');
+      if (!cell) return;
+      pieces.push(`<g transform="translate(${x} ${y}) rotate(${angle}) scale(${size})">
+        <ellipse rx=".42" ry=".34" cy=".09" fill="url(#rim-shade)"/>
+        <svg x="-.5" y="-.5" width="1" height="1" viewBox="${cell[0] * 160} ${cell[1] * 160} 160 160" overflow="hidden"><use href="#flat-prop-sheet"/></svg></g>`);
+    }
+    const snowy = theme === 'winter' || theme === 'frost';
+    const wild = snowy || theme === 'woodland' || theme === 'caverns';
+    if (study) {
+      for (const x of [-1.23, width + 1.23]) {
+        for (const y of [-0.24, height + 0.24]) at('candle', x, y, 0.96 + random() * 0.17);
+      }
+    } else if (wild) {
+      const cave = theme === 'caverns';
+      for (let ring = 0; ring < 3; ring++) {
+        const d = 5.45 - ring * 2.06;
+        // A belt of trees or mineral outcrops with a gap at the inner edge.
+        function scatter(x, y) {
+          const size = (cave ? 1.5 : 2.65) + random() * (ring === 2 ? 0.76 : 2.8);
+          if (cave && random() > .73) at('pool', x, y, .88);
+          const kind = cave ? 'ore_vein' : snowy ? 'pine' : 'tree' + Math.floor(random() * 4);
+          prop(kind, x, y, size, Math.round(random() * 360));
+        }
+        for (let y = -d; y <= height + d; y += 1.65 + random() * 1.22) {
+          scatter(-d - random() * .85, y);
+          scatter(width + d + random() * .85, y + random());
+        }
+        for (let x = -d + 1; x <= width + d - 1; x += 1.66 + random() * 1.1) {
+          scatter(x, -d - random() * .85);
+          scatter(x + random(), height + d + random() * .85);
+        }
+      }
+    } else {
+      const glass = theme === 'sanctum' || theme === 'reliquary';
+      const forge = theme === 'crucible' || theme === 'forged_hall';
+      const bays = Math.max(1, Math.round(height / 4));
+      const span = height / bays;
+      for (const x of [-2.4, width + 2.4]) {
+        for (let i = 0; i < bays; i++) {
+          const y = span * (i + .5);
+          at('pool', x, y, 1.05);
+          if (glass) at('rose', x, y, Math.min(.86, span * .19));
+          else prop(forge ? 'kiln' : 'brazier', x, y, 2.3, 0);
+        }
+        for (let i = 0; i <= bays; i++) prop('pillar', x, span * i - .22, 2.45, 0);
+      }
+      for (const y of [-2.15, height + 1.85]) {
+        for (let i = 0; i < 4; i++) {
+          const x = width * (i + .5) / 4;
+          at('pool', x, y, .74);
+          prop('brazier', x, y, 1.84, 0);
+        }
+      }
+    }
+    return pieces.join('');
+  }
+
+  function paintFlatBorder(map, theme) {
+    const frame = $('map-surround');
+    const study = $('setting-select').value === 'study';
+    const key = [map.width, map.height, theme, study].join('/');
+    if (frame.dataset.scene === key) return;
+    frame.dataset.scene = key;
+    $('board-scroll').dataset.rim = study ? 'study' : theme;
+    frame.setAttribute('viewBox', `0 0 ${map.width} ${map.height}`);
+    frame.querySelector('.rim-art').innerHTML = flatBorderArt(map.width, map.height, theme, study, window.EmberScene?.propCell);
   }
 
   function flatScenery(map, terrain) {
@@ -1606,6 +1685,7 @@
     const cells = [], base = [];
     if (illustrated) {
       board.dataset.theme = terrain?.theme || 'stone';
+      if (sceneUnavailable) paintFlatBorder(map, board.dataset.theme);
       base.push(`<rect width="${map.width}" height="${map.height}" fill="url(#flat-ground)"/>`);
     }
     previewSet = new Set(previewCells().map(c => c.join(',')));

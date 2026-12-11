@@ -25,10 +25,22 @@
       <image id="miniature-atlas" href="./ui/busts.webp?v=ff1" width="2080" height="640" />
       <clipPath id="token-crop"><circle r=".375"/></clipPath>
       <pattern id="map-stone" width="1" height="1" patternUnits="userSpaceOnUse">
-        <rect width="1" height="1" fill="#342d2a"/>
-        <path d="M.03 .02H.97L.83 .17H.17V.83L.03 .96Z" fill="#877663"/>
-        <rect x=".12" y=".12" width=".76" height=".76" fill="#655c51" stroke="#958574" stroke-width=".025"/>
-        <path d="M.08 .91H.94V.04" fill="none" stroke="#211c1a" stroke-width=".07"/>
+        <rect width="1" height="1" fill="#271e19"/>
+        <path d="M.03 .02H.97L.86 .21H.16V.83L.03 .96Z" fill="#b09a80"/>
+        <path d="M.04 .96L.18 .8H.84L.87 .14L.97 .02V.91L.84 .97Z" fill="#413932"/>
+        <path d="M.1 .12L.71 .09L.89 .17L.87 .73L.79 .83L.23 .85L.11 .76Z" fill="#766d62" stroke="#958574" stroke-width=".023"/>
+        <path d="M.23 .13L.62 .12L.22 .49L.15 .5L.14 .2Z" fill="#afa392" opacity=".35"/>
+        <path d="M.63 .09L.56 .27L.63 .38L.58 .54M.58 .29L.39 .28M.16 .72L.26 .66L.34 .72" fill="none" stroke="#46382a" opacity=".55" stroke-width=".027"/>
+      </pattern>
+      <pattern id="map-rock" width="1" height="1" patternUnits="userSpaceOnUse">
+        <rect width="1" height="1" fill="#1e201697"/>
+        <path d="M.04 .61L.28 .2L.71 .13L.95 .37V.72L.66 .97L.17 .87Z" fill="#211e18"/>
+        <path d="M.02 .4L.18 .1L.56 .02L.89 .21L.93 .63L.66 .9L.22 .81L.03 .64Z" fill="#514e45"/>
+        <path d="M.02 .4L.18 .1L.56 .02L.89 .21L.66 .55L.29 .63Z" fill="#a69e84"/>
+        <path d="M.02 .4L.29 .63L.22 .81L.03 .64ZM.66 .55L.89 .21L.93 .63Z" fill="#827b69"/>
+        <path d="M.02 .4L.18 .1L.56 .02L.39 .18L.24 .22Z" fill="#e1d7ad"/>
+        <path d="M.42 .9L.33 .69L.53 .57L.74 .72L.64 .95Z" fill="#766f54"/>
+        <path d="M.33 .69L.53 .57L.74 .72L.5 .79Z" fill="#b5ac8b"/>
       </pattern>
       <pattern id="map-pit" width=".22" height=".22" patternUnits="userSpaceOnUse">
         <rect width=".22" height=".22" fill="#0c0811"/>
@@ -658,6 +670,48 @@
     <div class="world-layer" id="board-scroll">
       <div class="scene-view" id="scene-viewport" role="group" aria-label="3D tabletop. Drag to orbit, scroll or pinch to zoom."></div>
       <div id="divine-sense-readout" class="map-tag" aria-live="polite" hidden></div>
+      <svg id="map-surround" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+        <defs>
+          <radialGradient id="rim-shade">
+            <stop stop-color="#0d0604" stop-opacity=".85"/><stop offset="1" stop-color="#09050a" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="rim-light">
+            <stop stop-color="currentColor"/><stop offset=".46" stop-color="currentColor" stop-opacity=".24"/>
+            <stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+          </radialGradient>
+          <circle id="rim-pool" r="2.66" fill="url(#rim-light)"/>
+          <path id="rim-petal" d="M0-.3Q-.56-.91 0-1.42Q.56-.91 0-.3Z" stroke="#e6c591" stroke-width=".046"/>
+          <g id="rim-rose" fill="#53408e" opacity=".66">
+            <circle r="1.56" fill="none" stroke="#edd29e" stroke-width=".052"/>
+            <circle r="1.3" fill="none" stroke="#dfae66" stroke-width=".03"/>
+            <use href="#rim-petal" transform="rotate(0)" fill="#6938a2"/>
+            <use href="#rim-petal" transform="rotate(36)" fill="#365fa3"/>
+            <use href="#rim-petal" transform="rotate(72)" fill="#6938a2"/>
+            <use href="#rim-petal" transform="rotate(108)" fill="#365fa3"/>
+            <use href="#rim-petal" transform="rotate(144)" fill="#6938a2"/>
+            <use href="#rim-petal" transform="rotate(180)" fill="#365fa3"/>
+            <use href="#rim-petal" transform="rotate(216)" fill="#6938a2"/>
+            <use href="#rim-petal" transform="rotate(252)" fill="#365fa3"/>
+            <use href="#rim-petal" transform="rotate(288)" fill="#6938a2"/>
+            <use href="#rim-petal" transform="rotate(324)" fill="#365fa3"/>
+            <circle r=".21" fill="#fcbd73" stroke="#fff4cc" stroke-width=".04"/>
+            <circle r=".08" fill="#944578"/>
+          </g>
+          <g id="rim-candle">
+            <use href="#rim-pool"/>
+            <circle r=".81" cy=".2" fill="url(#rim-shade)"/>
+            <circle r=".53" fill="#5f3d16" stroke="#300d00" stroke-width=".05"/>
+            <circle r=".5" fill="#51351d" stroke="#e5b668" stroke-width=".055"/>
+            <circle r=".36" fill="#241609" stroke="#967346" stroke-width=".028"/>
+            <circle r=".268" fill="#bb7832"/>
+            <circle r=".247" cy="-.12" fill="#fff1bc" stroke="#dc9731" stroke-width=".022"/>
+            <circle r=".14" cy="-.12" fill="#ffb629"/>
+            <path d="M.12-.13Q.15-.31-.08-.55Q-.02-.36-.12-.23Q-.2-.02 0-.02Q.08-.01.12-.13" fill="#fffbe0"/>
+            <circle r=".95" cy="-.24" fill="url(#rim-light)" opacity=".7"/>
+          </g>
+        </defs>
+        <g class="rim-art"></g>
+      </svg>
       <svg id="battlefield" viewBox="0 0 16 12" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="2D map. Arrow keys move between squares; Enter selects."></svg>
     </div>
 
