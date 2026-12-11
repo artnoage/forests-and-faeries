@@ -126,7 +126,37 @@ function lightOnStone(world, heightAt, material, bays, reach) {
   world.add(spill);
 }
 
-export function gallery({ world, bays, heightAt, theme, own, ownSee, glow, texture }) {
+// Coals go from a dark clinker crust to a hot core at the bottom of each
+// grate. Vary the flames by position, using the existing scene clock.
+function firebox(time) {
+  const mat = new THREE.MeshBasicMaterial();
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.coalTime = time;
+    shader.vertexShader = shader.vertexShader
+      .replace('void main() {', 'varying vec3 vCoals;\nvoid main() {')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vCoals = vec3(uv, 0.0);
+        #ifdef USE_INSTANCING
+          vCoals.z = dot(instanceMatrix[3].xz, vec2(0.61, 2.19));
+        #endif`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'varying vec3 vCoals; uniform float coalTime;\nvoid main() {')
+      .replace('#include <map_fragment>', `
+        float x = vCoals.x, y = vCoals.y, phase = vCoals.z;
+        float t = coalTime * 2.65 + phase;
+        float wave = 0.14 * sin(x * 12.0 + phase + 1.8 * cos(y * 6.0 - t))
+                   + 0.076 * sin(x * 30.0 + sin(x * 43.0 + t) - t * 1.23)
+                   + 0.05 * sin(x * 42.0 + y * 23.0 - t * 1.6);
+        float heat = 1.12 + wave - y - abs(x - 0.5) * 0.42;
+        vec3 coals = mix(vec3(0.07, 0.006, 0.001), vec3(2.42, 0.16, 0.012), smoothstep(0.0, 0.54, heat));
+        diffuseColor.rgb = mix(coals, vec3(3.4, 1.35, 0.16), smoothstep(0.49, 0.97, heat));
+      `);
+  };
+  mat.customProgramCacheKey = () => 'banked-coals';
+  return mat;
+}
+
+export function gallery({ world, bays, heightAt, theme, own, ownSee, glow, texture, swayTime = { value: 0 } }) {
   const base = theme.base || theme.id;
   const glass = base === 'sanctum' || base === 'reliquary';
   const forge = base === 'crucible' || base === 'forged_hall';
@@ -139,7 +169,8 @@ export function gallery({ world, bays, heightAt, theme, own, ownSee, glow, textu
   });
   const metal = ownSee(new THREE.MeshStandardMaterial({ color: forge ? '#62391e' : '#966c37', roughness: 0.53, metalness: 0.5 }));
   const iron = ownSee(new THREE.MeshStandardMaterial({ color: '#262121', metalness: 0.48, roughness: 0.71 }));
-  const fire = ownSee(new THREE.MeshBasicMaterial({ color: new THREE.Color(infernal ? '#ff611d' : '#ffbc65').multiplyScalar(infernal ? 2.1 : forge ? 1.48 : 2.7) }));
+  const fire = ownSee(infernal ? firebox(swayTime)
+    : new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffbc65').multiplyScalar(forge ? 1.48 : 2.7) }));
   // Batch by geometry and material, including the small lights and ironwork.
   function part(geo, mat, bay, u, v, t, w = 1, h = 1, d = 1, tilt = 0) {
     const { x, z, sin, cos, yaw } = bay;
@@ -201,7 +232,10 @@ export function gallery({ world, bays, heightAt, theme, own, ownSee, glow, textu
         part(block, iron, bay, 0, 0.96, 1.21, 2.31, 1.5, 0.29);
         part(block, fire, bay, 0, 0.96, 1.37, 1.98, 1.08, 0.06);
         for (let i = -3; i <= 3; i++) part(block, iron, bay, i * 0.27, 1, 1.45, 0.117, 1.29, 0.13);
-        for (const i of [-1, 1]) part(block, metal, bay, i * 1.34, 1, 1.2, 0.12, 1.7, 0.08);
+        for (const side of [-1, 1]) {
+          part(block, metal, bay, side * 1.34, 1, 1.2, 0.12, 1.7, 0.08);
+          for (const h of [0.42, 1.03, 1.58]) part(ball, metal, bay, side * 1.08, h, 1.36, 0.057, 0.057, 0.067);
+        }
       } else {
         // A catenary of chain links holds an amber lantern between each pair of piers.
         for (let i = -12; i <= 12; i++) {

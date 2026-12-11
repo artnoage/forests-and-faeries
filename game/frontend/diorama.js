@@ -322,7 +322,7 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
         const points = scatter(width, height, high ? 94 : 38, 0.48, 4.8, 91 + height, 0.43);
         verge({ world, points, heightAt, snowy: false, ownSee, swayTime });
       } else {
-        gallery({ world, bays, heightAt, theme, own, ownSee, glow, texture });
+        gallery({ world, bays, heightAt, theme, own, ownSee, glow, texture, swayTime });
       }
       const outer = ringPts(width / 2 + 11.5, height / 2 + 11.5, 22, 6);
       const generation = buildGen;
