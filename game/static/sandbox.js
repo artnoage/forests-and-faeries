@@ -193,6 +193,7 @@
       viewer = EmberScene.createViewer({
         container,
         idleAnimation: false,
+        setting: document.getElementById("setting-select")?.value,
         onCell() {},
         onHover() {},
         onCameraChange() {},
@@ -793,7 +794,7 @@
         content: mk,
         x: hr.x,
         y: hr.y,
-        size: 1,
+        token_size: 1,
         hp: 20,
         max_hp: 20,
         alive: true
@@ -810,7 +811,7 @@
         content: mon.content,
         x: mon.x,
         y: mon.y,
-        size: info ? info.token_size || 1 : 1,
+        token_size: info ? info.token_size || 1 : 1,
         hp: info ? info.max_hp || 15 : 15,
         max_hp: info ? info.max_hp || 15 : 15,
         alive: true
@@ -823,7 +824,9 @@
       map: {
         width: w,
         height: h,
-        tiles: litTiles,
+        // The studio stores H and C. The battle API encodes both as
+        // blocked squares, with the pit footprint in scene.chasm.
+        tiles: litTiles.map(row => row.replace(/[HC]/g, "#")),
         scene: {
           theme: targetMap.theme || "ossuary",
           wall_height: Number(targetMap.scene?.wall_height ?? 1.15),

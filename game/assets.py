@@ -20,9 +20,33 @@ PROP_FILES = ('props/sarcophagus.glb', 'props/brazier.glb', 'props/oak_tree.glb'
 TEXTURE_FILES = tuple(f'textures/mausoleum/{name}.webp' for name in (
     'floor_albedo', 'floor_normal', 'floor_orm', 'floor_slab_albedo', 'floor_slab_normal', 'floor_slab_orm',
     'wall_albedo', 'wall_normal', 'wall_orm', 'window_albedo'))
-PAGE_FILES = ('app.js', 'style.css', 'sandbox.css', 'journey.css', 'scene3d.js', 'story.js', 'sound.js', 'sandbox.js', 'journey.js', 'licenses.html', 'third-party-licenses.txt')
+# Scenery is kept separate from the rigged cast. Only named, self-contained files ship.
+DIORAMA_PROPS = tuple(f'props/diorama/{name}.glb' for name in (
+    'altar', 'barrel', 'barricade', 'bell', 'bench', 'boulder', 'boulder2', 'boulder_lo', 'brazier',
+    'bush', 'column', 'column_lo', 'crate', 'crystal', 'keeper', 'keeper_head', 'kiln', 'lantern', 'oak',
+    'oak2', 'oak2_lo', 'oak3', 'oak3_lo', 'oak_lo', 'orevein', 'pillar', 'pine', 'pine2', 'pine2_lo',
+    'pine3', 'pine3_lo', 'pine_lo', 'ruin', 'sarcophagus', 'shelf', 'stalagmite', 'stalagmite_lo',
+    'stump', 'table',
+))
+DIORAMA_TEXTURES = tuple(f'textures/diorama/{name}.webp' for name in (
+    'calm_ashlar', 'calm_ashlar_normal', 'calm_ashlar_rough', 'calm_moss', 'calm_moss_normal',
+    'calm_moss_rough', 'calm_walnut', 'calm_walnut_normal', 'calm_walnut_rough', 'cave', 'cave2', 'dirt',
+    'dm_screen_center', 'dm_screen_center_normal', 'dm_screen_center_rough', 'dm_screen_left',
+    'dm_screen_left_normal', 'dm_screen_left_rough', 'dm_screen_right', 'dm_screen_right_normal',
+    'dm_screen_right_rough', 'flag', 'grass', 'honed_slate', 'honed_slate_normal', 'honed_slate_rough',
+    'kiln', 'leaves', 'moss', 'snow', 'snow2', 'study',
+))
+PROP_FILES += DIORAMA_PROPS
+TEXTURE_FILES += DIORAMA_TEXTURES
+PAGE_FILES = ('app.js', 'diorama.css', 'style.css', 'sandbox.css', 'journey.css', 'scene3d.js', 'story.js', 'sound.js', 'sandbox.js', 'journey.js', 'licenses.html', 'third-party-licenses.txt')
 # UI paintings, miniature sprite atlases, and Sandbox ready-made worlds (served at /ui/...).
 UI_FILES = (
+    'ui/study.webp',
+    'ui/parchment.webp',
+    'ui/practice-easy.webp',
+    'ui/practice-medium.webp',
+    'ui/practice-hard.webp',
+    'ui/practice-unbeatable.webp',
     'ui/glade-full.webp',
     'ui/glade-portrait.webp',
     'ui/glade.webp',

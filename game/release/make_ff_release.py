@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT.parent) not in sys.path:
     sys.path.insert(0, str(ROOT.parent))
 
-from game.assets import MODEL_FILES, PUBLIC_FILES, STATIC, STORY_ROOT, UI_FILES, audio_files, journey_files, story_files  # noqa: E402
+from game.assets import DIORAMA_PROPS, DIORAMA_TEXTURES, MODEL_FILES, PUBLIC_FILES, STATIC, STORY_ROOT, UI_FILES, audio_files, journey_files, story_files  # noqa: E402
 from game.tools import asset_versions  # noqa: E402
 
 # Assembled from fragments so `scripts/check_exclusions.py` stays clean on git grep.
@@ -135,7 +135,7 @@ PLACEHOLDER_HASHES = frozenset({
 TEXT_SUFFIXES = ('.html', '.js', '.css', '.txt', '.json', '.mjs', '.vtt')
 INLINE_HTML = re.compile(r'\sstyle\s*=|<script(?![^>]*\ssrc=)[^>]*>\s*\S|\son[a-z]+\s*=\s*["\']', re.I)
 INLINE_JS = re.compile(r'\bstyle\s*=\s*\\?["\'`]|setAttribute\(\s*["\']style["\']', re.I)
-ASSET_REF = re.compile(r'\./(style\.css|sandbox\.css|journey\.css|scene3d\.js|story\.js|sound\.js|sandbox\.js|journey\.js|app\.js|ui/[a-z0-9_.-]+\.(?:webp|json))\?v=[A-Za-z0-9]+')
+ASSET_REF = re.compile(r'\./(style\.css|diorama\.css|sandbox\.css|journey\.css|scene3d\.js|story\.js|sound\.js|sandbox\.js|journey\.js|app\.js|textures/diorama/[a-z0-9_-]+\.webp|ui/[a-z0-9_.-]+\.(?:webp|json))\?v=[A-Za-z0-9]+')
 
 
 def release_files():
@@ -171,7 +171,7 @@ def check(static=STATIC, story_root=None):
     for name in release_files():
         path = source(name, static, story_root)
         if not path.is_file():
-            if not name.startswith(('textures/', 'props/')):
+            if name in DIORAMA_PROPS + DIORAMA_TEXTURES or not name.startswith(('textures/', 'props/')):
                 problems.append(f'missing {name}')
             continue
         if name.endswith('.glb'):
@@ -234,9 +234,22 @@ def release_version(static=STATIC):
     return digest.hexdigest()[:12]
 
 
-def stamp_versions(html, static=STATIC):
-    html = html.replace('data-release="dev"', f'data-release="{release_version(static)}"')
-    return ASSET_REF.sub(lambda m: f'./{m.group(1)}?v={sha256(static / m.group(1))[:12]}', html)
+def stamp_versions(text, static=STATIC):
+    """Stamp nested texture references before hashing the stylesheet that uses them."""
+    if 'data-release="dev"' in text:
+        text = text.replace('data-release="dev"', f'data-release="{release_version(static)}"')
+
+    def address(match):
+        name = match.group(1)
+        path = static / name
+        if name == 'diorama.css':
+            css = stamp_versions(path.read_text(encoding='utf-8'), static)
+            digest = hashlib.sha256(css.encode('utf-8')).hexdigest()
+        else:
+            digest = sha256(path)
+        return f'./{name}?v={digest[:12]}'
+
+    return ASSET_REF.sub(address, text)
 
 
 def build(dest, static=STATIC):
@@ -253,7 +266,7 @@ def build(dest, static=STATIC):
             continue
         target = dest / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        if name.endswith('.html'):
+        if name.endswith('.html') or name == 'diorama.css':
             text = origin.read_text(encoding='utf-8')
             target.write_text(stamp_versions(text, static), encoding='utf-8')
         else:

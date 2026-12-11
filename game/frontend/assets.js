@@ -13,6 +13,13 @@ const TIMEOUT_MS = 15000;
 const bitmaps = new Map();   // path -> Promise<ImageBitmap|null>
 const props = new Map();     // path -> Promise<THREE.Object3D|null>
 
+// Board lighting can change mid-frame. Reattach a settled mesh synchronously
+// during that rebuild so its procedural fallback never flashes for a frame.
+const templates = new Map();
+export function cachedPropModel(path) {
+  return templates.get(path);
+}
+
 function sameOrigin(path, pageURL = globalThis.location?.href) {
   const base = new URL('./', pageURL);
   const url = new URL(path, base);
@@ -110,6 +117,7 @@ export function loadPropModel(path) {
           return url;
         });
         const gltf = await new GLTFLoader(manager).parseAsync(buffer, '');
+        if (props.has(path)) templates.set(path, gltf.scene);
         return gltf.scene;
       } catch {
         return null;
@@ -122,4 +130,5 @@ export function loadPropModel(path) {
 export function resetAssetCaches() {
   bitmaps.clear();
   props.clear();
+  templates.clear();
 }

@@ -189,7 +189,7 @@ def create_app():
         return jsonify(status='ok', engine='ember-rs', ui='forests-and-faeries')
 
     def static_file(name):
-        if name in MODEL_FILES:
+        if name in MODEL_FILES or name in PROP_FILES:
             return send_from_directory(STATIC, name, mimetype='model/gltf-binary')
         return send_from_directory(STATIC, name)
 

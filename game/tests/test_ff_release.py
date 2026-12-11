@@ -26,12 +26,15 @@ def test_the_build_is_exactly_the_allowlist(tmp_path):
     assert 'System Reference Document 5.2.1' in licenses and 'not affiliated' in licenses.lower()
     assert 'Almendra' in licenses and 'Ana Sanfelippo' in licenses and 'SIL Open Font License' in licenses
     page = (dest / 'index.html').read_text(encoding='utf-8')
-    for asset in ('style.css', 'sandbox.css', 'scene3d.js', 'app.js', 'story.js', 'sound.js', 'sandbox.js'):
+    for asset in ('style.css', 'diorama.css', 'sandbox.css', 'scene3d.js', 'app.js', 'story.js', 'sound.js', 'sandbox.js'):
         digest = release.sha256(dest / asset)[:12]
         assert f'./{asset}?v={digest}' in page, asset
+    css = (dest / 'diorama.css').read_text(encoding='utf-8')
+    for material in ('ui/parchment.webp', 'textures/diorama/calm_walnut.webp'):
+        assert f'./{material}?v={release.sha256(dest / material)[:12]}' in css
     # The Green Road is lazy-loaded only when opened, never statically linked in index.html
     assert 'journey.js' not in page and 'journey.css' not in page
-    for ui_asset in ('ui/glade-full.webp', 'ui/glade-portrait.webp', 'ui/cover-off-the-map.webp', 'ui/cover-twentyfive-words.webp'):
+    for ui_asset in ('ui/study.webp', 'ui/glade-full.webp', 'ui/glade-portrait.webp', 'ui/cover-off-the-map.webp', 'ui/cover-twentyfive-words.webp'):
         digest = release.sha256(dest / ui_asset)[:12]
         assert f'./{ui_asset}?v={digest}' in page, ui_asset
     assert '?v=ff1' not in page and f'./style.css?v={release.sha256(dest / "style.css")[:12]}' in licenses
@@ -45,7 +48,7 @@ def test_ui_files_are_served_bundled_and_guarded(monkeypatch, static_copy):
     monkeypatch.setenv('EMBER_UI', 'ff')
     monkeypatch.delenv('FF_PRIVATE_ENCOUNTERS', raising=False)
     client = create_app().test_client()
-    assert len(UI_FILES) == 21
+    assert len(UI_FILES) == 27
     for name in UI_FILES:
         assert (release.STATIC / name).is_file(), name
         resp = client.get('/' + name)

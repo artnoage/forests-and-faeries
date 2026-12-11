@@ -9,6 +9,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23d9ae66' d='M16 2 5 18l11 12 11-12-6-9-5 11-5-5z'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./style.css?v=ff1">
   <link rel="stylesheet" href="./sandbox.css?v=ff1">
+  <link rel="stylesheet" href="./diorama.css?v=ff1">
   <script src="./scene3d.js?v=ff1" defer></script>
   <script src="./sound.js?v=ff1" defer></script>
   <script src="./app.js?v=ff1" defer></script>
@@ -21,6 +22,13 @@
   <!-- Portraits and the CC BY 3.0 game-icons.net action icons (modified; see licenses.html) -->
 <svg class="art-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
     <defs>
+      <image id="miniature-atlas" href="./ui/busts.webp?v=ff1" width="2080" height="640" />
+      <clipPath id="portrait-crop"><path d="M5 3h66v70L38 83 5 73Z"/></clipPath>
+      <radialGradient id="portrait-light" cx="44%" cy="35%" r="70%">
+        <stop stop-color="#926633"/><stop offset="1" stop-color="#211712"/>
+      </radialGradient>
+      <symbol id="ico-candle" viewBox="0 0 24 24"><path d="M10 10h5v9h-5zM5 20h15M12 7c-3-1 0-4 1-5 0 2 4 5-1 5ZM8 12H5m12-5 3-2M7 7 4 5"/></symbol>
+      <symbol id="ico-grove" viewBox="0 0 24 24"><path d="m8 3-5 7h3l-5 7h14l-5-7h3zM8 17v4M15 12l3-6 4 7h-3l4 4h-5m0 0v4"/></symbol>
       <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#dbe4df"/><stop offset=".45" stop-color="#7c9392"/><stop offset=".55" stop-color="#b4c6be"/><stop offset="1" stop-color="#3c5256"/></linearGradient>
       <linearGradient id="gold-trim" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffe7a8"/><stop offset=".5" stop-color="#d49e47"/><stop offset="1" stop-color="#7a531e"/></linearGradient>
       <linearGradient id="robe" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7fa2d4"/><stop offset=".5" stop-color="#3a5282"/><stop offset="1" stop-color="#1e2a48"/></linearGradient>
@@ -646,12 +654,13 @@
 
     <!-- START SCREEN: Title Screen, Campaigns, Practice, Credits, and Sandbox -->
     <div class="start-screen" id="start-screen" data-step="mode" role="dialog" aria-modal="true" aria-label="Forests and Faeries">
-      <!-- Full-bleed atmospheric faery glade backdrop -->
+      <!-- The study opens onto the illustrated glade in the library. -->
       <div class="glade-stage" aria-hidden="true">
+        <img class="study-art" src="./ui/study.webp?v=ff1" width="1664" height="928" alt="" fetchpriority="high">
         <picture class="glade-picture">
           <source media="(max-width: 720px) and (orientation: portrait)" srcset="./ui/glade-portrait.webp?v=ff1" type="image/webp">
           <source media="(max-width: 900px) and (max-height: 520px) and (orientation: landscape)" srcset="./ui/glade.webp?v=ff1" type="image/webp">
-          <img class="glade-art" src="./ui/glade-full.webp?v=ff1" alt="" width="1536" height="1024" decoding="async" fetchpriority="high">
+          <img class="glade-art" src="./ui/glade-full.webp?v=ff1" alt="" width="1536" height="1024" decoding="async" loading="lazy">
         </picture>
         <div class="glade-veil"></div>
         <div class="glade-sunwash"></div>
@@ -709,35 +718,35 @@
 
               <nav class="quiet-menu" id="home-pillars" aria-label="Game menu">
                 <button type="button" class="menu-row" data-mode="campaigns">
-                  <span class="row-label">Campaigns</span>
+                  <span class="row-label"><svg class="ico ico-inline" aria-hidden="true"><use href="#ico-cards"/></svg>Campaigns</span>
                   <span class="row-right">
                     <span class="row-meta" id="home-campaigns-status">Illustrated tales</span>
                     <svg class="ico ico-row" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
                   </span>
                 </button>
                 <button type="button" class="menu-row" data-mode="journey">
-                  <span class="row-label">The Green Road</span>
+                  <span class="row-label"><svg class="ico ico-inline" aria-hidden="true"><use href="#ico-leaf"/></svg>The Green Road</span>
                   <span class="row-right">
                     <span class="row-meta" id="home-journey-status">Five lands, Level 1 to 5</span>
                     <svg class="ico ico-row" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
                   </span>
                 </button>
                 <button type="button" class="menu-row" data-mode="practice">
-                  <span class="row-label">Practice</span>
+                  <span class="row-label"><svg class="ico ico-inline" aria-hidden="true"><use href="#ico-swords"/></svg>Practice</span>
                   <span class="row-right">
                     <span class="row-meta" id="home-fight-count">Single fights</span>
                     <svg class="ico ico-row" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
                   </span>
                 </button>
                 <button type="button" class="menu-row" data-mode="sandbox">
-                  <span class="row-label">Sandbox</span>
+                  <span class="row-label"><svg class="ico ico-inline" aria-hidden="true"><use href="#ico-cube3d"/></svg>Sandbox</span>
                   <span class="row-right">
                     <span class="row-meta" id="home-sandbox-status">Build your own maps</span>
                     <svg class="ico ico-row" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
                   </span>
                 </button>
                 <button type="button" class="menu-row" id="home-heroes-btn" data-mode="heroes">
-                  <span class="row-label">Heroes</span>
+                  <span class="row-label"><svg class="ico ico-inline" aria-hidden="true"><use href="#ico-shield"/></svg>Heroes</span>
                   <span class="row-right">
                     <span class="row-meta" id="home-heroes-status">Create a hero</span>
                     <svg class="ico ico-row" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
@@ -752,7 +761,7 @@
                     <span class="row-meta row-state sound-state">On</span>
                   </button>
                   <button type="button" class="menu-row menu-row-half" data-mode="credits">
-                    <span class="row-label">Credits</span>
+                    <span class="row-label"><svg class="ico ico-inline" aria-hidden="true"><use href="#ico-wing"/></svg>Credits</span>
                     <span class="row-right">
                       <svg class="ico ico-row" aria-hidden="true"><use href="#ico-arrow-right"></use></svg>
                     </span>
@@ -765,6 +774,11 @@
               </p>
             </div>
           </section>
+          <div class="home-setting" role="group" aria-label="Battle setting">
+            <span>Battle setting</span>
+            <button type="button" data-setting="landscape" aria-pressed="true"><svg class="ico" aria-hidden="true"><use href="#ico-grove"/></svg>Living diorama</button>
+            <button type="button" data-setting="study" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#ico-candle"/></svg>Candlelit study</button>
+          </div>
         </main>
 
         <!-- VIEW: CAMPAIGNS (seven painted book covers over faint darkened glade painting) -->
@@ -1220,13 +1234,18 @@
           <button type="button" class="cam-btn" id="mobile-help-btn"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-help"></use></svg><span>How to play</span></button>
         </div>
         <div class="cam-modes" role="group" aria-label="Camera overview">
+          <span class="eyebrow">View</span>
           <button class="cam-btn is-on" id="overview-toggle" data-cam="tactical" aria-pressed="true" title="Toggle overview (V)"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-map"></use></svg><span>Overview</span></button>
         </div>
         <div class="world-toggles">
+          <select id="setting-select" class="hud-select" aria-label="Battle setting">
+            <option value="landscape">Living diorama</option>
+            <option value="study">Candlelit study</option>
+          </select>
           <select id="biome-select" class="hud-select" aria-label="Board theme"></select>
           <select id="label-select" class="hud-select" aria-label="Name labels">
             <option value="smart">Labels: smart</option>
-            <option value="minimal">Labels: minimal</option>
+            <option value="minimal" selected>Labels: minimal</option>
             <option value="off">Labels: off</option>
           </select>
           <button class="cam-btn" id="drawer-left-toggle" aria-pressed="true" aria-controls="left-drawer"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-dice"></use></svg><span>Dice and log</span></button>
@@ -1444,7 +1463,15 @@
     <nav class="builder-tabs" id="builder-tabs" role="tablist" aria-label="Character builder sections"></nav>
     <div class="builder-layout">
       <div class="builder-form-pane" id="builder-form-pane"></div>
-      <aside class="builder-preview-pane" id="builder-preview-pane" aria-label="Live character preview"></aside>
+      <aside class="builder-preview-pane" aria-label="Live character preview">
+        <div class="builder-hero">
+          <div class="builder-preview-head" id="builder-nameplate"></div>
+          <button type="button" class="turntable" id="builder-turntable" aria-label="Rotate the selected miniature" title="Drag, click or use left and right arrows to rotate" hidden>
+            <span aria-hidden="true">↻ Rotate</span>
+          </button>
+        </div>
+        <div id="builder-preview-pane"></div>
+      </aside>
     </div>
     <div class="builder-footer">
       <div class="builder-footer-left">
@@ -1488,6 +1515,8 @@
       <li><i class="legend-dot blessed"></i> Bless, Guiding Bolt (the next attack has advantage) · <i class="legend-dot slowed"></i> slowed (Ray of Frost) · <i class="legend-dot warded"></i> Shield of Faith, Sanctuary, Protection</li>
       <li><i class="legend-dot sanctuary"></i> pale dome and sigil: Sanctuary. Each attacker makes a Wisdom save first: on a success the attack goes ahead, on a failure it is lost. The ward ends when the warded hero makes an attack roll, casts a spell or deals damage, and it does not stop area effects or a monster ability that calls for a saving throw instead of an attack roll (a Wight's Life Drain).</li>
     </ul>
+    <h3>View</h3>
+    <p>Choose <b>Living diorama</b> to see the land beyond the board or <b>Candlelit study</b> to play at the storyteller’s table. You can change the setting, board theme and name labels during a fight. Your setting and labels are saved on this device.</p>
     <h3>Options</h3>
     <div class="options-list">
       <label><input type="checkbox" id="shortcut-toggle" checked> Single-key shortcuts (listed below)</label>

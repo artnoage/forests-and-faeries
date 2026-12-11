@@ -115,8 +115,11 @@
   }
 
   function portrait(unit, extra = '') {
-    const sym = portraitSymbol(unit);
-    return `<svg class="portrait ${unit?.team === 'monsters' ? 'monster' : ''} ${extra}" viewBox="0 0 76 86" aria-hidden="true" focusable="false"><path class="portrait-frame" d="M3 1h70v73L38 85 3 74Z"/><path class="portrait-inner" d="M8 6h60v65L38 80 8 71Z"/><use href="#art-${sym}" x="3" y="5" width="70" height="80"/></svg>`;
+    const cell = window.EmberScene?.portraitCell?.(unit);
+    const art = cell
+      ? `<g clip-path="url(#portrait-crop)"><svg x="-2" y="3" width="80" height="80" viewBox="${cell[0] * 160} ${cell[1] * 160} 160 160" overflow="hidden"><use href="#miniature-atlas"/></svg></g>`
+      : `<use href="#art-${portraitSymbol(unit)}" x="3" y="5" width="70" height="80"/>`;
+    return `<svg class="portrait ${unit?.team === 'monsters' ? 'monster' : ''} ${extra}" viewBox="0 0 76 86" aria-hidden="true" focusable="false"><path class="portrait-frame" d="M3 1h70v73L38 85 3 74Z"/>${art}<path class="portrait-inner" d="M6 4h64v68L38 82 6 72Z"/></svg>`;
   }
 
   const HARD_STATS_NOTE = 'On Hard you find out by fighting.';
@@ -396,10 +399,10 @@
   let previewSet = new Set();
 
   const DIFFICULTIES = [
-    { id: 'Easy', label: 'Easy', tagline: 'Skirmishes and openings', desc: 'Shorter fights to learn the board, positioning and spells.', fallbackLead: 'skeleton' },
-    { id: 'Medium', label: 'Medium', tagline: 'Balanced tactics', desc: 'Mixed threats with spellcasters, hazards and tougher foes.', fallbackLead: 'wight' },
-    { id: 'Hard', label: 'Hard', tagline: 'Deadly encounters', desc: 'Multi-threat battles built for a full party and sharp play.', fallbackLead: 'ghast' },
-    { id: 'Unbeatable', label: 'Unbeatable', tagline: 'Unconquered by our agents', desc: 'No language-model player won these levels, and both game AIs won fewer than half of their 500 games.', fallbackLead: 'mummy' },
+    { id: 'Easy', label: 'Easy', tagline: 'Skirmishes and openings', desc: 'Shorter fights to learn the board, positioning and spells.' },
+    { id: 'Medium', label: 'Medium', tagline: 'Balanced tactics', desc: 'Mixed threats with spellcasters, hazards and tougher foes.' },
+    { id: 'Hard', label: 'Hard', tagline: 'Deadly encounters', desc: 'Multi-threat battles built for a full party and sharp play.' },
+    { id: 'Unbeatable', label: 'Unbeatable', tagline: 'Unconquered by our agents', desc: 'No language-model player won these levels, and both game AIs won fewer than half of their 500 games.' },
   ];
   const LEGACY_PRESETS = new Set(['crypt/bone_patrol', 'crypt/ghoul_pack', 'crypt/haunting', 'crypt/wights_retinue', 'crypt/two_wights', 'crypt/whole_crypt', 'crypt/mummies_tomb', 'vault/goblin_raiders', 'vault/boss_guard', 'vault/warband', 'vault/three_bosses']);
 
@@ -436,6 +439,36 @@
   try { shortcutsEnabled = localStorage.getItem(SHORTCUT_KEY) !== 'off'; } catch { /* private window */ }
   let idleAnimationOn = false;
   try { idleAnimationOn = localStorage.getItem(IDLE_KEY) === 'on'; } catch { /* private window */ }
+
+  function syncSettingButtons() {
+    for (const button of document.querySelectorAll('[data-setting]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.setting === $('setting-select').value));
+    }
+  }
+  for (const button of document.querySelectorAll('[data-setting]')) {
+    button.addEventListener('click', () => {
+      const field = $('setting-select');
+      field.value = button.dataset.setting;
+      field.dispatchEvent(new Event('change'));
+    });
+  }
+  const viewPreferences = { 'setting-select': 'ff-battle-setting', 'label-select': 'ff-labels' };
+  for (const [id, key] of Object.entries(viewPreferences)) {
+    const field = $(id);
+    try {
+      const value = localStorage.getItem(key);
+      if ([...field.options].some(o => o.value === value)) field.value = value;
+    } catch { /* private window */ }
+    field.addEventListener('change', () => {
+      try { localStorage.setItem(key, field.value); } catch { /* private window */ }
+      if (id === 'setting-select') {
+        syncSettingButtons();
+        viewer?.setSetting?.(field.value);
+      } else viewer?.setLabelMode?.(field.value);
+    });
+  }
+
+  syncSettingButtons();
 
   let viewer = null, viewerAttempted = false, sceneUnavailable = false, resizeObserver = null;
   let assetsReady = false, startupClosed = false;
@@ -1256,6 +1289,7 @@
         viewer = window.EmberScene.createViewer({
           container: $('scene-viewport'),
           idleAnimation: $('idle-toggle').checked,
+          setting: $('setting-select').value,
           onCell: (x, y, unitId) => {
             if (!state || !Number.isInteger(x) || !Number.isInteger(y)) return;
             if (x < 0 || y < 0 || x >= state.map.width || y >= state.map.height) return;
@@ -1269,6 +1303,7 @@
             { recoverable: Boolean(info?.lost) || recovering() }),
         });
         if (!viewer || typeof viewer.update !== 'function') throw new Error('Renderer unavailable');
+        viewer.setLabelMode?.($('label-select').value);
         viewer.setAutoCamera?.(followCamEnabled);
         viewer.setActionZoom?.(actionZoom);
         if (sceneUnavailable) { disposeViewer(); return null; }
@@ -3631,10 +3666,6 @@
     }
     return out;
   }
-  function difficultyLead(diff) {
-    const info = DIFFICULTIES.find(d => d.id === diff) || DIFFICULTIES[0];
-    return info.fallbackLead;
-  }
   function heroLevelsOf(preset, override = null) {
     if (override) return [Number(override)];
     const explicit = Number(preset?.hero_level);
@@ -3689,6 +3720,7 @@
   }
 
   function buildStartScreenCatalog() {
+    const version = encodeURIComponent(document.documentElement.dataset.release || 'dev');
     $('difficulty-grid').innerHTML = DIFFICULTIES.map(d => {
       const list = levelsForDifficulty(d.id);
       const count = list.length;
@@ -3698,8 +3730,14 @@
       const more = count > 3 ? ` · +${count - 3} more` : '';
       const tier = d.id.toLowerCase();
       return `<button type="button" class="difficulty-card tier-${escape(tier)}" data-difficulty="${escape(d.id)}" ${count ? '' : 'disabled'}>
-        <div class="difficulty-card-head"><span class="level-tier ${escape(tier)}">${escape(d.label)}</span><span class="difficulty-count">${escape(count)} ${count === 1 ? 'level' : 'levels'}</span></div>
-        <div class="difficulty-card-body">${portrait({ team: 'monsters', content: difficultyLead(d.id) })}<div><h2 class="difficulty-card-title">${escape(d.label)}</h2><p class="difficulty-card-tagline">${escape(d.tagline)}</p></div></div>
+        <div class="difficulty-scene">
+          <img src="./ui/practice-${escape(tier)}.webp?v=${version}" alt="" width="820" height="480" loading="lazy" decoding="async">
+          <span class="difficulty-count">${escape(count)} ${count === 1 ? 'level' : 'levels'}</span>
+        </div>
+        <div class="difficulty-card-body">
+          <h2 class="difficulty-card-title">${escape(d.label)}</h2>
+          <p class="difficulty-card-tagline">${escape(d.tagline)}</p>
+        </div>
         <p class="difficulty-card-desc">${escape(d.desc)}</p>
         ${tierPills ? `<div class="difficulty-level-pills">${tierPills}</div>` : ''}
         <p class="difficulty-card-preview">${escape(count ? previewNames + more : 'No levels available')}</p>
@@ -4003,7 +4041,7 @@
       selectedStart = { encounter: firstVisible.dataset.encounter, preset: firstVisible.dataset.preset };
       firstVisible.classList.add('is-selected');
       firstVisible.setAttribute('aria-selected', 'true');
-      if (!isBattleBoardCovered()) viewer?.setBiome?.(themeFor());
+      if (!isBattleBoardCovered()) syncViewer(true);
     }
     const shownTheme = themeManualOverride ? selectedTheme : 'auto';
     for (const sw of $('start-theme-swatches').querySelectorAll('[data-theme-id]')) {
@@ -4149,7 +4187,7 @@
   function applyTheme(themeId, isManual = false) {
     themeManualOverride = Boolean(isManual) && themeId !== 'auto';
     selectedTheme = themeManualOverride ? themeId : (state?.theme || 'auto');
-    if (!isBattleBoardCovered()) viewer?.setBiome?.(themeFor());
+    if (!isBattleBoardCovered()) syncViewer(true);
     renderStartScreen();
   }
 
@@ -4160,7 +4198,7 @@
       const match = levelsForDifficulty(selectedDifficulty).find(item => heroTierKeyOf(item.preset) === selectedHeroLevelFilter);
       if (match) selectedStart = { encounter: match.group.id, preset: match.preset.id };
     }
-    if (!isBattleBoardCovered()) viewer?.setBiome?.(themeFor());
+    if (!isBattleBoardCovered()) syncViewer(true);
     renderStartScreen();
   }
 
@@ -4176,7 +4214,7 @@
       selectedStart = { encounter: pick.group.id, preset: pick.preset.id };
     }
     if (openLevels) startStep = 'levels';
-    if (!isBattleBoardCovered()) viewer?.setBiome?.(themeFor());
+    if (!isBattleBoardCovered()) syncViewer(true);
     renderStartScreen();
     if (openLevels) ($('level-grid').querySelector('[data-preset].is-selected:not([hidden])') || $('level-grid').querySelector('[data-preset]:not([hidden])'))?.focus();
   }
@@ -4371,7 +4409,7 @@
     selectedStart = { encounter, preset };
     selectedDifficulty = bucketFor(lv.group, lv.preset);
     startStep = 'levels';
-    if (!isBattleBoardCovered()) viewer?.setBiome?.(themeFor());
+    if (!isBattleBoardCovered()) syncViewer(true);
     renderStartScreen();
   }
 
@@ -4671,6 +4709,7 @@
   const ABIL_IDS = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   const PB_COSTS = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
 
+  let builderTurntable = null;
   let builderState = {
     open: false, mode: 'create', editId: null, fromLevel: 1, tab: 'identity',
     recipe: null, preview: null, errors: [], warnings: [], loading: false, timer: 0, seq: 0,
@@ -5355,6 +5394,9 @@
     const dlg = $('builder-dialog');
     if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); }
     else dlg.setAttribute('open', '');
+    try {
+      builderTurntable ??= window.EmberScene?.createTurntable?.($('builder-turntable'));
+    } catch { /* The portrait is always available. */ }
     renderBuilder();
     scheduleBuilderPreview(true);
   }
@@ -5362,6 +5404,8 @@
   function closeBuilder() {
     window.clearTimeout(builderState.timer);
     builderState.open = false;
+    builderTurntable?.dispose();
+    builderTurntable = null;
     builderSaveCallback = null;
     const dlg = $('builder-dialog');
     if (typeof dlg.close === 'function') { if (dlg.open) dlg.close(); }
@@ -5460,22 +5504,16 @@
         </div>
         <div class="builder-field">
           <div class="builder-field-head"><span class="builder-label">Class (SRD 5.2.1)</span><span class="builder-hint">${isLvUp ? 'Class is fixed during level-up' : 'Subclass unlocks automatically at Level 3'}</span></div>
-          <div class="builder-grid">${Object.values(builderOptions.classes).map(c => `<button type="button" class="builder-card ${r.class_id === c.id ? 'is-selected' : ''}" data-set-class="${c.id}" ${isLvUp && c.id !== r.class_id ? 'disabled' : ''}>
+          <div class="builder-grid classes">${Object.values(builderOptions.classes).map(c => `<button type="button" class="builder-card ${r.class_id === c.id ? 'is-selected' : ''}" data-set-class="${c.id}" aria-pressed="${r.class_id === c.id}" ${isLvUp && c.id !== r.class_id ? 'disabled' : ''}>
+            ${portrait({ team: 'heroes', base_id: c.default_model })}
             <strong>${escape(c.name)}</strong>
             <small>d${c.hit_die} · Saves: ${c.saves.map(s => s.toUpperCase()).join('/')}</small>
             <small>Lv 3: ${escape(c.subclass_name)}</small>
           </button>`).join('')}</div>
         </div>
-        <div class="builder-field">
-          <div class="builder-field-head"><span class="builder-label">3D Miniature & Portrait</span><span class="builder-hint">Tied to ${escape(cls.name)} — each class uses its own fixed 3D model</span></div>
-          ${(() => {
-            const fixedId = cls.default_model || 'guy';
-            const m = (builderOptions.models || []).find(item => item.id === fixedId) || { id: fixedId, label: cls.name };
-            return `<div class="builder-model-locked" data-locked-model="${escape(m.id)}">
-              ${portrait({ team: 'heroes', base_id: m.id, name: m.label })}
-              <div><strong>${escape(m.id.charAt(0).toUpperCase() + m.id.slice(1))}</strong><small>${escape(m.label)} · Locked to ${escape(cls.name)}</small></div>
-            </div>`;
-          })()}
+        <div class="builder-model-locked" data-locked-model="${escape(cls.default_model)}">
+          <span class="builder-label">Miniature</span>
+          <span>${escape(niceName(cls.default_model))} · Each class has a fixed miniature and portrait.</span>
         </div>
       </div>`;
       return;
@@ -6027,8 +6065,17 @@
   function renderBuilderPreview() {
     const pane = $('builder-preview-pane');
     const r = builderState.recipe;
-    if (!pane || !r) return;
+    if (!pane || !r || !builderState.open) return;
     const sum = builderState.preview;
+    const subject = { team: 'heroes', base_id: r.model_key, name: r.name };
+    const subtitle = sum && sum.model_key === r.model_key
+      ? `Lv ${escape(sum.level)} ${escape(sum.species_label)} · ${escape(sum.background_label)} ${escape(sum.class_name)}${sum.subclass_name ? ` (${escape(sum.subclass_name)})` : ''}`
+      : `Level ${escape(r.level)} ${escape(niceName(r.class_id))}`;
+    $('builder-nameplate').innerHTML = `${portrait(subject)}<div>
+      <h3>${escape(r.name || 'Unnamed Hero')}</h3>
+      <p class="builder-preview-sub">${subtitle}</p>
+    </div>`;
+    builderTurntable?.show(subject).catch(() => { $('builder-turntable').hidden = true; });
     const errs = builderState.errors;
     const warns = builderState.warnings;
     const todo = errs.map(e => builderTodo(e)).filter(Boolean), real = errs.filter(e => !builderTodo(e));
@@ -6036,21 +6083,14 @@
       + (real.length ? `<div class="builder-errors"><strong>Resolve before saving:</strong><ul>${real.map(e => `<li><b>${escape(niceName(e.field))}:</b> ${escape(e.message)}</li>`).join('')}</ul></div>` : '');
     const warnHtml = warns.length ? `<div class="builder-warnings"><strong>Notes:</strong><ul>${warns.map(w => `<li>${escape(w)}</li>`).join('')}</ul></div>` : '';
     if (!sum) {
-      pane.innerHTML = `<div class="builder-preview-head">${portrait({ team: 'heroes', base_id: r.model_key, name: r.name })}<div><h3>${escape(r.name || 'Unnamed Hero')}</h3><p class="builder-preview-sub">Level ${escape(r.level)} ${escape(niceName(r.class_id))}</p></div></div>${errHtml}${warnHtml}<p class="builder-hint">${builderState.loading ? 'Validating with server…' : 'Fix the items above to see live combat stats.'}</p>`;
+      pane.innerHTML = `${errHtml}${warnHtml}<p class="builder-hint">${builderState.loading ? 'Validating with server…' : 'Fix the items above to see live combat stats.'}</p>`;
       return;
     }
     const sc = sum.spellcasting;
     const nextBox = sum.next_level_preview
       ? `<div class="builder-next-box"><strong>Next Level (Lv ${sum.next_level_preview.next_level}):</strong> ${escape((sum.next_level_preview.gains || []).join(' · '))}</div>`
       : '';
-    pane.innerHTML = `<div class="builder-preview-head">
-      ${portrait({ team: 'heroes', base_id: sum.model_key, name: sum.name })}
-      <div>
-        <h3>${escape(sum.name)}</h3>
-        <p class="builder-preview-sub">Lv ${escape(sum.level)} ${escape(sum.species_label)} · ${escape(sum.background_label)} ${escape(sum.class_name)}${sum.subclass_name ? ` (${escape(sum.subclass_name)})` : ''}</p>
-      </div>
-    </div>
-    ${errHtml}${warnHtml}
+    pane.innerHTML = `${errHtml}${warnHtml}
     <div class="builder-stat-pills">
       <div class="builder-stat-pill"><small>MAX HP</small><b>${escape(sum.max_hp)}</b></div>
       <div class="builder-stat-pill"><small>AC</small><b>${escape(sum.ac)}</b></div>
@@ -6079,6 +6119,12 @@
   }
 
   function renderBuilder() {
+    if (builderState.renderedTab !== builderState.tab) {
+      // The form scrolls on desktop. On phones both panes share a scroller.
+      $('builder-form-pane').scrollTop = 0;
+      $('builder-form-pane').parentElement.scrollTop = 0;
+      builderState.renderedTab = builderState.tab;
+    }
     renderBuilderChrome();
     renderBuilderForm();
     renderBuilderPreview();
@@ -6590,8 +6636,18 @@
     e.currentTarget.setAttribute('aria-expanded', String(open));
   });
 
+  document.addEventListener('pointerdown', e => {
+    if (!$('camera-pod').contains(e.target) && !$('view-toggle').contains(e.target)) closeViewMenu();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && $('camera-pod').classList.contains('is-open')) {
+      e.stopPropagation();
+      closeViewMenu();
+      $('view-toggle').focus();
+    }
+  }, true);
+
   $('biome-select').addEventListener('change', e => applyTheme(e.target.value, true));
-  $('label-select').addEventListener('change', e => viewer?.setLabelMode?.(e.target.value));
   // Idle animation (figures breathe, torches flicker): off by default because it redraws
   // continuously; the visible button and the Settings checkbox share one remembered state.
   function setIdleAnimation(on, remember = true) {

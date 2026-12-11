@@ -9,10 +9,21 @@ import {
 } from './skinned-cast.js';
 import {
   THEME_CATALOG, PRESET_DEFAULT_THEME, resolveTheme,
-  buildThemeFloorMaterial, buildThemeWallMaterial, buildDarkTimberTextures,
-  buildWinterTroddenFloorMaterial, buildFrozenIceFloorMaterial,
+  buildThemeWallMaterial, buildDarkTimberTextures, buildFrozenIceFloorMaterial,
 } from './dungeon-themes.js';
-import { applyTextureSet, loadTexture, loadPropModel } from './assets.js';
+import { applyTextureSet, loadTexture } from './assets.js';
+import { createDiorama } from './diorama.js';
+export { createTurntable } from './turntable.js';
+import { createProps } from './scenery-props.js';
+import { busts } from '../static/ui/maps.json';
+
+// Use the same cast and atlas coordinates as the map studio. This also
+// covers custom heroes, level variants, and a druid's current form.
+export function portraitCell(unit) {
+  const pos = busts.order.indexOf(resolveCastKey(unit));
+  if (pos < 0) return null;
+  return [pos % busts.columns, Math.floor(pos / busts.columns)];
+}
 
 export {
   prepareAssets, disposeAssets, getAssetState, getUndeadState, getCastState, resolveCastKey,
@@ -30,13 +41,15 @@ function detectTier(gl) {
   try {
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     const name = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
-    return /swiftshader|llvmpipe|software|softpipe|basic render/i.test(name) ? 'low' : 'high';
+    if (/swiftshader|llvmpipe|software|softpipe|basic render/i.test(name)) return 'low';
+    if (/adreno|mali|apple gpu|powervr|intel.*(?:hd|uhd) graphics/i.test(name)) return 'balanced';
+    return 'high';
   } catch { return 'high'; }
 }
 
 const IDLE_FRAME_MS = 1000 / 30;
 
-export function createViewer({ container, onCell, onHover, onCameraChange, onReady, onUnavailable, idleAnimation = false } = {}) {
+export function createViewer({ container, onCell, onHover, onCameraChange, onReady, onUnavailable, idleAnimation = false, setting = 'landscape' } = {}) {
   if (!container) throw new Error('A tabletop container is required.');
   const canvas = document.createElement('canvas');
   canvas.dataset.emberScene = 'webgl';
@@ -58,7 +71,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     throw error;
   }
   const tier = detectTier(context);
-  const maxPixelRatio = tier === 'low' ? 1 : 2;
+  const maxPixelRatio = tier === 'low' ? 1 : tier === 'balanced' ? 1.35 : 1.8;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -72,7 +85,6 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#111a1f');
-  scene.fog = new THREE.Fog('#111a1f', 29, 76);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 140);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = false;
@@ -88,7 +100,8 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
   const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   let reducedMotion = Boolean(media?.matches);
   let idleLoop = Boolean(idleAnimation) && !reducedMotion;
-  let labelMode = 'smart'; // 'smart' | 'minimal' | 'off'
+  let inStudy = setting === 'study';
+  let labelMode = 'minimal'; // 'smart' | 'minimal' | 'off'
   let biomeOverride = null;
 
   const board = new THREE.Group();
@@ -114,7 +127,6 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
   const fillLight = new THREE.DirectionalLight('#62b8c9', 1.35);
   fillLight.position.set(8, 5, -6);
   scene.add(fillLight);
-
   const geometries = new Map();
   const materials = new Map();
   const textures = new Set();
@@ -139,6 +151,8 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
   const occToTree = new THREE.Vector3();
   const occClosest = new THREE.Vector3();
   const scratch = new THREE.Object3D();
+  const diorama = createDiorama({ renderer, scene, camera, controls, tier, hemiLight, keyLight, fillLight, requestRender });
+  const scenery = createProps(renderer, requestRender, tier);
   const combatEffects = createCombatEffects({ scene, units, requestRender, reducedMotion });
   let playback = null, inspectedId = null, upgradePending = false, pickSquareOnly = false;
   let cameraViewDir = new THREE.Vector3(0.54, 0.92, 1.13).normalize();
@@ -297,9 +311,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
 
   function clearBoardTrees() {
     for (const tree of boardTrees) {
-      for (const m of tree.canopyMaterials) m.dispose();
-      for (const m of tree.trunkMaterials) m.dispose();
-      for (const m of tree.fallbackMats) m.dispose();
+      for (const m of new Set([...tree.canopyMaterials, ...tree.trunkMaterials, ...tree.fallbackMats])) m.dispose();
     }
     boardTrees.length = 0;
   }
@@ -500,30 +512,6 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     return disc;
   }
 
-  let frostedFoliageTex = null;
-  function frostedFoliageTexture() {
-    if (!frostedFoliageTex) {
-      const tex = makeTexture((ctx, w, h) => {
-        ctx.fillStyle = '#314456';
-        ctx.fillRect(0, 0, w, h);
-        for (let i = 0; i < 420; i++) {
-          const x = ((i * 73 + 17) % w);
-          const y = ((i * 131 + 43) % h);
-          const r = 4 + (i % 7) * 2.2;
-          ctx.fillStyle = i % 5 === 0 ? 'rgba(182, 206, 228, 0.36)'
-            : (i % 2 === 0 ? 'rgba(34, 49, 64, 0.55)' : 'rgba(66, 88, 108, 0.45)');
-          ctx.beginPath();
-          ctx.ellipse(x, y, r, r * 0.68, (i % 8) * 0.4, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }, 256, 256);
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(2, 2);
-      frostedFoliageTex = tex;
-    }
-    return frostedFoliageTex;
-  }
-
   function addWoodlandLantern(x, y, baseY, theme, addLight) {
     const g = new THREE.Group();
     g.position.set(x, baseY, y);
@@ -564,14 +552,16 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     shadow.scale.set(snowy ? 0.72 : 1.06, snowy ? 0.72 : 1.06, 1);
     shadow.userData.keep = true;
 
-    // Immediate procedural tabletop oak fallback while props/oak_tree.glb streams in
+    // Immediate fallback until the sculpted oak or fir is ready.
     const bark = snowy ? timber('#3d322b') : timber('#5a432d');
     const baseRingMat = snowy ? material('#b4c8dc', 0.0, 0.94) : material('#425e32', 0.0, 0.92);
     const leafDark = material(snowy ? '#2b3d4e' : '#2e4c26', 0.0, 0.92).clone();
     const leafMid = material(snowy ? '#3e5468' : '#436631', 0.0, 0.90).clone();
     const leafHi = material(snowy ? '#d0e0f0' : '#5c7e3b', 0.0, 0.90).clone();
     const fallbackCanopyMeshes = [];
-    mesh(g, snowy ? rock : cylinder, baseRingMat, 0, 0.035, 0, snowy ? 0.38 : 0.38, snowy ? 0.055 : 0.08, snowy ? 0.36 : 0.38);
+    // The footprint stays solid even when the canopy becomes transparent.
+    const roots = mesh(g, snowy ? rock : cylinder, baseRingMat, 0, 0.035, 0, 0.37, 0.064, 0.36);
+    roots.userData.keep = true;
     mesh(g, cylinder, bark, 0, 0.62, 0, 0.15, 1.18, 0.15);
     for (let i = 0; i < 4; i++) {
       const a = i * (Math.PI / 2) + 0.3;
@@ -597,90 +587,20 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     };
     boardTrees.push(treeRec);
 
-    placePropModel(g, { width: 1, depth: 1 }, 'oak_tree', model => {
+    scenery.dressTree(g, snowy, model => {
       for (const m of treeRec.fallbackMats) m.dispose();
-      treeRec.fallbackMats.length = 0;
+      treeRec.fallbackMats = [];
       treeRec.canopyMeshes = [];
-      treeRec.trunkMeshes = [];
       treeRec.canopyMaterials = [];
-      treeRec.trunkMaterials = [];
-      const cloned = new Map();
-      const canopyBox = new THREE.Box3();
-      const foliageTex = snowy ? frostedFoliageTexture() : null;
-      model.updateMatrixWorld(true);
-      model.traverse(child => {
-        if (!child.isMesh || !child.material) return;
-        const mats = Array.isArray(child.material) ? child.material : [child.material];
-        const isCanopy = /canopy|foliage|leaf|leaves/i.test(`${child.name} ${mats.map(m => m.name || '').join(' ')}`);
-        const ownMats = mats.map(src => {
-          if (!cloned.has(src)) {
-            const m = src.clone();
-            if (snowy) {
-              if (isCanopy) {
-                // Dark frosted winter pine-slate foliage with organic textured needles (zero summer green)
-                m.map = foliageTex;
-                m.color.set('#b8cde0');
-                m.roughness = 0.94;
-                m.metalness = 0.0;
-                m.needsUpdate = true;
-              } else {
-                // Cold weathered winter bark
-                m.color.multiply(new THREE.Color('#6a727c'));
-                m.roughness = Math.max(m.roughness ?? 0.85, 0.92);
-              }
-            }
-            cloned.set(src, m);
-            (isCanopy ? treeRec.canopyMaterials : treeRec.trunkMaterials).push(m);
-          }
-          return cloned.get(src);
-        });
-        child.material = Array.isArray(child.material) ? ownMats : ownMats[0];
-        (isCanopy ? treeRec.canopyMeshes : treeRec.trunkMeshes).push(child);
-        if (snowy && isCanopy) {
-          child.geometry.computeBoundingBox();
-          if (child.geometry.boundingBox) {
-            const bb = child.geometry.boundingBox.clone().applyMatrix4(child.matrixWorld);
-            canopyBox.union(bb);
-          }
-        }
+      // Each sculpted tree is a single mesh. Fade the entire silhouette when
+      // it hides a miniature (including the trunk at a low camera angle).
+      model.traverse(o => {
+        if (!o.isMesh) return;
+        o.castShadow = o.receiveShadow = true;
+        o.material = o.material.clone();
+        treeRec.canopyMaterials.push(o.material);
+        treeRec.canopyMeshes.push(o);
       });
-      if (snowy) {
-        // Craggy, organic snow ledges nestled into upper oak boughs (never smooth round domes!)
-        const snowCapMat = new THREE.MeshStandardMaterial({ color: '#d0e0f0', roughness: 0.95, metalness: 0.0, flatShading: true });
-        const snowShadeMat = new THREE.MeshStandardMaterial({ color: '#acc3da', roughness: 0.96, metalness: 0.0, flatShading: true });
-        treeRec.canopyMaterials.push(snowCapMat, snowShadeMat);
-        let topY = 1.66, midX = 0, midZ = 0, radX = 0.42, radZ = 0.42;
-        if (!canopyBox.isEmpty()) {
-          const inv = new THREE.Matrix4().copy(g.matrixWorld).invert();
-          canopyBox.applyMatrix4(inv);
-          topY = canopyBox.max.y - 0.18;
-          midX = (canopyBox.min.x + canopyBox.max.x) * 0.5;
-          midZ = (canopyBox.min.z + canopyBox.max.z) * 0.5;
-          radX = Math.max(0.28, (canopyBox.max.x - canopyBox.min.x) * 0.38);
-          radZ = Math.max(0.28, (canopyBox.max.z - canopyBox.min.z) * 0.38);
-        }
-        const ledges = [
-          [midX + 0.04, topY + 0.02, midZ - 0.03, radX * 0.62, 0.085, radZ * 0.56, snowCapMat, 0.2],
-          [midX + radX * 0.56, topY - 0.14, midZ + radZ * 0.24, radX * 0.48, 0.070, radZ * 0.44, snowCapMat, 1.1],
-          [midX - radX * 0.54, topY - 0.12, midZ + radZ * 0.32, radX * 0.46, 0.072, radZ * 0.42, snowCapMat, 2.0],
-          [midX + radX * 0.18, topY - 0.15, midZ - radZ * 0.54, radX * 0.46, 0.068, radZ * 0.42, snowShadeMat, 2.9],
-          [midX - radX * 0.42, topY - 0.18, midZ - radZ * 0.38, radX * 0.42, 0.065, radZ * 0.40, snowShadeMat, 3.8],
-          [midX + radX * 0.28, topY - 0.24, midZ + radZ * 0.52, radX * 0.36, 0.060, radZ * 0.34, snowShadeMat, 4.7],
-        ];
-        ledges.forEach(([px, py, pz, sx, sy, sz, sm, yawOff], idx) => {
-          const jitter = ((seed + idx * 7) % 5 - 2) * 0.022;
-          const p = mesh(model, rock, sm, px + jitter, py + jitter * 0.5, pz - jitter, sx, sy, sz);
-          p.rotation.set(0.08 * (idx % 2 ? 1 : -1), yawOff + (seed % 6) * 0.4, 0.06 * (idx % 3 - 1));
-          p.castShadow = false;
-          treeRec.canopyMeshes.push(p);
-        });
-        const rootDriftMat = new THREE.MeshStandardMaterial({ color: '#b4c9de', roughness: 0.95, metalness: 0.0, flatShading: true });
-        treeRec.trunkMaterials.push(rootDriftMat);
-        const drift = mesh(model, rock, rootDriftMat, 0.02, 0.032, -0.02, 0.40, 0.052, 0.36);
-        drift.rotation.y = (seed % 7) * 0.8;
-        drift.castShadow = false;
-        treeRec.trunkMeshes.push(drift);
-      }
       treeRec.occlusionInit = false;
     });
   }
@@ -726,6 +646,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     const root1 = mesh(g, cylinder, bark, -0.14, 0.07, -0.27, 0.042, 0.38, 0.042);
     root1.rotation.set(1.22, 0.3, 0.55);
     batchProp(g);
+    scenery.dressProp(g, { kind: 'rock', x, y, width: 1, depth: 1 }, { tint: snowy ? '#c2ccd8' : null });
     return hMain * 1.18;
   }
 
@@ -799,6 +720,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     mesh(g, rock, capDark, 0.36, 0.51, 0.04, snowy ? 0.34 : 0.29, snowy ? 0.10 : 0.08, snowy ? 0.27 : 0.23);
     mesh(g, rock, capMid, 0.02, 0.36, 0.14, snowy ? 0.24 : 0.20, snowy ? 0.08 : 0.065, snowy ? 0.20 : 0.17);
     batchProp(g);
+    scenery.dressProp(g, { kind: 'rock', x: x1, y: y1, width: 2, depth: 1 }, { tint: snowy ? '#c2ccd8' : null });
     return 0.64;
   }
 
@@ -819,7 +741,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       if (!rim || !isWall(map, x, y) || replacements.has(k) || chasm.has(k)) continue;
       const s = x * 17 + y * 31 + ((x * y) % 7);
       const alongX = (y === 0 || y === height - 1) && x > 0 && x < width - 1;
-      rimCurbs.push([x, 0.11, y, 1.0, 0.20, 1.0, 0]);
+      rimCurbs.push([x, 0.055, y, 0.99, 0.09, 0.99, 0]);
       // Primary elongated craggy stone overlapping slightly into neighbor cells
       const mainH = 0.16 + (s % 5) * 0.032;
       const mainLen = 0.54 + (s % 4) * 0.08;
@@ -853,7 +775,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         rimRoots.push([x - ox, 0.24, y - oz, 0.20, 0.16, 0.20, (s % 5) * 0.6]);
       }
     }
-    instanced(box, material(snowy ? '#6c839e' : '#20291b', 0.02, 0.94), rimCurbs);
+    instanced(box, material(snowy ? '#6c839e' : '#3d4c39', 0.02, 0.94), rimCurbs);
     instanced(rock, cragMat, rimRocks);
     instanced(rock, material(snowy ? '#d2e0ee' : '#314b25', 0.0, 0.94), rimMoss);
     instanced(cylinder, timber(snowy ? '#473c36' : '#4b3724'), rimRoots);
@@ -896,6 +818,52 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     return { ember: '#ff8229', outer: '#ffc25e', core: '#fff0b3' };
   }
 
+  // The tongues share one small mesh per palette. Their curved axes and
+  // translucent tips read as flame even in the low, over-the-shoulder view.
+  function hearth(parent, palette, y, height, phase) {
+    const key = `fire:${palette.ember}:${palette.outer}:${palette.core}`;
+    const geometryFire = geometry(key, () => {
+      const positions = [], colors = [], indices = [];
+      const core = new THREE.Color(palette.core).multiplyScalar(2.35);
+      const middle = new THREE.Color(palette.outer).multiplyScalar(1.48);
+      const edge = new THREE.Color(palette.ember).multiplyScalar(1.3);
+      const segments = 8, levels = 7;
+      for (let k = 0; k < 5; k++) {
+        const first = positions.length / 3;
+        const a = k * 2.4, radius = k ? 0.21 : 0;
+        const length = k ? 0.39 + 0.33 * Math.sin(a * 2) ** 2 : 1;
+        for (let j = 0; j <= levels; j++) {
+          const t = j / levels;
+          const cx = radius * Math.cos(a) + 0.065 * Math.sin(t * 5 + a) * t;
+          const cz = radius * Math.sin(a) + 0.13 * Math.sin(t * 6 - a) * t;
+          const r = (k ? 0.135 : 0.195) * Math.pow(1 - t, 0.8) * (1 + 0.47 * Math.sin(6 * t));
+          const color = t < 0.4 ? core.clone().lerp(middle, t / 0.4) : middle.clone().lerp(edge, (t - 0.4) / 0.6);
+          for (let i = 0; i < segments; i++) {
+            const angle = 2 * Math.PI * i / segments;
+            positions.push(cx + Math.sin(angle) * r, t * length, cz + Math.cos(angle) * r);
+            colors.push(color.r, color.g, color.b, 1 - t * t);
+            if (j === levels) continue;
+            const p = first + j * segments + i, q = first + j * segments + (i + 1) % segments;
+            indices.push(p, q, q + segments, p, q + segments, p + segments);
+          }
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+      g.setIndex(indices);
+      return g;
+    });
+    if (!materials.has('fire')) materials.set('fire', new THREE.MeshBasicMaterial({
+      vertexColors: true, transparent: true, depthWrite: false,
+    }));
+    const flame = mesh(parent, geometryFire, materials.get('fire'), 0, y, 0, height);
+    flame.castShadow = flame.receiveShadow = false;
+    flame.userData.keep = true;
+    flame.rotation.y = phase;
+    return flame;
+  }
+
   function addDungeonSconce(x, y, wallH, theme, addLight) {
     const g = new THREE.Group();
     g.position.set(x, wallH + 0.12, y);
@@ -905,10 +873,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     const brass = material('#8c6d3e', 0.80, 0.34);
     mesh(g, cylinder, iron, 0, 0.08, 0, 0.12, 0.16, 0.12);
     mesh(g, robe, brass, 0, 0.21, 0, 0.22, 0.14, 0.22).rotation.z = Math.PI;
-    mesh(g, sphere, glow(fc.ember), 0, 0.28, 0, 0.15, 0.07, 0.15);
-    const fl = mesh(g, cone, glow(fc.outer), 0, 0.42, 0, 0.12, 0.34, 0.12);
-    fl.castShadow = false;
-    mesh(g, cone, glow(fc.core), 0.02, 0.35, 0.01, 0.055, 0.18, 0.055).castShadow = false;
+    const fl = hearth(g, fc, 0.26, 0.37, x + y);
     let light = null;
     const isCold = (theme.base || theme.id) === 'winter' || (theme.base || theme.id) === 'frost';
     const baseIntensity = isCold ? 6.4 : 4.8;
@@ -918,7 +883,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       g.add(light);
     }
     if (isCold) addWarmSnowPool(board, x, y, 3.6, 0.28);
-    torchFlames.push({ flame: fl, light, baseY: 0.42, baseScaleY: 0.34, baseIntensity, phase: x * 2.1 + y * 3.7 });
+    torchFlames.push({ flame: fl, light, baseY: 0.26, baseScaleY: 0.37, baseIntensity, phase: x * 2.1 + y * 3.7 });
   }
 
   function clearMotes() {
@@ -1024,7 +989,6 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
   // Props drawn over wall cells (presentation only; the rules see plain walls).
   const PROP_KINDS = new Set(['pillar', 'brazier', 'table', 'bench', 'shelf', 'barrel', 'crate', 'rug',
     'sarcophagus', 'altar', 'stained_glass', 'bell', 'lantern_post', 'ore_vein', 'water_lock', 'kiln']);
-  const PROP_MODELS = { sarcophagus: 'props/sarcophagus.glb', brazier: 'props/brazier.glb', oak_tree: 'props/oak_tree.glb' };
 
   function instanced(geom, mat, transforms, castShadow = true) {
     if (!transforms.length) return null;
@@ -1191,7 +1155,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     const mossStone = material('#3c5738', 0.06, 0.88);
     const oak = timber('#4d3827'), iron = material('#262d30', 0.78, 0.38);
     const wKey = 'water:lock';
-    if (!materials.has(wKey)) materials.set(wKey, new THREE.MeshStandardMaterial({ color: '#1b585c', emissive: '#0e363a', emissiveIntensity: 0.75, metalness: 0.38, roughness: 0.12 }));
+    if (!materials.has(wKey)) materials.set(wKey, new THREE.MeshStandardMaterial({ color: '#1b585c', emissive: '#0e363a', emissiveIntensity: 0.6, metalness: 0.0, roughness: 0.34 }));
     const water = materials.get(wKey);
     const reedStem = material('#5d7d40', 0.04, 0.86), cattail = material('#6e462a', 0.04, 0.90);
 
@@ -1335,59 +1299,22 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     }
   }
 
-  function placePropModel(group, prop, kind, onAttached = null) {
-    loadPropModel(PROP_MODELS[kind]).then(template => {
-      if (!template || disposed || !group.parent) return;
-      const procedural = [...group.children];
-      const model = template.clone(true);
-      model.traverse(child => { if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; } });
-      const span = Math.max(Number(prop.width) || 1, Number(prop.depth) || 1);
-      if (kind === 'sarcophagus') {
-        // Authored 1 x 2 squares along +Z; a 2 x 1 prop is the group's rotation.
-        model.scale.setScalar(Math.min(1, span / 2));
-      }
-      group.add(model);
-      onAttached?.(model);
-      for (const child of procedural) if (!(child.isLight) && child.userData.keep !== true) child.visible = false;
-      renderer.shadowMap.needsUpdate = true;
-      requestRender();
-    });
-  }
-
   function buildBoard(map) {
     clearMotes();
     clearBoardTrees();
+    board.traverse(child => { if (child.isLight) child.dispose(); });
     clearGroup(board);
     torchFlames.length = 0;
     width = Number(map.width) || 10; height = Number(map.height) || 8;
-    const cx = (width - 1) / 2, cz = (height - 1) / 2;
-
     const theme = resolveTheme(map, biomeOverride);
     activeThemeId = theme.id;
-    scene.background.set(theme.bg);
-    scene.fog.color.set(theme.fog);
-    hemiLight.color.set(theme.hemiSky);
-    hemiLight.groundColor.set(theme.hemiGround);
-    keyLight.color.set(theme.keyColor);
-    fillLight.color.set(theme.fillColor);
-
-    // Diorama stone plinth & forged bronze/iron bezel
-    mesh(board, box, material(theme.slab, 0.12, 0.88), cx, -0.42, cz, width + 0.46, 0.64, height + 0.46);
-    mesh(board, box, material(theme.rim, 0.78, 0.34), cx, -0.155, cz, width + 0.22, 0.078, height + 0.22);
-    mesh(board, box, material(theme.frame, 0.24, 0.76), cx, -0.09, cz, width + 0.10, 0.12, height + 0.10);
-
-    const floorMat = buildThemeFloorMaterial(theme, renderer, textures, materials);
     const wallMat = buildThemeWallMaterial(theme, renderer, textures, materials);
     const isWoodland = (theme.base || theme.id) === 'woodland';
     const isWinter = (theme.base || theme.id) === 'winter';
     const isFrost = (theme.base || theme.id) === 'frost';
     const isCold = isWinter || isFrost;
     const isFrozenMere = isFrost && (map.scene?.surface === 'ice' || /\b(mere|ice|lake)\b/i.test(map.name || ''));
-    const altKey = `pbr-floor-alt:${theme.id}`;
-    if (!materials.has(altKey)) materials.set(altKey, floorMat.clone());
-    const floorAltMat = isWinter
-      ? buildWinterTroddenFloorMaterial(theme, renderer, textures, materials)
-      : (isFrozenMere ? buildFrozenIceFloorMaterial(theme, renderer, textures, materials) : materials.get(altKey));
+    const ice = isFrozenMere ? buildFrozenIceFloorMaterial(theme, renderer, textures, materials).map : null;
     const capKey = `pbr-cap:${theme.id}`;
     if (!materials.has(capKey)) {
       materials.set(capKey, new THREE.MeshStandardMaterial({
@@ -1405,69 +1332,25 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       materials.set(`textured:${theme.id}`, new THREE.MeshBasicMaterial());
       const track = t => textures.add(t);
       const anisotropy = Math.min(tier === 'low' ? 2 : 8, renderer.capabilities.getMaxAnisotropy());
-      Promise.all([
-        applyTextureSet(floorMat, theme.textures.floor, track, { anisotropy }),
-        applyTextureSet(floorAltMat, theme.textures.floorAlt || theme.textures.floor, track, { anisotropy }),
-        applyTextureSet(wallMat, theme.textures.wall, track, { anisotropy }),
-      ]).then(() => { if (!disposed) { renderer.shadowMap.needsUpdate = true; requestRender(); } });
+      applyTextureSet(wallMat, theme.textures.wall, track, { anisotropy }).then(() => {
+        if (!disposed) { renderer.shadowMap.needsUpdate = true; requestRender(); }
+      });
     }
 
     const chasm = new Set((map.scene?.chasm || []).map(([x, y]) => `${x},${y}`));
-    const tint = new THREE.Color();
-    const floorCells = [], altCells = [], dimCells = [], darkCells = [];
+    const dimCells = [], darkCells = [];
     const dimSet = new Set();
     const props = (map.scene?.props || []).filter(p => PROP_KINDS.has(p.kind));
-    const warmAnchors = props.filter(p => ['lantern_post', 'pillar', 'brazier'].includes(p.kind));
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
       if (chasm.has(`${x},${y}`)) continue;
       const ch = map.tiles?.[y]?.[x] || '.';
       if (ch === 'd') { dimCells.push([x, y]); dimSet.add(`${x},${y}`); }
       else if (ch === 'D') { darkCells.push([x, y]); dimSet.add(`${x},${y}`); }
-      let alt = false;
-      if (isFrozenMere) {
-        const onRim = x === 0 || y === 0 || x === width - 1 || y === height - 1;
-        alt = !onRim;
-      } else if (isWinter && !blocked(map, x, y)) {
-        // Gentle trodden snow road winding across the clearing + packed snow around landmarks
-        const roadY = cz + Math.sin(x * 0.42 + 0.5) * 1.15;
-        const nearRoad = Math.abs(y - roadY) < 0.92;
-        const nearAnchor = warmAnchors.some(p => Math.hypot(x - p.x, y - p.y) <= 1.75);
-        alt = nearRoad || nearAnchor;
-      } else if (theme.textures?.floorAlt && ((x * 7 + y * 13) % 8 === 3) && !blocked(map, x, y)) {
-        alt = true;
-      }
-      (alt ? altCells : floorCells).push([x, y]);
-    }
-    for (const [cells, mat] of [[floorCells, floorMat], [altCells, floorAltMat]]) {
-      if (!cells.length) continue;
-      const floor = new THREE.InstancedMesh(box, mat, cells.length);
-      cells.forEach(([x, y], index) => {
-        scratch.position.set(x, -0.015, y);
-        scratch.scale.set(0.976, 0.09, 0.976);
-        scratch.rotation.set(0, (mat === floorMat || isFrozenMere) ? ((x * 7 + y * 3) % 4) * Math.PI / 2 : 0, 0);
-        scratch.updateMatrix(); floor.setMatrixAt(index, scratch.matrix);
-        const l = 0.90 + ((x * 13 + y * 7) % 5) * 0.042;
-        const ch = map.tiles?.[y]?.[x] || '.';
-        if (ch === 'd') {
-          tint.setRGB(l * 0.44, l * 0.52, l * 0.68);
-        } else if (ch === 'D') {
-          tint.setRGB(l * 0.24, l * 0.29, l * 0.44);
-        } else if (isWoodland) {
-          tint.setRGB(l * 1.04, l * 1.04, l * 0.95);
-        } else if (isCold) {
-          tint.setRGB(l * 0.97, l * 1.00, l * 1.05);
-        } else {
-          tint.setRGB(l, l, l * ((theme.base || theme.id) === 'caverns' ? 1.04 : 0.99));
-        }
-        floor.setColorAt(index, tint);
-      });
-      floor.receiveShadow = true;
-      board.add(floor);
     }
     // Readable dim-light ('d') and dark ('D') canopy-shade overlays & twilight boundary edges
     // Placed at y = 0.032..0.035, cleanly below unit plinths (0.04+) and move highlights (0.058).
     if (dimCells.length) {
-      const dimShadeMat = new THREE.MeshBasicMaterial({ color: isCold ? '#0d2038' : '#0c1c30', transparent: true, opacity: isCold ? 0.34 : 0.28, depthWrite: false });
+      const dimShadeMat = glow(isCold ? '#0d2038' : '#0c1c30', isCold ? 0.34 : 0.28);
       const dimInst = new THREE.InstancedMesh(planeGeometry, dimShadeMat, dimCells.length);
       dimCells.forEach(([x, y], i) => {
         scratch.position.set(x, 0.032, y); scratch.scale.set(0.985, 0.985, 1); scratch.rotation.set(-Math.PI / 2, 0, 0);
@@ -1476,7 +1359,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       dimInst.castShadow = false; dimInst.receiveShadow = false; board.add(dimInst);
     }
     if (darkCells.length) {
-      const darkShadeMat = new THREE.MeshBasicMaterial({ color: isCold ? '#050c1a' : '#050b18', transparent: true, opacity: isCold ? 0.56 : 0.48, depthWrite: false });
+      const darkShadeMat = glow(isCold ? '#050c1a' : '#050b18', isCold ? 0.56 : 0.48);
       const darkInst = new THREE.InstancedMesh(planeGeometry, darkShadeMat, darkCells.length);
       darkCells.forEach(([x, y], i) => {
         scratch.position.set(x, 0.032, y); scratch.scale.set(0.985, 0.985, 1); scratch.rotation.set(-Math.PI / 2, 0, 0);
@@ -1508,12 +1391,24 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       }
     }
     if (chasm.size) {
-      // The chasm: a dark pit with theme-appropriate gorge mist (glacial blue on winter/frost).
+      // A recessed pit. Each exposed side meets its neighbouring floor
+      // square, so the player sees the drop from any camera angle.
       const pit = [...chasm].map(k => k.split(',').map(Number));
-      instanced(box, material(isCold ? '#040912' : '#050308', 0, 1), pit.map(([x, y]) => [x, -0.62, y, 1.0, 0.1, 1.0]), false);
-      const glowMat = glow(isCold ? '#5c98cc' : (theme.torchColor || '#8c3dff'), isCold ? 0.14 : 0.16);
-      const rims = pit.filter(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !chasm.has(`${x + dx},${y + dy}`) && !blocked(map, x + dx, y + dy)));
-      instanced(box, glowMat, rims.map(([x, y]) => [x, -0.3, y, 0.98, 0.5, 0.98]), false);
+      const sides = [], lip = [];
+      for (const [x, y] of pit) {
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          if (chasm.has(`${x + dx},${y + dy}`)) continue;
+          const sx = dx ? 0.075 : 1, sz = dy ? 0.075 : 1;
+          sides.push([x + dx * 0.488, -0.27, y + dy * 0.488, sx, 0.58, sz]);
+          lip.push([x + dx * 0.481, 0.009, y + dy * 0.481, sx, 0.053, sz]);
+        }
+      }
+      instanced(box, material(isCold ? '#303e54' : theme.wallJoint, 0, 0.92), sides, false);
+      instanced(box, material(isCold ? '#9eb6cc' : theme.wallCap, 0.04, 0.87), lip, false);
+      const depth = material(isCold ? '#030815' : '#040208', 0, 1);
+      instanced(box, depth, pit.map(([x, y]) => [x, -0.56, y, 1, 0.06, 1]), false);
+      const mist = glow(isCold ? '#385275' : '#433654', 0.16);
+      instanced(box, mist, pit.map(([x, y]) => [x, -0.39, y, 1, 0.015, 1]), false);
     }
 
     const replacements = new Set();
@@ -1546,20 +1441,33 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
           const adjFloor = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !blocked(map, x + dx, y + dy));
           if (adjFloor) interiorWalls.push({ x, y, h });
         }
-        if (theme.crystalColor && rim && ((x * 11 + y * 23) % 11 === 0)) crystals.push([x + 0.15, h + 0.21, y - 0.1]);
+        if (theme.crystalColor && rim && (x * 7 + y * 13 + width) % 9 < 2) {
+          const yaw = (x + y * 3) * 2.3;
+          for (let i = -1; i <= 1; i++) {
+            const size = i ? 0.17 : 0.25 + 0.08 * Math.cos(yaw);
+            crystals.push([x + i * Math.cos(yaw) * 0.14, h + 0.105, y + i * Math.sin(yaw) * 0.14, size, size, size, yaw]);
+          }
+        }
       }
       // One instanced mesh per wall part: large hand-made rooms stay a handful of draw calls.
       instanced(box, wallMat, wallBodies);
       instanced(box, wallCapMat, wallCaps);
       instanced(box, material(theme.wallJoint, 0.14, 0.86), wallJoints);
-      for (const [x, y, z] of crystals) {
-        const cr = mesh(board, cone, glow(theme.crystalColor, 0.88), x, y, z, 0.075, 0.26, 0.075);
-        cr.rotation.z = 0.22; cr.castShadow = false;
+      if (crystals.length) {
+        const facet = geometry('quartz', () => new THREE.LatheGeometry([
+          new THREE.Vector2(0.27, 0), new THREE.Vector2(0.23, 0.68), new THREE.Vector2(0, 1),
+        ], 5).rotateZ(-0.2));
+        const key = `quartz:${theme.crystalColor}`;
+        if (!materials.has(key)) materials.set(key, new THREE.MeshStandardMaterial({
+          color: theme.crystalColor, emissive: theme.crystalColor, emissiveIntensity: 0.44, roughness: 0.25, flatShading: true,
+        }));
+        instanced(facet, materials.get(key), crystals, false);
       }
     }
 
     const fc = flameColorsForTheme(theme);
     let lights = 0;
+    const fires = [];
     for (const prop of props) {
       if (prop.kind === 'stained_glass') { stainedGlass(prop, theme, wallHeight); continue; }
       const group = new THREE.Group();
@@ -1570,6 +1478,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         group.userData.objectState = { ...object };
         group.visible = !object.destroyed;
       }
+      if (group.visible && ['brazier', 'lantern_post', 'kiln', 'altar'].includes(prop.kind)) fires.push(prop);
       group.position.set(prop.x + ((prop.width || 1) - 1) / 2, 0.04, prop.y + ((prop.depth || 1) - 1) / 2);
       board.add(group);
       if (prop.kind === 'pillar') {
@@ -1583,21 +1492,16 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         mesh(group, box, material(theme.wallJoint, 0.16, 0.82), 0, 0.1, 0, 0.68, 0.2, 0.68);
         mesh(group, cylinder, material('#282f33', 0.78, 0.40), 0, h / 2, 0, 0.1, h - 0.12, 0.1);
         mesh(group, robe, material('#7d5e36', 0.80, 0.36), 0, h, 0, 0.32, 0.18, 0.32).rotation.z = Math.PI;
-        const ember = mesh(group, sphere, glow(fc.ember), 0, h + 0.1, 0, 0.21, 0.09, 0.21);
-        const flame = mesh(group, cone, glow(fc.outer), -0.02, h + 0.27, 0, 0.15, 0.44, 0.15);
-        flame.castShadow = false;
-        ember.userData.keep = true; flame.userData.keep = true;
+        const flame = hearth(group, fc, h - 0.045, 0.59, prop.x + prop.y);
         let pLight = null;
         if (lights++ < 3) {
           pLight = new THREE.PointLight(theme.torchColor, 5.2, 7.2, 2);
           pLight.position.set(0, h + 0.42, 0);
           group.add(pLight);
         }
-        torchFlames.push({ flame, light: pLight, baseY: h + 0.27, baseScaleY: 0.44, baseIntensity: 5.2, phase: prop.x * 1.9 + prop.y * 2.7 });
-        if (theme.flame) placePropModel(group, prop, 'brazier');
+        torchFlames.push({ flame, light: pLight, baseY: h - 0.045, baseScaleY: 0.59, baseIntensity: 5.2, phase: prop.x * 1.9 + prop.y * 2.7 });
       } else if (prop.kind === 'sarcophagus') {
         sarcophagus(group, prop, theme);
-        placePropModel(group, prop, 'sarcophagus');
       } else if (prop.kind === 'altar') {
         altar(group, prop, theme);
       } else if (prop.kind === 'bell') {
@@ -1615,6 +1519,10 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       }
       if (!['brazier', 'table', 'sarcophagus', 'lantern_post', 'kiln'].includes(prop.kind)) batchProp(group);
       if (object) group.traverse(child => { child.userData.objectId = object.id; });
+      if ((prop.width || 1) === (prop.depth || 1)) {
+        group.rotation.y += ({ e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 })[prop.facing] || 0;
+      }
+      scenery.dressProp(group, prop, { wallHeight });
     }
 
     if (!props.some(p => ['brazier', 'lantern_post', 'kiln'].includes(p.kind))) {
@@ -1636,12 +1544,8 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
 
     spawnThemeMotes(theme);
 
-    keyLight.target.position.set(cx, 0, cz);
-    const shadowSpan = Math.hypot(width, height) / 2 + 2.5;
-    Object.assign(keyLight.shadow.camera, { left: -shadowSpan, right: shadowSpan, top: shadowSpan, bottom: -shadowSpan, far: 65 });
-    keyLight.shadow.camera.updateProjectionMatrix();
-    keyLight.position.set(cx - 6.5, 13.5, cz + 5.5);
-    fillLight.position.set(cx + 7.5, 5.5, cz - 6.5);
+    diorama.buildWorld({ map, theme, width, height, wallMat, chasm, ice, fires, extraMats: [wallCapMat] }, inStudy);
+    renderer.shadowMap.needsUpdate = true;
   }
 
   function spawnStepPuff(x, z) {
@@ -1825,14 +1729,11 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     const mat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false });
     const sprite = new THREE.Sprite(mat);
     sprite.renderOrder = 15;
-    const baseScaleX = invHeard ? 1.16 : 1.04;
-    const baseScaleY = invHeard ? 0.34 : 0.24;
-    sprite.scale.set(baseScaleX, baseScaleY, 1);
+    sprite.scale.set(1, canvasH / canvasW, 1);
     sprite.position.set(0, y, 0);
     sprite.userData.unitId = unit.id;
     sprite.userData.baseY = y;
-    sprite.userData.baseScaleX = baseScaleX;
-    sprite.userData.baseScaleY = baseScaleY;
+    sprite.userData.aspect = canvasH / canvasW;
     return sprite;
   }
 
@@ -1844,47 +1745,51 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     sprite.removeFromParent();
   }
 
-  // Screen-space smart vertical de-overlapping so melee clusters NEVER cover faces or stack on top of each other!
+  // Size the plates in CSS pixels. A perspective sprite with a fixed world
+  // size becomes unreadable when the board is framed on a narrow phone.
   function deoverlapLabels() {
-    if (!canvas.clientHeight || !canvas.clientWidth) return;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
     camera.updateMatrixWorld();
-    const visible = [];
+    const plates = [];
+    const plateWidth = labelMode === 'minimal' ? (w < 700 ? 108 : 128) : (w < 700 ? 78 : 104);
+    const focalLength = 0.5 * h * camera.projectionMatrix.elements[5];
     for (const entry of units.values()) {
       const sp = entry.name;
       if (!sp) continue;
-      if (labelMode === 'off' || (!entry.data.alive && entry.data.team === 'monsters' && entry.castKey)) {
-        sp.visible = false;
-        continue;
-      }
-      sp.visible = labelMode !== 'minimal' || Boolean(entry.data.active || entry.data.id === inspectedId || entry.data.vital?.state === 'dying' || entry.data.invisible_to_heroes);
+      const u = entry.data;
+      sp.visible = labelMode !== 'off' && !(u.alive === false && u.team === 'monsters' && entry.castKey)
+        && (labelMode !== 'minimal' || !!(u.active || u.id === inspectedId || u.vital?.state === 'dying' || u.invisible_to_heroes));
       if (!sp.visible) continue;
-      const baseY = entry.data.alive ? entry.labelY : 0.66;
-      projection.set(entry.root.position.x, baseY, entry.root.position.z).project(camera);
-      const sx = (projection.x + 1) * canvas.clientWidth * 0.5;
-      const sy = (1 - projection.y) * canvas.clientHeight * 0.5;
-      const dist = camera.position.distanceTo(entry.root.position);
-      visible.push({ entry, sp, baseY, sx, sy, adjY: sy, dist });
+      projection.copy(entry.root.position);
+      projection.y += u.alive ? entry.labelY : 0.66;
+      projection.applyMatrix4(camera.matrixWorldInverse);
+      const scale = -projection.z * plateWidth / focalLength;
+      if (scale <= 0) { sp.visible = false; continue; }
+      sp.scale.set(scale, scale * sp.userData.aspect, 1);
+      projection.applyMatrix4(camera.projectionMatrix);
+      const sx = (projection.x + 1) * w / 2;
+      const sy = (1 - projection.y) * h / 2;
+      const halfH = plateWidth * sp.userData.aspect / 2;
+      plates.push({ entry, sp, sx, sy, halfH, depth: projection.z });
     }
-    // Sort back-to-front by screen Y (lower on screen = closer to viewer)
-    visible.sort((a, b) => b.sy - a.sy);
-    for (let i = 0; i < visible.length; i++) {
-      const cur = visible[i];
+    // Place a label above those in front of it. Unprojecting the final
+    // pixel position keeps this stable during zoom, orbit and view offsets.
+    plates.sort((a, b) => b.sy - a.sy);
+    for (let i = 0; i < plates.length; i++) {
+      const cur = plates[i];
+      let y = cur.sy - cur.halfH * 0.55;
+      const x = THREE.MathUtils.clamp(cur.sx, plateWidth / 2, w - plateWidth / 2);
+      cur.x = Math.abs(x - cur.sx) < plateWidth * 0.5 ? x : cur.sx;
       for (let j = 0; j < i; j++) {
-        const prev = visible[j];
-        if (Math.abs(cur.sx - prev.sx) < 76 && Math.abs(cur.adjY - prev.adjY) < 25) {
-          cur.adjY = prev.adjY - 26;
-        }
+        const prev = plates[j];
+        const gap = cur.halfH + prev.halfH + 1;
+        if (Math.abs(cur.x - prev.x) < plateWidth && Math.abs(y - prev.y) < gap) y = prev.y - gap;
       }
-      const pixelLift = Math.min(72, Math.max(0, cur.sy - cur.adjY));
-      const worldPerPx = (2 * cur.dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / Math.max(1, canvas.clientHeight);
-      spLift(cur.sp, cur.baseY + pixelLift * worldPerPx, cur.dist);
+      cur.y = Math.max(cur.sy - 86, y);
+      projection.set(cur.x * 2 / w - 1, 1 - cur.y * 2 / h, cur.depth).unproject(camera);
+      cur.sp.position.copy(projection).sub(cur.entry.root.position);
     }
-  }
-
-  function spLift(sp, targetY, dist) {
-    sp.position.y += (targetY - sp.position.y) * 0.35;
-    const s = Math.max(0.36, Math.min(1.42, dist / 15.0));
-    sp.scale.set((sp.userData.baseScaleX || 0.92) * s, (sp.userData.baseScaleY || 0.245) * s, 1);
   }
 
   const forceWeapons = new Map();
@@ -2537,7 +2442,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
 
     const map = nextState.map;
     const dimsChanged = map.width !== width || map.height !== height;
-    const signature = JSON.stringify([biomeOverride, map.width, map.height, map.tiles, map.scene, (nextState.objects || []).map(({ id, kind, x, y, width: ow, depth, destroyed }) => ({ id, kind, x, y, ow, depth, destroyed }))]);
+    const signature = JSON.stringify([biomeOverride, map.name, map.width, map.height, map.tiles, map.scene, (nextState.objects || []).map(({ id, kind, x, y, width: ow, depth, destroyed }) => ({ id, kind, x, y, ow, depth, destroyed }))]);
     if (signature !== boardKey) { buildBoard(map); boardKey = signature; }
     if (!hasFramedOnce || dimsChanged) { hasFramedOnce = true; resetCamera(false); }
 
@@ -2682,7 +2587,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         rim.rotation.x = -Math.PI / 2;
       }
     }
-    const drawDestSet = (set, fillHex, rimHex, fillAlpha = 0.25, rimAlpha = 0.88) => {
+    const drawDestSet = (set, fillHex, rimHex, fillAlpha = 0.13, rimAlpha = 0.55) => {
       for (const key of set) {
         const [x, y] = key.split(',').map(Number);
         const tile = mesh(overlays, planeGeometry, glow(fillHex, busy ? fillAlpha * 0.5 : fillAlpha), x, 0.058, y, 0.84, 0.84, 1);
@@ -2691,8 +2596,30 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         rim.rotation.x = -Math.PI / 2; rim.castShadow = false;
       }
     };
-    drawDestSet(destinations, '#59d8c3', '#8cf0de');
-    drawDestSet(forceDestinations, '#7cc4ff', '#bfe4ff');
+    // Use one contour around each connected region of reachable squares.
+    const drawRegion = (set, fillHex, edgeHex, fillAlpha, edgeAlpha) => {
+      if (!set.size) return;
+      const cells = [...set].map(k => k.split(',').map(Number));
+      const fill = new THREE.InstancedMesh(planeGeometry, glow(fillHex, busy ? fillAlpha * 0.5 : fillAlpha), cells.length);
+      cells.forEach(([x, y], i) => {
+        scratch.position.set(x, 0.056, y); scratch.rotation.set(-Math.PI / 2, 0, 0); scratch.scale.set(1, 1, 1);
+        scratch.updateMatrix(); fill.setMatrixAt(i, scratch.matrix);
+      });
+      fill.castShadow = false; fill.receiveShadow = false; overlays.add(fill);
+      const edges = [];
+      for (const [x, y] of cells) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        if (!set.has(`${x + dx},${y + dy}`)) edges.push([x + dx * 0.47, y + dy * 0.47, dx !== 0]);
+      }
+      const line = new THREE.InstancedMesh(planeGeometry, glow(edgeHex, busy ? edgeAlpha * 0.45 : edgeAlpha), edges.length);
+      edges.forEach(([x, y, vertical], i) => {
+        scratch.position.set(x, 0.06, y); scratch.rotation.set(-Math.PI / 2, 0, 0);
+        scratch.scale.set(vertical ? 0.05 : 1.0, vertical ? 1.0 : 0.05, 1);
+        scratch.updateMatrix(); line.setMatrixAt(i, scratch.matrix);
+      });
+      line.castShadow = false; line.receiveShadow = false; overlays.add(line);
+    };
+    drawRegion(destinations, '#59d8c3', '#9af5e4', 0.12, 0.85);
+    drawRegion(forceDestinations, '#7cc4ff', '#bfe4ff', 0.12, 0.85);
     drawDestSet(spellDestinations, '#7f3ff2', '#ffd978', 0.48, 0.98);
     drawDestSet(attackSquares, '#f08668', '#f5a182', 0.08, 0.46);
     for (const id of targetIds) { const entry = units.get(id); if (entry) entry.target.visible = true; }
@@ -2789,12 +2716,16 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         for (const offset of [-span, span]) pts.push(new THREE.Vector3(c.x + offset, 1.62 + 0.4 * (eff - 1), c.z));
       }
     }
-    const distance = fitDistance(direction, target, pts, box ? 5.6 : 7.2, 0.9);
+    if (inStudy && !box) {
+      // Include the seated storyteller above the far side of the table.
+      pts.push(new THREE.Vector3(target.x, 4.65, -4.8));
+      target.y = 1.25;
+    }
+    const fill = camera.aspect < 0.85 ? 0.94 : 0.88;
+    const distance = fitDistance(direction, target, pts, box ? 5.6 : 7.2, box ? 0.9 : fill);
     controls.maxDistance = Math.max(36, distance * 1.55);
     camera.far = Math.max(120, distance * 3.4);
     camera.updateProjectionMatrix();
-    scene.fog.near = Math.max(30, distance * 1.45);
-    scene.fog.far = Math.max(72, distance * 3.3);
     const pos = direction.clone().multiplyScalar(distance).add(target);
     return { pos, target, distance };
   }
@@ -2802,7 +2733,14 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
   function resetCamera(animate = true) {
     if (disposed || unavailable) return;
     presetName = 'tactical'; track = null;
-    cameraViewDir.set(0.54, 0.92, 1.13).normalize();
+    // Stand at the short edge of a wide map on a phone. Keep the
+    // storyteller opposite the player when viewing the study.
+    if (camera.aspect < 0.85) {
+      if (inStudy) cameraViewDir.set(0.14, 0.9, 1.24).normalize();
+      else if (width > height) cameraViewDir.set(1.05, 1.45, 0.12).normalize();
+      else cameraViewDir.set(0.12, 1.45, 1.05).normalize();
+    } else if (inStudy) cameraViewDir.set(0.39, 0.56, 1.32).normalize();
+    else cameraViewDir.set(0.45, 1.08, 1.17).normalize();
     const { pos, target } = computeBoardFit(cameraViewDir);
     if (animate && hasFramedOnce) {
       glideCameraTo(pos, target, 480);
@@ -3207,8 +3145,18 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     requestRender();
   }
 
+  function setSetting(value) {
+    if (disposed || unavailable || inStudy === (value === 'study')) return;
+    inStudy = value === 'study';
+    diorama.setStudy(inStudy);
+    renderer.shadowMap.needsUpdate = true;
+    if (state && !playback && presetName === 'tactical') resetCamera(!reducedMotion);
+  }
+
   function setBiome(biomeName) {
-    biomeOverride = biomeName === 'auto' ? null : biomeName;
+    const next = biomeName === 'auto' ? null : biomeName;
+    if (biomeOverride === next) return;
+    biomeOverride = next;
     if (state) {
       boardKey = '';
       update(state, { snap: true, ordered: true, inspectedId });
@@ -3237,6 +3185,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     const w = Math.max(1, container.clientWidth), h = Math.max(1, container.clientHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
     renderer.setSize(w, h, false);
+    diorama.setSize(w, h);
     const aspect = w / h, previous = camera.aspect;
     camera.aspect = aspect; camera.updateProjectionMatrix();
     if (safeArea) applyViewOffset();
@@ -3475,7 +3424,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         if (canopyHit && trunkHit) break;
       }
 
-      const targetCanopy = (canopyHit || trunkHit) ? 0.08 : 1.0;
+      const targetCanopy = (canopyHit || trunkHit) ? 0.21 : 1.0;
       const targetTrunk = trunkHit ? 0.24 : canopyHit ? 0.48 : 1.0;
       if (!tree.occlusionInit || reducedMotion) {
         tree.canopyOpacity = targetCanopy;
@@ -3680,7 +3629,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     animate = updateTreeOcclusion() || animate;
     deoverlapLabels();
     if (shadowChanged) renderer.shadowMap.needsUpdate = true;
-    renderer.render(scene, camera);
+    diorama.render(reducedMotion ? 0 : now);
     if (!ready && state) { ready = true; onReady?.(getCameraState()); }
     if (animate) requestRender();
     else if (idleLoop) { clearTimeout(idleTimer); idleTimer = setTimeout(requestRender, IDLE_FRAME_MS); }
@@ -3863,6 +3812,9 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     for (const entry of units.values()) removeUnit(entry);
     units.clear(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose());
     board.traverse(child => { if (child.isInstancedMesh) child.dispose(); });
+    clearGroup(overlays);
+    scenery.dispose();
+    diorama.dispose();
     scene.traverse(child => { if (child.isLight) child.dispose(); });
     scene.clear(); renderer.dispose(); renderer.forceContextLoss(); canvas.remove();
     if (container.dataset.renderer === 'webgl' || container.dataset.renderer === 'unavailable') delete container.dataset.renderer;
@@ -3874,7 +3826,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     cancelPlayback, resetCamera, setCameraPreset, orbitBy, focusUnit,
     directTurn, setAutoCamera, setActionZoom, getDirectorState, setSafeArea,
     setTacticalPreview, clearHoverPreview, setBiome, getActiveTheme: () => activeThemeId,
-    setIdleLoop, setLabelMode, setSuspended,
+    setIdleLoop, setLabelMode, setSuspended, setSetting, getSetting: () => inStudy ? 'study' : 'landscape',
     resize, dispose, getCameraState, getAssetState, getEffectState: combatEffects.getState,
     projectCell, projectUnit, renderer, canvas, scene, camera, controls,
   };
