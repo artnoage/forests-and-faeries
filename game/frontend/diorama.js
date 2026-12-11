@@ -5,6 +5,7 @@ import { loadPropModel, loadTexture } from './assets.js';
 import { createLens, lookFor, OUTDOOR } from './miniature-lens.js';
 import { createStudy } from './study.js';
 import { hangings, verge } from './scenery-details.js';
+import { gallery, hallPlan } from './scenery-halls.js';
 import {
   createHorizon, fbm, vnoise, rng, glowPatch, skyMaterial, groundSpec, groundMaterial,
   shaftMaterial, triplanarPatch, swayPatch, poolTexture, STONE_TINT, TEX_DIR, MODEL_DIR,
@@ -309,11 +310,23 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
       crystalPools(glints);
       plant(['boulder_lo', 'boulder2'], items(scatter(width, height, 26, 0.5, 9, width * 7 + 3, 0.9), 0.35, 0.7), heightAt, { tint: '#a9b2bd', sink: 0.12 });
     } else {
-      const inner = ringPts(width / 2 + 5.5, height / 2 + 5.5, 16, 5);
+      const ruined = base === 'catacombs';
+      const { columns, bays } = hallPlan(width, height);
+      const inner = ruined ? ringPts(width / 2 + 5.5, height / 2 + 5.5, 16, 5) : columns;
+      if (ruined) {
+        const under = scatter(width, height, high ? 42 : 22, 0.9, 8, 41 + width, 1.16);
+        plant(['bush'], items(under, 0.51, 0.62), heightAt, { tint: '#b8da99', sink: 0.14 });
+        plant(['boulder_lo'], items(scatter(width, height, 28, 1.4, 7, 37 + height, 1.06), 0.48, 0.86),
+          heightAt, { tint: '#889c78', sink: 0.13 });
+        const points = scatter(width, height, high ? 94 : 38, 0.48, 4.8, 91 + height, 0.43);
+        verge({ world, points, heightAt, snowy: false, ownSee, swayTime });
+      } else {
+        gallery({ world, bays, heightAt, theme, own, ownSee, glow, texture });
+      }
       const outer = ringPts(width / 2 + 11.5, height / 2 + 11.5, 22, 6);
       const generation = buildGen;
-      plant(['column'], items(inner, 6.2, 0.01), heightAt, { tint, sink: 0, onFail: fallback }).then(([ok]) => {
-        if (!ok || buildGen !== generation) return;
+      plant(['column'], ruined ? items(inner, 2.4, 4.2) : items(inner, 6.2, 0.01), heightAt, { tint, sink: 0, onFail: fallback }).then(([ok]) => {
+        if (!ok || buildGen !== generation || ruined || base === 'crucible') return;
         hangings({ world, columns: inner, heightAt, cx, cz, theme, own, ownSee });
         requestRender();
       });
@@ -553,6 +566,7 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
     rimLight.position.set(t.x + camDir.x * 12 - camDir.z * 6, t.y + 10, t.z + camDir.z * 12 + camDir.x * 6);
     rimLight.target.position.copy(t);
     ST.stCam.value.copy(camera.position);
+    ST.stLow.value = study ? 0 : 1 - THREE.MathUtils.smoothstep(-camDir.y, 0.41, 0.66);
     sky.position.copy(camera.position);
     for (const s of shafts) s.uniforms.time.value = now;
 

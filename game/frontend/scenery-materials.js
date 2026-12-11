@@ -239,27 +239,38 @@ export function poolTexture() {
 //    so the play area itself is never fogged, whatever the zoom.
 export function createHorizon(multisample) {
   const ST = {
-    stCam: { value: new THREE.Vector3() }, stTop: { value: 1.6 }, stRect: { value: new THREE.Vector4(0, 0, 5, 5) },
+    stLow: { value: 0 }, stCam: { value: new THREE.Vector3() }, stTop: { value: 1.6 }, stRect: { value: new THREE.Vector4(0, 0, 5, 5) },
     stFogColor: { value: new THREE.Color('#000000') }, stFogRange: { value: new THREE.Vector2(4, 40) },
   };
   function worldPatch(shader, { discardOnly = false, fog = true } = {}) {
     Object.assign(shader.uniforms, ST);
     shader.vertexShader = shader.vertexShader
-      .replace('void main() {', 'varying vec3 vStW;\nvoid main() {')
+      .replace('void main() {', `varying vec3 vStW; varying float vStCut;
+        uniform vec3 stCam; uniform vec4 stRect; uniform float stLow;
+        void main() {`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 stw = vec4(transformed, 1.0);
+        vStCut = 0.0;
         #ifdef USE_INSTANCING
           stw = instanceMatrix * stw;
+          // At figure height, take down the near side of the hall as a unit.
+          // A per-fragment aperture alone leaves roofs floating above the board.
+          if (stLow > 0.0) {
+            vec2 side = stCam.xz - stRect.xy;
+            vec2 origin = (modelMatrix * instanceMatrix[3]).xz - stRect.xy;
+            vec2 nearSide = step(stRect.zw, abs(side)) * step(stRect.zw, origin * sign(side));
+            vStCut = max(nearSide.x, nearSide.y) * stLow;
+          }
         #endif
         vStW = (modelMatrix * stw).xyz;`);
     let frag = shader.fragmentShader
       .replace('void main() {', `
         uniform vec3 stCam; uniform float stTop; uniform vec4 stRect;
-        uniform vec3 stFogColor; uniform vec2 stFogRange; varying vec3 vStW;
+        uniform vec3 stFogColor; uniform vec2 stFogRange; varying vec3 vStW; varying float vStCut;
         float stSd(vec2 p) { vec2 q = abs(p - stRect.xy) - stRect.zw; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0); }
         void main() {`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        float stFade = 1.0;
+        float stFade = 1.0 - vStCut;
         float stOut = max(stSd(vStW.xz), 0.0);
         if (stOut > 0.0 && vStW.y > 0.14 && vStW.y < stCam.y - 0.01) {
           float k = 1.0 / (stCam.y - vStW.y);
@@ -267,7 +278,7 @@ export function createHorizon(multisample) {
           vec2 a = stCam.xz + ray * max((stCam.y - stTop) * k, 1.0);   // where the ray leaves figure height
           vec2 b = stCam.xz + ray * (stCam.y * k);                     // where it reaches the floor
           float d = min(min(stSd(a), stSd(b)), stSd(0.5 * (a + b)));
-          stFade = smoothstep(-0.45, 0.55, d);
+          stFade *= smoothstep(-0.45, 0.55, d);
         }
         ${discardOnly ? 'if (stFade < 0.5) discard;' : '#ifndef ALPHA_TO_COVERAGE\n      if (stFade < 0.5) discard;\n      #endif'}`);
     if (!discardOnly) {

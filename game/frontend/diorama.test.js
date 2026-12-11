@@ -8,6 +8,7 @@ import { validateGLB } from './skinned-cast.js';
 import { ASSET_VERSIONS } from './asset-versions.js';
 import { THEME_CATALOG, resolveTheme } from './dungeon-themes.js';
 import { createLens, lookFor } from './miniature-lens.js';
+import { gallery, hallPlan } from './scenery-halls.js';
 import { createHorizon, groundMaterial, groundSpec, MODEL_DIR, TEX_DIR } from './scenery-materials.js';
 
 const asset = path => new URL('../static/' + path, import.meta.url);
@@ -58,6 +59,8 @@ test('horizon and pit masks coexist and the AO pass keeps its own shader variant
   const normalShader = { ...THREE.ShaderLib.normal, uniforms: {} };
   normals.onBeforeCompile(normalShader);
   assert.match(normalShader.fragmentShader, /if \(stFade < 0\.5\) discard/);
+  assert.match(normalShader.vertexShader, /vStCut/);
+  assert.equal(normalShader.uniforms.stLow, uniforms.stLow);
   assert.notEqual(normals.customProgramCacheKey(), ground.customProgramCacheKey());
   mask.dispose();
   ground.dispose();
@@ -79,5 +82,44 @@ test('software rendering and missing float buffers bypass postprocessing', () =>
     lens.render();
     assert.equal(calls, 1);
     lens.dispose();
+  }
+});
+
+test('hall openings face inward and scenery and projected light stop outside the map', () => {
+  for (const [width, height] of [[6, 6], [15, 11], [24, 20], [9, 28], [32, 8]]) {
+    const { columns, bays } = hallPlan(width, height);
+    const cx = (width - 1) / 2, cz = (height - 1) / 2;
+    const distance = (x, z) => Math.max(Math.abs(x - cx) - width / 2, Math.abs(z - cz) - height / 2);
+    assert.equal(columns.length, bays.length);
+    for (const [i, bay] of bays.entries()) {
+      const { x, z, sin, cos, span } = bay;
+      assert.ok(Math.abs(distance(x, z) - 5) < 1e-6);
+      assert.ok(distance(x + sin, z + cos) < 5);
+      assert.ok(Math.abs(x - cos * span / 2 - columns[i][0]) < 1e-6);
+      assert.ok(Math.abs(z + sin * span / 2 - columns[i][1]) < 1e-6);
+    }
+    for (const id of ['ossuary', 'forged_hall', 'crucible']) {
+      const world = new THREE.Group();
+      const allocated = new Set(), own = item => { allocated.add(item); return item; };
+      gallery({ world, bays, heightAt: () => 0, theme: { id }, own, ownSee: own, glow: null, texture: () => {} });
+      assert.ok(world.children.length < 16, 'batch repeats by material');
+      const spill = world.children.find(mesh => !mesh.isInstancedMesh);
+      const vertices = spill.geometry.attributes.position;
+      for (let i = 0; i < vertices.count; i++) assert.ok(distance(vertices.getX(i), vertices.getZ(i)) > 0.25);
+      for (const child of world.children) {
+        if (child.isInstancedMesh) {
+          const transform = new THREE.Matrix4();
+          child.geometry.computeBoundingBox();
+          for (let i = 0; i < child.count; i++) {
+            child.getMatrixAt(i, transform);
+            const box = child.geometry.boundingBox.clone().applyMatrix4(transform);
+            assert.ok(box.max.x < -0.5 || box.min.x > width - 0.5 || box.max.z < -0.5 || box.min.z > height - 0.5);
+          }
+          child.dispose();
+        }
+        allocated.add(child.geometry);
+      }
+      for (const item of allocated) item.dispose();
+    }
   }
 });
