@@ -720,12 +720,15 @@ class SpecSource:
     `resolve_party_weights`), then a map family by --family-weights, a balance band by --band-weights and a
     tier by --tier-weights, each among the values that still have train encounters (a level without weights
     weighs its values by encounter count), then an encounter uniformly. A missing combination renormalizes
-    at the level above, so the party mix is exact. `report()` gives the exact probabilities."""
+    at the level above, so the party mix is exact. Explicit family shares reserve part of the training mix
+    before the party draw. Those families sample their own rows and the ordinary sampler draws the rest.
+    `report()` gives the exact probabilities."""
 
     LEVELS = ('party', 'family', 'band', 'tier')
 
     def __init__(self, catalog: Sequence[Mapping], *, train_split='train', tier_weights=None, party_weights=None,
-                 family_weights=None, band_weights=None, balanced_range=BALANCED, wide_range=WIDE, tags=None):
+                 family_weights=None, band_weights=None, family_mix=None, balanced_range=BALANCED,
+                 wide_range=WIDE, tags=None):
         self.rows = {row['id']: dict(row) for row in catalog}
         if not self.rows:
             raise ValueError('empty encounter catalog')
@@ -746,17 +749,20 @@ class SpecSource:
         if not train:
             raise ValueError(f'catalog has no encounters in split {train_split!r}')
         self.notes = []
-        self.nested = bool(party_weights or family_weights or band_weights)
+        nested_weights = bool(party_weights or family_weights or band_weights)
+        self.nested = bool(nested_weights or family_mix)
         if self.nested:
-            weights = dict(party=self._party_weights(party_weights, train), family=family_weights, band=band_weights,
-                           tier=tier_weights)
+            ordinary = [e for e in train if self.meta[e]['family'] not in (family_mix or ())]
+            weights = dict(party=self._party_weights(party_weights, ordinary), family=family_weights,
+                           band=band_weights, tier=tier_weights)
             for level in ('family', 'band', 'tier'):
-                named = set(weights[level] or ()) - {self.meta[e][level] for e in train}
+                named = set(weights[level] or ()) - {self.meta[e][level] for e in ordinary}
                 if named:
                     self.notes.append(f'{level} weights name values without train encounters: {sorted(named)}')
-            self.tree = self._build(train, 0, weights)
-            if self.tree is None:
+            ordinary_tree = self._build(ordinary, 0 if nested_weights else 3, weights)
+            if ordinary_tree is None:
                 raise ValueError('no train encounter has a positive weight at every level')
+            self.tree = self._mix_families(train, family_mix, ordinary_tree) if family_mix else ordinary_tree
             self.train_prob = {}
             self._probabilities(self.tree, 1., self.train_prob)
             by_tier = {}
@@ -786,6 +792,17 @@ class SpecSource:
         weights, notes = resolve_party_weights(spec, parties)
         self.notes += notes
         return weights
+
+    def _mix_families(self, train, shares, ordinary_tree):
+        if any(not 0. < share < 1. for share in shares.values()) or sum(shares.values()) >= 1.:
+            raise ValueError('training family shares must be positive and sum to less than one')
+        branches = [(None, 1. - sum(shares.values()), ordinary_tree)]
+        for family, share in shares.items():
+            rows = [e for e in train if self.meta[e]['family'] == family]
+            if not rows:
+                raise ValueError(f'training family share names {family!r}, which has no train encounters')
+            branches.append((family, share, rows))
+        return branches
 
     def _build(self, ids, level, weights):
         """Sampling tree over `ids` from LEVELS[level] down: [(value, weight, child), ...] or, below the last

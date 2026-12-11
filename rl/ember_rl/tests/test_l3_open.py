@@ -113,6 +113,20 @@ def test_nested_sampling_has_the_reported_exact_probabilities():
         assert abs(draws[(kind, value)] / n - p) < .012, (kind, value)
 
 
+def test_family_mix_reserves_chapter_share_before_party_weights():
+    rows = synthetic_catalog(families=('generated', 'fixed'))
+    rows.append(dict(id='story', family='live-story', split='train', party=['a', 'b', 'c', 'd', 'e'],
+                     roster=['zombie'], map='vault'))
+    weights = {'3': .6, '2': .32, '1': .08}
+    baseline = SpecSource(rows[:-1], party_weights=weights)
+    mixed = SpecSource(rows, party_weights=weights, family_mix={'live-story': .25})
+    assert mixed.train_prob == pytest.approx({**{e: p * .75 for e, p in baseline.train_prob.items()},
+                                               'story': .25})
+    rng = random.Random(7)
+    draws = Counter(mixed.sample_train(rng).encounter for _ in range(4000))
+    assert draws['story'] / 4000 == pytest.approx(.25, abs=.025)
+
+
 def test_missing_cells_renormalize_below_the_party_level():
     rows = [r for r in synthetic_catalog() if not (r['party'] == ['guy'] and 'mausoleum' in r['id'])]
     source = SpecSource(rows, party_weights={'3': .6, '2': .32, '1': .08, 'elion': 0},

@@ -1319,6 +1319,9 @@ def add_ember_arguments(p):
     g.add_argument('--family-weights', default='',
                    help="nested sampling by map family, e.g. 'generated=.5,fixed=.25,mausoleum=.25' "
                         "(general_env.map_family; default: by encounter count)")
+    g.add_argument('--train-family-mix', default='',
+                   help="reserve unconditional shares for named training map families, e.g. 'live-studio=.10'. "
+                        "Sample those rows separately before applying the ordinary party, family, band and tier weights")
     g.add_argument('--band-weights', default='',
                    help="nested sampling by balance band, e.g. 'balanced=.75,wide=.25' (default: by encounter count)")
     g.add_argument('--balanced-range', default='.40,.60', help='native hero win rate p of a balanced row')

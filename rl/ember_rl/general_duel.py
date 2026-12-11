@@ -140,6 +140,7 @@ def spec_source(args, env) -> SpecSource:
                           party_weights=parse_weights(getattr(args, 'party_weights', '')),
                           family_weights=parse_weights(getattr(args, 'family_weights', '')),
                           band_weights=parse_weights(getattr(args, 'band_weights', '')),
+                          family_mix=parse_weights(getattr(args, 'train_family_mix', '')),
                           balanced_range=getattr(args, 'balanced_range', '.40,.60'),
                           wide_range=getattr(args, 'wide_range', '.25,.75'), tags=tags)
     except ValueError as error:
