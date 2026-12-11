@@ -104,3 +104,44 @@ export function hangings({ world, columns, heightAt, cx, cz, theme, own, ownSee 
   repeat(world, fabric, ownSee(new THREE.MeshStandardMaterial({ map, roughness: 0.88, side: THREE.DoubleSide })), spots, heightAt);
   repeat(world, bar, ownSee(new THREE.MeshStandardMaterial({ color: '#b57c3b', metalness: 0.48, roughness: 0.46 })), spots, heightAt);
 }
+
+// Short fern fronds grow out of the cracks in the bank. The model stays
+// below a miniature's knees, including on the near side of a low camera.
+export function bracken({ world, points, ownSee, swayTime, snowy }) {
+  if (!points.length) return;
+  const rand = rng(8125);
+  const pos = [], colors = [];
+  const root = new THREE.Color(snowy ? '#51422b' : '#2c541c');
+  const tip = new THREE.Color(snowy ? '#c1cddd' : '#a9c933');
+  function leaf(a, b, c, t) {
+    pos.push(...a, ...b, ...c);
+    const mid = root.clone().lerp(tip, t);
+    colors.push(...mid, ...mid, ...mid.lerp(tip, 0.48));
+  }
+  for (let i = 0; i < 9; i++) {
+    const angle = 2.4 * i, sin = Math.sin(angle), cos = Math.cos(angle);
+    const r = 0.14 + 0.25 * rand(), h = 0.16 + 0.19 * rand();
+    function along(t, side = 0, drop = 0) {
+      const bend = r * t * t;
+      return [cos * bend - sin * side, h * (2 * t - 1.18 * t * t) - drop, sin * bend + cos * side];
+    }
+    for (let n = 0; n < 7; n++) {
+      const t = n / 7, next = (n + 1) / 7;
+      const a = along(t, -0.009), b = along(t, 0.009), c = along(next, -0.009), d = along(next, 0.009);
+      leaf(a, b, c, t); leaf(b, d, c, t);
+      if (n < 2) continue;
+      const size = 0.088 * Math.sin(t * Math.PI);
+      for (const sign of [-1, 1]) {
+        const end = along(next + 0.07, sign * size, 0.022);
+        leaf(along(t), along(next), end, t * 0.76);
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  swayPatch(mat, 0.06, 0.12, swayTime);
+  repeat(world, geo, ownSee(mat), points, () => 0.16);
+}

@@ -4,10 +4,10 @@ import * as THREE from 'three';
 import { loadPropModel, loadTexture } from './assets.js';
 import { createLens, lookFor, OUTDOOR } from './miniature-lens.js';
 import { createStudy } from './study.js';
-import { hangings, verge } from './scenery-details.js';
+import { bracken, hangings, verge } from './scenery-details.js';
 import { gallery, hallPlan } from './scenery-halls.js';
 import {
-  createHorizon, fbm, vnoise, rng, glowPatch, skyMaterial, groundSpec, groundMaterial,
+  createHorizon, fbm, vnoise, rng, glowPatch, weatherStone, skyMaterial, groundSpec, groundMaterial,
   shaftMaterial, triplanarPatch, swayPatch, poolTexture, STONE_TINT, TEX_DIR, MODEL_DIR,
 } from './scenery-materials.js';
 
@@ -186,7 +186,7 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
   }
 
   // Instance every mesh of a loaded model at the given transforms.
-  function instanceModel(model, transforms, { tint = null, castShadow = true, glow = null, see = true, sway = 0 } = {}) {
+  function instanceModel(model, transforms, { tint = null, castShadow = true, glow = null, see = true, sway = 0, weather = false } = {}) {
     model.updateMatrixWorld(true);
     const groupInv = new THREE.Matrix4().copy(model.matrixWorld).invert();
     const m = new THREE.Matrix4(), local = new THREE.Matrix4();
@@ -197,6 +197,7 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
       for (const x of Array.isArray(mat) ? mat : [mat]) {
         if (tint) x.color?.multiply(new THREE.Color(tint));
         if (glow) glowPatch(x, glow);
+        if (weather) weatherStone(x, weather === 'snow');
         if (sway) {
           child.geometry.computeBoundingBox();
           const bbox = child.geometry.boundingBox;
@@ -490,7 +491,11 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
       const q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
       const transforms = list.map(([x, z, h, yaw]) => new THREE.Matrix4().compose(
         p.set(x, heightAt(x, z) - sink * h, z), q.setFromAxisAngle(UP, yaw), sc.setScalar(h)).multiply(u.norm));
-      instanceModel(u.model, transforms, { tint, castShadow, glow, sway });
+      const base = boardInfo.theme.base || boardInfo.theme.id;
+      const cold = base === 'winter' || base === 'frost';
+      const weather = cold && (name === 'bush' || name.startsWith('boulder')) ? 'snow'
+        : base === 'woodland' && name.startsWith('boulder') ? 'moss' : false;
+      instanceModel(u.model, transforms, { tint, castShadow, glow, sway, weather });
       renderer.shadowMap.needsUpdate = true; requestRender?.();
       return true;
     })));
@@ -502,23 +507,36 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
   function buildWorld(info, inStudy) {
     if (boardInfo !== info) lightPools(info);
     boardInfo = info;
-    const { map, theme, width, height, wallMat, chasm, extraMats, ice } = info;
+    const { map, theme, width, height, wallMat, chasm, extraMats, ice, rimCells } = info;
     const base = theme.base || theme.id;
     const outdoor = OUTDOOR.has(base);
     if (!outdoor && !theme.textures) dressStone(theme, wallMat, extraMats);
-    const key = JSON.stringify([inStudy, map.name, theme.id, width, height, !!ice, [...chasm].sort(), map.scene?.props]);
+    const key = JSON.stringify([inStudy, map.name, theme.id, width, height, !!ice, [...chasm].sort(), rimCells, map.scene?.props]);
     if (key === worldKey) return;
     worldKey = key;
     clearWorld();
     applyLook(theme, inStudy);
     const heightAt = terrain(width, height, theme, outdoor, chasm, inStudy, ice);
     const L = current;
+    if (rimCells?.length) {
+      const snowy = base !== 'woodland', r = rng(width * 17 + height);
+      const points = [], stones = [];
+      for (const [x, z] of rimCells) {
+        if (r() < 0.48) stones.push([x, z, r(), r()]);
+        if (r() < (snowy ? 0.33 : 0.79)) {
+          points.push([x + (r() - 0.5) * 0.53, z + (r() - 0.5) * 0.53, 0.69 + r() * 0.48, r() * Math.PI * 2]);
+        }
+      }
+      bracken({ world, points, ownSee, swayTime, snowy });
+      plant(['boulder_lo'], items(stones, 0.32, 0.24), () => 0.09, { tint: snowy ? '#c6d6ee' : '#c8c0a3', sink: 0.1 });
+    }
     if (inStudy) {
       study = createStudy({ world, scene, width, height, own, texture, high, glow,
         patch: seeThroughMaterial, requestRender });
     } else if (outdoor) {
       const snowy = base !== 'woodland';
-      const near = scatter(width, height, high ? 52 : 28, 1.9, 9.5, width * 31 + height, 1.55);
+      const pass = base === 'frost';
+      const near = scatter(width, height, pass ? 14 : high ? 52 : 28, pass ? 4.5 : 1.9, 9.5, width * 31 + height, 1.55);
       const far = scatter(width, height, high ? 158 : 64, 7.5, 39, width * 13 + height * 7, 1.7);
       const under = scatter(width, height, high ? 34 : 10, 0.5, 5.5, width * 5 + 11, 0.8);
       const stones = scatter(width, height, high ? 18 : 8, 0.68, 9, 99 + width, 1.3);
@@ -527,13 +545,19 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
       const treesLo = snowy ? ['pine_lo', 'pine2_lo'] : ['oak_lo', 'oak2_lo', 'oak3_lo', 'pine3_lo', 'oak_lo'];
       const tint = snowy ? '#e6edf4' : null;
       const fallback = list => proceduralTrees(list.map(it => it[5]), heightAt, snowy, 7);
-      plant(trees, items(near, snowy ? 3.0 : 2.6, 2.0), heightAt, { tint, sway: 0.022, onFail: fallback });
-      plant(treesLo, items(far, snowy ? 4.2 : 3.8, 3.2), heightAt, { tint, castShadow: false, sway: 0.02, onFail: fallback });
+      plant(trees, items(near, snowy ? 3.0 : 2.6, 2.0), heightAt, { tint, sink: snowy ? 0.075 : 0.03, sway: 0.022, onFail: fallback });
+      plant(treesLo, items(far, snowy ? 4.2 : 3.8, 3.2), heightAt, { tint, sink: snowy ? 0.087 : 0.04, castShadow: false, sway: 0.02, onFail: fallback });
       plant(['bush'], items(under, 0.42, 0.42), heightAt, { tint: snowy ? '#cdd8e4' : '#d8e6c8', sink: 0.08 });
       plant(['boulder', 'boulder2'], items(stones, 0.45, 0.9), heightAt, { tint: snowy ? '#c2ccd8' : null, sink: 0.1 });
       plant(snowy ? ['stump', 'boulder2'] : ['stump', 'ruin', 'stump'], items(odd, 0.7, 0.6), heightAt, { tint: snowy ? '#c9d2dc' : null, sink: 0.05 });
       const points = scatter(width, height, high ? 130 : 42, 0.47, 4, 317 + height, 0.39);
       verge({ world, points, heightAt, snowy, ownSee, swayTime });
+      if (pass) {
+        const crags = scatter(width, height, high ? 33 : 18, 1.92, 9.5, 725 + width, 1.58);
+        plant(['boulder', 'boulder2'], items(crags, 1.04, 1.47), heightAt, { tint: '#abc1de', sink: 0.13 });
+        const spires = scatter(width, height, 14, 2.1, 7, 37 + height, 2.3);
+        plant(['crystal'], items(spires, 0.59, 0.77), heightAt, { tint: '#96e9ff', sink: 0.07 });
+      }
       if (high && L.shafts) addShafts(width, height, L.shafts);
     } else {
       hall(width, height, theme, heightAt, base === 'caverns');

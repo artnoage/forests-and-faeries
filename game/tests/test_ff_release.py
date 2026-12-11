@@ -5,7 +5,8 @@ import struct
 
 import pytest
 
-from game.assets import PUBLIC_FILES, UI_FILES, audio_files, journey_files, story_files
+from game.assets import (DIORAMA_PROPS, DIORAMA_TEXTURES, PUBLIC_FILES, UI_FILES,
+                         audio_files, journey_files, story_files)
 from game.release import make_ff_release as release
 from game.server import create_app
 from game.tools import asset_versions
@@ -42,6 +43,24 @@ def test_the_build_is_exactly_the_allowlist(tmp_path):
     assert set(manifest['files']) == set(expected) - {'RELEASE.json'}
     with pytest.raises(SystemExit):
         release.build(dest)
+
+
+def test_diorama_files_are_required_versioned_and_served_by_type(monkeypatch, static_copy):
+    monkeypatch.delenv('FF_PRIVATE_ENCOUNTERS', raising=False)
+    client = create_app().test_client()
+    for names, content_type in ((DIORAMA_PROPS, 'model/gltf-binary'), (DIORAMA_TEXTURES, 'image/webp')):
+        for name in names:
+            digest = release.sha256(static_copy / name)[:12]
+            with client.get(f'/{name}?v={digest}') as response:
+                assert response.status_code == 200 and response.mimetype == content_type, name
+                assert response.data == (static_copy / name).read_bytes()
+    assert client.get('/props/diorama/not-present.glb').status_code == 404
+    assert client.get('/textures/diorama/not-present.webp').status_code == 404
+    for name in (DIORAMA_PROPS[0], DIORAMA_TEXTURES[0]):
+        (static_copy / name).unlink()
+    errors = release.check(static_copy)
+    assert f'missing {DIORAMA_PROPS[0]}' in errors
+    assert f'missing {DIORAMA_TEXTURES[0]}' in errors
 
 
 def test_ui_files_are_served_bundled_and_guarded(monkeypatch, static_copy):

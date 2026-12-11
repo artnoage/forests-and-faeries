@@ -299,3 +299,38 @@ export function createHorizon(multisample) {
 
   return { uniforms: ST, patch: seeThroughMaterial };
 }
+
+// Let snow collect on upward faces, and moss grow unevenly across the upper
+// edges. Shared world coordinates keep the pattern continuous across rocks.
+export function weatherStone(mat, snowy) {
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev?.call(mat, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace('void main() {', 'varying vec3 vCrag;\nvoid main() {')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 crag = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          crag = instanceMatrix * crag;
+        #endif
+        vCrag = (modelMatrix * crag).xyz;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'varying vec3 vCrag;\nvoid main() {')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        float slope = dot(normal, viewMatrix[1].xyz);
+        vec3 p = vCrag * vec3(7.5, 10.1, 8.3);
+        float dirt = sin(p.x - p.z * 0.3) * cos(p.z + p.y) * 0.19
+                   + cos(p.x * 2.4 + p.y) * sin(p.z * 3.2) * 0.13;
+        float value = dot(diffuseColor.rgb, vec3(0.26, 0.6, 0.14));
+        float patchiness = slope + dirt + 0.22 * value;
+        ${snowy ? `
+        vec3 stone = vec3(0.53, 0.66, 0.79) * (value * 0.87 + 0.043);
+        vec3 cover = vec3(0.77, 0.89, 1.0) * (0.78 + 0.36 * value + 0.28 * dirt);
+        diffuseColor.rgb = mix(stone, cover, smoothstep(0.14, 0.53, patchiness));` : `
+        vec3 stone = vec3(1.0, 0.96, 0.79) * (value * 1.13 + 0.043);
+        vec3 cover = vec3(0.13, 0.19, 0.042) * (0.75 + 0.6 * value + dirt);
+        diffuseColor.rgb = mix(stone, cover, smoothstep(0.65, 1.10, patchiness));`}`);
+  };
+  mat.customProgramCacheKey = () => key + (snowy ? '|snow' : '|moss');
+  return mat;
+}

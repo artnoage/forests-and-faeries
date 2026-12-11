@@ -1551,12 +1551,12 @@
 
   function flatScenery(map, terrain) {
     const version = encodeURIComponent(document.documentElement.dataset.release || 'dev');
-    const art = [];
+    const art = [], rugs = [];
     function sprite(kind, x, y, w = 1, h = 1, facing = 's') {
       const cell = window.EmberScene?.propCell?.(kind, facing);
       if (!cell) return;
       const k = kind === 'rug' ? 1.65 : kind.startsWith('tree') || kind === 'pine' ? 1.8 : 1.45;
-      art.push(`<svg x="${x + w * (1 - k) / 2}" y="${y + h * (1 - k) / 2}" width="${w * k}" height="${h * k}"
+      (kind === 'rug' ? rugs : art).push(`<svg x="${x + w * (1 - k) / 2}" y="${y + h * (1 - k) / 2}" width="${w * k}" height="${h * k}"
         viewBox="${cell[0] * 160} ${cell[1] * 160} 160 160" overflow="hidden" preserveAspectRatio="none"><use href="#flat-prop-sheet"/></svg>`);
     }
     const snowy = ['winter', 'frost'].includes(terrain?.theme);
@@ -1573,7 +1573,7 @@
         <rect width="4" height="4" fill="#534d3f"/>
         ${terrain?.src ? `<image href="${escape(terrain.src)}" width="4" height="4"/>` : ''}
       </pattern>
-    </defs>${art.join('')}`;
+    </defs>${rugs.join('')}${art.join('')}`;
   }
 
   function mapPortrait(unit, cx, cy, size) {

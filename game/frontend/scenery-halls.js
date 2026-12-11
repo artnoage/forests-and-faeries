@@ -24,12 +24,13 @@ export function hallPlan(width, height) {
 
 // Leaded glass, with an eight-lobed rose above three lancets. Use the same
 // glass to cast a softer, foreshortened pool of colour on the paving below.
-function stainedGlass(violet) {
+export function stainedGlass(violet, amber = false) {
   const canvas = document.createElement('canvas');
   canvas.width = 384; canvas.height = 512;
   const c = canvas.getContext('2d'), rand = rng(712);
   const gold = '#e9b568', lead = '#161020';
-  const panes = violet ? ['#412880', '#9656bf', '#365095', '#bd6ab0', '#567fc1', '#7451b6']
+  const panes = amber ? ['#d77220', '#d79b3e', '#e3b467', '#ffbc55', '#ffffca', '#ffc069']
+    : violet ? ['#412880', '#9656bf', '#365095', '#bd6ab0', '#567fc1', '#7451b6']
     : ['#7f1639', '#cb3e32', '#385a83', '#37848b', '#a74239', '#23577c'];
   c.translate(192, 0);
   c.beginPath();
@@ -69,7 +70,7 @@ function stainedGlass(violet) {
     c.beginPath(); c.moveTo(0, 9);
     c.bezierCurveTo(-29, 48, -32, 81, 0, 100);
     c.bezierCurveTo(32, 81, 29, 48, 0, 9);
-    c.fillStyle = i % 2 ? '#f2b85c' : violet ? '#db90ff' : '#db4833'; c.fill();
+    c.fillStyle = i % 2 ? '#f2b85c' : violet ? '#db90ff' : amber ? '#fff0b8' : '#db4833'; c.fill();
     c.beginPath(); c.ellipse(0, 63, 12, 21, 0, 0, Math.PI * 2);
     c.fillStyle = panes[i % panes.length]; c.fill();
   }

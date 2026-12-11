@@ -13,10 +13,11 @@ import {
 } from './dungeon-themes.js';
 import { applyTextureSet, loadTexture } from './assets.js';
 import { createDiorama } from './diorama.js';
+import { stainedGlass as windowGlass } from './scenery-halls.js';
 export { createTurntable } from './turntable.js';
 import { createProps } from './scenery-props.js';
 import { busts, props as propAtlas } from '../static/ui/maps.json';
-import { groundSpec, TEX_DIR } from './scenery-materials.js';
+import { groundSpec, TEX_DIR, weatherStone } from './scenery-materials.js';
 import { versioned } from './asset-versions.js';
 
 // Use the same cast and atlas coordinates as the map studio. This also
@@ -628,7 +629,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       m.flatShading = true;
       m.roughness = 0.92;
       m.metalness = 0.04;
-      if (snowy) m.color = new THREE.Color('#78899c');
+      weatherStone(m, snowy);
       m.needsUpdate = true;
       materials.set(key, m);
     }
@@ -742,7 +743,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
 
   function buildWoodlandObstacles(map, theme, wallMat, replacements, chasm, interiorWalls, snowy = false) {
     const cragMat = woodlandRockMaterial(wallMat, snowy);
-    const rimCurbs = [], rimRocks = [], rimMoss = [], rimRoots = [];
+    const bank = [], rimRocks = [], rimRoots = [], rim = [];
     const consumed = new Set();
     const isInteriorWall = (x, y) => {
       if (x <= 0 || y <= 0 || x >= width - 1 || y >= height - 1) return false;
@@ -752,19 +753,22 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
 
     // 1. Continuous organic craggy bank along the outer perimeter (mossy in woodland, snowdrifts in winter)
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-      const rim = x === 0 || y === 0 || x === width - 1 || y === height - 1;
+      const edge = x === 0 || y === 0 || x === width - 1 || y === height - 1;
       const k = `${x},${y}`;
-      if (!rim || !isWall(map, x, y) || replacements.has(k) || chasm.has(k)) continue;
+      if (!edge || !isWall(map, x, y) || replacements.has(k) || chasm.has(k)) continue;
       const s = x * 17 + y * 31 + ((x * y) % 7);
       const alongX = (y === 0 || y === height - 1) && x > 0 && x < width - 1;
-      rimCurbs.push([x, 0.055, y, 0.99, 0.09, 0.99, 0]);
+      // Bury the base stones in the turf. Neighbouring stones overlap,
+      // with room for a different silhouette on every blocked square.
+      bank.push([x, 0.09, y, alongX ? 0.73 : 0.54, 0.17, alongX ? 0.54 : 0.73, (s % 5 - 2) * 0.22]);
+      rim.push([x, y]);
       // Primary elongated craggy stone overlapping slightly into neighbor cells
       const mainH = 0.16 + (s % 5) * 0.032;
       const mainLen = 0.54 + (s % 4) * 0.08;
       const mainWid = 0.42 + ((s >> 1) % 3) * 0.05;
       const ox = (((s % 5) - 2) * 0.055), oz = ((((s >> 2) % 5) - 2) * 0.055);
       rimRocks.push([
-        x + ox, 0.20 + mainH * 0.46, y + oz,
+        x + ox, 0.14 + mainH * 0.45, y + oz,
         alongX ? mainLen : mainWid, mainH, alongX ? mainWid : mainLen,
         (s % 11) * 0.55,
       ]);
@@ -773,17 +777,9 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         const subH = 0.11 + ((s + 2) % 4) * 0.025;
         const side = (s % 2 === 0 ? 1 : -1) * 0.34;
         rimRocks.push([
-          x + (alongX ? side : -ox), 0.19 + subH * 0.44, y + (alongX ? -oz : side),
+          x + (alongX ? side : -ox), 0.12 + subH * 0.44, y + (alongX ? -oz : side),
           0.32 + (s % 3) * 0.04, subH, 0.30 + ((s + 1) % 3) * 0.04,
           (s % 7) * 0.9 + 0.4,
-        ]);
-      }
-      // Subtle low moss drapes (woodland) or snow banks (winter/frost) on rim stones
-      if (snowy ? ((s % 5) < 4) : ((s % 5) < 3)) {
-        rimMoss.push([
-          x + ox * 0.6, 0.21 + mainH * 0.88, y + oz * 0.6,
-          (alongX ? mainLen : mainWid) * (snowy ? 0.78 : 0.64), snowy ? 0.085 : 0.055, (alongX ? mainWid : mainLen) * (snowy ? 0.76 : 0.64),
-          (s % 9) * 0.7,
         ]);
       }
       // Occasional weathered bark root/stump accent along the forest bank
@@ -791,9 +787,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         rimRoots.push([x - ox, 0.24, y - oz, 0.20, 0.16, 0.20, (s % 5) * 0.6]);
       }
     }
-    instanced(box, material(snowy ? '#6c839e' : '#3d4c39', 0.02, 0.94), rimCurbs);
-    instanced(rock, cragMat, rimRocks);
-    instanced(rock, material(snowy ? '#d2e0ee' : '#314b25', 0.0, 0.94), rimMoss);
+    instanced(rock, cragMat, bank.concat(rimRocks));
     instanced(cylinder, timber(snowy ? '#473c36' : '#4b3724'), rimRoots);
 
     // 2. Interior 'HH' pairs -> alternating fallen logs & crag boulder pairs
@@ -824,6 +818,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       const topH = addWoodlandBoulderCluster(x, y, cragMat, x * 23 + y * 41, snowy);
       interiorWalls.push({ x, y, h: topH });
     }
+    return rim;
   }
 
   function flameColorsForTheme(theme) {
@@ -1274,24 +1269,9 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     const isColdTheme = (theme.base || theme.id) === 'winter' || (theme.base || theme.id) === 'frost';
     const key = `glass:${theme.id}`;
     if (!materials.has(key)) {
-      const procedural = makeTexture((ctx, w, h) => {
-        ctx.fillStyle = isColdTheme ? '#100a04' : '#05030a'; ctx.fillRect(0, 0, w, h);
-        ctx.save(); ctx.beginPath(); ctx.moveTo(w * 0.2, h); ctx.lineTo(w * 0.2, h * 0.32);
-        ctx.quadraticCurveTo(w * 0.2, h * 0.05, w * 0.5, h * 0.02); ctx.quadraticCurveTo(w * 0.8, h * 0.05, w * 0.8, h * 0.32);
-        ctx.lineTo(w * 0.8, h); ctx.closePath(); ctx.clip();
-        const colours = isColdTheme
-          ? ['#ffcf6b', '#ffb03b', '#ffe6a3', '#f59c2f', '#fff4cc']
-          : ['#7d3cff', '#c47bff', '#ffb347', '#5a2bb8', '#e0a0ff'];
-        for (let i = 0; i < 42; i++) {
-          ctx.fillStyle = colours[i % colours.length];
-          ctx.fillRect(w * 0.2 + (i % 6) * w * 0.1, (Math.floor(i / 6)) * h * 0.14, w * 0.1, h * 0.14);
-        }
-        ctx.strokeStyle = isColdTheme ? '#24180d' : '#120a18'; ctx.lineWidth = 5;
-        for (let x = 0.2; x <= 0.8; x += 0.1) { ctx.beginPath(); ctx.moveTo(w * x, 0); ctx.lineTo(w * x, h); ctx.stroke(); }
-        for (let y = 0; y <= 1; y += 0.14) { ctx.beginPath(); ctx.moveTo(0, h * y); ctx.lineTo(w, h * y); ctx.stroke(); }
-        ctx.restore();
-      }, 128, 256);
-      materials.set(key, new THREE.MeshBasicMaterial({ map: procedural, transparent: true, blending: THREE.AdditiveBlending,
+      const procedural = windowGlass(!isColdTheme && theme.id !== 'reliquary', isColdTheme);
+      textures.add(procedural);
+      materials.set(key, new THREE.MeshBasicMaterial({ map: procedural, transparent: true, alphaTest: 0.3,
         depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
       if (theme.textures?.window) {
         loadTexture(theme.textures.window, { srgb: true, repeat: false }).then(texture => {
@@ -1302,16 +1282,17 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         });
       }
     }
-    // Sized to the interior wall (at most 0.86 high), not the map's nominal wall height.
-    const paneH = Math.min(wallH, 0.86) * 0.92;
+    // Keep windows set into the lower outer walls when a theme changes.
+    const border = prop.x === 0 || prop.y === 0 || prop.x === width - 1 || prop.y === height - 1;
+    const paneH = Math.min(wallH, border ? 0.43 : 0.86) * 0.92;
     const pane = mesh(board, planeGeometry, materials.get(key), prop.x + facing[0] * 1.002, 0.06 + paneH / 2, prop.y + facing[1] * 1.002,
-      0.62, paneH, 1);
+      paneH * 0.76, paneH, 1);
     pane.rotation.y = facing[2]; pane.castShadow = false; pane.receiveShadow = false;
     if (isColdTheme) {
-      const warmSpill = new THREE.PointLight('#ffa030', 6.4, 8.6, 1.6);
+      const warmSpill = new THREE.PointLight('#ffa030', 1.95, 5.4, 1.7);
       warmSpill.position.set(prop.x + facing[0] * 1.35, 0.56, prop.y + facing[1] * 1.35);
       board.add(warmSpill);
-      addWarmSnowPool(board, prop.x + facing[0] * 1.55, prop.y + facing[1] * 1.55, 4.6, 0.38);
+      addWarmSnowPool(board, prop.x + facing[0] * 1.55, prop.y + facing[1] * 1.55, 3.2, 0.16);
     }
   }
 
@@ -1442,8 +1423,9 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     const wallHeight = Math.max(0.25, Math.min(1.6, Number(map.scene?.wall_height) || 1.1));
     const interiorWalls = [], wallBodies = [], wallCaps = [], wallJoints = [];
     const crystals = [];
+    let rimCells = [];
     if (isWoodland || isWinter || isFrozenMere) {
-      buildWoodlandObstacles(map, theme, wallMat, replacements, chasm, interiorWalls, isCold);
+      rimCells = buildWoodlandObstacles(map, theme, wallMat, replacements, chasm, interiorWalls, isCold);
     } else {
       for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
         if (!isWall(map, x, y) || replacements.has(`${x},${y}`) || chasm.has(`${x},${y}`)) continue;
@@ -1560,7 +1542,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
 
     spawnThemeMotes(theme);
 
-    diorama.buildWorld({ map, theme, width, height, wallMat, chasm, ice, fires, extraMats: [wallCapMat] }, inStudy);
+    diorama.buildWorld({ map, theme, width, height, wallMat, chasm, ice, fires, rimCells, extraMats: [wallCapMat] }, inStudy);
     renderer.shadowMap.needsUpdate = true;
   }
 

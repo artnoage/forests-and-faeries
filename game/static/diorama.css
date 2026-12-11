@@ -477,7 +477,7 @@ dialog .dialog-heading { padding-bottom: 7px; border-bottom: 1px solid var(--hai
 #battlefield .tile.is-preview .tile-face { fill: #fa9d3e9e; stroke: #fff9cc; }
 #battlefield .tile:hover .tile-face { stroke-width: 0.055; stroke: #fff5cd; stroke-opacity: 1; }
 #battlefield .token .map-initial {
-  font: 800 0.214px system-ui, sans-serif;
+  font: 800 0.26px system-ui, sans-serif;
   paint-order: stroke;
   fill: #fff2cf;
   stroke: #1b1009;

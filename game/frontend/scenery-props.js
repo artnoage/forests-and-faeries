@@ -2,7 +2,7 @@
 // group keeps the original object id, transform, visibility and picking data.
 import * as THREE from 'three';
 import { cachedPropModel, loadPropModel } from './assets.js';
-import { glowPatch, MODEL_DIR, rng } from './scenery-materials.js';
+import { glowPatch, MODEL_DIR, rng, weatherStone } from './scenery-materials.js';
 
 export function createProps(renderer, requestRender, tier) {
   let disposed = false;
@@ -30,6 +30,7 @@ export function createProps(renderer, requestRender, tier) {
       const m = src.clone();
       if (tint) m.color.multiply(new THREE.Color(tint));
       if (GLOW[kind]) glowPatch(m, GLOW[kind]);
+      if (kind === 'rock') weatherStone(m, !!tint);
       cache.set(src, m);
     }
     return cache.get(src);
