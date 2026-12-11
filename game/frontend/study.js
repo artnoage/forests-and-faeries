@@ -149,12 +149,112 @@ export function createStudy({ world, scene, width, height, own, texture, high, g
   box(ink, cx, surface + 0.028, back + 0.26, 1.65, 0.056, 0.65);
   for (const i of [-1, 1]) box(paper, cx + i * 0.38, surface + 0.11, back + 0.26, 0.75, 0.09, 0.58, 0, i * 0.09);
 
+  // The books lie on the ledge between the brass rim and the candles.
+  // Keep the entire stack clear even on a six-square custom table.
+  const teal = material('#183c38', 0.81);
+  function book(x, z, y, angle, leather, size) {
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    const piece = (mat, u, v, t, w, h, d) => box(mat,
+      x + size * (u * cos + t * sin), surface + y + v * size, z + size * (t * cos - u * sin),
+      w * size, h * size, d * size, angle);
+    piece(paper, 0, 0.17, 0, 1.28, 0.25, 1.69);
+    for (const v of [0.026, 0.314]) piece(leather, 0, v, 0, 1.43, 0.052, 1.84);
+    piece(leather, -0.678, 0.17, 0, 0.102, 0.31, 1.84);
+    for (const t of [-0.74, -0.5, 0.5, 0.74]) piece(brass, -0.697, 0.17, t, 0.107, 0.34, 0.06);
+    for (const sign of [-1, 1]) {
+      piece(brass, 0, 0.343, sign * 0.77, 1.1, 0.012, 0.023);
+      piece(brass, sign * 0.54, 0.343, 0, 0.023, 0.012, 1.56);
+      for (const side of [-1, 1]) piece(brass, sign * 0.63, 0.338, side * 0.84, 0.18, 0.024, 0.17);
+    }
+    for (let i = 0; i < 2; i++) box(i ? leather : brass, x, surface + y + size * (0.345 + i * 0.008),
+      z, size * (0.53 - i * 0.13), 0.01, size * (0.53 - i * 0.13), angle + Math.PI / 4);
+    piece(brass, 0, 0.361, 0, 0.065, 0.011, 0.31);
+    piece(rug, 0.26, 0.159, 0.99, 0.15, 0.014, 0.47);
+  }
+  const ledge = width / 2 + 1.68;
+  book(cx - ledge, cz - 0.57, 0, 0.17, rug, 1.12);
+  book(cx - ledge + 0.05, cz - 0.44, 0.381, -0.15, teal, 0.96);
+  book(cx + ledge, cz + 0.69, 0, 0.09, teal, 1);
+  // Fine brass stringing just inside the edge of the tabletop.
+  for (const sign of [-1, 1]) {
+    box(brass, cx + sign * (tableWidth / 2 - 0.23), surface + 0.003, cz, 0.028, 0.008, tableDepth - 0.46);
+    box(brass, cx, surface + 0.003, cz + sign * (tableDepth / 2 - 0.23), tableWidth - 0.46, 0.008, 0.028);
+  }
+
+  // The brass collar and curved vane catch the warm light from the back candle.
+  const potX = cx + ledge + 0.21, potZ = cz - Math.min(1.34, height * 0.23);
+  const well = [[0.08, 0.01], [0.26, 0.02], [0.32, 0.11], [0.3, 0.28], [0.17, 0.37], [0.16, 0.47], [0.12, 0.47], [0.11, 0.35]];
+  add(root, own(new THREE.LatheGeometry(well.map(p => new THREE.Vector2(...p)), 12)), ink, potX, surface, potZ);
+  for (const [radius, y] of [[0.29, 0.085], [0.17, 0.45]]) {
+    add(root, own(new THREE.TorusGeometry(radius, 0.029, 6, 20).rotateX(Math.PI / 2)), brass, potX, surface + y, potZ);
+  }
+  const feather = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0.37, 0),
+    new THREE.Vector3(0.13, 1.36, 0.03), new THREE.Vector3(0.92, 1.91, -0.46));
+  add(root, own(new THREE.TubeGeometry(feather, 14, 0.017, 5)), paper, potX, surface, potZ);
+  const barbs = [], colors = [], ivory = new THREE.Color('#ffe3b4'), tan = new THREE.Color('#b99361');
+  const edge = (t, side, scale) => {
+    const radius = Math.pow(Math.max(0, Math.sin(Math.PI * (t - 0.27) / 0.73)), 0.67);
+    const v = feather.getPoint(t), d = feather.getTangent(t);
+    return v.addScaledVector(new THREE.Vector3(d.y, -d.x, 0.22 * side), radius * scale * side)
+      .addScaledVector(d, 0.22 * radius);
+  };
+  for (const side of [-1, 1]) for (let i = 0; i < 24; i++) {
+    const t = 0.27 + i * 0.73 / 24, next = t + 0.73 / 24;
+    const a = feather.getPoint(t), b = feather.getPoint(next);
+    const c = edge(t, side, i % 7 === 0 ? 0.106 : 0.161), d = edge(next, side, 0.158);
+    barbs.push(...a, ...c, ...d, ...a, ...d, ...b);
+    const tip = side === 1 ? tan : ivory;
+    colors.push(...ivory, ...tip, ...tip, ...ivory, ...tip, ...ivory);
+  }
+  const vane = new THREE.BufferGeometry();
+  vane.setAttribute('position', new THREE.Float32BufferAttribute(barbs, 3));
+  vane.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  vane.computeVertexNormals();
+  add(root, own(vane), material('#ffffff', 0.96, 0, { vertexColors: true, side: THREE.DoubleSide }), potX, surface, potZ);
+
+  // The spare dice rest outside the board. Only the dice tray shows game rolls.
+  const die = own(new THREE.IcosahedronGeometry(1));
+  const atlas = document.createElement('canvas');
+  atlas.width = 640; atlas.height = 512;
+  const ctx = atlas.getContext('2d');
+  ctx.fillStyle = '#0b322e'; ctx.fillRect(0, 0, 640, 512);
+  ctx.strokeStyle = ctx.fillStyle = '#ffe4a8';
+  ctx.textAlign = 'center'; ctx.font = 'bold 42px Georgia, serif'; ctx.lineWidth = 3;
+  const { uv, normal } = die.attributes;
+  // Pair opposite faces to sum to 21, independent of geometry ordering.
+  const normals = Array.from({ length: 20 }, (_, i) => new THREE.Vector3().fromBufferAttribute(normal, i * 3));
+  const values = [];
+  let next = 1;
+  for (let face = 0; face < 20; face++) {
+    if (!values[face]) {
+      const opposite = normals.findIndex(n => n.dot(normals[face]) < -0.999);
+      values[face] = next;
+      values[opposite] = 21 - next++;
+    }
+    const x = face % 5 * 128, y = Math.floor(face / 5) * 128;
+    [[3, 119], [125, 119], [64, 10]].forEach(([u, v], i) => uv.setXY(3 * face + i, (x + u) / 640, 1 - (y + v) / 512));
+    ctx.beginPath();
+    ctx.moveTo(x + 64, y + 18); ctx.lineTo(x + 10, y + 115); ctx.lineTo(x + 118, y + 115);
+    ctx.closePath(); ctx.stroke();
+    ctx.fillText(String(values[face]), x + 64, y + 98);
+  }
+  const map = own(new THREE.CanvasTexture(atlas));
+  map.colorSpace = THREE.SRGBColorSpace;
+  const jade = material('#ffffff', 0.43, 0.19, { map });
+  for (const [dx, dz, r, face] of [[-0.18, 1.46, 0.43, 20], [0.47, 2.01, 0.32, 7], [0.09, 2.45, 0.23, 12]]) {
+    const up = new THREE.Vector3(0, 1, 0);
+    const mesh = add(root, die, jade, cx - ledge + dx, surface + r * 0.795, cz + dz);
+    mesh.quaternion.setFromUnitVectors(normals[values.indexOf(face)], up);
+    mesh.scale.setScalar(r);
+    mesh.castShadow = true;
+  }
+
   const cube = own(new THREE.BoxGeometry());
   for (const [mat, matrices] of boxes) {
     const group = new THREE.InstancedMesh(cube, mat, matrices.length);
     matrices.forEach((m, i) => group.setMatrixAt(i, m));
     group.receiveShadow = true;
-    group.castShadow = mat === oak || mat === ink;
+    group.castShadow = mat === oak || mat === ink || mat === teal || mat === rug;
     root.add(group);
   }
 
