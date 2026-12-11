@@ -174,7 +174,7 @@ body.is-home-open :is(.hud-drawer, .expedition-dock, #camera-pod) { visibility: 
 .portrait .portrait-frame { fill: url(#portrait-light); stroke: var(--gold-sun); }
 .portrait.monster .portrait-frame { fill: #3a1c17; stroke: var(--enemy); }
 .portrait .portrait-inner { stroke: #ffe6aa; stroke-opacity: 0.33; }
-.expedition-dock .roster-slot { background: #09140f7d; border-radius: 5px; }
+.expedition-dock .roster-slot { flex: none; background: #09140f7d; border-radius: 5px; }
 .expedition-dock .roster-slot .roster-unit.active { background: linear-gradient(90deg, #499f8854, #36776e0d); }
 .hp-track { background: #0c0b09; }
 .hud-top:has(.camera-pod.is-open) { z-index: 31; }
@@ -262,11 +262,122 @@ dialog .dialog-heading { padding-bottom: 7px; border-bottom: 1px solid var(--hai
 #sheet-dialog .sheet-head .portrait { width: 58px; height: 66px; }
 .sheet-unit, .setup-select { background-color: #171611; }
 #sheet-dialog .sheet-stat-row > * { background: #21160deb; border-color: var(--hairline-gold); }
-.result-overlay { box-shadow: var(--brass-edge), 0 24px 80px #060403e0; }
-.result-overlay h2 { font-size: clamp(24px, 3.4vw, 36px); }
-.result-overlay h2::after { display: block; content: ''; margin: 8px auto 16px; height: 1px; width: 78%; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
-@media (max-width: 720px) and (orientation: portrait) {
-  .voice-caption { top: 118px; bottom: auto; width: max-content; }
+/* The roster grows with the party. A resized log can use the space
+   between it and the dice tray, including on short desktop screens. */
+@media (min-width: 901px) and (min-height: 521px) {
+  #left-drawer { max-height: calc(100dvh - 92px - var(--party-height, 270px)); }
+  #left-drawer .dice-arena-card { flex: none; }
+  #left-drawer .chronicle-card { flex: 0 1 auto; min-height: 96px; }
+  #hero-roster { max-height: min(392px, 50dvh, 100dvh - 398px); scrollbar-width: thin; }
+  .board-result-toast { max-width: min(560px, 100vw - 612px); }
+}
+@media (min-width: 901px) and (max-width: 1110px) and (min-height: 521px) {
+  .brand span { display: none; }
+}
+@media (min-width: 901px) and (min-height: 521px) and (max-height: 715px) {
+  #left-drawer .dice-canvas-wrap { height: 58px; }
+  #left-drawer .dice-strip { max-height: 24px; }
+  #left-drawer .log-head { margin-bottom: 2px; }
+  .combat-log .log-entry { padding-block: 2px; }
+}
+
+@media (min-width: 901px) and (min-height: 521px) and (max-height: 640px) {
+  #hero-roster .roster-unit { padding: 2px 6px; gap: 5px; }
+  #hero-roster .portrait { width: 23px; height: 26px; }
+  #hero-roster .roster-slot-actions { padding: 1px 5px; }
+  #hero-roster .roster-info { gap: 1px; }
+  #hero-roster .roster-meta { font-size: 9px; }
+}
+
+/* The result takes the place of the action deck so that the last
+   positions and the roll log remain in view. */
+.result-overlay {
+  --seal: #f9d487;
+  position: static;
+  transform: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 14px 20px;
+  pointer-events: auto;
+  box-shadow: var(--brass-edge), 0 10px 32px #060403c9;
+  width: min(950px, 100%);
+  max-height: 46dvh;
+  overflow: auto;
+  text-align: left;
+}
+.result-overlay[data-outcome="loss"] { --seal: #ffaaaa; }
+.result-overlay[data-outcome="draw"] { --seal: #ddd4c6; }
+.result-seal {
+  flex: none;
+  height: 58px;
+  width: 58px;
+  color: var(--seal);
+  background: radial-gradient(circle, #284136, #101913);
+  border-radius: 50%;
+  box-shadow: 0 2px 6px #0009;
+}
+.result-overlay:not([data-outcome="win"]) .seal-win,
+.result-overlay:not([data-outcome="loss"]) .seal-loss,
+.result-overlay:not([data-outcome="draw"]) .seal-draw { display: none; }
+.result-copy { flex: 1 1 auto; }
+.result-overlay h2 { font-size: clamp(24px, 2.2vw, 32px); margin: 0 0 4px; text-wrap: balance; }
+.result-overlay p { margin: 0; text-wrap: pretty; }
+.result-actions { gap: 7px; flex: none; max-width: 46%; }
+@media (max-width: 1100px), (max-height: 520px) {
+  .result-overlay {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-content: start;
+    gap: 10px;
+    max-width: 520px;
+    padding: 12px;
+  }
+  .result-seal { width: 44px; height: 44px; }
+  .result-overlay h2 { font-size: 22px; }
+  .result-actions { grid-column: 1 / -1; max-width: none; }
+  .result-actions .button { padding: 6px 9px; }
+}
+
+/* Damage reports and spoken lines may arrive together. Let the width of
+   either message determine how much vertical space it needs. */
+.battle-feedback { display: contents; }
+@media (max-width: 900px), (max-height: 520px) {
+  .battle-feedback {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    position: fixed;
+    z-index: 26;
+    top: 118px;
+    left: 6px;
+    right: 6px;
+    pointer-events: none;
+  }
+  .battle-feedback > * {
+    position: static;
+    transform: none;
+    max-width: min(94vw, 560px);
+    padding: 5px 11px;
+    border-radius: 12px;
+    text-wrap: balance;
+  }
+}
+@media (min-width: 560px) and (max-height: 520px) and (orientation: landscape) {
+  .result-overlay { max-height: 100%; }
+  .result-seal { width: 34px; height: 34px; }
+  .result-overlay h2 { font-size: 19px; }
+  .battle-feedback { top: 63px; right: calc(clamp(232px, 33vw, 340px) + 10px); }
+  .battle-feedback .voice-caption {
+    position: fixed;
+    bottom: 8px;
+    left: min(33%, (100vw - 232px) / 2);
+    transform: translateX(-50%);
+    max-width: min(56vw, 100vw - 254px);
+    font-size: 12px;
+  }
 }
 
 /* Library and practice folios */
@@ -485,9 +596,6 @@ dialog .dialog-heading { padding-bottom: 7px; border-bottom: 1px solid var(--hai
   stroke-linejoin: round;
 }
 #battlefield .token.active circle:not(.flat-status) { stroke: #ffda77; stroke-width: 0.087; }
-@media (min-width: 560px) and (max-height: 520px) and (orientation: landscape) {
-  .voice-caption { left: 33%; bottom: 8px; width: max-content; max-width: 56vw; padding: 4px 8px; font-size: 12px; }
-}
 @media (min-width: 901px) and (min-height: 521px) {
   .crucible-stage:has(.is-fallback) .popbar-body:has(.move-chip) { max-height: 72px; }
   .crucible-stage:has(.is-fallback) .target-options:has(.move-chip) { max-height: 68px; }

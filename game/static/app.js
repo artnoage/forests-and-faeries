@@ -1705,7 +1705,7 @@
   function renderSetup() {
     const setup = state?.phase === 'setup';
     $('setup-panel').hidden = !setup;
-    $('combat-dock').hidden = setup;
+    $('combat-dock').hidden = setup || state?.phase === 'finished';
     if (!setup) return;
     const roster = state.setup?.roster || [], placements = state.setup?.placements || [];
     $('setup-roster').innerHTML = roster.map(unit => {
@@ -2209,6 +2209,19 @@
     return `<button class="roster-unit ${extra} ${u.alive === false ? 'fallen' : ''} ${vitalOf(u) ? 'vital-' + vitalOf(u).state : ''} ${u.id === activeUnit()?.id ? 'active' : ''} ${u.id === inspectedId ? 'inspected' : ''}" data-inspect="${escape(u.id)}" data-cam-focus="${placed ? escape(u.id) : ''}">${portrait(u)}<span class="roster-info"><span class="roster-name"><span class="roster-title"><span class="roster-title-name">${escape(u.name)}</span>${heroLevelBadge(u)}</span>${rightNums}</span><span class="roster-meta">${vitalHtml(u) || escape(meta)}</span>${hpBar(hidden ? u : { ...u, hp, max_hp: maxHp })}</span></button>`;
   }
 
+  // Bring the active hero into a short roster once per turn. Leave the
+  // reader in control of scrolling while choosing actions or targets.
+  function revealActiveHero(party, turnId) {
+    const turn = String(turnId || '');
+    if (party.dataset.turn === turn) return;
+    party.dataset.turn = turn;
+    const slot = party.querySelector('.roster-unit.active')?.parentElement;
+    if (!slot || party.scrollHeight <= party.clientHeight) return;
+    const bounds = party.getBoundingClientRect(), card = slot.getBoundingClientRect();
+    if (card.top < bounds.top) party.scrollTop += card.top - bounds.top;
+    else if (card.bottom > bounds.bottom) party.scrollTop += card.bottom - bounds.bottom;
+  }
+
   function renderRoster() {
     if (!state) return;
     const placedHeroes = state.units.filter(u => u.team === 'heroes');
@@ -2232,6 +2245,7 @@
       leftDr.classList.toggle('party-size-5', heroList.length === 5);
       leftDr.classList.toggle('party-size-many', heroList.length >= 6);
     }
+    revealActiveHero($('hero-roster'), state.turn_id);
     const enemies = state.units.filter(u => u.team === 'monsters');
     $('enemy-count').textContent = `${enemies.filter(u => u.alive).length}/${enemies.length}`;
     $('enemy-roster').innerHTML = enemies.map(u => slot(u, 'monster')).join('');
@@ -7181,6 +7195,7 @@
     const panel = $('journal-panel');
     if (!panel) return;
     const STORAGE_KEY = 'ff.logSize.v1';
+    let preferredSize = null;
     const DEF_W = 288, DEF_H = 252, EXP_W = 480, EXP_H = 440;
     const clampSize = (w, h) => {
       const maxW = Math.max(280, Math.min(680, window.innerWidth - 28));
@@ -7202,12 +7217,16 @@
         btn.title = expanded ? 'Restore default battle log size' : 'Expand battle log (or drag edges/corner)';
       }
       if (save) {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ w: cw, h: ch })); } catch {}
+        preferredSize = { w: cw, h: ch };
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(preferredSize)); } catch {}
       }
     };
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-      if (saved && Number.isFinite(saved.w) && Number.isFinite(saved.h)) applySize(saved.w, saved.h, false);
+      if (saved && Number.isFinite(saved.w) && Number.isFinite(saved.h)) {
+        preferredSize = saved;
+        applySize(saved.w, saved.h);
+      }
     } catch {}
 
     $('log-size-toggle')?.addEventListener('click', () => {
@@ -7249,8 +7268,8 @@
     });
 
     window.addEventListener('resize', () => {
-      const rect = panel.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) applySize(rect.width, rect.height, false);
+      // A phone drawer fills the screen. Its bounds are never a desktop preference.
+      if (preferredSize && !isMobileViewport()) applySize(preferredSize.w, preferredSize.h);
     });
 
     $('log-filters')?.addEventListener('click', ev => {
@@ -7350,6 +7369,11 @@
     const flatLayout = new ResizeObserver(fitFlatBoard);
     flatLayout.observe($('command-area'));
     flatLayout.observe(document.querySelector('.hud-top'));
+    const rosterLayout = new ResizeObserver(([entry]) => {
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.target.offsetHeight;
+      $('left-drawer').style.setProperty('--party-height', Math.ceil(height) + 'px');
+    });
+    rosterLayout.observe($('expedition-dock'), { box: 'border-box' });
   }
   let compactHud = isMobileViewport();
   window.addEventListener('resize', () => {

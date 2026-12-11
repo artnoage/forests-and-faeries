@@ -625,6 +625,27 @@ test('ability info: the sheet text (with its corrections), cost, uses, range, ro
   assert.match(abilityInfo('Break Free', [{ category: 'feature', kind: 'break_free', label: 'Break Free', cost: 'action' }], barb, []).text, /Athletics.*Restrained/);
 });
 
+test('short party lists reveal a new active hero without undoing manual scrolling', () => {
+  const { revealActiveHero } = appHelpers('revealActiveHero');
+  let card = { top: 198, bottom: 258 };
+  const party = {
+    dataset: {}, scrollHeight: 420, clientHeight: 130, scrollTop: 0,
+    getBoundingClientRect: () => ({ top: 80, bottom: 210 }),
+    querySelector: () => card && { parentElement: { getBoundingClientRect: () => card } },
+  };
+  revealActiveHero(party, 'elion');
+  assert.equal(party.scrollTop, 48);
+  party.scrollTop = 18;
+  revealActiveHero(party, 'elion');
+  assert.equal(party.scrollTop, 18);
+  card = null;
+  revealActiveHero(party, 'owlbear-1');
+  assert.equal(party.scrollTop, 18);
+  card = { top: 62, bottom: 122 };
+  revealActiveHero(party, 'guy');
+  assert.equal(party.scrollTop, 0);
+});
+
 test('the character sheet and the ability info are wired into the page', () => {
   const html = read('static/index.html'), app = read('static/app.js'), css = read('static/style.css');
   for (const id of ['sheet-dialog', 'sheet-units', 'sheet-body', 'close-sheet', 'ability-info', 'ability-info-inline', 'ability-info-toggle']) assert.match(html, new RegExp(`id="${id}"`), id);
