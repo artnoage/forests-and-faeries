@@ -174,7 +174,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
   let cameraViewDir = new THREE.Vector3(0.54, 0.92, 1.13).normalize();
   let hasFramedOnce = false, camTween = null, lastHoverKey = '';
   let hoverBoardCell = null, previewHoverCell = null;
-  let safeArea = null;
+  let safeArea = null, viewportAspect = 1;
   let autoCam = true, actionZoom = true, manualHold = false, track = null, presetName = 'tactical', lastDirected = null, lastEnded = null;
   const hoverGeoms = [];
 
@@ -3221,11 +3221,14 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
     renderer.setSize(w, h, false);
     diorama.setSize(w, h);
-    const aspect = w / h, previous = camera.aspect;
+    // setViewOffset also changes camera.aspect when the HUD was measured
+    // just before this resize. Track the previous viewport independently.
+    const aspect = w / h, previous = viewportAspect;
+    viewportAspect = aspect;
     camera.aspect = aspect; camera.updateProjectionMatrix();
     if (safeArea) applyViewOffset();
     if (!hasFramedOnce && state) { hasFramedOnce = true; resetCamera(false); }
-    else if (state && Math.abs(Math.log(aspect / previous)) > 0.25) resetCamera(false);  // refit on a big aspect change
+    else if (state && (Math.abs(Math.log(aspect / previous)) > 0.25 || (aspect < 0.85) !== (previous < 0.85))) resetCamera(false);
     else requestRender();
   }
   function cameraChanged() {

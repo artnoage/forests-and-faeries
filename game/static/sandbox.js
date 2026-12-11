@@ -1308,6 +1308,37 @@
   // ONE PAINTED PLACE: 2-LAYER LARGE NOISE FLOOR, MERGED WALLS/CHASMS,
   // REAL 3D PROPS & TREES, SOFT BLENDED ROOM LIGHTING
   // =========================================================================
+  // The paint tray and the edit surface use the same material as the 3D
+  // preview. A small pattern per shared source keeps the paint loop cheap.
+  // The procedural underpainting is also the offline/loading fallback.
+  const surfaces = new Map();
+  function paintSurface(themeId) {
+    const src = window.EmberScene?.flatTerrain?.({ theme: themeId })?.src;
+    if (!src) return null;
+    if (!surfaces.has(src)) {
+      const surface = { image: null };
+      surfaces.set(src, surface);
+      loadImage(src).then(img => {
+        if (!img) return;
+        const tile = document.createElement("canvas");
+        tile.width = tile.height = 384;
+        const ctx = tile.getContext("2d");
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, 0, 0, tile.width, tile.height);
+        surface.image = tile;
+        if (activeMode === "editor" && map && paintSurface(map.theme) === tile) {
+          invalidateStaticCache();
+          renderBoard();
+        }
+        for (const swatch of rootEl?.querySelectorAll(".theme-swatch-canvas") || []) {
+          const id = swatch.dataset.theme;
+          if (paintSurface(id) === tile) drawThemeSwatchCanvas(swatch, id);
+        }
+      });
+    }
+    return surfaces.get(src).image;
+  }
+
   function paintSeamlessNoiseFloor(g, boardW, boardH, dw, dh, s, th, themeId) {
     const bw = Math.max(48, Math.round(dw * 6));
     const bh = Math.max(48, Math.round(dh * 6));
@@ -1344,6 +1375,17 @@
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = "high";
     g.drawImage(buf, 0, 0, boardW, boardH);
+    const surface = paintSurface(themeId);
+    if (surface) {
+      const scale = (themeId === "crucible" ? 6.4 : 4) * s / surface.width;
+      g.scale(scale, scale);
+      g.fillStyle = g.createPattern(surface, "repeat");
+      g.globalAlpha = themeId === "crucible" ? 0.22 : 0.46;
+      g.fillRect(0, 0, boardW / scale, boardH / scale);
+      g.globalCompositeOperation = "overlay";
+      g.globalAlpha = themeId === "crucible" ? 0.14 : 0.32;
+      g.fillRect(0, 0, boardW / scale, boardH / scale);
+    }
     g.restore();
 
     const count = Math.min(460, Math.round(dw * dh * 2.1));
@@ -1381,6 +1423,7 @@
 
   function drawThemeSwatchCanvas(canvas, themeId) {
     const th = THEMES[themeId] || THEMES.ossuary;
+    canvas.dataset.theme = themeId;
     canvas.width = 96; canvas.height = 72;
     const g = canvas.getContext("2d");
     paintSeamlessNoiseFloor(g, 96, 72, 4, 3, 24, th, themeId);
@@ -1388,7 +1431,7 @@
     g.fillStyle = th.wallTop; g.fillRect(0, 0, 30, 17);
     g.fillStyle = th.wallHi; g.fillRect(0, 0, 30, 2);
     const lg = g.createRadialGradient(64, 42, 2, 64, 42, 34);
-    lg.addColorStop(0, "rgba(" + th.fireRgb + ", 0.80)");
+    lg.addColorStop(0, "rgba(" + th.fireRgb + ", 0.46)");
     lg.addColorStop(1, "rgba(" + th.fireRgb + ", 0)");
     g.fillStyle = lg; g.fillRect(0, 0, 96, 72);
   }
@@ -1886,8 +1929,8 @@
       const brightSq = Math.max(2, bright_ft / 5);
       const rad = m.s * Math.min(6.2, brightSq * 0.92) * flick;
       const lg = boardCtx.createRadialGradient(lx, ly, m.s * 0.06, lx, ly, rad);
-      lg.addColorStop(0, "rgba(" + th.fireRgb + ", " + (0.44 * flick).toFixed(3) + ")");
-      lg.addColorStop(0.4, "rgba(" + th.fireRgb + ", " + (0.16 * flick).toFixed(3) + ")");
+      lg.addColorStop(0, "rgba(" + th.fireRgb + ", " + (0.24 * flick).toFixed(3) + ")");
+      lg.addColorStop(0.4, "rgba(" + th.fireRgb + ", " + (0.09 * flick).toFixed(3) + ")");
       lg.addColorStop(1, "rgba(" + th.fireRgb + ", 0)");
       boardCtx.fillStyle = lg;
       boardCtx.beginPath(); boardCtx.arc(lx, ly, rad, 0, Math.PI * 2); boardCtx.fill();

@@ -151,6 +151,7 @@
 /* Table edge. Only the cards in a drawer cast a shadow, so the gap
    between the dice and the log still shows the scene beneath. */
 .hud-drawer { background: transparent; }
+body.is-home-open :is(.hud-drawer, .expedition-dock, #camera-pod) { visibility: hidden; }
 .hud-pod, .hud-drawer section, .minimap-panel, .expedition-dock, .bottom-deck,
 .sound-pod, dialog, .reaction-prompt, .result-overlay {
   background: var(--glass-bg);
@@ -491,3 +492,88 @@ dialog .dialog-heading { padding-bottom: 7px; border-bottom: 1px solid var(--hai
   .crucible-stage:has(.is-fallback) .popbar-body:has(.move-chip) { max-height: 72px; }
   .crucible-stage:has(.is-fallback) .target-options:has(.move-chip) { max-height: 68px; }
 }
+
+/* Map workshop. Keep each card's terrain colour showing through the wood. */
+.sandbox-step .diorama-card {
+  background: linear-gradient(175deg, color-mix(in srgb, var(--card-bg) 86%, transparent), #1b120af0), var(--walnut);
+  border-color: #b490565e;
+  box-shadow: var(--brass-edge), 0 9px 22px #0006;
+}
+.sandbox-step .diorama-card:is(:hover, :focus-within) {
+  border-color: var(--gold-sun);
+  box-shadow: var(--brass-edge), 0 10px 24px #0009;
+}
+.sandbox-step .diorama-stage { margin: 5px 5px 0; border-radius: 9px 9px 0 0; }
+.sandbox-step .diorama-stage-fade {
+  background: linear-gradient(0deg, #180f0bb3, transparent 26%), radial-gradient(ellipse at center, transparent 53%, #140c0670);
+  box-shadow: inset 0 0 0 1px #e6bb663d, inset 0 -18px 22px -16px #0f0903;
+}
+.sandbox-step .diorama-img { object-fit: cover; }
+.sandbox-step .editor-bar, .sandbox-step .tool-rail, .sandbox-step .drawer-head {
+  background: var(--glass-bg);
+  border-color: var(--hairline-gold);
+}
+.sandbox-step .tool-drawer { background: var(--glass-card); border-color: var(--hairline-gold); }
+.sandbox-step .board-stage {
+  background: radial-gradient(ellipse at center, #17241ab8, #0d140ff5 85%), var(--walnut);
+  box-shadow: inset 0 0 36px #060603;
+}
+.sandbox-step .theme-swatch-btn { border-radius: 5px; background: #100e0cba; }
+.sandbox-step :is(.theme-swatch-btn.is-selected, .rail-btn.is-active) {
+  color: var(--gold-bright);
+  border-color: var(--gold);
+  box-shadow: inset 0 0 14px #dfa34140;
+}
+.sandbox-step .diorama-remix-btn { background: var(--glass-card); border-color: #bf995c9c; }
+
+/* Shared binding for story maps. Keep the individual books' paper and inks. */
+.story-layer .story-head {
+  background: linear-gradient(130deg, #251c15d9, #241a12a3 70%, #120d0af0), var(--walnut);
+  box-shadow: 0 1px 0 #160b068f, 0 3px 0 #f2c27630, 0 4px 0 #160b068f;
+}
+.story-layer .story-body {
+  background: radial-gradient(ellipse at center, transparent 45%, #0e08045c);
+}
+.story-layer .story-map, .story-layer .story-panel {
+  outline: 1px solid #e6be765c;
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.story-scene .scene-label:not(:empty)::before,
+.story-scene .scene-label:not(:empty)::after {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: min(12vw, 88px);
+  margin: 0 12px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, currentColor);
+}
+.story-scene .scene-label::after { transform: scaleX(-1); }
+.story-scene .scene-controls {
+  background: var(--glass-card);
+  border: 1px solid var(--hairline-gold);
+  box-shadow: var(--shadow-hud);
+  padding: 6px 8px;
+  border-radius: 9px;
+  max-width: calc(100% - 24px);
+}
+.story-scene .scene-dots i.is-on { background: var(--gold-sun); transform: rotate(45deg); border-radius: 1px; }
+@media (max-width: 520px) {
+  .story-scene .scene-controls { top: 8px; right: 8px; max-width: calc(100% - 16px); gap: 5px; }
+  .story-scene .scene-dots { display: none; }
+}
+
+/* The Green Road keeps its painted backdrops clear between the two rails. */
+#journey-step :is(.jr-select-dock, .jr-hud-party-btn, .jr-region-strip,
+  .jr-node-sheet, .jr-hero-spotlight, .jr-modal-card, .jr-land-banner) {
+  background: var(--glass-card);
+  border: 1px solid var(--hairline-gold);
+  box-shadow: var(--shadow-hud);
+}
+#journey-step :is(.jr-party-slot.is-filled, .jr-party-card, .jr-hud-progress) {
+  background: var(--glass-hi);
+  border-color: var(--hairline-gold);
+}
+#journey-step .jr-land-title, #journey-step .jr-node-title { color: var(--gold-bright); }
+#journey-step .jr-select-dock { border-radius: 12px; }

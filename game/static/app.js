@@ -1533,7 +1533,7 @@
       const area = sceneSafeArea();
       const bounds = $('board-scroll').getBoundingClientRect();
       const mobile = isMobileViewport();
-      const left = mobile ? 0 : Math.max(area.left, $('expedition-dock').getBoundingClientRect().right);
+      const left = area.left;
       const right = mobile || !rightDrawerOpen ? area.right : bounds.width - $('right-drawer').offsetWidth - 12;
       const bottom = area.bottom;
       const gutter = mobile ? 7 : 16;
@@ -3397,7 +3397,10 @@
     const deck = $('command-area').getBoundingClientRect();
     const side = window.matchMedia('(min-width: 560px) and (max-height: 520px) and (orientation: landscape)').matches;
     const drawer = $('left-drawer')?.getBoundingClientRect();
-    const left = drawer && leftDrawerOpen && !isMobileViewport() ? drawer.right + 8 : vp.left;
+    const left = isMobileViewport() ? vp.left : Math.max(
+      leftDrawerOpen && drawer ? drawer.right + 8 : vp.left,
+      $('expedition-dock').getBoundingClientRect().right,
+    );
     return {
       top: (hud ? hud.bottom + 6 : vp.top) - vp.top,
       bottom: side || !deck.height ? vp.height : deck.top - 6 - vp.top,
@@ -7348,7 +7351,17 @@
     flatLayout.observe($('command-area'));
     flatLayout.observe(document.querySelector('.hud-top'));
   }
+  let compactHud = isMobileViewport();
   window.addEventListener('resize', () => {
+    // Desktop panels become full-screen sheets on a phone. Never carry an
+    // open panel across that boundary or leave a sheet over a start screen.
+    if (compactHud !== isMobileViewport()) {
+      compactHud = !compactHud;
+      closeViewMenu();
+      setDrawer('party', false);
+      setDrawer('right', false);
+      setDrawer('left', !compactHud);
+    }
     fitFlatBoard();
     if (!isBattleBoardCovered()) {
       try { viewer?.setSafeArea?.(sceneSafeArea()); viewer?.resize?.(); } catch { sceneFailed('3D rendering interrupted'); }

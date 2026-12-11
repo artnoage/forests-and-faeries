@@ -379,7 +379,7 @@
         <footer class="jr-select-dock" aria-label="Selected party">
           <ol class="jr-party-slots" id="jr-party-slots"></ol>
           <div class="jr-dock-actions">
-            <button type="button" class="button quiet" id="jr-btn-random" title="Choose 4 random heroes">
+            <button type="button" class="button quiet" id="jr-btn-random" title="Choose 4 random heroes" disabled>
               <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-dice"></use></svg>
               <span>Random</span>
             </button>
@@ -430,12 +430,13 @@
               <svg class="ico ico-sm" aria-hidden="true"><use href="#ico-refresh"></use></svg>
             </button>
           </div>
-        </header>
 
-        <div class="jr-land-banner" id="jr-land-banner" aria-live="polite" hidden>
-          <span class="jr-land-kicker" id="jr-land-banner-kicker">Part I · Level 1</span>
-          <strong class="jr-land-title" id="jr-land-banner-title">Sunlit Shires</strong>
-        </div>
+          <div class="jr-land-banner" id="jr-land-banner" aria-live="polite" hidden>
+            <span class="jr-land-kicker" id="jr-land-banner-kicker">Part I · Level 1</span>
+            <strong class="jr-land-title" id="jr-land-banner-title">Sunlit Shires</strong>
+          </div>
+          <div class="jr-toast" id="jr-world-toast" role="status" aria-live="polite" hidden></div>
+        </header>
 
         <div class="jr-ceremony-bar" id="jr-ceremony-bar" hidden>
           <span class="jr-ceremony-caption" id="jr-ceremony-caption">Waystone Awakens…</span>
@@ -474,7 +475,6 @@
         </aside>
 
         <div class="jr-map-hint" id="jr-map-hint" aria-hidden="true">Click a place or hold Arrow / WASD to walk · Enter to fight</div>
-        <div class="jr-toast" id="jr-world-toast" role="status" aria-live="polite" hidden></div>
 
         <!-- IN-WORLD LEVEL-UP SHOWCASE -->
         <section class="jr-world-overlay" id="jr-levelup-overlay" role="dialog" aria-modal="true" aria-labelledby="jr-levelup-title" hidden>
@@ -908,14 +908,16 @@
 
   /* ==================== VIEW 1: 13-HERO WOODLAND STAGE LINE-UP ==================== */
   function getLineupPositions(w, h) {
-    const mobile = w < 720;
+    const widePhone = w >= 560 && h < 640 && w > h;
+    const mobile = w < 720 && !widePhone;
     const positions = [];
     if (mobile) {
-      const figBase = Math.min(138, Math.max(114, w * 0.34, h * 0.165));
+      const figBase = Math.min(138, h * 0.173, Math.max(114, w * 0.34, h * 0.165));
+      const lastRow = Math.min(h * 0.705, h - 216);
       const rows = [
         { count: 4, y: h * 0.445, scale: 0.84, spread: w * 0.78 },
-        { count: 5, y: h * 0.575, scale: 0.90, spread: w * 0.84 },
-        { count: 4, y: h * 0.705, scale: 0.96, spread: w * 0.78 }
+        { count: 5, y: (h * 0.445 + lastRow) / 2, scale: 0.90, spread: w * 0.84 },
+        { count: 4, y: lastRow, scale: 0.96, spread: w * 0.78 }
       ];
       let idx = 0;
       for (const row of rows) {
@@ -930,18 +932,20 @@
     } else {
       const backCount = Math.min(7, roadData.heroes.length);
       const frontCount = Math.max(0, roadData.heroes.length - backCount);
-      const figBase = Math.min(172, Math.max(122, h * 0.228));
+      // Two staggered rows must clear both the names and the draft tray.
+      // Keep hit testing and rendering on this same projection after rotation.
+      const figBase = widePhone ? Math.min(h * 0.26, w * 0.15) : Math.min(172, Math.max(122, h * 0.228));
       for (let i = 0; i < backCount; i++) {
         const t = backCount > 1 ? i / (backCount - 1) : 0.5;
         const x = w * 0.11 + t * (w * 0.78);
-        const y = h * 0.545 + Math.sin(t * Math.PI) * -18;
-        positions.push({ idx: i, x, baseY: y, scale: 0.85, stepDy: 32, figBase });
+        const y = widePhone ? h * 0.47 - 18 - 8 * Math.sin(t * Math.PI) : h * 0.545 - 18 * Math.sin(t * Math.PI);
+        positions.push({ idx: i, x, baseY: y, scale: 0.85, stepDy: widePhone ? 9 : 32, figBase });
       }
       for (let i = 0; i < frontCount; i++) {
         const t = backCount > 1 ? (i + 0.5) / (backCount - 1) : 0.5;
         const x = w * 0.11 + t * (w * 0.78);
-        const y = h * 0.715 + Math.sin(t * Math.PI) * -14;
-        positions.push({ idx: backCount + i, x, baseY: y, scale: 0.96, stepDy: 42, figBase });
+        const y = widePhone ? Math.min(h - 146, h * 0.69) - 6 * Math.sin(t * Math.PI) : h * 0.715 - 14 * Math.sin(t * Math.PI);
+        positions.push({ idx: backCount + i, x, baseY: y, scale: 0.96, stepDy: widePhone ? 10 : 42, figBase });
       }
     }
     return positions;
@@ -2626,6 +2630,7 @@
     els['jr-reset-modal'].hidden = true;
     state.view = 'select';
     state.draftParty = state.party.slice();
+    els['jr-btn-random'].disabled = false;
     for (let i = 0; i < roadData.heroes.length; i++) {
       lineup.stepAnim[i] = state.draftParty.includes(roadData.heroes[i].id) ? 1 : 0;
     }
