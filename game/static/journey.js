@@ -78,6 +78,10 @@
     return Object.keys(obj).filter(k => !FORBIDDEN_KEYS.has(k) && Object.prototype.hasOwnProperty.call(obj, k));
   }
 
+  // The road endpoint labels shrines by land, but uses region for places.
+  // Read both encodings when resuming an existing walk.
+  const shrineRegion = shrine => shrine.land ?? shrine.region ?? -1;
+
   function validateSavedProgress(raw, road) {
     if (!isPlainObject(raw) || !isPlainObject(road)) return null;
     const heroes = Array.isArray(road.heroes) ? road.heroes : [];
@@ -159,7 +163,7 @@
     const nodeRegion = id => {
       if (typeof id !== 'string') return -1;
       if (placeById[id]) return placeById[id].region;
-      if (shrineById[id]) return shrineById[id].region;
+      if (shrineById[id]) return shrineRegion(shrineById[id]);
       return -1;
     };
     const isGatedClosed = id => {
@@ -641,10 +645,12 @@
       roadData.nodeById[node.id] = node;
     }
     for (const s of data.shrines || []) {
+      const region = shrineRegion(s);
+      if (!roadData.regions[region]) continue;
       const node = {
         id: s.id,
-        region: s.region,
-        level: (roadData.regions[s.region]?.level) || 1,
+        region,
+        level: roadData.regions[region].level,
         kind: 'shrine',
         title: s.title,
         hook: s.hook,

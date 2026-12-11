@@ -134,3 +134,18 @@ test('forged n5_4 cleared without prior bosses cannot mark journey finished', ()
   assert.equal(forgedEnd.level, 1);
   assert.equal(forgedEnd.finished, false);
 });
+
+test('shrine land numbers from the road API survive a save and reload', () => {
+  const road = { ...SAMPLE_ROAD, shrines: SAMPLE_ROAD.shrines.map(({ region, ...s }) => ({ ...s, land: region })) };
+  const walk = { party: ['guy', 'elion', 'rogue', 'druid'], currentNode: 's1', lastCampNode: 's1' };
+  const start = validateSavedProgress(walk, road);
+  assert.equal(start.activeLand, 0);
+  assert.equal(start.currentNode, 's1');
+  const later = { ...walk, currentNode: 's2', lastCampNode: 's2' };
+  const early = validateSavedProgress(later, road);
+  assert.equal(early.currentNode, 'n1_1');
+  assert.equal(early.lastCampNode, 'n1_1');
+  const open = validateSavedProgress({ ...later, cleared: { n1_4: true, n2_4: true } }, road);
+  assert.equal(open.activeLand, 2);
+  assert.equal(open.currentNode, 's2');
+});
