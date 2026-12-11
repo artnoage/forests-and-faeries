@@ -15,7 +15,9 @@ import { applyTextureSet, loadTexture } from './assets.js';
 import { createDiorama } from './diorama.js';
 export { createTurntable } from './turntable.js';
 import { createProps } from './scenery-props.js';
-import { busts } from '../static/ui/maps.json';
+import { busts, props as propAtlas } from '../static/ui/maps.json';
+import { groundSpec, TEX_DIR } from './scenery-materials.js';
+import { versioned } from './asset-versions.js';
 
 // Use the same cast and atlas coordinates as the map studio. This also
 // covers custom heroes, level variants, and a druid's current form.
@@ -25,8 +27,22 @@ export function portraitCell(unit) {
   return [pos % busts.columns, Math.floor(pos / busts.columns)];
 }
 
+// Map mode keeps working even when a WebGL context cannot be created.
+export function flatTerrain(map, biome) {
+  const theme = resolveTheme(map, biome);
+  const surface = groundSpec(theme);
+  return { theme: theme.base || theme.id, src: versioned(TEX_DIR + (surface.stage || surface.a) + '.webp') };
+}
+
+export function propCell(kind, facing) {
+  const pos = propAtlas.order.indexOf(kind);
+  if (pos < 0) return null;
+  const index = pos * propAtlas.turns + ({ s: 0, e: 1, n: 2, w: 3 }[facing] || 0);
+  return [index % propAtlas.columns, Math.floor(index / propAtlas.columns)];
+}
+
 export {
-  prepareAssets, disposeAssets, getAssetState, getUndeadState, getCastState, resolveCastKey,
+  objectForProp, prepareAssets, disposeAssets, getAssetState, getUndeadState, getCastState, resolveCastKey,
   THEME_CATALOG, PRESET_DEFAULT_THEME,
 };
 
@@ -1751,13 +1767,24 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     camera.updateMatrixWorld();
-    const plates = [];
+    const plates = [], figures = [];
     const plateWidth = labelMode === 'minimal' ? (w < 700 ? 108 : 128) : (w < 700 ? 78 : 104);
     const focalLength = 0.5 * h * camera.projectionMatrix.elements[5];
     for (const entry of units.values()) {
       const sp = entry.name;
       if (!sp) continue;
       const u = entry.data;
+      if (labelMode === 'minimal' && u.alive !== false) {
+        // Leave the heads of nearby figures visible in a tightly packed party.
+        projection.copy(entry.root.position);
+        projection.y += entry.labelY * 0.72;
+        projection.applyMatrix4(camera.matrixWorldInverse);
+        if (projection.z < -0.1) {
+          const radius = Math.max(6, -0.34 * focalLength / projection.z);
+          projection.applyMatrix4(camera.projectionMatrix);
+          figures.push({ x: (projection.x + 1) * w / 2, y: (1 - projection.y) * h / 2, radius });
+        }
+      }
       sp.visible = labelMode !== 'off' && !(u.alive === false && u.team === 'monsters' && entry.castKey)
         && (labelMode !== 'minimal' || !!(u.active || u.id === inspectedId || u.vital?.state === 'dying' || u.invisible_to_heroes));
       if (!sp.visible) continue;
@@ -1778,9 +1805,14 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     plates.sort((a, b) => b.sy - a.sy);
     for (let i = 0; i < plates.length; i++) {
       const cur = plates[i];
-      let y = cur.sy - cur.halfH * 0.55;
+      let y = cur.sy - cur.halfH * (labelMode === 'minimal' ? 1.12 : 0.55);
       const x = THREE.MathUtils.clamp(cur.sx, plateWidth / 2, w - plateWidth / 2);
       cur.x = Math.abs(x - cur.sx) < plateWidth * 0.5 ? x : cur.sx;
+      for (const f of figures) {
+        if (Math.abs(cur.x - f.x) > plateWidth / 2 + f.radius) continue;
+        const top = f.y - f.radius - cur.halfH - 2;
+        if (top < y && f.y >= y - cur.halfH && top > cur.sy - 57 && top > (safeArea?.top || 0) + cur.halfH) y = top;
+      }
       for (let j = 0; j < i; j++) {
         const prev = plates[j];
         const gap = cur.halfH + prev.halfH + 1;
@@ -2703,12 +2735,15 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
   function computeBoardFit(directionVec, box = null, targetY = 0.48) {
     const x0 = box ? box.x0 : -0.75, x1 = box ? box.x1 : width - 0.25;
     const z0 = box ? box.z0 : -0.75, z1 = box ? box.z1 : height - 0.25;
-    const target = new THREE.Vector3((x0 + x1) / 2, targetY, (z0 + z1) / 2);
+    // The playing surface fills the landscape view. Its closest edge sits
+    // lower in perspective than the back edge rises above the centre.
+    const landscape = !box && !inStudy;
+    const target = new THREE.Vector3((x0 + x1) / 2, landscape ? 0 : targetY, (z0 + z1) / 2);
     const direction = directionVec.clone().normalize();
     // Every corner of the board (and every figure) inside the part of the screen the HUD
     // leaves free, measured with the real projection (view offset included).
     const pts = [];
-    for (const x of [x0, x1]) for (const z of [z0, z1]) for (const y of [-0.85, 1.45]) pts.push(new THREE.Vector3(x, y, z));
+    for (const x of [x0, x1]) for (const z of [z0, z1]) for (const y of (landscape ? [0, 0.5] : [-0.85, 1.45])) pts.push(new THREE.Vector3(x, y, z));
     if (!box) {
       for (const unit of state?.units || []) {
         const eff = unitEffectiveSize(unit);
@@ -2721,7 +2756,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       pts.push(new THREE.Vector3(target.x, 4.65, -4.8));
       target.y = 1.25;
     }
-    const fill = camera.aspect < 0.85 ? 0.94 : 0.88;
+    const fill = landscape || camera.aspect < 0.85 ? 0.94 : 0.88;
     const distance = fitDistance(direction, target, pts, box ? 5.6 : 7.2, box ? 0.9 : fill);
     controls.maxDistance = Math.max(36, distance * 1.55);
     camera.far = Math.max(120, distance * 3.4);

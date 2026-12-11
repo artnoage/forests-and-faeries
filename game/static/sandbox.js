@@ -1415,7 +1415,7 @@
   }
 
   function drawTreeSprite(g, lx, ly, dx, dy, dw, dh, s, rotated, snowy = false) {
-    const variant = "tree" + Math.floor(hash2D(lx, ly, 62) * 4);
+    const variant = snowy ? "pine" : "tree" + Math.floor(hash2D(lx, ly, 62) * 4);
     const turn = (Math.floor(hash2D(lx, ly, 63) * 4) + (rotated ? 3 : 0)) % 4;
     const tile = getPropTile(variant, turn);
     if (!tile || !propAtlas) return;
@@ -1438,7 +1438,7 @@
     if ("filter" in g) {
       if (snowy) {
         const bright = (1.02 + hash2D(lx, ly, 68) * 0.16).toFixed(2);
-        g.filter = "saturate(0.16) hue-rotate(115deg) brightness(" + bright + ")";
+        g.filter = "saturate(0.86) brightness(" + bright + ")";
       } else {
         const hue = Math.round((hash2D(lx, ly, 67) - 0.5) * 20);
         const bright = (0.88 + hash2D(lx, ly, 68) * 0.24).toFixed(2);
@@ -1446,15 +1446,6 @@
       }
     }
     g.drawImage(propAtlas.img, tile.sx, tile.sy, tile.sw, tile.sh, cx - drawSz * 0.5, cy - drawSz * 0.56, drawSz, drawSz);
-    if (snowy) {
-      if ("filter" in g) g.filter = "none";
-      const cap = g.createRadialGradient(cx - s * 0.06, cy - s * 0.14, s * 0.04, cx, cy - s * 0.08, s * 0.46 * scale);
-      cap.addColorStop(0, "rgba(232, 242, 252, 0.84)");
-      cap.addColorStop(0.55, "rgba(196, 214, 234, 0.52)");
-      cap.addColorStop(1, "rgba(180, 202, 226, 0)");
-      g.fillStyle = cap;
-      g.beginPath(); g.ellipse(cx - s * 0.03, cy - s * 0.10, s * 0.42 * scale, s * 0.34 * scale, -0.2, 0, Math.PI * 2); g.fill();
-    }
     g.restore();
   }
 

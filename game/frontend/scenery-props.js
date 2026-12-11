@@ -55,7 +55,7 @@ export function createProps(renderer, requestRender, tier) {
       const bb = new THREE.Box3().setFromObject(template);
       const size = bb.getSize(new THREE.Vector3());
       const alongX = w >= d, modelAlongX = size.x >= size.z;
-      const turn = (alongX !== modelAlongX) ? Math.PI / 2 : 0;
+      const turn = (alongX !== modelAlongX ? Math.PI / 2 : 0) + (prop.kind === 'shelf' ? Math.PI : 0);
       const mLong = Math.max(size.x, size.z), mShort = Math.max(1e-3, Math.min(size.x, size.z));
       const long = Math.max(w, d), short = Math.min(w, d);
       const slots = [];   // [ox, oz, slotLong, slotShort, yawJitter, sizeJitter]
@@ -68,7 +68,7 @@ export function createProps(renderer, requestRender, tier) {
         const n = Math.max(1, Math.round((long / short) / ((mLong / mShort) * stretch)));
         for (let k = 0; k < n; k++) {
           const off = (k + 0.5) * long / n - long / 2;
-          slots.push([alongX ? off : 0, alongX ? 0 : off, long / n, short, prop.facing || r() < 0.5 ? 0 : Math.PI, 1]);
+          slots.push([alongX ? off : 0, alongX ? 0 : off, long / n, short, (prop.facing || w === d || r() < 0.5) ? 0 : Math.PI, 1]);
         }
       }
       // Procedural benches, shelves and coffins have already been turned by

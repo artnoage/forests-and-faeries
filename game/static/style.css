@@ -1662,11 +1662,9 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
 .world-layer.is-fallback .scene-view { visibility: hidden; }
 .world-layer.is-fallback #battlefield {
   display: block; position: absolute; z-index: 5;
-  top: 150px; left: 312px; right: 12px; bottom: 210px; width: auto; height: auto;
+  top: var(--map-y, 100px); left: var(--map-x, 12px); width: var(--map-w, 88%); height: var(--map-h, 50%);
   max-width: none; max-height: none;
 }
-.crucible-stage:has(.left-drawer.is-collapsed) .world-layer.is-fallback #battlefield { left: 12px; }
-.crucible-stage:has(.right-drawer:not(.is-collapsed)) .world-layer.is-fallback #battlefield { right: 312px; }
 .world-layer.minimap-on #battlefield {
   display: block; position: absolute; z-index: 16; right: 12px; top: 112px;
   width: min(300px, 40vw); height: auto; max-height: 40vh;
@@ -1924,35 +1922,43 @@ kbd { display: inline-block; padding: 1px 5px; font-size: 10px; background: #1d2
   .ability-cost { font-size: 8.5px; }
 
   .dice-canvas-wrap canvas { height: 72px; }
-  .world-layer.is-fallback #battlefield,
-  .crucible-stage:has(.left-drawer.is-collapsed) .world-layer.is-fallback #battlefield,
-  .crucible-stage:has(.right-drawer:not(.is-collapsed)) .world-layer.is-fallback #battlefield { top: 104px; left: 6px; right: 6px; bottom: 44vh; }
   .world-layer.minimap-on #battlefield { top: 104px; width: 46vw; }
   .setup-controls-row { width: 100%; }
   .difficulty-grid { grid-template-columns: 1fr; }
   .level-row { grid-template-columns: 1fr; }
   .result-overlay { left: 6px; right: 6px; transform: none; top: 24%; }
 }
-/* Landscape phones (e.g. 844x390): combine brand & initiative into one slim top bar and put turn controls beside cards so the board breathes */
-@media (max-height: 480px) and (min-width: 600px) {
+/* Put the cards beside the map on short landscape screens. */
+@media (min-width: 560px) and (max-height: 520px) and (orientation: landscape) {
   .hud-top { flex-direction: row; align-items: center; gap: 6px; }
   .brand-pod { flex: 0 0 auto; }
   .brand span { display: none; }
   .initiative-ribbon { flex: 1 1 auto; }
-  .board-result-toast { top: 62px; }
-  .mobile-status-strip { min-height: 24px; padding: 2px 6px; }
-  .bottom-deck { max-height: 42vh; padding: 4px 6px; gap: 3px; }
-  .hotbar-main, .hotbar-main.hero-card-hidden { grid-template-columns: minmax(0, 1fr) 172px !important; align-items: end; gap: 6px; }
-  .combat-dock.is-picking .hotbar-main, .combat-dock.is-picking .hotbar-main.hero-card-hidden { grid-template-columns: 1fr !important; }
-  .turn-crest-pod { flex-direction: column; width: 172px; gap: 3px; }
-  .combat-dock.is-picking .turn-crest-pod { flex-direction: row; width: 100%; }
-  .end-turn-crest { width: 100%; min-height: 34px; height: 34px; }
-  .ai-mini-controls { width: 100%; justify-content: space-between; }
-  .ai-mini-controls .mini-action-btn { flex: 1 1 auto; min-height: 28px; height: 28px; font-size: 10.5px; }
-  .ability-card { min-height: 52px; padding: 4px 6px; }
-  .ability-card .action-icon { display: none; }
-  .cat-tab { min-height: 28px; height: 28px; padding: 0 8px; }
-  .popbar-body { max-height: 20vh; }
+  .hud-bottom {
+    left: auto;
+    top: 62px;
+    width: clamp(232px, 33vw, 340px);
+    align-items: flex-end;
+  }
+  .bottom-deck { max-height: 100%; padding: 6px; gap: 5px; overflow-y: auto; }
+  .mobile-status-strip { min-height: 32px; padding: 2px 6px; }
+  .hotbar-popbar { position: relative; flex: 0 0 auto; padding: 5px; }
+  .popbar-body { max-height: 28vh; }
+  .combat-dock:not(.is-picking) .popbar-body { max-height: 12vh; }
+  .combat-dock:not(.is-picking) .popbar-head { display: none; }
+  .popbar-footer .mini-action-btn { min-height: 31px; }
+  .combat-dock .hotbar-main { flex-shrink: 0; }
+  .setup-top-row, .setup-controls-row { min-width: 0; }
+  .setup-controls-row .hud-select { max-width: 100%; }
+  .setup-roster { flex-shrink: 0; }
+  .turn-crest-pod { flex-wrap: wrap; }
+  .end-turn-crest { min-width: 84px; min-height: 36px; height: 36px; }
+  .ai-mini-controls { flex: 1 1 128px; }
+  .ai-mini-controls .mini-action-btn { flex: 1 1 auto; min-height: 36px; padding-inline: 5px; font-size: 10px; }
+  .cat-tab { min-height: 34px; padding: 0 8px; }
+  .ability-card { min-width: 73px; min-height: 60px; padding: 4px; }
+  .world-layer.minimap-on #battlefield { left: 10px; top: 70px; width: min(250px, 30vw); }
+  .board-result-toast { top: 63px; left: 33%; max-width: 58vw; }
 }
 @media (hover: none) and (pointer: coarse) {
   .ability-hotkey,

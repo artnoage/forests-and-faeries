@@ -1309,7 +1309,7 @@
         if (sceneUnavailable) { disposeViewer(); return null; }
         resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
           if (isBattleBoardCovered()) return;
-          try { viewer?.resize?.(); viewer?.setSafeArea?.(sceneSafeArea()); } catch { sceneFailed('3D rendering interrupted'); }
+          try { viewer?.setSafeArea?.(sceneSafeArea()); viewer?.resize?.(); } catch { sceneFailed('3D rendering interrupted'); }
         }) : null;
         resizeObserver?.observe($('scene-viewport'));
       } catch {
@@ -1521,6 +1521,70 @@
     return `<g class="flat-action" pointer-events="none" aria-hidden="true">${tiles.join('')}${path.join('')}${rings.join('')}</g>`;
   }
 
+  // The keyboard map doubles as a compact minimap and as the playable board
+  // on a device with no WebGL. Use the same materials, facing and cast atlas.
+  let flatFrame = 0;
+  function fitFlatBoard() {
+    if (!sceneUnavailable || flatFrame) return;
+    flatFrame = requestAnimationFrame(() => {
+      flatFrame = 0;
+      if (!state?.map || !sceneUnavailable || isBattleBoardCovered()) return;
+      const board = $('battlefield');
+      const area = sceneSafeArea();
+      const bounds = $('board-scroll').getBoundingClientRect();
+      const mobile = isMobileViewport();
+      const left = mobile ? 0 : Math.max(area.left, $('expedition-dock').getBoundingClientRect().right);
+      const right = mobile || !rightDrawerOpen ? area.right : bounds.width - $('right-drawer').offsetWidth - 12;
+      const bottom = area.bottom;
+      const gutter = mobile ? 7 : 16;
+      const size = Math.max(1, Math.min(
+        (right - left - 2 * gutter) / state.map.width,
+        (bottom - area.top - 2 * gutter) / state.map.height,
+      ));
+      const w = size * state.map.width, h = size * state.map.height;
+      board.style.setProperty('--map-x', (left + (right - left - w) / 2) + 'px');
+      board.style.setProperty('--map-y', (area.top + (bottom - area.top - h) / 2) + 'px');
+      board.style.setProperty('--map-w', w + 'px');
+      board.style.setProperty('--map-h', h + 'px');
+    });
+  }
+
+  function flatScenery(map, terrain) {
+    const version = encodeURIComponent(document.documentElement.dataset.release || 'dev');
+    const art = [];
+    function sprite(kind, x, y, w = 1, h = 1, facing = 's') {
+      const cell = window.EmberScene?.propCell?.(kind, facing);
+      if (!cell) return;
+      const k = kind === 'rug' ? 1.65 : kind.startsWith('tree') || kind === 'pine' ? 1.8 : 1.45;
+      art.push(`<svg x="${x + w * (1 - k) / 2}" y="${y + h * (1 - k) / 2}" width="${w * k}" height="${h * k}"
+        viewBox="${cell[0] * 160} ${cell[1] * 160} 160 160" overflow="hidden" preserveAspectRatio="none"><use href="#flat-prop-sheet"/></svg>`);
+    }
+    const snowy = ['winter', 'frost'].includes(terrain?.theme);
+    for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+      if (map.tiles[y]?.[x] === 'T') sprite(snowy ? 'pine' : 'tree' + (x * 7 + y * 5) % 4, x, y);
+    }
+    for (const p of map.scene?.props || []) {
+      if (window.EmberScene?.objectForProp?.(p, state.objects)?.destroyed) continue;
+      sprite(p.kind, p.x, p.y, p.width || 1, p.depth || 1, p.facing);
+    }
+    return `<defs>
+      <image id="flat-prop-sheet" href="./ui/props.webp?v=${version}" width="1280" height="1600"/>
+      <pattern id="flat-ground" patternUnits="userSpaceOnUse" width="4" height="4">
+        <rect width="4" height="4" fill="#534d3f"/>
+        ${terrain?.src ? `<image href="${escape(terrain.src)}" width="4" height="4"/>` : ''}
+      </pattern>
+    </defs>${art.join('')}`;
+  }
+
+  function mapPortrait(unit, cx, cy, size) {
+    const cell = window.EmberScene?.portraitCell?.(unit);
+    if (!cell) return '';
+    return `<g transform="translate(${cx} ${cy}) scale(${size})" clip-path="url(#token-crop)" pointer-events="none">
+      <svg x="-.385" y="-.385" width=".77" height=".77" viewBox="${cell[0] * 160} ${cell[1] * 160} 160 160">
+        <use href="#miniature-atlas"/>
+      </svg></g>`;
+  }
+
   function renderBoard(skipScene = false) {
     if (!state?.map) return;
     const sensed = state.divine_sense;
@@ -1536,7 +1600,14 @@
     }
     const map = state.map, legal = currentActions();
     const board = $('battlefield');
+    const illustrated = sceneUnavailable || minimapVisible;
+    const terrain = illustrated ? window.EmberScene?.flatTerrain?.(map, themeFor()) : null;
+    const chasm = new Set((map.scene?.chasm || []).map(([x, y]) => `${x},${y}`));
     const cells = [], base = [];
+    if (illustrated) {
+      board.dataset.theme = terrain?.theme || 'stone';
+      base.push(`<rect width="${map.width}" height="${map.height}" fill="url(#flat-ground)"/>`);
+    }
     previewSet = new Set(previewCells().map(c => c.join(',')));
     const entangleSet = new Set(), fogSet = new Set();
     for (const z of state.zones || []) {
@@ -1552,7 +1623,8 @@
       for (let x = 0; x < map.width; x++) {
         const ch = map.tiles[y]?.[x] || '.';
         const wall = ch === '#' || ch === 'T';
-        const cls = ch === 'T' ? 'cell-wall cell-tree' : wall ? 'cell-wall' : (ch === 'd' || ch === 'D') ? 'cell-floor cell-dim' : 'cell-floor';
+        const cls = chasm.has(`${x},${y}`) ? 'cell-wall cell-pit' : ch === 'T' ? 'cell-wall cell-tree' : wall ? 'cell-wall'
+          : ch === 'D' ? 'cell-floor cell-dark' : ch === 'd' ? 'cell-floor cell-dim' : 'cell-floor';
         base.push(`<rect class="${cls}" x="${x}" y="${y}" width="1" height="1"/>`);
         if (wall) continue;
         if (fogSet.has(`${x},${y}`)) base.push(`<rect class="cell-fog" x="${x}" y="${y}" width="1" height="1"/>`);
@@ -1591,14 +1663,17 @@
       const marks = state.replay_version >= 32 ? conditionLabels(u) : [];
       const mark = marks.length ? `<circle class="flat-status" cx="${cx + .33 * sz}" cy="${cy - .29 * sz}" r=".13"><title>${escape(marks.join(' · '))}</title></circle>` : '';
       const hpAria = isMonsterHidden(u) ? monsterHealthWord(u) : `${u.hp}/${u.max_hp} HP`;
-      return `<g class="token ${u.team === 'heroes' ? 'hero' : 'monster'}${u.alive ? '' : ' down'}${isInvisibleAny(u) ? ' invisible-heard' : ''}${u.id === state.turn_id ? ' active' : ''}" data-unit="${escape(u.id)}" role="button" aria-label="${escape(`${u.name}, ${hpAria}${inv ? ', ' + inv : ''}${life ? ', ' + life : ''}${marks.length ? ', ' + marks.join(', ') : ''}`)}">${marks.length ? `<title>${escape(marks.join(' · '))}</title>` : ''}<circle cx="${cx}" cy="${cy}" r="${(0.34 * sz).toFixed(2)}"/><text x="${cx}" y="${cy + 0.1}">${initial}</text>${mark}</g>`;
+      const bust = sceneUnavailable && !isInvisibleAny(u) ? mapPortrait(u, cx, cy, sz) : '';
+      return `<g class="token ${u.team === 'heroes' ? 'hero' : 'monster'}${u.alive ? '' : ' down'}${isInvisibleAny(u) ? ' invisible-heard' : ''}${u.id === state.turn_id ? ' active' : ''}" data-unit="${escape(u.id)}" role="button" aria-label="${escape(`${u.name}, ${hpAria}${inv ? ', ' + inv : ''}${life ? ', ' + life : ''}${marks.length ? ', ' + marks.join(', ') : ''}`)}">${marks.length ? `<title>${escape(marks.join(' · '))}</title>` : ''}<circle cx="${cx}" cy="${cy}" r="${((bust ? 0.41 : 0.34) * sz).toFixed(2)}"/>${bust}<text class="${bust ? 'map-initial' : ''}" x="${cx}" y="${cy + (bust ? 0.42 * sz : 0.1)}">${initial}</text>${mark}</g>`;
     }).join('');
     const forces = state.replay_version >= 32 ? (state.forces || []).filter(f => f.kind === 'spiritual_weapon').map(f => {
       const x = f.x + .5, y = f.y + .5;
       return `<g class="flat-force" pointer-events="none" role="img" aria-label="Spiritual Weapon"><title>Spiritual Weapon</title><path d="M${x} ${y - .29} L${x + .22} ${y} L${x} ${y + .29} L${x - .22} ${y} Z"/></g>`;
     }).join('') : '';
     board.setAttribute('viewBox', `0 0 ${map.width} ${map.height}`);
-    board.innerHTML = `<g pointer-events="none">${base.join('')}</g>${cells.join('')}${unitTokens}${forces}${state.replay_version >= 32 ? flatActionMarkup(flatAction) : ''}`;
+    const art = illustrated ? flatScenery(map, terrain) : '';
+    fitFlatBoard();
+    board.innerHTML = `<g pointer-events="none">${base.join('')}${art}</g>${cells.join('')}${unitTokens}${forces}${state.replay_version >= 32 ? flatActionMarkup(flatAction) : ''}`;
     if (!skipScene) syncViewer(true);
   }
 
@@ -3232,6 +3307,7 @@
     state = data;
     choices = [];
     if (reset) {
+      framedViewer = null; directedTurn = '';
       watching = false; paused = false; selectedGroup = null; activeCatFilter = 'all';
       setupFigure = null; inspectedId = null; monsterPeekId = null; lastLogIds = []; lastAutoRevision = null;
       focusCell = { x: 1, y: 1 };
@@ -3293,12 +3369,18 @@
   // that is running when the start screen closes (the establishing shot).
   var directedTurn = '', framedViewer = null;   // var: render() may run before this line during start-up
   function cameraCues() {
-    if (!state || startScreenOpen || !viewer || sceneUnavailable || ['setup', 'finished'].includes(state.phase)) return;
-    const dock = $('combat-dock');
+    if (!state || startScreenOpen || !viewer || sceneUnavailable || state.phase === 'finished') return;
+    const placing = state.phase === 'setup';
+    const dock = $(placing ? 'setup-panel' : 'combat-dock');
     const dockShown = !!dock && !dock.hidden && dock.offsetParent !== null;
-    // The free area before the first replay (once the action deck is on screen).
-    if (framedViewer !== viewer && dockShown) { framedViewer = viewer; viewer.setSafeArea?.(sceneSafeArea()); }
-    if (playing) return;
+    // The setup deck and command cards only have their final bounds after
+    // renderActions. Fit once here, including when a new game reuses the scene.
+    if (framedViewer !== viewer && dockShown) {
+      framedViewer = viewer;
+      viewer.setSafeArea?.(sceneSafeArea());
+      if (activeCamPreset === 'tactical') viewer.resetCamera?.(false);
+    }
+    if (playing || placing) return;
     const u = activeUnit();
     const key = `${state.encounter_id}:${state.turn_id}:${state.round}`;
     if (!u || key === directedTurn) return;
@@ -3307,16 +3389,21 @@
     if (viewer.directTurn?.(u.id, { player: u.team === 'heroes' }) !== false) directedTurn = key;
   }
 
-  // The part of the 3D view the HUD leaves uncovered (below the top bar, above the action
-  // deck, right of the open left drawer on wide screens), for the camera's framing.
+  // The map and the 3D camera share the space the HUD leaves open. A
+  // landscape phone puts the deck beside the board to preserve its height.
   function sceneSafeArea() {
     const vp = $('scene-viewport').getBoundingClientRect();
     const hud = document.querySelector('.hud-top')?.getBoundingClientRect();
-    const dock = $('combat-dock');
-    const dockTop = dock && !dock.hidden && dock.offsetParent !== null ? dock.getBoundingClientRect().top : vp.bottom;
+    const deck = $('command-area').getBoundingClientRect();
+    const side = window.matchMedia('(min-width: 560px) and (max-height: 520px) and (orientation: landscape)').matches;
     const drawer = $('left-drawer')?.getBoundingClientRect();
-    const left = drawer && drawer.width > 40 && vp.width >= 1000 ? drawer.right + 8 : vp.left;
-    return { top: (hud ? hud.bottom + 6 : vp.top) - vp.top, bottom: dockTop - 6 - vp.top, left: left - vp.left, right: vp.width };
+    const left = drawer && leftDrawerOpen && !isMobileViewport() ? drawer.right + 8 : vp.left;
+    return {
+      top: (hud ? hud.bottom + 6 : vp.top) - vp.top,
+      bottom: side || !deck.height ? vp.height : deck.top - 6 - vp.top,
+      left: left - vp.left,
+      right: side && deck.width ? deck.left - 6 - vp.left : vp.width,
+    };
   }
 
   const rosterById = data => new Map([...(state?.units || []), ...(data?.units || [])].map(u => [u.id, u]));
@@ -4187,6 +4274,7 @@
   function applyTheme(themeId, isManual = false) {
     themeManualOverride = Boolean(isManual) && themeId !== 'auto';
     selectedTheme = themeManualOverride ? themeId : (state?.theme || 'auto');
+    if (sceneUnavailable || minimapVisible) renderBoard(true);
     if (!isBattleBoardCovered()) syncViewer(true);
     renderStartScreen();
   }
@@ -6701,6 +6789,7 @@
     btn.classList.toggle('is-on', open);
     btn.setAttribute('aria-pressed', String(open));
     $(`${side}-drawer`).classList.toggle('is-collapsed', !open);
+    fitFlatBoard();
     // On a phone only one sheet is open at a time, and opening it closes the View menu.
     if (open && isMobileViewport()) {
       closeViewMenu();
@@ -6733,6 +6822,7 @@
     if (sceneUnavailable) return;
     minimapVisible = !minimapVisible;
     renderBoardVisibility();
+    renderBoard(true);
   });
 
   $('spin-dice-btn').addEventListener('click', () => diceArena.tumble());
@@ -7253,9 +7343,15 @@
     if (bindings[key]) { e.preventDefault(); bindings[key](); }
   });
 
+  if (typeof ResizeObserver === 'function') {
+    const flatLayout = new ResizeObserver(fitFlatBoard);
+    flatLayout.observe($('command-area'));
+    flatLayout.observe(document.querySelector('.hud-top'));
+  }
   window.addEventListener('resize', () => {
+    fitFlatBoard();
     if (!isBattleBoardCovered()) {
-      try { viewer?.resize?.(); } catch { sceneFailed('3D rendering interrupted'); }
+      try { viewer?.setSafeArea?.(sceneSafeArea()); viewer?.resize?.(); } catch { sceneFailed('3D rendering interrupted'); }
     }
     diceArena.redraw(); updateStripCues();
   });

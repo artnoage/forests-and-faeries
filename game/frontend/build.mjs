@@ -14,5 +14,5 @@ const { outputFiles } = await build({
 
 // Three's multi-line shaders retain some mixed indentation after minifying.
 // Normalise those lines so the checked-in bundle passes git diff --check.
-const bundle = outputFiles[0].text.replace(/^[ \t]+$|^ +\t+/gm, line => line.includes(' ') && line.includes('\t') ? '\t' : '');
+const bundle = outputFiles[0].text.replace(/^[ \t]+$/gm, '').replace(/^ +\t+/gm, '\t');
 await writeFile(new URL('../static/scene3d.js', import.meta.url), bundle);
