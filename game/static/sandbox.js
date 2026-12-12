@@ -2964,9 +2964,7 @@
         type: "button",
         className: "diorama-play-btn",
         onClick: () => {
-          map = clone(data);
-          sourceReadyId = entry.id;
-          activeSavedId = null;
+          loadEditorMap(data, { sourceReady: entry.id });
           host.play(map);
         }
       }, svgUse("ico-play", "ico ico-xs"), el("span", { text: "Play" }));
@@ -3040,8 +3038,7 @@
             flashToast(st.text);
             return;
           }
-          map = clone(data);
-          activeSavedId = saved.id;
+          loadEditorMap(data, { savedId: saved.id });
           host.play(map);
         }
       }, svgUse("ico-play", "ico ico-xs"), el("span", { text: "Play" }));
@@ -3090,8 +3087,10 @@
     return { version: 1, name: "New Glade", theme: "woodland", rows, heroes: [], monsters: [], scene: { props: [], chasm: [] } };
   }
 
-  function openEditorWithMap(mapData, opts) {
-    const { sourceReady = null, savedId = null, markEdited = false } = opts || {};
+  // Gallery and shared fights return to this same editor. Switch the save ID
+  // and its history together, even when Play skips opening the editor first.
+  function loadEditorMap(mapData, { sourceReady = null, savedId = null, markEdited = false } = {}) {
+    if (autosaveTimer) commitAutosave();
     map = clone(mapData);
     if (!map.scene) map.scene = {};
     if (!map.scene.props) map.scene.props = [];
@@ -3106,9 +3105,15 @@
     activeSavedId = savedId;
     editedSinceOpen = markEdited;
     undoStack = []; redoStack = [];
+    updateHistoryButtons();
     clearSelection();
     userRotationOverride = null;
     kbCursor = { x: Math.floor(mapWidth(map) / 2), y: Math.floor(mapHeight(map) / 2) };
+    invalidateStaticCache();
+  }
+
+  function openEditorWithMap(mapData, opts) {
+    loadEditorMap(mapData, opts);
     set3DMode(false);
     setMode("editor");
 
@@ -3675,8 +3680,7 @@
     $("sb-btn-shared-gallery").addEventListener("click", () => { window.history.replaceState(null, "", window.location.pathname + window.location.search); setMode("gallery"); });
     $("sb-btn-shared-play").addEventListener("click", () => {
       if (!sharedMapCandidate) return;
-      map = clone(sharedMapCandidate);
-      activeSavedId = null;
+      loadEditorMap(sharedMapCandidate);
       host.play(map);
     });
     $("sb-btn-shared-remix").addEventListener("click", () => {
@@ -3928,18 +3932,9 @@
     return res.map;
   }
 
-  function setMap(nextMap) {
-    map = clone(nextMap);
-    if (!map.scene) map.scene = {};
-    if (!map.scene.props) map.scene.props = [];
-    if (!map.scene.chasm) map.scene.chasm = [];
-    if (!map.heroes) map.heroes = [];
-    if (!map.monsters) map.monsters = [];
-    undoStack = [];
-    redoStack = [];
-    clearSelection();
+  function setMap(nextMap, opts) {
+    loadEditorMap(nextMap, opts);
     syncEditorChrome();
-    invalidateStaticCache();
     renderBoard();
   }
 
@@ -3978,6 +3973,6 @@
     validateExternalMap,
     decodeHashToMap,
     applyLampLight,
-    _helpers: { readMap, cleanName: sanitizeName, fillBorderWalls, doUndo, setMap, stroke }
+    _helpers: { readMap, cleanName: sanitizeName, fillBorderWalls, doUndo, doRedo, setMap, stroke }
   };
 })();

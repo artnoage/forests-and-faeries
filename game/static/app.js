@@ -417,6 +417,7 @@
   // A fight started from a story (story.js): {story, chapter, encounter, preset, hero_level, seed, title}.
   // Practice/Sandbox/Journey launches clear it; the result overlay and the Levels button follow it.
   let storyRun = null;
+  const STORY_RUN_KEY = 'ff_story_battle_v1';
   // A fight started from the Sandbox map editor (sandbox.js): {map, monster_control, monster_ai}.
   let sandboxRun = null;
   // A fight started from The Green Road (journey.js): {place, heroes, level, shrines, monster_ai, monster_control, title}.
@@ -3170,11 +3171,14 @@
           let prevSig = null;
           try { prevSig = window.sessionStorage.getItem(JOURNEY_LAST_SIG_KEY); } catch {}
           if (prevSig !== signal) {
-            try { window.sessionStorage.setItem(JOURNEY_LAST_SIG_KEY, signal); } catch {}
             const placeId = journeyRun.place;
             journeyWinPromise = loadJourneyModule()
-              .then(() => window.FFJourney?.ensureLoaded?.())
-              .then(() => window.FFJourney?.recordVictory?.(placeId, signal))
+              .then(async journey => {
+                await journey.ensureLoaded();
+                if (journey.recordVictory(placeId, signal)) {
+                  try { window.sessionStorage.setItem(JOURNEY_LAST_SIG_KEY, signal); } catch {}
+                }
+              })
               .catch(() => {});
           }
         }
@@ -3616,6 +3620,21 @@
       window.FFSound?.recordImpact(flatAction, rosterById(data));
     }
     acceptState(data, reset);
+    if (!same && !baseline) {
+      // New battle, including a restart from the battle controls.
+      if (storyRun && (data.level?.encounter !== storyRun.encounter || data.level?.id !== storyRun.preset)) storyRun = null;
+      try {
+        if (storyRun) window.sessionStorage.setItem(STORY_RUN_KEY, JSON.stringify({ id: data.encounter_id, run: storyRun }));
+        else window.sessionStorage.removeItem(STORY_RUN_KEY);
+      } catch { /* Storage may be disabled. The live fight still works. */ }
+    } else if (!same && baseline && !reset) {
+      // Restore before request() renders. A finished fight signals its result only once.
+      storyRun = savedStoryRun(data);
+      sandboxRun = null;
+      journeyRun = null;
+      reconstructJourneyRunFromState();
+      launched = data.phase !== 'setup' || !!storyRun;
+    }
     if (unplayedRolls.length) {
       flatAction = { effects: unplayedRolls };
       if (!sceneUnavailable && !document.hidden) viewer?.playEffects?.(unplayedRolls);
@@ -3655,11 +3674,6 @@
       try {
         const fresh = await api('state');
         await presentState(fresh, err.status === 410, true);
-        if (err.status === 409 && journeyRun && fresh?.level?.encounter !== `journey_${journeyRun.place}`) {
-          // Another tab or campaign switched the server session to a different fight: drop stale journeyRun safely.
-          journeyRun = null;
-          reconstructJourneyRunFromState();
-        }
         if (err.status === 410) {
           startScreenOpen = true;
           const run = storyRun;
@@ -4099,7 +4113,7 @@
     const activeBattle = Boolean(state && launched && state.phase && state.phase !== 'finished');
     if (activeBattle) {
       titleEl.textContent = 'Continue';
-      const activeName = state.level?.name || currentLevel()?.preset?.name || 'Resume battle';
+      const activeName = storyRun?.title || state.level?.name || currentLevel()?.preset?.name || 'Resume battle';
       detailEl.textContent = `${activeName} · Round ${state.round || 1}`;
       detailEl.hidden = false;
       $('home-primary-cta')?.classList.add('is-returning');
@@ -4835,6 +4849,26 @@
       render();
       schedule();
     }
+  }
+
+  // Practice can use the same preset as a chapter. Only the server's unique
+  // encounter ID ties this tab's story metadata to the battle being resumed.
+  function savedStoryRun(data) {
+    try {
+      const saved = JSON.parse(window.sessionStorage.getItem(STORY_RUN_KEY));
+      const run = saved?.run;
+      if (!data.encounter_id || saved?.id !== data.encounter_id || !run
+          || data.level?.encounter !== run.encounter || data.level?.id !== run.preset
+          || !availableStories?.includes(run.story)) return null;
+      const book = window.FFStory?.summary().items.find(item => item.id === run.story);
+      if (!book || !Number.isInteger(run.chapter) || run.chapter < 0 || run.chapter >= book.total) return null;
+      return {
+        story: run.story, chapter: run.chapter, encounter: run.encounter, preset: run.preset,
+        hero_level: Number.isInteger(run.hero_level) ? run.hero_level : null,
+        seed: Number.isInteger(run.seed) ? run.seed : null,
+        title: typeof run.title === 'string' ? run.title.slice(0, 80) : null,
+      };
+    } catch { return null; }
   }
 
   function reconstructJourneyRunFromState() {
@@ -7558,7 +7592,9 @@
   setDrawer('left', leftDrawerOpen);
   renderStartScreen();
 
-  Promise.resolve().then(async () => {
+  // The deferred story script installs the completion listener after this
+  // script. Even a cached battle response must wait for that listener.
+  document.addEventListener('DOMContentLoaded', async () => {
     try {
       const data = await api('encounters');
       catalogue = Array.isArray(data.encounters) ? data.encounters : [];
@@ -7605,11 +7641,6 @@
     assetsReady = true;
     diceArena.redraw();
     if (!startupClosed) await request('state');
-    // A returning player (cookie) with a game in progress can go back to it.
-    if (state && state.phase !== 'setup') {
-      launched = true;
-      reconstructJourneyRunFromState();
-    }
     render();
     if (window.location.hash && window.location.hash.startsWith('#map=')) {
       showSandboxStep('shared');

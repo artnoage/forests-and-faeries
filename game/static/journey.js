@@ -203,6 +203,8 @@
       gatesOpen: Object.assign({}, gatesOpen),
       choices: Object.assign({}, choices),
       victories,
+      lastVictory: typeof raw.lastVictory === 'string' && /^[\w-]{1,80}:\d{1,15}$/.test(raw.lastVictory)
+        ? raw.lastVictory : null,
       retreats,
       finished,
       ...(monsterAi ? { monsterAi } : {}),
@@ -718,6 +720,7 @@
       gatesOpen: Object.assign({}, state.gatesOpen),
       choices: Object.assign({}, state.choices),
       victories: state.victories,
+      lastVictory: lastVerifiedSignal,
       retreats: state.retreats,
       finished: Boolean(state.finished),
       monsterAi: currentAi(),
@@ -2333,6 +2336,9 @@
     // Reload freshest saved progress from localStorage first (safe across multiple tabs!)
     const freshSaved = loadSaved();
     if (freshSaved) {
+      // The counter and its receipt share a single storage write. A reload
+      // or a second tab may have missed the in-memory completion signal.
+      if (signal && freshSaved.lastVictory === signal) return null;
       applySavedToState(freshSaved);
     } else if (state.party.length !== 4) {
       return null;
@@ -2551,6 +2557,7 @@
     state.gatesOpen = Object.assign(Object.create(null), saved.gatesOpen);
     state.choices = Object.assign(Object.create(null), saved.choices);
     state.victories = saved.victories;
+    lastVerifiedSignal = saved.lastVictory;
     state.retreats = saved.retreats;
     state.finished = saved.finished;
     if (saved.monsterAi && VALID_AI.has(saved.monsterAi)) syncAiSelects(saved.monsterAi);
@@ -2575,6 +2582,7 @@
       state.gatesOpen = Object.create(null);
       state.choices = Object.create(null);
       state.victories = 0;
+      lastVerifiedSignal = null;
       state.retreats = 0;
       state.finished = false;
       world.pendingCeremony = null;

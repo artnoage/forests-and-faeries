@@ -53,6 +53,7 @@ test('STORAGE_KEY is stable and valid saves round-trip cleanly', () => {
     cleared: { n1_1: true, n1_4: true, n2_1: true, n2_2b: true },
     choices: { s1: 'beacon' },
     victories: 5,
+    lastVictory: 'battle_id-1:42',
     retreats: 1,
     monsterAi: 'tactical_preview',
     updatedAt: 1700000000000
@@ -66,6 +67,9 @@ test('STORAGE_KEY is stable and valid saves round-trip cleanly', () => {
   assert.equal(out.gatesOpen.gate_fens, true);
   assert.equal(out.choices.s1, 'beacon');
   assert.equal(out.victories, 5);
+  assert.equal(out.lastVictory, 'battle_id-1:42');
+  assert.equal(validateSavedProgress({ ...out, lastVictory: {} }, SAMPLE_ROAD).lastVictory, null);
+  assert.equal(validateSavedProgress({ ...out, lastVictory: undefined }, SAMPLE_ROAD).lastVictory, null);
   assert.equal(out.retreats, 1);
   assert.equal(out.finished, false);
   assert.equal(out.monsterAi, 'tactical_preview');

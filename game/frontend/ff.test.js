@@ -1152,7 +1152,7 @@ test('Sandbox maps: files are checked, a drag is one undo step, Border clears ch
   };
   vm.runInNewContext(read('static/sandbox.js'), context);
   const studio = context.window.FFSandbox, { readMap, cleanName, fillBorderWalls, doUndo, setMap, stroke } = studio._helpers;
-  const rows = ['HHHHHHHH', 'H......H', 'H......H', 'H......H', 'H......H', 'HHHHHHHH'];
+  const rows = ['HHHHHHHH', 'H......H', 'H......H', 'C......H', 'H......H', 'HHHHHHHH'];
   const good = { name: 'Σπηλιά', theme: 'woodland', rows, heroes: [{ id: 'guy', x: 1, y: 2 }], monsters: [{ content: 'ogre', x: 4, y: 2 }], scene: { chasm: [[0, 3]] } };
   assert.equal(readMap(good).name, 'Σπηλιά');
   assert.equal(cleanName(' a‮b\n'), 'a b');
@@ -1167,9 +1167,49 @@ test('Sandbox maps: files are checked, a drag is one undo step, Border clears ch
   doUndo();
   assert.deepEqual([...studio.getMap().rows], rows);
 
+  // Switching via gallery Play can leave both undo and redo entries behind.
+  // A pending autosave still belongs to the old draft, even with the same name.
+  setMap(good, { savedId: 'draft' });
+  stroke({ type: 'tile', id: 'H' }, [[2, 4]]);
+  stroke({ type: 'tile', id: 'H' }, [[3, 4]]);
+  doUndo();
+  setMap({ ...good, monsters: [] }, { savedId: 'played' });
+  doUndo();
+  studio._helpers.doRedo();
+  assert.equal(studio.getMap().monsters.length, 0);
+  assert.deepEqual([...studio.getMap().rows], rows);
+  assert.equal(studio.getSavedMaps().find(s => s.id === 'draft').map.rows[4], 'H.H....H');
+  assert.equal(studio.getSavedMaps().some(s => s.id === 'played'), false);
+
   setMap({ ...good, theme: 'woodland' });
+  assert.equal(studio.getMap().scene.chasm.length, 1);
   fillBorderWalls();
+  assert.equal(studio.getMap().rows[3][0], 'H');
   assert.equal(studio.getMap().scene.chasm.length, 0);
+});
+
+test('A chapter belongs to one battle, even if Practice uses the same level', () => {
+  const app = read('static/app.js');
+  const start = app.indexOf('function savedStoryRun(');
+  const end = app.indexOf('function reconstructJourneyRunFromState(', start);
+  const run = { story: 'bell', chapter: 0, encounter: 'town', preset: 'court', title: 'The Court', seed: 1, hero_level: null };
+  const data = { encounter_id: 'first', level: { encounter: 'town', id: 'court' } };
+  let saved = JSON.stringify({ id: 'first', run });
+  const win = {
+    sessionStorage: { getItem: () => saved },
+    FFStory: { summary: () => ({ items: [{ id: 'bell', total: 8 }] }) },
+  };
+  const restore = new Function('window', 'availableStories', 'STORY_RUN_KEY',
+    `${app.slice(start, end)}; return savedStoryRun;`)(win, ['bell'], 'test');
+  assert.deepEqual(restore(data), run);
+  assert.equal(restore({ ...data, encounter_id: 'practice' }), null);
+  assert.equal(restore({ ...data, level: { ...data.level, id: 'other' } }), null);
+  saved = JSON.stringify({ id: 'first', run: { ...run, chapter: 8 } });
+  assert.equal(restore(data), null);
+  saved = '{';
+  assert.equal(restore(data), null);
+  win.sessionStorage.getItem = () => { throw new Error('Storage disabled'); };
+  assert.equal(restore(data), null);
 });
 
 test('Restart and the level picker keep the chosen monster AI', () => {
