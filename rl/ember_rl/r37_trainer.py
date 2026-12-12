@@ -142,6 +142,11 @@ def recover_reset_evaluations(payload, checkpoint):
 
 def r37_parser():
     p = base_parser()
+    p.add_argument('--policy-mode', choices=('flat', 'balanced', 'hierarchical'), default='flat',
+                   help='Policy over legal rows, count-corrected rows or kind then row')
+    p.add_argument('--policy-search-shortlist', action='store_true',
+                   help='Sample learner search candidates directly without distinct-kind priority. '
+                        'Does not change opponent search, branching limits or simulation counts.')
     p.add_argument('--env-opponent', choices=('native', 'tactical', 'tactical_preview', 'mix'),
                    default='native', help='Rust bot controller for non-self-play opponent slots')
     p.add_argument('--opp-curriculum', default='',
@@ -687,7 +692,8 @@ class R37Trainer(GeneralTrainer):
             roots.append(Root(slot=slot_id, team=team, logits=logits[p, :legal[p]], value=float(values[p]),
                               round=info['round'], actor=info['actor'], potential=info['potential'],
                               models=models, controllers=controllers,
-                              hidden=root_hidden(part, p), kinds=part['cand_ids'][p, :legal[p], 0]))
+                              hidden=root_hidden(part, p), kinds=part['cand_ids'][p, :legal[p], 0],
+                              policy_shortlist=getattr(self.args, 'policy_search_shortlist', False)))
         results = la.search(src_env, roots, explore=True)
         self._searched = True
         out = {}

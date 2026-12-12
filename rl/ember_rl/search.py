@@ -134,6 +134,7 @@ class Root:
     controllers: Mapping | None = None   # fork controllers (None: keep the game's)
     hidden: bool = False          # an enemy token in the root observation is flagged hidden
     kinds: np.ndarray | None = None   # action kind per legal row (for kind diversification / move_penalty)
+    policy_shortlist: bool = False   # learner override, even when opponents share this Lookahead
 
 
 @dataclass
@@ -361,7 +362,7 @@ class Lookahead:
         order = np.argsort(-(logits + gumbel), kind='stable')
         limit = min(cfg.k, cfg.sims, L)
         cands, mass = [], 0.0
-        if self.diversify_kinds and r.kinds is not None and len(r.kinds) == L and limit >= 2:
+        if self.diversify_kinds and not r.policy_shortlist and r.kinds is not None and len(r.kinds) == L and limit >= 2:
             seen_kinds = set()
             deferred = []
             for c in order:
@@ -839,7 +840,7 @@ class Lookahead:
         has_dice = 'dice_rolls' in info
         total_dice = info['dice_rolls'].copy() if has_dice else None
         torch = self.torch
-        from ember_rl.general_model import row_chunks, search_row_chunks, to_batch
+        from ember_rl.general_model import greedy_actions, row_chunks, search_row_chunks, to_batch
 
         for _ in range(16):
             enemy_idx = np.flatnonzero((~info['done']) & (info['team'] != root_teams))
@@ -866,7 +867,7 @@ class Lookahead:
                 for (mid, _), idx_c, part in self._chunks(obs_e, groups_e, chunks_fn, models_e):
                     batch = hpool.stage_to_device(part) if hpool is not None else to_batch(part, self.device)
                     lg, _ = models_e[mid](batch, check=False)
-                    ch = lg.argmax(-1).cpu().numpy()
+                    ch = greedy_actions(models_e[mid], lg, batch).cpu().numpy()
                     del lg
                     stats['forward_rows'] += len(idx_c)
                     chosen_e[idx_c] = ch

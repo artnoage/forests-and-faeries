@@ -458,7 +458,7 @@ class Player:
         after it, and games still running at budget_s + grace (the larger of 2 min and a quarter of the
         budget) are abandoned unrecorded; specs are deterministic, so a later round replays them."""
         import torch
-        from ember_rl.general_model import forward_in_chunks, select
+        from ember_rl.general_model import forward_in_chunks, greedy_actions, select
         from ember_rl.search import Root, root_hidden
         env = self.env
         started = started or time.time()
@@ -558,7 +558,8 @@ class Player:
             for (team, side), idx in chunks:
                 sub = select(obs, idx)
                 with torch.no_grad():   # row chunks: destination moves make K reach several hundred
-                    logits, values = forward_in_chunks(self.models.get(side), sub, self.device, max_rows=self.forward_rows)
+                    model = self.models.get(side)
+                    logits, values = forward_in_chunks(model, sub, self.device, max_rows=self.forward_rows)
                 logits = logits.float().cpu().numpy().astype(np.float64)
                 legal = np.asarray(sub['cand_mask'], bool)
                 logits[~legal] = -np.inf
@@ -571,7 +572,7 @@ class Player:
                             if back.any() and (~back & legal[j]).any():
                                 logits[j, back] = -np.inf
                 if not side.endswith('+search'):
-                    rows[idx] = logits.argmax(-1)
+                    rows[idx] = greedy_actions(model, torch.from_numpy(logits), sub).numpy()
                     continue
                 if self.lookahead is None:
                     raise RuntimeError(f'{side}: no --search configuration')

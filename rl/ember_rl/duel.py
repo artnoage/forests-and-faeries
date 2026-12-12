@@ -1052,6 +1052,9 @@ class Trainer:
         if not saved_args:
             return {}
         now = vars(self.args)
+        for key, default in (('policy_mode', 'flat'), ('policy_search_shortlist', False)):
+            if saved_args.get(key, default) != now.get(key, default):
+                raise SystemExit(f'--resume cannot change {key}, use a new run with initial policies')
         changed = {k: [saved_args.get(k), now.get(k)] for k in sorted(set(saved_args) | set(now))
                    if k not in self.RESUME_QUIET and saved_args.get(k) != now.get(k)}
         fixed = {k: v for k, v in changed.items() if k in self.RESUME_FIXED and k in saved_args}

@@ -215,7 +215,8 @@ def model_config(args, env) -> dict:
     return general_config(env.dims, vocab=args.vocab or None, d_model=args.d_model, heads=args.heads,
                           encoder_layers=args.encoder_layers, decoder_layers=args.decoder_layers,
                           cnn_channels=args.cnn_channels, cnn_layers=args.cnn_layers, patch=args.patch,
-                          decoder_kind=getattr(args, 'decoder_kind', 'full'))
+                          decoder_kind=getattr(args, 'decoder_kind', 'full'),
+                          policy_mode=getattr(args, 'policy_mode', 'flat'))
 
 
 def make_adam(params, lr: float, device):
@@ -271,6 +272,8 @@ class GeneralPolicies(Policies):
         for team, model in self.initial.items():
             if model.full_config() == self.learner[team].full_config():
                 self.learner[team].load_state_dict(model.state_dict())     # warm start (e.g. a distilled student)
+            elif self.learner[team].policy_mode != 'flat' and model.policy_mode == 'flat':
+                self.learner[team].initialize_from_flat(model)
             elif args.teacher_kl <= 0:
                 print(f'WARNING: {team} learner starts from scratch (architecture differs from --init-{team}) '
                       'and --teacher-kl is 0, so the initial policy is only an evaluation benchmark.', flush=True)

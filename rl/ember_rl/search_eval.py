@@ -43,7 +43,7 @@ def play(args):
     from ember_rl.duel import EVAL_SEED_BASE, TEAMS, Trainer
     from ember_rl.general_duel import load_general
     from ember_rl.general_env import SpecSource, info_row, load_catalog
-    from ember_rl.general_model import forward_in_chunks, select, to_batch
+    from ember_rl.general_model import forward_in_chunks, greedy_actions, select, to_batch
     from ember_rl.search import Lookahead, Root, parse_search, root_hidden
 
     torch.manual_seed(args.seed)
@@ -128,8 +128,9 @@ def play(args):
             with torch.no_grad():
                 logits, values = forward_in_chunks(models[team], sub, device)
             decisions[team] += len(idx)
+            preferred = greedy_actions(models[team], logits, sub).cpu().numpy()
             if mode[team] == 'net':
-                rows[idx] = logits.argmax(-1).cpu().numpy()
+                rows[idx] = preferred
                 continue
             legal = sub['cand_mask'].sum(1)
             logits, values = logits.float().cpu().numpy(), values.float().cpu().numpy()
@@ -144,7 +145,7 @@ def play(args):
             results = lookahead.search(env, roots)
             for j, (i, res) in enumerate(zip(idx, results)):
                 rows[i] = res.row
-                greedy = int(np.argmax(logits[j, :legal[j]]))
+                greedy = int(preferred[j])
                 if res.row != greedy:
                     changed += 1
                     kinds = sub['cand_ids'][j, [greedy, res.row], 0]

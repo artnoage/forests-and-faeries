@@ -31,6 +31,7 @@ plus two: "none" (-1) and "unknown" (-2, id dropout). Row = id + 2.
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 from collections.abc import Mapping, Sequence
@@ -190,13 +191,52 @@ class _CrossDecoder(nn.Module):
         return x
 
 
+def _kind_logsumexp(scores: Tensor, kinds: Tensor, legal: Tensor, slots: int) -> Tensor:
+    """One stable logsumexp per action kind. Empty kinds never enter the policy."""
+    # Subtract a detached maximum. Padded rows must not create -inf - -inf
+    # or contribute a gradient, even if they reuse an occupied kind id.
+    peak = scores.new_full((len(scores), slots), -torch.inf)
+    peak.scatter_reduce_(1, kinds, scores.detach().masked_fill(~legal, -torch.inf), reduce='amax')
+    peak = peak.masked_fill(peak == -torch.inf, 0)
+    weights = (scores - peak.gather(1, kinds)).masked_fill(~legal, -torch.inf).exp()
+    total = torch.zeros_like(peak).scatter_add_(1, kinds, weights)
+    return peak + total.clamp_min(1).log()
+
+
+def kind_logits(scores: Tensor, kinds: Tensor, legal: Tensor, slots: int, gate: Tensor | None = None) -> Tensor:
+    """Joint logits compatible with PPO, imitation and search.
+
+    Balanced: divide each row's relative weight by its kind's legal count.
+    Hierarchical: choose the kind by log-mean-exp of independent evidence,
+    then the row by conditional softmax. Equal heads recover balanced logits.
+    The input indices already include ID_OFFSET.
+    """
+    counts = scores.new_zeros((len(scores), slots)).scatter_add_(1, kinds, legal.float())
+    offset = -counts.clamp_min(1).log()
+    if gate is not None:
+        offset = offset + (_kind_logsumexp(gate, kinds, legal, slots)
+                           - _kind_logsumexp(scores, kinds, legal, slots))
+    return (scores + offset.gather(1, kinds)).masked_fill(~legal, -torch.inf)
+
+
+def greedy_actions(model, logits: Tensor, batch) -> Tensor:
+    """Hierarchical evaluation chooses the most probable kind before its best row."""
+    if getattr(model, 'policy_mode', 'flat') != 'hierarchical':
+        return logits.argmax(-1)
+    kinds = torch.as_tensor(batch['cand_ids'][..., 0], device=logits.device, dtype=torch.long) + ID_OFFSET
+    mass = logits.new_zeros((len(logits), model.kind_slots))
+    mass.scatter_add_(1, kinds, logits.softmax(-1))
+    chosen = mass.argmax(-1, keepdim=True)
+    return logits.masked_fill(kinds != chosen, -torch.inf).argmax(-1)
+
+
 class GeneralActorCritic(nn.Module):
     def __init__(self, *, creature_features: int = DEFAULT_DIMS['creature'], global_features: int = DEFAULT_DIMS['global_'],
                  cand_features: int = DEFAULT_DIMS['cand'], map_channels: int = DEFAULT_DIMS['map_channels'],
                  canvas: int = DEFAULT_DIMS['canvas'], patch: int = 4, d_model: int = 384, heads: int = 6,
                  encoder_layers: int = 3, decoder_layers: int = 2, ff_mult: int = 4, cnn_channels: int = 64,
                  cnn_layers: int = 4, id_slots: Mapping[str, int] | None = None, relations: int = 0,
-                 decoder_kind: str = 'full'):
+                 decoder_kind: str = 'full', policy_mode: str = 'flat'):
         super().__init__()
         if canvas % patch:
             raise ValueError('canvas must be a multiple of the patch size')
@@ -213,6 +253,11 @@ class GeneralActorCritic(nn.Module):
             self._config['relations'] = int(relations)
         if decoder_kind != 'full':   # omit default so existing v1-v4 checkpoints keep identical full_config()
             self._config['decoder_kind'] = decoder_kind
+        if policy_mode not in ('flat', 'balanced', 'hierarchical'):
+            raise ValueError(f'unknown policy mode {policy_mode!r}')
+        self.policy_mode = policy_mode
+        if policy_mode != 'flat':
+            self._config['policy_mode'] = policy_mode
         self.decoder_kind = decoder_kind
         self.compile_policy = False
         self.graph_leaves = False
@@ -278,6 +323,7 @@ class GeneralActorCritic(nn.Module):
         self.w_target = nn.Linear(d, d, bias=False)
         self.w_cell = nn.Linear(cnn_channels, d, bias=False)
         self.w_actor = nn.Linear(d, d, bias=False)
+        self.kind_slots = self.embed['action_kind'].num_embeddings
         for p in (self.patch_row, self.patch_col, self.value_token):
             nn.init.normal_(p, std=.02)
         for table in self.embed.values():
@@ -294,6 +340,21 @@ class GeneralActorCritic(nn.Module):
         self.cand_norm = nn.LayerNorm(d)
         self.policy_head = nn.Sequential(nn.Linear(d, d), nn.GELU(), nn.Linear(d, 1))
         self.value_head = nn.Sequential(nn.Linear(d, d), nn.GELU(), nn.Linear(d, 1))
+
+        if self.policy_mode == 'hierarchical':
+            # Independent weights, identical initial evidence, no extra RNG draws.
+            self.kind_head = copy.deepcopy(self.policy_head)
+
+    def initialize_from_flat(self, source):
+        # Warm starts only. Exact resumes and frozen opponents keep their own heads.
+        expected = self.full_config()
+        expected.pop('policy_mode', None)
+        if source.full_config() != expected:
+            raise ValueError('flat source architecture differs from learner')
+        weights = source.state_dict()
+        if self.policy_mode == 'hierarchical':
+            weights.update({'kind_head.' + k: v for k, v in source.policy_head.state_dict().items()})
+        self.load_state_dict(weights, strict=True)
 
     # ---- configuration (model.save_checkpoint / build_model) ----
     def full_config(self) -> dict:
@@ -425,7 +486,11 @@ class GeneralActorCritic(nn.Module):
         actor_h = actor_h * (actor >= 0).view(B, 1, 1).to(actor_h.dtype)
         query = query + self.w_target(pointer) + self.w_cell(cell_features) + self.w_actor(actor_h)
         decoded = self.cand_norm(self.decoder(query, memory, tgt_key_padding_mask=~am, memory_key_padding_mask=pad))
-        return self.policy_head(decoded).squeeze(-1)
+        scores = self.policy_head(decoded).squeeze(-1)
+        if self.policy_mode == 'flat':
+            return scores
+        gate = self.kind_head(decoded).squeeze(-1).float() if self.policy_mode == 'hierarchical' else None
+        return kind_logits(scores.float(), ids[..., 0], am, self.kind_slots, gate)
 
     def forward(self, batch: Mapping[str, Tensor], check: bool = True) -> tuple[Tensor, Tensor]:
         """-> raw logits [B,K] (-inf on masked rows), values [B].
@@ -485,12 +550,13 @@ class GeneralActorCritic(nn.Module):
     def act(self, batch, greedy: bool = False, check: bool = True):
         """indices[B], log_probs[B], values[B]; greedy ties take the first maximum."""
         logits, values = self(batch, check=check)
-        return _actions_from_logits(logits, values, greedy)
+        return _actions_from_logits(logits, values, greedy_actions(self, logits, batch) if greedy else None)
 
 
-def _actions_from_logits(logits, values, greedy):
+def _actions_from_logits(logits, values, indices):
     distribution = Categorical(logits=logits)
-    indices = logits.argmax(-1) if greedy else distribution.sample()
+    if indices is None:
+        indices = distribution.sample()
     return indices, distribution.log_prob(indices), values
 
 
@@ -505,7 +571,7 @@ def build_general(config: Mapping) -> GeneralActorCritic:
 
 DEFAULT_ARCH = dict(patch=4, d_model=384, heads=6, encoder_layers=3, decoder_layers=2, ff_mult=4,
                     cnn_channels=64, cnn_layers=4)
-OPTIONAL_ARCH = ('decoder_kind',)
+OPTIONAL_ARCH = ('decoder_kind', 'policy_mode')
 
 
 def general_config(dims: Mapping | None = None, *, vocab: str | Path | None = None, **arch) -> dict:
@@ -521,8 +587,8 @@ def general_config(dims: Mapping | None = None, *, vocab: str | Path | None = No
     for k, v in arch.items():
         if v is None:
             continue
-        if k == 'decoder_kind':
-            if v != 'full':
+        if k in OPTIONAL_ARCH:
+            if v != {'decoder_kind': 'full', 'policy_mode': 'flat'}[k]:
                 config[k] = str(v)
         else:
             config[k] = int(v)
@@ -699,13 +765,13 @@ def _checked_chunk_actions(model, obs, chunks, device, greedy, pool=None):
         logits, values = model(batch, check=False)
         output_ok = finite(logits, values, batch['cand_mask'])
         flags.append(torch.cat((input_ok, output_ok.reshape(1))))
-        outputs.append((logits, values))
+        outputs.append((logits, values, greedy_actions(model, logits, batch) if greedy else None))
     *input_ok, output_ok = torch.stack(flags).all(0).tolist()
     if not all(input_ok):
         raise ValueError('invalid batch: ' + '; '.join(name for name, ok in zip(names, input_ok) if not ok))
     if not output_ok:
         raise FloatingPointError('non-finite logits or values')
-    return [_actions_from_logits(logits, values, greedy) for logits, values in outputs]
+    return [_actions_from_logits(*part) for part in outputs]
 
 
 def act_in_chunks(model, obs: Mapping[str, np.ndarray], device, greedy: bool = False,
