@@ -86,30 +86,6 @@ const GradeShader = {
     }`,
 };
 
-// Tilt-shift: a sharp band across the middle of the screen, soft above and below, which is
-// how close-up photographs of real miniatures look. Run once horizontally, once vertically.
-const TiltShiftShader = {
-  uniforms: {
-    tDiffuse: { value: null }, delta: { value: new THREE.Vector2(1, 0) }, resolution: { value: new THREE.Vector2(1, 1) },
-    focus: { value: 0.47 }, band: { value: 0.24 }, amount: { value: 0.78 },
-  },
-  vertexShader: /* glsl */`varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform vec2 delta; uniform vec2 resolution; uniform float focus; uniform float band; uniform float amount;
-    varying vec2 vUv;
-    void main() {
-      float k = smoothstep(band, band + 0.32, abs(vUv.y - focus)) * amount;
-      if (k < 0.01) { gl_FragColor = texture2D(tDiffuse, vUv); return; }
-      vec4 sum = vec4(0.0); float ws = 0.0;
-      for (int i = -4; i <= 4; i++) {
-        float t = float(i) / 4.0; float w = exp(-t * t * 2.2);
-        sum += texture2D(tDiffuse, vUv + delta * (t * k) / resolution) * w; ws += w;
-      }
-      gl_FragColor = sum / ws;
-    }`,
-};
-
-
 // Depth for AO must not include labels, the invisible picking hulls or the
 // transparent move/target quads. Three already excludes lines and particles.
 class MiniatureAO extends GTAOPass {
@@ -130,8 +106,8 @@ export function createLens(renderer, scene, camera, high, patchNormals) {
   if (!high || !renderer.extensions.has('EXT_color_buffer_float')) {
     return { render: () => renderer.render(scene, camera), setSize() {}, setLight() {}, dispose() {} };
   }
-  // Multisample the scene once, not the two ping-pong buffers used by
-  // bloom, colour grading and focus. Bound both memory and fill on HiDPI.
+  // Multisample the scene once. Bloom and colour grading share the
+  // single-sample buffers to limit memory and fill on HiDPI displays.
   const sceneTarget = new THREE.WebGLRenderTarget(1, 1, {
     type: THREE.HalfFloatType, samples: Math.min(4, renderer.capabilities.maxSamples),
   });
@@ -156,12 +132,6 @@ export function createLens(renderer, scene, camera, high, patchNormals) {
   composer.addPass(ao);
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.34, 0.62, 0.94);
   composer.addPass(bloom);
-  const tilt = [[6, 0], [0, 6]].map(d => {
-    const pass = new ShaderPass(TiltShiftShader);
-    pass.uniforms.delta.value.set(...d);
-    composer.addPass(pass);
-    return pass;
-  });
   const grade = new ShaderPass(GradeShader);
   composer.addPass(grade);
   composer.addPass(new OutputPass());
@@ -186,7 +156,7 @@ export function createLens(renderer, scene, camera, high, patchNormals) {
       if (sceneTarget.width === width && sceneTarget.height === height) return;
       sceneTarget.setSize(width, height);
       composer.setSize(width, height);
-      for (const p of [...tilt, grade]) p.uniforms.resolution.value.set(width, height);
+      grade.uniforms.resolution.value.set(width, height);
     },
     dispose() {
       sceneTarget.dispose();
