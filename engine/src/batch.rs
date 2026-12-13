@@ -224,6 +224,11 @@ pub fn dest_decision(env: &Env) -> Option<(Decision, Vec<RowKind>)> {
 /// Reachable endpoints for the deciding team. First-step rows remain the
 /// native rows. Beyond them an unseen blocker stops execution on contact.
 pub fn destinations(f: &Fight, a: usize, team: u8, legal: &[Act]) -> Vec<Vec<Pos>> {
+    // With hidden opponents the path search can start from the actor's
+    // square without a legal first step. Riders move via MoveSteed rows.
+    if f.units[a].riding.is_some() {
+        return Vec::new();
+    }
     movement_paths(f, a, masked_from(f, team), false, Some(legal))
 }
 

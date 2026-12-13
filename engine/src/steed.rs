@@ -667,6 +667,22 @@ mod tests {
     }
 
     #[test]
+    fn mounted_rider_has_no_independent_batch_walk_when_an_opponent_is_hidden() {
+        let mut f = mounted("skeleton-1", (9, 9), 1);
+        assert!(f.units[0].available_movement() > 0);
+        for hidden in [false, true] {
+            f.units[1].hidden_stealth = hidden.then_some(40);
+            let d = f.external_decision(0, false, 0);
+            assert_eq!(crate::encode::masked_from(&f, d.team) != 0, hidden);
+            assert!(!d.legal.iter().any(|a| matches!(a, Act::Move(_))));
+            assert!(d.legal.iter().any(|a| matches!(a, Act::MoveSteed { .. })));
+            assert!(d.legal.iter().any(|a| matches!(a, Act::DismountSteed { .. })));
+            let paths = crate::batch::destinations(&f, d.actor, d.team, &d.legal);
+            assert!(paths.is_empty(), "offered a walk while mounted, hidden={hidden}");
+        }
+    }
+
+    #[test]
     fn pushed_rider_leaves_the_saddle() {
         // Away from the steed's other squares, and across them.
         for (from, dest) in [((6, 4), (2, 4)), ((3, 4), (6, 4)), ((4, 6), (4, 2)), ((3, 3), (6, 6))] {
