@@ -10,7 +10,8 @@
   const escape = v => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const column = x => (x < 26 ? '' : String.fromCharCode(64 + Math.floor(x / 26))) + String.fromCharCode(65 + (x % 26));
   const cellName = (x, y) => `${column(x)}${y + 1}`;
-  const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true;
+  const motionPreference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const reducedMotion = () => motionPreference?.matches === true;
 
   const NICE_NAMES = {
     stench: 'Stench aura',
@@ -438,8 +439,6 @@
   let leftDrawerOpen = window.innerWidth > 900 && window.innerHeight > 520, rightDrawerOpen = false, minimapVisible = false;
   let shortcutsEnabled = true;
   try { shortcutsEnabled = localStorage.getItem(SHORTCUT_KEY) !== 'off'; } catch { /* private window */ }
-  let idleAnimationOn = false;
-  try { idleAnimationOn = localStorage.getItem(IDLE_KEY) === 'on'; } catch { /* private window */ }
 
   const viewPreferences = {
     'label-select': 'ff-labels', 'lighting-select': 'ff-lighting',
@@ -1237,13 +1236,20 @@
       b.classList.toggle('is-on', b.dataset.cam === preset);
       b.setAttribute('aria-pressed', String(b.dataset.cam === preset));
     }
-    if (viewer && !sceneUnavailable) viewer.setCameraPreset(preset, focusUnitId);
+    if (viewer && !sceneUnavailable && !isBattleBoardCovered()) viewer.setCameraPreset(preset, focusUnitId);
   }
 
   let storyLayerCovered = false;
   let availableStories = null;
   function isBattleBoardCovered() {
     return startScreenOpen || storyLayerCovered || !($('story-layer')?.hidden ?? true);
+  }
+  function setBoardCovered(covered) {
+    storyLayerCovered = Boolean(covered);
+    syncBoardSuspended();
+    // The chapter loads behind the story layer. Fit the new board as soon
+    // as it is visible, before a player's first click can trigger a render.
+    if (!storyLayerCovered) cameraCues();
   }
   function syncBoardSuspended() {
     const covered = isBattleBoardCovered();
@@ -3448,7 +3454,7 @@
   // that is running when the start screen closes (the establishing shot).
   var directedTurn = '', framedViewer = null;   // var: render() may run before this line during start-up
   function cameraCues() {
-    if (!state || startScreenOpen || !viewer || sceneUnavailable || state.phase === 'finished') return;
+    if (!state || isBattleBoardCovered() || !viewer || sceneUnavailable || state.phase === 'finished') return;
     const placing = state.phase === 'setup';
     const dock = $(placing ? 'setup-panel' : 'combat-dock');
     const dockShown = !!dock && !dock.hidden && dock.offsetParent !== null;
@@ -6848,25 +6854,34 @@
   }, true);
 
   $('biome-select').addEventListener('change', e => applyTheme(e.target.value, true));
-  // Idle animation (figures breathe, torches flicker): off by default because it redraws
-  // continuously; the visible button and the Settings checkbox share one remembered state.
-  function setIdleAnimation(on, remember = true) {
-    idleAnimationOn = on;
-    $('idle-toggle').checked = on;
-    $('anim-toggle').classList.toggle('is-on', on);
-    $('anim-toggle').setAttribute('aria-pressed', String(on));
-    viewer?.setIdleLoop?.(on);
-    if (remember) {
-      try { localStorage.setItem(IDLE_KEY, on ? 'on' : 'off'); } catch { /* private window */ }
+  function initIdleAnimation() {
+    const button = $('anim-toggle'), checkbox = $('idle-toggle');
+    const title = button.title;
+    let enabled = true;
+    try { enabled = localStorage.getItem(IDLE_KEY) !== 'off'; } catch { /* private window */ }
+
+    // Reduced motion temporarily pauses animation without changing the saved choice.
+    function sync() {
+      const reduced = reducedMotion(), on = enabled && !reduced;
+      checkbox.disabled = button.disabled = reduced;
+      checkbox.checked = on;
+      button.classList.toggle('is-on', on);
+      button.setAttribute('aria-pressed', String(on));
+      button.title = reduced ? 'Animation is off because your system asks for reduced motion' : title;
+      viewer?.setIdleLoop?.(on);
     }
+    function choose(on) {
+      enabled = on;
+      try { localStorage.setItem(IDLE_KEY, on ? 'on' : 'off'); } catch { /* private window */ }
+      sync();
+    }
+    checkbox.addEventListener('change', () => choose(checkbox.checked));
+    button.addEventListener('click', () => choose(!enabled));
+    // Let the viewer process the same media change before resuming its loop.
+    motionPreference?.addEventListener?.('change', () => requestAnimationFrame(sync));
+    sync();
   }
-  setIdleAnimation(idleAnimationOn, false);
-  if (reducedMotion()) {
-    $('anim-toggle').disabled = true;
-    $('anim-toggle').title = 'Animation is off: your system asks for reduced motion';
-  }
-  $('idle-toggle').addEventListener('change', e => setIdleAnimation(e.target.checked));
-  $('anim-toggle').addEventListener('click', () => setIdleAnimation(!idleAnimationOn));
+  initIdleAnimation();
   $('move-chips-toggle').addEventListener('change', () => render());
   $('shortcut-toggle').checked = shortcutsEnabled;
   $('shortcut-toggle').addEventListener('change', e => {
@@ -7551,7 +7566,7 @@
     portrait: (unit, extra) => portrait(unit, extra),
     themes: () => THEME_SWATCHES.filter(t => !t.id.startsWith('mausoleum')),
     previewTheme: id => { if (id && !isBattleBoardCovered()) viewer?.setBiome?.(id); },
-    setBoardCovered: covered => { storyLayerCovered = Boolean(covered); syncBoardSuspended(); },
+    setBoardCovered,
     availableStories: () => (Array.isArray(availableStories) ? [...availableStories] : null),
     csrfToken: () => state?.csrf_token || '',
     ensureSession: async () => { if (!state) state = await api('state'); return state; },

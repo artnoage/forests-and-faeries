@@ -465,8 +465,9 @@ test('camera: no top-down mode; the director, its zoom option and the HUD-free f
   assert.match(scene, /const zoom = actionZoom && !reducedMotion/);
 });
 
-// Pull named top-level helpers out of app.js (they use nothing from the page).
-const appHelpers = (...names) => {
+// Pull named top-level helpers out of app.js, with optional page dependencies.
+const appHelpers = (...names) => scopedAppHelpers({}, ...names);
+const scopedAppHelpers = (scope, ...names) => {
   const app = read('static/app.js');
   const parts = names.map(n => {
     const fn = app.match(new RegExp(`\\n  function ${n}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`));
@@ -474,8 +475,77 @@ const appHelpers = (...names) => {
     assert.ok(fn || konst, `${n} present in app.js`);
     return (fn || konst)[0];
   });
-  return Function(`"use strict"; ${parts.join('\n')}; return { ${names.join(', ')} };`)();
+  return Function(...Object.keys(scope), `"use strict"; ${parts.join('\n')}; return { ${names.join(', ')} };`)(...Object.values(scope));
 };
+
+test('a chapter fits the visible board once, before the first move, even when reusing a viewer', () => {
+  const calls = [];
+  const layer = { hidden: false };
+  const viewer = {
+    setSafeArea: () => calls.push('measure'),
+    resetCamera: () => calls.push('fit'),
+  };
+  const { setBoardCovered, cameraCues } = scopedAppHelpers({
+    viewer, sceneUnavailable: false, framedViewer: null, directedTurn: '',
+    startScreenOpen: false, storyLayerCovered: true, playing: false,
+    state: { phase: 'hero', encounter_id: 1, turn_id: 'guy', round: 1 },
+    activeCamPreset: 'tactical', followCamEnabled: false, activeUnit: () => ({ id: 'guy' }),
+    $: id => id === 'story-layer' ? layer : { hidden: false, offsetParent: {} },
+    syncViewer: () => calls.push('load'), sceneSafeArea: () => ({}),
+  }, 'isBattleBoardCovered', 'setBoardCovered', 'syncBoardSuspended', 'cameraCues');
+  cameraCues();
+  assert.deepEqual(calls, [], 'the chapter is still behind the loading screen');
+  layer.hidden = true;
+  setBoardCovered(false);
+  assert.deepEqual(calls, ['load', 'measure', 'fit']);
+  cameraCues();
+  setBoardCovered(true);
+  setBoardCovered(false);
+  assert.deepEqual(calls, ['load', 'measure', 'fit', 'load'], 'a move or a trip to the map preserves zoom');
+});
+
+test('idle animation defaults on, remembers opt-out and honours reduced motion without saving it', () => {
+  let saved = null, reduced = false, running;
+  const boot = () => {
+    const button = {
+      classList: { toggle() {} },
+      setAttribute(k, v) { this[k] = v; },
+      addEventListener(k, fn) { this[k] = fn; },
+    };
+    const checkbox = { addEventListener: button.addEventListener };
+    const motionPreference = { addEventListener: button.addEventListener };
+    const { initIdleAnimation } = scopedAppHelpers({
+      $: id => id === 'anim-toggle' ? button : checkbox,
+      localStorage: { getItem: () => saved, setItem: (_, value) => { saved = value; } },
+      viewer: { setIdleLoop: on => { running = on; } },
+      motionPreference, reducedMotion: () => reduced, requestAnimationFrame: fn => fn(),
+    }, 'IDLE_KEY', 'initIdleAnimation');
+    initIdleAnimation();
+    return { button, checkbox, motionPreference };
+  };
+  const first = boot();
+  assert.equal(first.button['aria-pressed'], 'true');
+  assert.equal(first.checkbox.checked, true);
+  assert.equal(running, true);
+  assert.equal(saved, null);
+  first.button.click();
+  assert.equal(saved, 'off');
+  const { button, checkbox, motionPreference } = boot();
+  assert.equal(checkbox.checked, false);
+  assert.equal(running, false);
+  checkbox.checked = true;
+  checkbox.change();
+  assert.equal(saved, 'on');
+  reduced = true;
+  motionPreference.change();
+  assert.equal(button.disabled && checkbox.disabled, true);
+  assert.equal(button['aria-pressed'], 'false');
+  assert.equal(running, false);
+  assert.equal(saved, 'on');
+  reduced = false;
+  motionPreference.change();
+  assert.equal(running, true);
+});
 
 test('downed heroes: the death-save tally is read from the engine log (SRD 5.2.1)', () => {
   const { deathSaveTally, deathSaveNote } = appHelpers('deathSaveTally', 'deathSaveNote');
