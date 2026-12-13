@@ -216,7 +216,8 @@ def model_config(args, env) -> dict:
                           encoder_layers=args.encoder_layers, decoder_layers=args.decoder_layers,
                           cnn_channels=args.cnn_channels, cnn_layers=args.cnn_layers, patch=args.patch,
                           decoder_kind=getattr(args, 'decoder_kind', 'full'),
-                          policy_mode=getattr(args, 'policy_mode', 'flat'))
+                          policy_mode=getattr(args, 'policy_mode', 'flat'),
+                          observation_window=getattr(args, 'observation_window', 1))
 
 
 def make_adam(params, lr: float, device):
@@ -272,6 +273,8 @@ class GeneralPolicies(Policies):
         for team, model in self.initial.items():
             if model.full_config() == self.learner[team].full_config():
                 self.learner[team].load_state_dict(model.state_dict())     # warm start (e.g. a distilled student)
+            elif self.learner[team].observation_window == 3:
+                self.learner[team].initialize_from_single_frame(model)
             elif self.learner[team].policy_mode != 'flat' and model.policy_mode == 'flat':
                 self.learner[team].initialize_from_flat(model)
             elif args.teacher_kl <= 0:
@@ -282,6 +285,9 @@ class GeneralPolicies(Policies):
         self.frozen = {}
 
     def configure(self, model):
+        if model.observation_window == 3:
+            # Static graphs currently stage only single-frame inputs.
+            return model
         model.compile_policy = getattr(self.args, 'compile_policy', False)
         model.graph_leaves = getattr(self.args, 'cuda_graph_leaves', False)
         return model

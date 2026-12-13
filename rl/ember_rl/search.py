@@ -134,6 +134,7 @@ class Root:
     controllers: Mapping | None = None   # fork controllers (None: keep the game's)
     hidden: bool = False          # an enemy token in the root observation is flagged hidden
     kinds: np.ndarray | None = None   # action kind per legal row (for kind diversification / move_penalty)
+    frames: tuple | None = None  # own seat only, through the root decision
     policy_shortlist: bool = False   # learner override, even when opponents share this Lookahead
 
 
@@ -238,11 +239,12 @@ class _Edge:
 
 
 class _Node:
-    __slots__ = ('slot', 'team', 'done', 'v_root_persp', 'cum_cost', 'prior', 'cands', 'kinds', 'seeds', 'edges', 'visits')
+    __slots__ = ('slot', 'team', 'done', 'v_root_persp', 'cum_cost', 'prior', 'cands', 'kinds', 'seeds', 'edges', 'visits', 'frames')
 
     def __init__(self, slot: int, team: int, done: bool, v_root_persp: float, cum_cost: float,
                  prior: np.ndarray | None = None, cands: list[int] | None = None,
                  kinds: np.ndarray | None = None, seeds: np.ndarray | None = None):
+        self.frames = None
         self.slot = slot                # -1: lives in main env at root.slot; >=0: scratch slot; -2: terminal/leaf-only
         self.team = team                # 0: heroes, 1: monsters, -1: done
         self.done = done
@@ -274,6 +276,8 @@ class _Tree:
             slot=-1, team=self.root_team, done=False, v_root_persp=res.v_root, cum_cost=0.0,
             prior=res.prior, cands=list(cands), kinds=root.kinds, seeds=seeds,
         )
+        if root.frames is not None:
+            self.root_node.frames = {root.team: root.frames}
         self.active = list(cands)
         self.plan = _halving_plan(len(cands), sims)
         self.phase_idx = 0
@@ -544,6 +548,11 @@ class Lookahead:
         hpool = self._host_pools.get(id(sc))
         free_ptr = 0
         cap = sc.n_slots
+        # A distinct history for each hypothetical outcome, including dice forks.
+        # Only the root player's actual observations enter the simulation.
+        frames = {} if any(t.root.frames is not None for t in chunk) else None
+        if frames is not None:
+            from ember_rl.observation_window import advance
 
         while True:
             active_trees = [tr for tr in chunk if not tr.done]
@@ -620,7 +629,7 @@ class Lookahead:
             # - 100% of tree depth goes into own-team combos AND post-enemy-response continuations
             #   instead of burning sims on enemy walking micro-steps;
             # - dice_rolls from the enemy's counter-turn are included in stochasticity!
-            self._advance_enemy_turns(sc, expansions, dst0, info0, hpool, stats, cfg)
+            self._advance_enemy_turns(sc, expansions, dst0, info0, hpool, stats, cfg, frames)
 
             # 3c. Extra paired dice forks ONLY for stochastic transitions (dice_rolls > 0)!
             has_dice_field = 'dice_rolls' in info0
@@ -680,7 +689,7 @@ class Lookahead:
                 stats['env_seconds'] += time.time() - clock
                 stats['forks'] += len(extra_jobs)
                 ex_exps = [expansions[k] for k, _ in extra_jobs]
-                self._advance_enemy_turns(sc, ex_exps, dst_ex, info_ex, hpool, stats, cfg)
+                self._advance_enemy_turns(sc, ex_exps, dst_ex, info_ex, hpool, stats, cfg, frames)
 
             # 4. Assemble every created child outcome: separate terminals, truncations, and live decision nodes.
             # Each outcome tuple: (exp_idx, slot, store_slot, info_dict, info_pos, child_cum_cost)
@@ -716,6 +725,8 @@ class Lookahead:
                 live_slots = np.array([it[1] for it in live_items], dtype=np.int32)
                 clock = time.time()
                 obs = sc.observe(live_slots)
+                if frames is not None:
+                    advance(obs, [frames[g] for g in live_slots], [TEAMS[it[3]] for it in live_items])
                 stats['env_seconds'] += time.time() - clock
 
                 models = {}
@@ -776,6 +787,8 @@ class Lookahead:
                         v_root_persp=v_root_p, cum_cost=cum_cost, prior=pr, cands=icands,
                         kinds=kinds_p, seeds=child_seeds,
                     )
+                    if frames is not None and store_slot:
+                        node.frames = frames[slot]
                     children_by_exp[exp_k].append(node)
                     stats['nodes'] += 1
 
@@ -785,6 +798,8 @@ class Lookahead:
                 t_teams = np.array([it[2] for it in trunc_items], dtype=np.int8)
                 clock = time.time()
                 t_obs = sc.observe(t_slots, team=t_teams)
+                if frames is not None:
+                    advance(t_obs, [frames[g] for g in t_slots], [TEAMS[t] for t in t_teams])
                 stats['env_seconds'] += time.time() - clock
                 by_m = defaultdict(list)
                 t_models = {}
@@ -829,12 +844,16 @@ class Lookahead:
                 tr.complete_cand(a_root, cfg)
 
     def _advance_enemy_turns(self, sc, exps, dst_slots: np.ndarray, info: dict, hpool, stats: Counter,
-                             cfg: SearchConfig) -> None:
+                             cfg: SearchConfig, frames=None) -> None:
         """Advance any stepped slots currently on an enemy turn greedily with opp_model in place
         until every slot is done or back on root_team's decision (capped at 16 enemy steps)."""
         n = len(exps)
         if not n:
             return
+        if frames is not None:
+            from ember_rl.observation_window import advance
+            for slot, (_, parent, *_) in zip(dst_slots, exps, strict=True):
+                frames[slot] = dict(parent.frames or {})
         root_teams = np.array([e[0].root_team for e in exps], dtype=np.int8)
         saved_moved = info['moved'].copy() if 'moved' in info else None
         has_dice = 'dice_rolls' in info
@@ -849,6 +868,8 @@ class Lookahead:
             e_slots = dst_slots[enemy_idx]
             clock = time.time()
             obs_e = sc.observe(e_slots)
+            if frames is not None:
+                advance(obs_e, [frames[g] for g in e_slots], [TEAMS[info['team'][j]] for j in enemy_idx])
             stats['env_seconds'] += time.time() - clock
             models_e = {}
             groups_e = defaultdict(list)

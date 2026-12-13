@@ -31,6 +31,7 @@ def play(env, model, device, specs, team, opponent, batch_size):
         controls = {team: 'external', OTHER[team]: opponent}
         info = env.reset(live, cases, [controls] * len(live))
         finished = [None] * len(live)
+        banks = [{} for _ in live]
         while live:
             waiting = []
             for i, slot in enumerate(live):
@@ -44,7 +45,11 @@ def play(env, model, device, specs, team, opponent, batch_size):
             if not waiting:
                 break
             live = waiting
-            picks, _, _ = act_in_chunks(model, env.observe(live), device, greedy=True)
+            obs = env.observe(live)
+            if getattr(model, 'observation_window', 1) == 3:
+                from ember_rl.observation_window import advance
+                advance(obs, [banks[g] for g in live], [team] * len(live))
+            picks, _, _ = act_in_chunks(model, obs, device, greedy=True)
             info = env.step(live, picks.cpu().numpy().astype(np.int32))
         if None in finished:
             raise RuntimeError('incomplete evaluation')

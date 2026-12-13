@@ -43,6 +43,7 @@ from torch import Tensor, nn
 from torch.distributions import Categorical
 from torch.nn import functional as F
 
+from ember_rl.observation_window import HISTORY_INPUTS
 from ember_rl.general_env import (
     CAND_FIELDS, CREATURE_FIELDS, DEFAULT_DIMS, ID_SLOTS, MODEL_INPUTS, MOVE_KIND, NATIVE_FIELDS, OPTIONAL_INPUTS,
     PAIR_FIELDS, UNKNOWN_ID, normalize_dims,
@@ -236,7 +237,7 @@ class GeneralActorCritic(nn.Module):
                  canvas: int = DEFAULT_DIMS['canvas'], patch: int = 4, d_model: int = 384, heads: int = 6,
                  encoder_layers: int = 3, decoder_layers: int = 2, ff_mult: int = 4, cnn_channels: int = 64,
                  cnn_layers: int = 4, id_slots: Mapping[str, int] | None = None, relations: int = 0,
-                 decoder_kind: str = 'full', policy_mode: str = 'flat'):
+                 decoder_kind: str = 'full', policy_mode: str = 'flat', observation_window: int = 1):
         super().__init__()
         if canvas % patch:
             raise ValueError('canvas must be a multiple of the patch size')
@@ -255,6 +256,11 @@ class GeneralActorCritic(nn.Module):
             self._config['decoder_kind'] = decoder_kind
         if policy_mode not in ('flat', 'balanced', 'hierarchical'):
             raise ValueError(f'unknown policy mode {policy_mode!r}')
+        if observation_window not in (1, 3):
+            raise ValueError('observation_window must be 1 or 3')
+        self.observation_window = observation_window
+        if observation_window == 3:
+            self._config['observation_window'] = 3
         self.policy_mode = policy_mode
         if policy_mode != 'flat':
             self._config['policy_mode'] = policy_mode
@@ -344,6 +350,17 @@ class GeneralActorCritic(nn.Module):
         if self.policy_mode == 'hierarchical':
             # Independent weights, identical initial evidence, no extra RNG draws.
             self.kind_head = copy.deepcopy(self.policy_head)
+
+        if observation_window == 3:
+            # Separate weights for each lag. Start at the exact single-frame policy.
+            self.temporal = nn.Linear(4 * d, d, bias=False)
+            nn.init.zeros_(self.temporal.weight)
+
+    def initialize_from_single_frame(self, source):
+        cfg = self.full_config()
+        if cfg.pop('observation_window', None) != 3 or source.full_config() != cfg:
+            raise ValueError('incompatible single-frame source')
+        self.load_state_dict({**source.state_dict(), 'temporal.weight': torch.zeros_like(self.temporal.weight)})
 
     def initialize_from_flat(self, source):
         # Warm starts only. Exact resumes and frozen opponents keep their own heads.
@@ -440,6 +457,23 @@ class GeneralActorCritic(nn.Module):
 
     # ---- network ----
     def _encode(self, b):
+        context = None
+        if self.observation_window == 3:
+            if 'history_creature_mask' not in b:
+                raise ValueError('three-frame policy requires episode history')
+            # Share the state encoder across time. The previous frames contribute
+            # their whole-state and acting-creature tokens in fixed lag order.
+            prior = {k[8:]: b[k].flatten(0, 1) for k in HISTORY_INPUTS if k in b}
+            old, _, _ = self._encode_frame(prior)
+            actor = prior['actor'].long()
+            actors = old[torch.arange(len(actor), device=actor.device), 2 + actor.clamp(min=0)]
+            actors = actors * (actor >= 0).unsqueeze(-1)
+            pair = torch.cat((old[:, 0], actors), -1)
+            valid = prior['creature_mask'].any(1, keepdim=True)
+            context = self.temporal((pair * valid).reshape(len(actor) // 2, -1))
+        return self._encode_frame(b, context)
+
+    def _encode_frame(self, b, context=None):
         cm = b['creature_mask']
         B, N = cm.shape
         map_u8 = b['map']
@@ -459,7 +493,10 @@ class GeneralActorCritic(nn.Module):
             mean = torch.einsum('bijr,bjd->bird', rel, creatures) / count.clamp(min=1.).unsqueeze(-1)
             real = cm.sum(1).clamp(min=1).to(count.dtype).view(B, 1, 1)               # padding-free scale
             creatures = creatures + self.rel_message(mean.reshape(B, N, -1)) + self.rel_count(count / real)
-        tokens = torch.cat([self.value_token.expand(B, -1, -1), self.global_proj(b['global']).unsqueeze(1),
+        global_token = self.global_proj(b['global'])
+        if context is not None:
+            global_token = global_token + context
+        tokens = torch.cat([self.value_token.expand(B, -1, -1), global_token.unsqueeze(1),
                             creatures, self.patch_proj(patches) + position], 1)
         pad = torch.cat([cm.new_zeros(B, 2), ~cm, cm.new_zeros(B, patches.shape[1])], 1)
         memory = self.state_norm(self.encoder(tokens, src_key_padding_mask=pad))
@@ -571,7 +608,7 @@ def build_general(config: Mapping) -> GeneralActorCritic:
 
 DEFAULT_ARCH = dict(patch=4, d_model=384, heads=6, encoder_layers=3, decoder_layers=2, ff_mult=4,
                     cnn_channels=64, cnn_layers=4)
-OPTIONAL_ARCH = ('decoder_kind', 'policy_mode')
+OPTIONAL_ARCH = ('decoder_kind', 'policy_mode', 'observation_window')
 
 
 def general_config(dims: Mapping | None = None, *, vocab: str | Path | None = None, **arch) -> dict:
@@ -587,7 +624,10 @@ def general_config(dims: Mapping | None = None, *, vocab: str | Path | None = No
     for k, v in arch.items():
         if v is None:
             continue
-        if k in OPTIONAL_ARCH:
+        if k == 'observation_window':
+            if v != 1:
+                config[k] = int(v)
+        elif k in OPTIONAL_ARCH:
             if v != {'decoder_kind': 'full', 'policy_mode': 'flat'}[k]:
                 config[k] = str(v)
         else:
@@ -798,7 +838,7 @@ def act_in_chunks(model, obs: Mapping[str, np.ndarray], device, greedy: bool = F
 def to_batch(obs: Mapping[str, np.ndarray], device='cpu') -> dict[str, Tensor]:
     """Model inputs of an already batched observation (numpy) as tensors on `device`."""
     return {name: torch.from_numpy(np.ascontiguousarray(obs[name])).to(device, non_blocking=True)
-            for name in MODEL_INPUTS if name in obs}
+            for name in MODEL_INPUTS + HISTORY_INPUTS if name in obs}
 
 
 def collate(samples: Sequence[Mapping[str, np.ndarray]], device='cpu', *, native: bool = False, pin: bool = False):

@@ -9,6 +9,7 @@ import numpy as np
 import torch
 from torch import Tensor
 
+from ember_rl.observation_window import HISTORY_INPUTS
 from ember_rl.general_env import (
     CAND_FIELDS,
     CREATURE_FIELDS,
@@ -17,6 +18,8 @@ from ember_rl.general_env import (
     NATIVE_FIELDS,
     PAIR_FIELDS,
 )
+
+BATCH_INPUTS = MODEL_INPUTS + HISTORY_INPUTS
 
 _FILL = {'cand_ids': -1, 'creature_ids': -1, 'cand_tgt': -1, 'cand_cell': -1}
 
@@ -52,7 +55,7 @@ class PinnedBufferPool:
     def stage_to_device(
         self,
         obs: Mapping[str, np.ndarray],
-        fields: Sequence[str] = MODEL_INPUTS,
+        fields: Sequence[str] = BATCH_INPUTS,
     ) -> dict[str, Tensor]:
         """Async H2D copy using the next safe pinned host slot on the current CUDA stream."""
         if not self.pin:
@@ -245,7 +248,7 @@ def fast_to_batch(
     *,
     pool: PinnedBufferPool | None = None,
     slot: int = 0,
-    fields: Sequence[str] = MODEL_INPUTS,
+    fields: Sequence[str] = BATCH_INPUTS,
 ) -> dict[str, Tensor]:
     """Copy a batched numpy observation onto `device` via reusable pinned staging when CUDA."""
     dev = torch.device(device)
@@ -282,7 +285,7 @@ def fast_collate(
     k = max(s['cand_mask'].shape[0] for s in samples)
     n = max(1, max(s['creature_mask'].shape[0] for s in samples))
     first0 = samples[0]
-    inputs = tuple(name for name in MODEL_INPUTS if name in first0)
+    inputs = tuple(name for name in BATCH_INPUTS if name in first0)
     fields = inputs + (NATIVE_FIELDS if native else ())
     use_pool = pool is not None and dev.type == 'cuda'
     pin_one_shot = (not use_pool) and pin and dev.type == 'cuda'

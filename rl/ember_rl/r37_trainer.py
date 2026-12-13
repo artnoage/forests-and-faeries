@@ -142,6 +142,8 @@ def recover_reset_evaluations(payload, checkpoint):
 
 def r37_parser():
     p = base_parser()
+    p.add_argument('--observation-window', type=int, choices=(1, 3), default=1,
+                   help='Number of consecutive observations per seat including the current decision')
     p.add_argument('--policy-mode', choices=('flat', 'balanced', 'hierarchical'), default='flat',
                    help='Policy over legal rows, count-corrected rows or kind then row')
     p.add_argument('--policy-search-shortlist', action='store_true',
@@ -491,6 +493,7 @@ class R37Trainer(GeneralTrainer):
                     round=info['round'], actor=info['actor'], potential=info['potential'],
                     models={opp_team: model, learner_team: self.policies.learner[learner_team]},
                     controllers={opp_team: 'external', learner_team: 'external'},
+                    frames=self.slot_state[g].get('frames', {}).get(opp_team),
                     hidden=root_hidden(part, p), kinds=part['cand_ids'][p, :legal[p], 0],
                 )))
         chosen = {}
@@ -693,6 +696,7 @@ class R37Trainer(GeneralTrainer):
                               round=info['round'], actor=info['actor'], potential=info['potential'],
                               models=models, controllers=controllers,
                               hidden=root_hidden(part, p), kinds=part['cand_ids'][p, :legal[p], 0],
+                              frames=state.get('frames', {}).get(team),
                               policy_shortlist=getattr(self.args, 'policy_search_shortlist', False)))
         results = la.search(src_env, roots, explore=True)
         self._searched = True
@@ -715,6 +719,10 @@ class R37Trainer(GeneralTrainer):
 
     def decide_batch(self, live, obs):
         from ember_rl.general_model import act_in_chunks, drop_ids, select, split_obs
+        if getattr(self.args, 'observation_window', 1) == 3:
+            from ember_rl.observation_window import advance
+            advance(obs, [self.slot_state[g].setdefault('frames', {}) for g in live],
+                    [self.infos[g]['team'] for g in live])
         need_tact = self._needs_tactical_labels()
         tact_rows = None
         if need_tact:
