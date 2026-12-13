@@ -2,7 +2,7 @@
 // Everything in this group is scenery. Picking and movement use only the board.
 import * as THREE from 'three';
 import { loadPropModel, loadTexture } from './assets.js';
-import { createLens, lookFor, OUTDOOR } from './miniature-lens.js';
+import { createLens, lightFor, OUTDOOR } from './miniature-lens.js';
 import { createStudy } from './study.js';
 import { bracken, hangings, verge } from './scenery-details.js';
 import { gallery, hallPlan } from './scenery-halls.js';
@@ -20,6 +20,7 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
   const wallTextures = new Set();
   let study = null, disposed = false, buildGen = 0, worldKey = '';
   let current = null;
+  let lighting = 'classic';
   let boardInfo;
   keyLight.shadow.radius = 2.3;
   keyLight.shadow.bias = -0.00025;
@@ -71,7 +72,7 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
   }
 
   function applyLook(theme, inStudy) {
-    const L = lookFor(theme, inStudy);
+    const L = lightFor(theme, inStudy, lighting);
     current = L;
     const outdoor = !inStudy && OUTDOOR.has(theme.base || theme.id);
     scene.fog = null;
@@ -92,6 +93,9 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
     fillLight.intensity = L.fill[1];
     rimLight.color.set(L.rim[0]); rimLight.intensity = L.rim[1];
     lamp.intensity = L.lamp || 0;
+    const distance = Math.max(1, keyLight.shadow.camera.right / 19);
+    keyLight.position.set(...(L.keyOffset || [-9, 16, 7])).multiplyScalar(distance).add(keyLight.target.position);
+    renderer.shadowMap.needsUpdate = true;
     renderer.toneMappingExposure = L.exposure;
     lens.setLight(L);
   }
@@ -515,6 +519,12 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
     if (key === worldKey) return;
     worldKey = key;
     clearWorld();
+    // Frame the board and its near ring before aiming the light.
+    const cx = (width - 1) / 2, cz = (height - 1) / 2;
+    const span = Math.hypot(width, height) / 2 + (outdoor ? 7 : 5);
+    Object.assign(keyLight.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 0.5, far: 90 });
+    keyLight.shadow.camera.updateProjectionMatrix();
+    keyLight.target.position.set(cx, 0, cz);
     applyLook(theme, inStudy);
     const heightAt = terrain(width, height, theme, outdoor, chasm, inStudy, ice);
     const L = current;
@@ -563,22 +573,13 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
       hall(width, height, theme, heightAt, base === 'caverns');
     }
     ST.stRect.value.set((width - 1) / 2, (height - 1) / 2, width / 2 + 0.35, height / 2 + 0.35);
-    // Shadow camera covers the board plus the near ring.
-    const span = Math.hypot(width, height) / 2 + (outdoor ? 7 : 5);
-    Object.assign(keyLight.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 0.5, far: 90 });
-    keyLight.shadow.camera.updateProjectionMatrix();
-    const cx = (width - 1) / 2, cz = (height - 1) / 2;
     const lampH = Math.max(width, height) * 0.8 + 7;
     lamp.position.set(cx, lampH, cz + 1.5);
     lamp.target.position.set(cx, 0, cz);
     lamp.angle = Math.min(1.2, Math.atan((Math.hypot(width, height) / 2 + 1.2) / lampH) * 1.08);
-    const distance = Math.max(1, span / 19);
-    keyLight.position.set(cx - 9 * distance, 16 * distance, cz + 7 * distance);
     fillLight.position.set(cx + 7.5, 5.5, cz - 6.5);
     fillLight.target.position.set(cx, 0, cz);
     fillLight.target.updateMatrixWorld();
-    keyLight.target.position.set(cx, 0, cz);
-    renderer.shadowMap.needsUpdate = true;
   }
 
   const camDir = new THREE.Vector3();
@@ -614,6 +615,11 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
 
   return {
     buildWorld, render, dispose, setSize: lens.setSize,
+    setLighting(mode) {
+      if (disposed || lighting === mode) return;
+      lighting = mode;
+      if (boardInfo) { applyLook(boardInfo.theme, !!study); requestRender(); }
+    },
     setStudy(on) { if (boardInfo) buildWorld(boardInfo, on); requestRender(); },
   };
 }

@@ -7,7 +7,7 @@ import { MAX_PROP_BYTES, MAX_TEXTURE_BYTES } from './assets.js';
 import { validateGLB } from './skinned-cast.js';
 import { ASSET_VERSIONS } from './asset-versions.js';
 import { THEME_CATALOG, resolveTheme } from './dungeon-themes.js';
-import { createLens, lookFor } from './miniature-lens.js';
+import { createLens, lightFor, lookFor } from './miniature-lens.js';
 import { gallery, hallPlan } from './scenery-halls.js';
 import { createHorizon, groundMaterial, groundSpec, MODEL_DIR, TEX_DIR } from './scenery-materials.js';
 
@@ -42,6 +42,22 @@ test('each theme has a complete ground palette and a common study light', () => 
     for (const map of maps) assert.ok(ASSET_VERSIONS[TEX_DIR + map + '.webp'], map);
     assert.ok(lookFor(theme).exposure > 0);
     assert.equal(lookFor(theme, true), lookFor({}, true));
+  }
+});
+
+test('changing lighting preserves every theme and its original study and landscape settings', () => {
+  for (const { id } of THEME_CATALOG) {
+    const theme = resolveTheme({}, id);
+    for (const study of [true, false]) {
+      const original = structuredClone(lookFor(theme, study));
+      const side = lightFor(theme, study, 'directional');
+      const bright = lightFor(theme, study, 'bright');
+      assert.ok(side.key[1] > original.key[1] && side.bloom[0] < original.bloom[0]);
+      assert.ok(bright.hemi[2] > side.hemi[2] && bright.exposure > side.exposure);
+      assert.deepEqual(bright.keyOffset, side.keyOffset);
+      assert.deepEqual(lightFor(theme, study, 'classic'), original);
+      assert.deepEqual(lightFor(theme, study, 'invalid'), original);
+    }
   }
 });
 

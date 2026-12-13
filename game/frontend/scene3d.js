@@ -3846,7 +3846,8 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     cancelPlayback, resetCamera, setCameraPreset, orbitBy, focusUnit,
     directTurn, setAutoCamera, setActionZoom, getDirectorState, setSafeArea,
     setTacticalPreview, clearHoverPreview, setBiome, getActiveTheme: () => activeThemeId,
-    setIdleLoop, setLabelMode, setSuspended, setSetting, getSetting: () => inStudy ? 'study' : 'landscape',
+    setIdleLoop, setLabelMode, setSuspended, setSetting, setLighting: diorama.setLighting,
+    getSetting: () => inStudy ? 'study' : 'landscape',
     resize, dispose, getCameraState, getAssetState, getEffectState: combatEffects.getState,
     projectCell, projectUnit, renderer, canvas, scene, camera, controls,
   };

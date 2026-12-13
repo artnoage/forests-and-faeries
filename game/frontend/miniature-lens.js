@@ -43,6 +43,28 @@ export function lookFor(theme, study = false) {
   return LOOKS.dungeon;
 }
 
+// Only the key light casts a shadow. Make it the dominant source and
+// keep the cooler bounce light on the shaded side of the miniatures.
+export function lightFor(theme, study, mode) {
+  const look = lookFor(theme, study);
+  const bright = mode === 'bright';
+  if (!bright && mode !== 'directional') return look;
+  const hall = look === LOOKS.dungeon;
+  const [strength, radius, threshold] = look.bloom;
+  return {
+    ...look,
+    keyOffset: [-14, 12, 6],
+    // Lift shaded faces with reflected light without bleaching the snow.
+    hemi: [hall ? '#c1cceb' : look.hemi[0], bright ? '#bcb1a4' : look.hemi[1], look.hemi[2] * (bright ? 1.18 : 0.74)],
+    key: [look.key[0], look.key[1] * (hall ? 1.65 : 1.34)],
+    fill: [look.fill[0], look.fill[1] * (bright ? 1.35 : 0.78)],
+    rim: [look.rim[0], look.rim[1] * 0.82],
+    lamp: (look.lamp || 0) * 0.31,
+    exposure: look.exposure * (bright ? 1.08 : 1),
+    bloom: [strength * 0.65, radius, threshold + 0.1],
+  };
+}
+
 // ---------------------------------------------------------------- shaders
 const GradeShader = {
   uniforms: {

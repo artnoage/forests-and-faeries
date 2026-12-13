@@ -453,7 +453,9 @@
       field.dispatchEvent(new Event('change'));
     });
   }
-  const viewPreferences = { 'setting-select': 'ff-battle-setting', 'label-select': 'ff-labels' };
+  const viewPreferences = {
+    'setting-select': 'ff-battle-setting', 'label-select': 'ff-labels', 'lighting-select': 'ff-lighting',
+  };
   for (const [id, key] of Object.entries(viewPreferences)) {
     const field = $(id);
     try {
@@ -466,7 +468,8 @@
         syncSettingButtons();
         viewer?.setSetting?.(field.value);
         if (sceneUnavailable && state?.map) paintFlatBorder(state.map, $('battlefield').dataset.theme);
-      } else viewer?.setLabelMode?.(field.value);
+      } else if (id === 'lighting-select') viewer?.setLighting?.(field.value);
+      else viewer?.setLabelMode?.(field.value);
     });
   }
 
@@ -1204,6 +1207,7 @@
 
   // --- 3D viewer lifecycle, with recovery after a lost WebGL context ---------------
   function setSceneMode(ready, reason = '') {
+    $('lighting-select').hidden = !ready;
     $('board-scroll').classList.toggle('is-fallback', !ready);
     $('scene-viewport').setAttribute('aria-hidden', String(!ready));
     if ($('reset-view-button')) $('reset-view-button').disabled = !ready;
@@ -1306,6 +1310,7 @@
         });
         if (!viewer || typeof viewer.update !== 'function') throw new Error('Renderer unavailable');
         viewer.setLabelMode?.($('label-select').value);
+        viewer.setLighting?.($('lighting-select').value);
         viewer.setAutoCamera?.(followCamEnabled);
         viewer.setActionZoom?.(actionZoom);
         if (sceneUnavailable) { disposeViewer(); return null; }
