@@ -1,9 +1,8 @@
-// Surround the playable grid with a landscape or a storyteller's study.
+// Surround the playable grid with the landscape of each encounter.
 // Everything in this group is scenery. Picking and movement use only the board.
 import * as THREE from 'three';
 import { loadPropModel, loadTexture } from './assets.js';
 import { createLens, lightFor, OUTDOOR } from './miniature-lens.js';
-import { createStudy } from './study.js';
 import { bracken, hangings, verge } from './scenery-details.js';
 import { gallery, hallPlan } from './scenery-halls.js';
 import {
@@ -18,7 +17,7 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
   const swayTime = { value: 0 };
   const glow = poolTexture();
   const wallTextures = new Set();
-  let study = null, disposed = false, buildGen = 0, worldKey = '';
+  let disposed = false, buildGen = 0, worldKey = '';
   let current = null;
   let lighting = 'classic';
   let boardInfo;
@@ -55,7 +54,6 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
     disposables.clear();
     world.clear();
     shafts.length = 0;
-    study = null;
     scene.environment = null;
     scene.environmentIntensity = 1;
   }
@@ -71,13 +69,13 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
     });
   }
 
-  function applyLook(theme, inStudy) {
-    const L = lightFor(theme, inStudy, lighting);
+  function applyLook(theme) {
+    const L = lightFor(theme, lighting);
     current = L;
-    const outdoor = !inStudy && OUTDOOR.has(theme.base || theme.id);
+    const outdoor = OUTDOOR.has(theme.base || theme.id);
     scene.fog = null;
     ST.stFogColor.value.set(outdoor ? (L.haze || L.skyHorizon) : theme.bg);
-    ST.stFogRange.value.set(...(inStudy ? [35, 75] : L.hazeRange || (outdoor ? [6, 43] : [2.5, 17])));
+    ST.stFogRange.value.set(...(L.hazeRange || (outdoor ? [6, 43] : [2.5, 17])));
     scene.background.set(outdoor ? L.skyHorizon : theme.bg);
     sky.visible = outdoor;
     if (outdoor) {
@@ -103,10 +101,10 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
   // The ground: one continuous painted surface. Flat over the play area (just under the
   // dim/dark overlays at 0.032 and the figures' plinths), rising into hills beyond it.
   const FLOOR_Y = 0.022;
-  function terrain(width, height, theme, outdoor, chasm, inStudy, ice) {
+  function terrain(width, height, theme, outdoor, chasm, ice) {
     const cx = (width - 1) / 2, cz = (height - 1) / 2;
-    const S = outdoor ? 150 : 90, seg = inStudy ? 1 : outdoor ? (high ? 192 : 112) : 88;
-    const geo = new THREE.PlaneGeometry(inStudy ? width : S, inStudy ? height : S, seg, seg);
+    const S = outdoor ? 150 : 90, seg = outdoor ? (high ? 192 : 112) : 88;
+    const geo = new THREE.PlaneGeometry(S, S, seg, seg);
     geo.rotateX(-Math.PI / 2);
     const hw = width / 2 + 0.6, hh = height / 2 + 0.6;
     const heightAt = (x, z) => {
@@ -156,7 +154,7 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
     } else if (spec.stage) {
       texture(spec.stage, { srgb: true, anisotropy }, t => {
         u.stageMap.value = t;
-        u.stageBlend.value = inStudy ? 0.95 : outdoor ? 0.58 : 0.54;
+        u.stageBlend.value = outdoor ? 0.58 : 0.54;
       });
       if (high) {
         const uv = geo.attributes.uv;
@@ -508,14 +506,14 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
 
   // An object or lighting update rebuilds the interactive board. The landscape
   // has its own lifetime, so the sky, lights and ground stay put during play.
-  function buildWorld(info, inStudy) {
+  function buildWorld(info) {
     if (boardInfo !== info) lightPools(info);
     boardInfo = info;
     const { map, theme, width, height, wallMat, chasm, extraMats, ice, rimCells } = info;
     const base = theme.base || theme.id;
     const outdoor = OUTDOOR.has(base);
     if (!outdoor && !theme.textures) dressStone(theme, wallMat, extraMats);
-    const key = JSON.stringify([inStudy, map.name, theme.id, width, height, !!ice, [...chasm].sort(), rimCells, map.scene?.props]);
+    const key = JSON.stringify([map.name, theme.id, width, height, !!ice, [...chasm].sort(), rimCells, map.scene?.props]);
     if (key === worldKey) return;
     worldKey = key;
     clearWorld();
@@ -525,8 +523,8 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
     Object.assign(keyLight.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 0.5, far: 90 });
     keyLight.shadow.camera.updateProjectionMatrix();
     keyLight.target.position.set(cx, 0, cz);
-    applyLook(theme, inStudy);
-    const heightAt = terrain(width, height, theme, outdoor, chasm, inStudy, ice);
+    applyLook(theme);
+    const heightAt = terrain(width, height, theme, outdoor, chasm, ice);
     const L = current;
     if (rimCells?.length) {
       const snowy = base !== 'woodland', r = rng(width * 17 + height);
@@ -540,10 +538,7 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
       bracken({ world, points, ownSee, swayTime, snowy });
       plant(['boulder_lo'], items(stones, 0.32, 0.24), () => 0.09, { tint: snowy ? '#c6d6ee' : '#c8c0a3', sink: 0.1 });
     }
-    if (inStudy) {
-      study = createStudy({ world, scene, width, height, own, texture, high, glow,
-        patch: seeThroughMaterial, requestRender });
-    } else if (outdoor) {
+    if (outdoor) {
       const snowy = base !== 'woodland';
       const pass = base === 'frost';
       const near = scatter(width, height, pass ? 14 : high ? 52 : 28, pass ? 4.5 : 1.9, 9.5, width * 31 + height, 1.55);
@@ -591,12 +586,11 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
     rimLight.position.set(t.x + camDir.x * 12 - camDir.z * 6, t.y + 10, t.z + camDir.z * 12 + camDir.x * 6);
     rimLight.target.position.copy(t);
     ST.stCam.value.copy(camera.position);
-    ST.stLow.value = study ? 0 : 1 - THREE.MathUtils.smoothstep(-camDir.y, 0.41, 0.66);
+    ST.stLow.value = 1 - THREE.MathUtils.smoothstep(-camDir.y, 0.41, 0.66);
     sky.position.copy(camera.position);
     for (const s of shafts) s.uniforms.time.value = now;
 
     swayTime.value = (now * 0.001) % 10000;
-    study?.tick(swayTime.value, camera);
     lens.render();
   }
 
@@ -618,8 +612,7 @@ export function createDiorama({ renderer, scene, camera, controls, tier, hemiLig
     setLighting(mode) {
       if (disposed || lighting === mode) return;
       lighting = mode;
-      if (boardInfo) { applyLook(boardInfo.theme, !!study); requestRender(); }
+      if (boardInfo) { applyLook(boardInfo.theme); requestRender(); }
     },
-    setStudy(on) { if (boardInfo) buildWorld(boardInfo, on); requestRender(); },
   };
 }

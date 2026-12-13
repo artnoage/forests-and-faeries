@@ -66,7 +66,7 @@ function detectTier(gl) {
 
 const IDLE_FRAME_MS = 1000 / 30;
 
-export function createViewer({ container, onCell, onHover, onCameraChange, onReady, onUnavailable, idleAnimation = false, setting = 'landscape' } = {}) {
+export function createViewer({ container, onCell, onHover, onCameraChange, onReady, onUnavailable, idleAnimation = false } = {}) {
   if (!container) throw new Error('A tabletop container is required.');
   const canvas = document.createElement('canvas');
   canvas.dataset.emberScene = 'webgl';
@@ -117,7 +117,6 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
   const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   let reducedMotion = Boolean(media?.matches);
   let idleLoop = Boolean(idleAnimation) && !reducedMotion;
-  let inStudy = setting === 'study';
   let labelMode = 'minimal'; // 'smart' | 'minimal' | 'off'
   let biomeOverride = null;
 
@@ -1542,7 +1541,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
 
     spawnThemeMotes(theme);
 
-    diorama.buildWorld({ map, theme, width, height, wallMat, chasm, ice, fires, rimCells, extraMats: [wallCapMat] }, inStudy);
+    diorama.buildWorld({ map, theme, width, height, wallMat, chasm, ice, fires, rimCells, extraMats: [wallCapMat] });
     renderer.shadowMap.needsUpdate = true;
   }
 
@@ -2719,7 +2718,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     const z0 = box ? box.z0 : -0.75, z1 = box ? box.z1 : height - 0.25;
     // The playing surface fills the landscape view. Its closest edge sits
     // lower in perspective than the back edge rises above the centre.
-    const landscape = !box && !inStudy;
+    const landscape = !box;
     const target = new THREE.Vector3((x0 + x1) / 2, landscape ? 0 : targetY, (z0 + z1) / 2);
     const direction = directionVec.clone().normalize();
     // Every corner of the board (and every figure) inside the part of the screen the HUD
@@ -2733,11 +2732,6 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
         for (const offset of [-span, span]) pts.push(new THREE.Vector3(c.x + offset, 1.62 + 0.4 * (eff - 1), c.z));
       }
     }
-    if (inStudy && !box) {
-      // Include the seated storyteller above the far side of the table.
-      pts.push(new THREE.Vector3(target.x, 4.65, -4.8));
-      target.y = 1.25;
-    }
     const fill = landscape || camera.aspect < 0.85 ? 0.94 : 0.88;
     const distance = fitDistance(direction, target, pts, box ? 5.6 : 7.2, box ? 0.9 : fill);
     controls.maxDistance = Math.max(36, distance * 1.55);
@@ -2750,14 +2744,11 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
   function resetCamera(animate = true) {
     if (disposed || unavailable) return;
     presetName = 'tactical'; track = null;
-    // Stand at the short edge of a wide map on a phone. Keep the
-    // storyteller opposite the player when viewing the study.
+    // Stand at the short edge of a wide map on a phone.
     if (camera.aspect < 0.85) {
-      if (inStudy) cameraViewDir.set(0.14, 0.9, 1.24).normalize();
-      else if (width > height) cameraViewDir.set(1.05, 1.45, 0.12).normalize();
+      if (width > height) cameraViewDir.set(1.05, 1.45, 0.12).normalize();
       else cameraViewDir.set(0.12, 1.45, 1.05).normalize();
-    } else if (inStudy) cameraViewDir.set(0.39, 0.56, 1.32).normalize();
-    else cameraViewDir.set(0.45, 1.08, 1.17).normalize();
+    } else cameraViewDir.set(0.45, 1.08, 1.17).normalize();
     const { pos, target } = computeBoardFit(cameraViewDir);
     if (animate && hasFramedOnce) {
       glideCameraTo(pos, target, 480);
@@ -3160,14 +3151,6 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
       bullseye.scale.setScalar(1.08);
     }
     requestRender();
-  }
-
-  function setSetting(value) {
-    if (disposed || unavailable || inStudy === (value === 'study')) return;
-    inStudy = value === 'study';
-    diorama.setStudy(inStudy);
-    renderer.shadowMap.needsUpdate = true;
-    if (state && !playback && presetName === 'tactical') resetCamera(!reducedMotion);
   }
 
   function setBiome(biomeName) {
@@ -3846,8 +3829,7 @@ export function createViewer({ container, onCell, onHover, onCameraChange, onRea
     cancelPlayback, resetCamera, setCameraPreset, orbitBy, focusUnit,
     directTurn, setAutoCamera, setActionZoom, getDirectorState, setSafeArea,
     setTacticalPreview, clearHoverPreview, setBiome, getActiveTheme: () => activeThemeId,
-    setIdleLoop, setLabelMode, setSuspended, setSetting, setLighting: diorama.setLighting,
-    getSetting: () => inStudy ? 'study' : 'landscape',
+    setIdleLoop, setLabelMode, setSuspended, setLighting: diorama.setLighting,
     resize, dispose, getCameraState, getAssetState, getEffectState: combatEffects.getState,
     projectCell, projectUnit, renderer, canvas, scene, camera, controls,
   };

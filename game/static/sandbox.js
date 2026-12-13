@@ -193,7 +193,6 @@
       viewer = EmberScene.createViewer({
         container,
         idleAnimation: false,
-        setting: document.getElementById("setting-select")?.value,
         onCell() {},
         onHover() {},
         onCameraChange() {},
@@ -206,6 +205,7 @@
           requestAnimationFrame(() => renderBoardPreview(c, queuedMap || mapPayload));
         }
       });
+      viewer.setLighting?.(document.getElementById("lighting-select")?.value);
 
       pushState(mapPayload);
       lastPushMs = performance.now();

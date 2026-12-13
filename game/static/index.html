@@ -50,8 +50,6 @@
       <radialGradient id="portrait-light" cx="44%" cy="35%" r="70%">
         <stop stop-color="#926633"/><stop offset="1" stop-color="#211712"/>
       </radialGradient>
-      <symbol id="ico-candle" viewBox="0 0 24 24"><path d="M10 10h5v9h-5zM5 20h15M12 7c-3-1 0-4 1-5 0 2 4 5-1 5ZM8 12H5m12-5 3-2M7 7 4 5"/></symbol>
-      <symbol id="ico-grove" viewBox="0 0 24 24"><path d="m8 3-5 7h3l-5 7h14l-5-7h3zM8 17v4M15 12l3-6 4 7h-3l4 4h-5m0 0v4"/></symbol>
       <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#dbe4df"/><stop offset=".45" stop-color="#7c9392"/><stop offset=".55" stop-color="#b4c6be"/><stop offset="1" stop-color="#3c5256"/></linearGradient>
       <linearGradient id="gold-trim" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffe7a8"/><stop offset=".5" stop-color="#d49e47"/><stop offset="1" stop-color="#7a531e"/></linearGradient>
       <linearGradient id="robe" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7fa2d4"/><stop offset=".5" stop-color="#3a5282"/><stop offset="1" stop-color="#1e2a48"/></linearGradient>
@@ -697,18 +695,6 @@
             <circle r=".21" fill="#fcbd73" stroke="#fff4cc" stroke-width=".04"/>
             <circle r=".08" fill="#944578"/>
           </g>
-          <g id="rim-candle">
-            <use href="#rim-pool"/>
-            <circle r=".81" cy=".2" fill="url(#rim-shade)"/>
-            <circle r=".53" fill="#5f3d16" stroke="#300d00" stroke-width=".05"/>
-            <circle r=".5" fill="#51351d" stroke="#e5b668" stroke-width=".055"/>
-            <circle r=".36" fill="#241609" stroke="#967346" stroke-width=".028"/>
-            <circle r=".268" fill="#bb7832"/>
-            <circle r=".247" cy="-.12" fill="#fff1bc" stroke="#dc9731" stroke-width=".022"/>
-            <circle r=".14" cy="-.12" fill="#ffb629"/>
-            <path d="M.12-.13Q.15-.31-.08-.55Q-.02-.36-.12-.23Q-.2-.02 0-.02Q.08-.01.12-.13" fill="#fffbe0"/>
-            <circle r=".95" cy="-.24" fill="url(#rim-light)" opacity=".7"/>
-          </g>
         </defs>
         <g class="rim-art"></g>
       </svg>
@@ -719,13 +705,12 @@
 
     <!-- START SCREEN: Title Screen, Campaigns, Practice, Credits, and Sandbox -->
     <div class="start-screen" id="start-screen" data-step="mode" role="dialog" aria-modal="true" aria-label="Forests and Faeries">
-      <!-- The study opens onto the illustrated glade in the library. -->
+      <!-- The illustrated glade frames the game library. -->
       <div class="glade-stage" aria-hidden="true">
-        <img class="study-art" src="./ui/study.webp?v=ff1" width="1664" height="928" alt="" fetchpriority="high">
         <picture class="glade-picture">
           <source media="(max-width: 720px) and (orientation: portrait)" srcset="./ui/glade-portrait.webp?v=ff1" type="image/webp">
           <source media="(max-width: 900px) and (max-height: 520px) and (orientation: landscape)" srcset="./ui/glade.webp?v=ff1" type="image/webp">
-          <img class="glade-art" src="./ui/glade-full.webp?v=ff1" alt="" width="1536" height="1024" decoding="async" loading="lazy">
+          <img class="glade-art" src="./ui/glade-full.webp?v=ff1" alt="" width="1536" height="1024" decoding="async" fetchpriority="high">
         </picture>
         <div class="glade-veil"></div>
         <div class="glade-sunwash"></div>
@@ -839,11 +824,6 @@
               </p>
             </div>
           </section>
-          <div class="home-setting" role="group" aria-label="Battle setting">
-            <span>Battle setting</span>
-            <button type="button" data-setting="landscape" aria-pressed="true"><svg class="ico" aria-hidden="true"><use href="#ico-grove"/></svg>Living diorama</button>
-            <button type="button" data-setting="study" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#ico-candle"/></svg>Candlelit study</button>
-          </div>
         </main>
 
         <!-- VIEW: CAMPAIGNS (seven painted book covers over faint darkened glade painting) -->
@@ -1302,10 +1282,6 @@
           <button class="cam-btn is-on" id="overview-toggle" data-cam="tactical" aria-pressed="true" title="Toggle overview (V)"><svg class="ico ico-hud" aria-hidden="true"><use href="#ico-map"></use></svg><span>Overview</span></button>
         </div>
         <div class="world-toggles">
-          <select id="setting-select" class="hud-select" aria-label="Battle setting">
-            <option value="landscape">Living diorama</option>
-            <option value="study">Candlelit study</option>
-          </select>
           <select id="biome-select" class="hud-select" aria-label="Board theme"></select>
           <select id="lighting-select" class="hud-select" aria-label="3D lighting" hidden>
             <option value="directional">Lighting: Directional</option>
@@ -1603,7 +1579,7 @@
       <li><i class="legend-dot sanctuary"></i> pale dome and sigil: Sanctuary. Each attacker makes a Wisdom save first: on a success the attack goes ahead, on a failure it is lost. The ward ends when the warded hero makes an attack roll, casts a spell or deals damage, and it does not stop area effects or a monster ability that calls for a saving throw instead of an attack roll (a Wight's Life Drain).</li>
     </ul>
     <h3>View</h3>
-    <p>Choose <b>Living diorama</b> to see the land beyond the board or <b>Candlelit study</b> to play at the storyteller’s table. You can change the setting, board theme and name labels during a fight. Your setting and labels are saved on this device.</p>
+    <p>The <b>Living diorama</b> surrounds each board with its landscape. In <b>View</b>, change the theme, lighting or name labels. Lighting affects only the 3D scene. Visibility and combat rules stay the same.</p>
     <h3>Options</h3>
     <div class="options-list">
       <label><input type="checkbox" id="shortcut-toggle" checked> Single-key shortcuts (listed below)</label>

@@ -35,7 +35,7 @@ def test_the_build_is_exactly_the_allowlist(tmp_path):
         assert f'./{material}?v={release.sha256(dest / material)[:12]}' in css
     # The Green Road is lazy-loaded only when opened, never statically linked in index.html
     assert 'journey.js' not in page and 'journey.css' not in page
-    for ui_asset in ('ui/study.webp', 'ui/glade-full.webp', 'ui/glade-portrait.webp', 'ui/cover-off-the-map.webp', 'ui/cover-twentyfive-words.webp'):
+    for ui_asset in ('ui/glade.webp', 'ui/glade-full.webp', 'ui/glade-portrait.webp', 'ui/cover-off-the-map.webp', 'ui/cover-twentyfive-words.webp'):
         digest = release.sha256(dest / ui_asset)[:12]
         assert f'./{ui_asset}?v={digest}' in page, ui_asset
     assert '?v=ff1' not in page and f'./style.css?v={release.sha256(dest / "style.css")[:12]}' in licenses

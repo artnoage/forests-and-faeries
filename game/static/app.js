@@ -441,20 +441,8 @@
   let idleAnimationOn = false;
   try { idleAnimationOn = localStorage.getItem(IDLE_KEY) === 'on'; } catch { /* private window */ }
 
-  function syncSettingButtons() {
-    for (const button of document.querySelectorAll('[data-setting]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.setting === $('setting-select').value));
-    }
-  }
-  for (const button of document.querySelectorAll('[data-setting]')) {
-    button.addEventListener('click', () => {
-      const field = $('setting-select');
-      field.value = button.dataset.setting;
-      field.dispatchEvent(new Event('change'));
-    });
-  }
   const viewPreferences = {
-    'setting-select': 'ff-battle-setting', 'label-select': 'ff-labels', 'lighting-select': 'ff-lighting',
+    'label-select': 'ff-labels', 'lighting-select': 'ff-lighting',
   };
   for (const [id, key] of Object.entries(viewPreferences)) {
     const field = $(id);
@@ -464,16 +452,10 @@
     } catch { /* private window */ }
     field.addEventListener('change', () => {
       try { localStorage.setItem(key, field.value); } catch { /* private window */ }
-      if (id === 'setting-select') {
-        syncSettingButtons();
-        viewer?.setSetting?.(field.value);
-        if (sceneUnavailable && state?.map) paintFlatBorder(state.map, $('battlefield').dataset.theme);
-      } else if (id === 'lighting-select') viewer?.setLighting?.(field.value);
+      if (id === 'lighting-select') viewer?.setLighting?.(field.value);
       else viewer?.setLabelMode?.(field.value);
     });
   }
-
-  syncSettingButtons();
 
   let viewer = null, viewerAttempted = false, sceneUnavailable = false, resizeObserver = null;
   let assetsReady = false, startupClosed = false;
@@ -1295,7 +1277,6 @@
         viewer = window.EmberScene.createViewer({
           container: $('scene-viewport'),
           idleAnimation: $('idle-toggle').checked,
-          setting: $('setting-select').value,
           onCell: (x, y, unitId) => {
             if (!state || !Number.isInteger(x) || !Number.isInteger(y)) return;
             if (x < 0 || y < 0 || x >= state.map.width || y >= state.map.height) return;
@@ -1557,8 +1538,8 @@
   }
 
   // Paint only outside the board. The surround has its own layer so a hover
-  // or a new turn does not rebuild the gallery, trees or candles.
-  function flatBorderArt(width, height, theme, study, propCell) {
+  // or a new turn does not rebuild the gallery, trees or rocks.
+  function flatBorderArt(width, height, theme, propCell) {
     const pieces = [];
     let seed = 997 * width + 109 * height;
     const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -1574,11 +1555,7 @@
     }
     const snowy = theme === 'winter' || theme === 'frost';
     const wild = snowy || theme === 'woodland' || theme === 'caverns';
-    if (study) {
-      for (const x of [-1.23, width + 1.23]) {
-        for (const y of [-0.24, height + 0.24]) at('candle', x, y, 0.96 + random() * 0.17);
-      }
-    } else if (wild) {
+    if (wild) {
       const cave = theme === 'caverns';
       for (let ring = 0; ring < 3; ring++) {
         const d = 5.45 - ring * 2.06;
@@ -1625,13 +1602,12 @@
 
   function paintFlatBorder(map, theme) {
     const frame = $('map-surround');
-    const study = $('setting-select').value === 'study';
-    const key = [map.width, map.height, theme, study].join('/');
+    const key = [map.width, map.height, theme].join('/');
     if (frame.dataset.scene === key) return;
     frame.dataset.scene = key;
-    $('board-scroll').dataset.rim = study ? 'study' : theme;
+    $('board-scroll').dataset.rim = theme;
     frame.setAttribute('viewBox', `0 0 ${map.width} ${map.height}`);
-    frame.querySelector('.rim-art').innerHTML = flatBorderArt(map.width, map.height, theme, study, window.EmberScene?.propCell);
+    frame.querySelector('.rim-art').innerHTML = flatBorderArt(map.width, map.height, theme, window.EmberScene?.propCell);
   }
 
   function flatScenery(map, terrain) {

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { validateBytes } from 'gltf-validator';
-import { MAX_PROP_BYTES, MAX_TEXTURE_BYTES } from './assets.js';
+import { MAX_PROP_BYTES, MAX_TEXTURE_BYTES, resetAssetCaches } from './assets.js';
+import { createProps } from './scenery-props.js';
 import { validateGLB } from './skinned-cast.js';
 import { ASSET_VERSIONS } from './asset-versions.js';
 import { THEME_CATALOG, resolveTheme } from './dungeon-themes.js';
@@ -12,6 +13,34 @@ import { gallery, hallPlan } from './scenery-halls.js';
 import { createHorizon, groundMaterial, groundSpec, MODEL_DIR, TEX_DIR } from './scenery-materials.js';
 
 const asset = path => new URL('../static/' + path, import.meta.url);
+
+test('playable scenery uses the sculpted oak, chest, stone and fire models on every tier', t => {
+  const requested = [];
+  const location = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  t.after(() => {
+    resetAssetCaches();
+    if (location) Object.defineProperty(globalThis, 'location', location);
+    else delete globalThis.location;
+  });
+  globalThis.location = { href: 'https://example.test/' };
+  t.mock.method(globalThis, 'fetch', async url => {
+    requested.push(new URL(url).pathname.split('/').pop());
+    return { ok: false };
+  });
+  for (const tier of ['low', 'balanced', 'high']) {
+    resetAssetCaches();
+    requested.length = 0;
+    const props = createProps({}, () => {}, tier);
+    props.dressTree(new THREE.Group(), false, () => {});
+    for (const kind of ['crate', 'barrel', 'pillar', 'brazier', 'sarcophagus']) {
+      props.dressProp(new THREE.Group(), { kind, x: 2, y: 1 });
+    }
+    assert.deepEqual(requested, [
+      'oak.glb', 'barricade.glb', 'barrel.glb', 'pillar.glb', 'brazier.glb', 'sarcophagus.glb',
+    ]);
+    props.dispose();
+  }
+});
 
 test('all diorama meshes and textures fit the loader and have versioned URLs', async () => {
   for (const dir of [MODEL_DIR, TEX_DIR]) {
@@ -33,7 +62,7 @@ test('all diorama meshes and textures fit the loader and have versioned URLs', a
   }
 });
 
-test('each theme has a complete ground palette and a common study light', () => {
+test('each theme has a complete ground palette and lighting', () => {
   for (const { id } of THEME_CATALOG) {
     const theme = resolveTheme({}, id);
     const spec = groundSpec(theme);
@@ -41,23 +70,20 @@ test('each theme has a complete ground palette and a common study light', () => 
     if (spec.stage) maps.push(spec.stage, spec.stage + '_normal', spec.stage + '_rough');
     for (const map of maps) assert.ok(ASSET_VERSIONS[TEX_DIR + map + '.webp'], map);
     assert.ok(lookFor(theme).exposure > 0);
-    assert.equal(lookFor(theme, true), lookFor({}, true));
   }
 });
 
-test('changing lighting preserves every theme and its original study and landscape settings', () => {
+test('changing lighting preserves the original diorama palette for every theme', () => {
   for (const { id } of THEME_CATALOG) {
     const theme = resolveTheme({}, id);
-    for (const study of [true, false]) {
-      const original = structuredClone(lookFor(theme, study));
-      const side = lightFor(theme, study, 'directional');
-      const bright = lightFor(theme, study, 'bright');
-      assert.ok(side.key[1] > original.key[1] && side.bloom[0] < original.bloom[0]);
-      assert.ok(bright.hemi[2] > side.hemi[2] && bright.exposure > side.exposure);
-      assert.deepEqual(bright.keyOffset, side.keyOffset);
-      assert.deepEqual(lightFor(theme, study, 'classic'), original);
-      assert.deepEqual(lightFor(theme, study, 'invalid'), original);
-    }
+    const original = structuredClone(lookFor(theme));
+    const side = lightFor(theme, 'directional');
+    const bright = lightFor(theme, 'bright');
+    assert.ok(side.key[1] > original.key[1] && side.bloom[0] < original.bloom[0]);
+    assert.ok(bright.hemi[2] > side.hemi[2] && bright.exposure > side.exposure);
+    assert.deepEqual(bright.keyOffset, side.keyOffset);
+    assert.deepEqual(lightFor(theme, 'classic'), original);
+    assert.deepEqual(lightFor(theme, 'invalid'), original);
   }
 });
 

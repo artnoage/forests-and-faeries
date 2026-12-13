@@ -7,11 +7,13 @@ import { glowPatch, MODEL_DIR, rng, weatherStone } from './scenery-materials.js'
 export function createProps(renderer, requestRender, tier) {
   let disposed = false;
   const PROP_FILES = {
-    barrel: 'barrel', crate: 'crate', table: 'table', bench: 'bench', brazier: 'brazier', lantern_post: 'lantern',
+    // The packed chest with a small cask is named "barricade" in the model set.
+    // Keep map kinds and picking IDs unchanged, including standalone barrels.
+    barrel: 'barrel', crate: 'barricade', table: 'table', bench: 'bench', brazier: 'brazier', lantern_post: 'lantern',
     shelf: 'shelf', altar: 'altar', kiln: 'kiln', bell: 'bell', ore_vein: 'orevein', pillar: 'pillar', sarcophagus: 'sarcophagus',
     rock: ['boulder', 'boulder2'],
   };
-  const PROP_H = { barrel: 0.58, crate: 0.5, ore_vein: 0.6, table: 0.56, bench: 0.45, shelf: 1.4, altar: 0.72, bell: 1.4,
+  const PROP_H = { barrel: 0.58, crate: 0.68, ore_vein: 0.6, table: 0.56, bench: 0.45, shelf: 1.4, altar: 0.72, bell: 1.4,
     kiln: 1.1, lantern_post: 1.5, sarcophagus: 0.62, rock: 0.62 };
   const CLUSTER = new Set(['barrel', 'crate', 'ore_vein', 'rock']);
   const STRETCH = { table: 1.8, bench: 1.8, shelf: 1.6, altar: 1.5, sarcophagus: 1.35, kiln: 1.25, bell: 1.4 };
@@ -114,7 +116,9 @@ export function createProps(renderer, requestRender, tier) {
   // Board tree cells: the generated oak (or snowy fir), fitted to a cell.
   function dressTree(group, snowy, onAttached) {
     const name = snowy ? 'pine' : 'oak';
-    const path = MODEL_DIR + name + (tier === 'low' ? '_lo' : '') + '.glb';
+    // The lightweight distant oak is a different sculpt. Use the same oak
+    // for playable cells at every tier, keeping the fir for snowy maps.
+    const path = MODEL_DIR + name + (snowy && tier === 'low' ? '_lo' : '') + '.glb';
     attachWhenReady(path, template => {
       if (!template || disposed || !group.parent) return;
       const model = template.clone(true);

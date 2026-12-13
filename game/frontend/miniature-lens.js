@@ -10,12 +10,6 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 export const OUTDOOR = new Set(['woodland', 'winter', 'frost']);
 const LOOKS = {
-  study: {
-    hemi: ['#c5d5ef', '#72513c', 1.58], key: ['#ffe3bd', 3.25], fill: ['#91bdf2', 1.1],
-    rim: ['#ffd79b', 1.35], lamp: 1.7,
-    grade: { lift: [0.002, 0.001, 0.002], gamma: [1, 1, 1.02], gain: [1.035, 1, 0.98], sat: 1.05, vignette: 0.38 },
-    exposure: 1.04, bloom: [0.29, 0.55, 1.16],
-  },
   woodland: {
     skyTop: '#5d86a3', skyHorizon: '#c9cdb0',
     hemi: ['#e2ecd8', '#33402a', 1.7], key: ['#ffe1b2', 3.82], fill: ['#7fb3c4', 0.8], rim: ['#fff1c9', 1.5],
@@ -35,8 +29,7 @@ const LOOKS = {
     exposure: 1.2, bloom: [0.34, 0.62, 0.94], shafts: null,
   },
 };
-export function lookFor(theme, study = false) {
-  if (study) return LOOKS.study;
+export function lookFor(theme) {
   const base = theme.base || theme.id;
   if (base === 'woodland') return LOOKS.woodland;
   if (base === 'winter' || base === 'frost') return LOOKS.winter;
@@ -45,8 +38,8 @@ export function lookFor(theme, study = false) {
 
 // Only the key light casts a shadow. Make it the dominant source and
 // keep the cooler bounce light on the shaded side of the miniatures.
-export function lightFor(theme, study, mode) {
-  const look = lookFor(theme, study);
+export function lightFor(theme, mode) {
+  const look = lookFor(theme);
   const bright = mode === 'bright';
   if (!bright && mode !== 'directional') return look;
   const hall = look === LOOKS.dungeon;
