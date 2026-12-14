@@ -1086,19 +1086,25 @@ impl Fight {
         self.passable_ignoring_masked(u, p, 0)
     }
 
-    #[cold]
-    #[inline(never)]
-    pub(crate) fn passable_ignoring_masked(&self, u: usize, p: Pos, masked: u32) -> bool {
+    /// Footprint at a proposed step, independent of creatures occupying it.
+    /// The mover's current squeeze status describes only the starting square.
+    #[inline]
+    pub(crate) fn movement_token_size(&self, u: usize, p: Pos) -> u8 {
         let base = self.units[u].t.token_size;
-        let sz = if self.rule_version >= 37
+        if self.rule_version >= 37
             && base > 1
             && !self.footprint_terrain_clear_size(u, p, i32::from(base))
         {
             base - 1
         } else {
             base
-        };
-        self.passable_with_size(u, p, masked, sz)
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn passable_ignoring_masked(&self, u: usize, p: Pos, masked: u32) -> bool {
+        self.passable_with_size(u, p, masked, self.movement_token_size(u, p))
     }
 
     /// `Map.placeable(entity, x, y, battle, squeeze = rule_version >= 21)`.

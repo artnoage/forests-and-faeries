@@ -33,7 +33,7 @@ use serde_json::{json, Value};
 use crate::catalog::{Entry, Placed};
 use crate::content::ContentPool;
 use crate::encode::{encode_decision, masked_from, random_offset, Encoded, ObsSlot, Objective, S};
-use crate::engine::{team_name, Act, Fight};
+use crate::engine::{team_name, Act, Fight, UnitCells};
 use crate::env::{CallCounts, Control, Controller, Decision, Env};
 use crate::map::Pos;
 use crate::tape::{ChooserHdr, Ev, Header, Tape};
@@ -232,6 +232,13 @@ pub fn destinations(f: &Fight, a: usize, team: u8, legal: &[Act]) -> Vec<Vec<Pos
     movement_paths(f, a, masked_from(f, team), false, Some(legal))
 }
 
+// A walk may enter or leave a squeeze. Check the same cells as passability
+// at each step so a hidden occupant stops the walk before contact.
+fn hidden_contact(f: &Fight, actor: usize, p: Pos, masked: u32) -> bool {
+    masked != 0 && UnitCells::new(p, f.movement_token_size(actor, p))
+        .any(|c| f.token_at(c).is_some_and(|u| masked & (1 << u) != 0))
+}
+
 const DIRECTIONS: [Pos; 8] = [(0, -1), (0, 1), (-1, 0), (1, 0), (-1, -1), (1, -1), (-1, 1), (1, 1)];
 
 /// Count terrain and crawling while searching. In crossings-only mode the
@@ -382,13 +389,7 @@ fn movement_paths_multisquare(f: &Fight, a: usize, masked: u32, crossings_only: 
         }
     }
     let start_squeezed = r21_large && f.requires_squeeze(a, start);
-    let hidden = |p: Pos| {
-        masked != 0 && if sz == 1 {
-            f.token_at(p).is_some_and(|o| masked & (1 << o) != 0)
-        } else {
-            f.unit_cells_at(a, p).any(|c| f.token_at(c).is_some_and(|o| masked & (1 << o) != 0))
-        }
-    };
+    let hidden = |p| hidden_contact(f, a, p, masked);
     let free = |p: Pos| {
         if masked == 0 {
             f.placeable(a, p)
@@ -737,8 +738,8 @@ impl Game {
         let hidden = if self.env.fight.rule_version() >= 17 {
             masked_from(&self.env.fight, self.env.fight.units[a].team)
         } else { 0 };
-        let contact = |f: &Fight, p: Pos| f.unit_cells_at(a, p).any(|c| f.token_at(c).is_some_and(|u| hidden & (1 << u) != 0));
-        let limit = path.iter().skip(1).position(|&p| contact(&self.env.fight, p)).map_or(path.len(), |i| i + 1);
+        let limit = path.iter().skip(1).position(|&p| hidden_contact(&self.env.fight, a, p, hidden))
+            .map_or(path.len(), |i| i + 1);
         let blocked = limit < path.len();
         let path = &path[..limit];
         while start + 1 < path.len() {

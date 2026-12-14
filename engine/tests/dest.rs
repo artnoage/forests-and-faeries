@@ -472,3 +472,41 @@ fn rule30_pc_pass_through_multi_square_native_choice_maps_to_dest_row() {
     let (pres17, _) = g17.presented().expect("rule 17 dest_decision succeeded");
     assert!(pres17.native_choice.is_some());
 }
+
+#[test]
+fn squeezed_walk_stops_at_hidden_contact_on_expansion() {
+    use ember_rs::engine::St;
+    let arena = [
+        "HHHHHHHHHH",
+        "H........H",
+        "H........H",
+        "H.HHH.HH.H",
+        "H........H",
+        "H........H",
+        "HHHHHHHHHH",
+    ];
+    let entry = fixed(&arena, &[("guy", 6, 2)], &[("ogre-1", 5, 4)]);
+    let cfg = EnvConfig { scores: false, ..cfg() };
+    let mut game = Game::with_rule_version(&entry, &spec("t", 13), [EXT, EXT], &[], &cfg,
+        ContentPool::global(), ember_rs::engine::CURRENT_RULE_VERSION).unwrap();
+    game.moves = MoveMode::Dest;
+    while game.env.fight.units[game.env.decision().unwrap().actor].id != "ogre-1" {
+        end_turn(&mut game);
+    }
+    let ogre = game.env.decision().unwrap().actor;
+    let hero = game.env.fight.token_at((6, 2)).unwrap();
+    let enter = dest_row(&game, (5, 2));
+    game.step(enter, &cfg).unwrap();
+    assert_eq!(game.env.fight.units[ogre].pos, (5, 2));
+    assert!(game.env.fight.units[ogre].has(St::Squeezed));
+
+    // The hidden hero only overlaps the ogre once it returns to a 2x2 footprint.
+    game.env.fight.units[hero].hidden_stealth = Some(40);
+    game.env.fight.units[hero].add_status(St::Hidden);
+    let exit = dest_row(&game, (5, 1));
+    game.step(exit, &cfg).unwrap();
+    assert_eq!(game.info(&cfg).moved, 0);
+    assert_eq!(game.env.fight.units[ogre].pos, (5, 2));
+    assert!(game.env.fight.units[ogre].has(St::Squeezed));
+    assert_eq!(game.env.fight.token_at((6, 2)), Some(hero));
+}
