@@ -75,7 +75,40 @@ def test_warmstart_gradients_replay_and_export(tmp_path):
         env, frozen, 'cpu', specs, 'heroes', 'native', 4)
 
 
-def test_rollouts_and_resume(tmp_path):
+def test_joint_warm_start_matches_hierarchical_then_history():
+    env, _, _ = start()
+    def net(**kw):
+        return build_general(general_config(env.dims, **ARCH, **kw)).eval()
+    source = net()
+    single = net(policy_mode='hierarchical')
+    single.initialize_from_flat(source)
+    combined = net(policy_mode='hierarchical', observation_window=3)
+    combined.initialize_from_single_frame(source)
+    assert not combined.temporal.weight.count_nonzero()
+    for k, value in single.state_dict().items():
+        assert torch.equal(value, combined.state_dict()[k])
+    assert not hasattr(source, 'kind_head')
+    banks = [{} for _ in range(4)]
+    for _ in range(3):
+        obs = env.observe(list(range(4)))
+        advance(obs, banks, ['heroes'] * 4)
+    batch = to_batch(obs)
+    logits, values = combined(batch)
+    ref_logits, ref_values = single(batch)
+    torch.testing.assert_close(logits, ref_logits)
+    torch.testing.assert_close(values, ref_values)
+    (logits[:, 0].sum() + values.sum()).backward()
+    assert all(t.abs().sum() > 0 for t in combined.temporal.weight.grad.chunk(2, dim=1))
+    assert combined.kind_head[-1].weight.grad.abs().sum() > 0
+    with pytest.raises(ValueError, match='incompatible'):
+        combined.initialize_from_single_frame(net(policy_mode='balanced'))
+    with pytest.raises(ValueError, match='incompatible'):
+        combined.initialize_from_single_frame(net(observation_window=3))
+
+
+@pytest.mark.parametrize('variant', [[], ['--policy-mode', 'hierarchical'],
+                                    ['--policy-mode', 'hierarchical', '--policy-search-shortlist']])
+def test_rollouts_and_resume(tmp_path, variant):
     flags = ['--output', str(tmp_path), '--hours', '.1', '--backend', 'ember', '--ember-env', 'fake',
              '--mode', 'ppo', '--device', 'cpu', '--observation-window', '3', '--d-model', '32',
              '--heads', '2', '--cnn-channels', '16', '--cnn-layers', '2', '--encoder-layers', '1',
@@ -84,7 +117,7 @@ def test_rollouts_and_resume(tmp_path):
              '--search', 'sims=4,k=2,chance_seeds=2,scratch=64,skip_p=1.0', '--search-prob', '1',
              '--max-rounds', '3', '--self-play-prob', '1', '--native-prob', '0']
     def run(n, *extra):
-        args = prepare_args(r37_parser().parse_args([*flags, '--max-updates', str(n), *extra]))
+        args = prepare_args(r37_parser().parse_args([*flags, *variant, '--max-updates', str(n), *extra]))
         trainer = R37Trainer(args)
         trainer.run()
         assert sum(trainer.updates.values()) >= n

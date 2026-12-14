@@ -201,7 +201,9 @@ def _kind_logsumexp(scores: Tensor, kinds: Tensor, legal: Tensor, slots: int) ->
     peak = peak.masked_fill(peak == -torch.inf, 0)
     weights = (scores - peak.gather(1, kinds)).masked_fill(~legal, -torch.inf).exp()
     total = torch.zeros_like(peak).scatter_add_(1, kinds, weights)
-    return peak + total.clamp_min(1).log()
+    # A singleton has total exactly one. Clamping at one can zero its
+    # gradient even though its kind gate must receive the full derivative.
+    return peak + total.masked_fill(total == 0, 1.).log()
 
 
 def kind_logits(scores: Tensor, kinds: Tensor, legal: Tensor, slots: int, gate: Tensor | None = None) -> Tensor:
@@ -358,9 +360,23 @@ class GeneralActorCritic(nn.Module):
 
     def initialize_from_single_frame(self, source):
         cfg = self.full_config()
-        if cfg.pop('observation_window', None) != 3 or source.full_config() != cfg:
+        if cfg.pop('observation_window', None) != 3:
             raise ValueError('incompatible single-frame source')
-        self.load_state_dict({**source.state_dict(), 'temporal.weight': torch.zeros_like(self.temporal.weight)})
+        # A flat teacher can seed both changes in one warm start. Keep its
+        # policy frozen, as in the one-frame hierarchical initialization.
+        from_flat = source.policy_mode == 'flat' and self.policy_mode != 'flat'
+        if from_flat:
+            cfg.pop('policy_mode')
+        if source.full_config() != cfg:
+            raise ValueError('incompatible single-frame source')
+        weights = self._flat_weights(source) if from_flat else source.state_dict()
+        self.load_state_dict({**weights, 'temporal.weight': torch.zeros_like(self.temporal.weight)})
+
+    def _flat_weights(self, source):
+        weights = source.state_dict()
+        if self.policy_mode == 'hierarchical':
+            weights.update({'kind_head.' + k: v for k, v in source.policy_head.state_dict().items()})
+        return weights
 
     def initialize_from_flat(self, source):
         # Warm starts only. Exact resumes and frozen opponents keep their own heads.
@@ -368,10 +384,7 @@ class GeneralActorCritic(nn.Module):
         expected.pop('policy_mode', None)
         if source.full_config() != expected:
             raise ValueError('flat source architecture differs from learner')
-        weights = source.state_dict()
-        if self.policy_mode == 'hierarchical':
-            weights.update({'kind_head.' + k: v for k, v in source.policy_head.state_dict().items()})
-        self.load_state_dict(weights, strict=True)
+        self.load_state_dict(self._flat_weights(source), strict=True)
 
     # ---- configuration (model.save_checkpoint / build_model) ----
     def full_config(self) -> dict:

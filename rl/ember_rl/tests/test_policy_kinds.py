@@ -49,6 +49,18 @@ def test_kind_and_conditional_gradients_match_explicit_distribution():
         assert got[0, -1] == 0
 
 
+def test_singleton_kind_uses_gate_gradient_even_with_padding():
+    kinds = torch.tensor([[2, 1, 1, 2]])
+    legal = torch.tensor([[True, True, True, False]])
+    scores = torch.tensor([[.3, .7, .2, 100.]], requires_grad=True)
+    evidence = torch.tensor([[.5, .8, .4, 100.]], requires_grad=True)
+    logits = kind_logits(scores, kinds, legal, 5, evidence)
+    torch.testing.assert_close(logits[0, 0], evidence[0, 0])
+    logits[0, 0].backward()
+    torch.testing.assert_close(scores.grad, torch.zeros_like(scores))
+    torch.testing.assert_close(evidence.grad, torch.tensor([[1., 0., 0., 0.]]))
+
+
 def test_kind_first_greedy_can_differ_from_largest_row():
     logp = torch.tensor([[.35, .28, .32, .05, 0.]]).log()
     b = {'cand_ids': torch.tensor([[[1], [0], [0], [2], [-1]]])}
