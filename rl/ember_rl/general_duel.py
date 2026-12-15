@@ -1259,8 +1259,13 @@ class GeneralTrainer(Trainer):
             for team, group in need.items():
                 # Safety truncation: bootstrap from this team's view of the final state.
                 final = self._observe_slots(group, team=np.full(len(group), TEAM_CODE[team], np.int8))
-                for g, value in zip(group, self.policies.learner[team].value(
-                        self._act_pool.stage_to_device(final)).tolist()):
+                model = self.policies.learner[team]
+                if model.observation_window == 3:
+                    from ember_rl.observation_window import advance
+                    # The final view is not a decision. Read each seat's preceding
+                    # frames through a private bank so the live history stays intact.
+                    advance(final, [self.slot_state[g]['frames'].copy() for g in group], [team] * len(group))
+                for g, value in zip(group, model.value(self._act_pool.stage_to_device(final)).tolist()):
                     values[(g, team)] = value
         for g in slots:
             slot_state, info = self.slot_state[g], self.infos[g]

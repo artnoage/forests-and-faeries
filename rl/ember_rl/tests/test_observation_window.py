@@ -8,7 +8,7 @@ from ember_rl.fake_env import FakeBatchEnv
 from ember_rl.fast_batch import PinnedBufferPool
 from ember_rl.frozen_panel import play
 from ember_rl.general_duel import load_general
-from ember_rl.general_env import EpisodeSpec, info_row
+from ember_rl.general_env import TEAM_CODE, EpisodeSpec, info_row
 from ember_rl.general_model import build_general, collate, general_config, row_chunks, select, split_obs, to_batch
 from ember_rl.model import save_checkpoint
 from ember_rl.observation_window import advance, remember
@@ -135,16 +135,46 @@ def test_joint_warm_start_matches_hierarchical_then_history():
         combined.initialize_from_single_frame(net(observation_window=3))
 
 
-@pytest.mark.parametrize('variant', [[], ['--policy-mode', 'hierarchical'],
-                                    ['--policy-mode', 'hierarchical', '--policy-search-shortlist']])
-def test_rollouts_and_resume(tmp_path, variant):
-    flags = ['--output', str(tmp_path), '--hours', '.1', '--backend', 'ember', '--ember-env', 'fake',
+def trainer_flags(tmp_path):
+    return ['--output', str(tmp_path), '--hours', '.1', '--backend', 'ember', '--ember-env', 'fake',
              '--mode', 'ppo', '--device', 'cpu', '--observation-window', '3', '--d-model', '32',
              '--heads', '2', '--cnn-channels', '16', '--cnn-layers', '2', '--encoder-layers', '1',
              '--decoder-layers', '1', '--rollout', '32', '--slots', '8', '--minibatch', '16',
              '--micro-batch', '8', '--epochs', '1', '--eval-episodes', '2', '--eval-every', '10',
              '--search', 'sims=4,k=2,chance_seeds=2,scratch=64,skip_p=1.0', '--search-prob', '1',
              '--max-rounds', '3', '--self-play-prob', '1', '--native-prob', '0']
+
+
+@pytest.mark.parametrize('pipeline', [False, True])
+def test_safety_truncation_bootstraps_from_the_pending_seats_history(tmp_path, pipeline):
+    checked = set()
+
+    class CappedTrainer(R37Trainer):
+        def complete(self, g, slot_state, team, info, next_value, terminal=False):
+            if terminal and info['truncated'] and not info['terminated']:
+                final = self._observe_slots([g], team=np.asarray([TEAM_CODE[team]], dtype=np.int8))
+                advance(final, [slot_state['frames'].copy()], [team])
+                with torch.no_grad():
+                    expected = self.policies.learner[team].value(to_batch(final)).item()
+                assert next_value == pytest.approx(expected, abs=1e-5)
+                checked.add(team)
+            super().complete(g, slot_state, team, info, next_value, terminal=terminal)
+
+    flags = [*trainer_flags(tmp_path), '--max-steps', '4', '--max-updates', '2']
+    if pipeline:
+        flags.extend(['--pipeline-env', '--policy-mode', 'hierarchical'])
+    trainer = CappedTrainer(prepare_args(r37_parser().parse_args(flags)))
+    with torch.no_grad():
+        for model in trainer.policies.learner.values():
+            model.temporal.weight.normal_(0, .04)
+    trainer.run()
+    assert checked == {'heroes', 'monsters'}
+
+
+@pytest.mark.parametrize('variant', [[], ['--policy-mode', 'hierarchical'],
+                                    ['--policy-mode', 'hierarchical', '--policy-search-shortlist']])
+def test_rollouts_and_resume(tmp_path, variant):
+    flags = trainer_flags(tmp_path)
     def run(n, *extra):
         args = prepare_args(r37_parser().parse_args([*flags, *variant, '--max-updates', str(n), *extra]))
         trainer = R37Trainer(args)
