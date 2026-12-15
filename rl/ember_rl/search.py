@@ -45,6 +45,7 @@ from typing import Any
 import numpy as np
 
 from ember_rl.general_env import MOVE_KIND, TEAM_CODE, TEAMS
+from ember_rl.observation_window import advance, attach_search_history, remember
 
 HIDDEN_FEATURE = 98     # creature token `hidden` (ember-rs encode.rs CREATURE_FEATURES; enemy = 2)
 
@@ -342,7 +343,7 @@ class Lookahead:
         self._host_pools = {id(sc): PinnedBufferPool(self.device, slots=3) for sc in self.workers}
 
     @staticmethod
-    def _chunks(obs, groups, chunks_fn, models=None):
+    def _chunks(obs, groups, chunks_fn, models=None, previous=None):
         """Yield (key, positions, trimmed_part) for one grouped forward pass."""
         from ember_rl.general_model import trimmed_rows
         mask = obs['cand_mask']
@@ -358,7 +359,19 @@ class Lookahead:
                 rows = slice(first, last + 1) if last - first + 1 == len(batch) else batch
                 k = min(mask.shape[1], max(1, int(action_counts[rows].max())))
                 n = max(1, int(creature_counts[rows].max()))
-                yield key, batch, trimmed_rows(obs, rows, k, n)
+                part = trimmed_rows(obs, rows, k, n)
+                if previous is not None and models[key[0]].observation_window == 3:
+                    attach_search_history(part, previous, batch)
+                yield key, batch, part
+
+    @staticmethod
+    def _count_forward(stats, part):
+        rows = len(part['cand_mask'])
+        stats['forward_calls'] += 1
+        stats['forward_rows'] += rows
+        if 'history_index' in part:
+            stats['history_slots'] += 2 * rows
+            stats['history_frames'] += len(part['history_creature_mask'])
 
     def _select_root_cands(self, r: Root, logits: np.ndarray, prior: np.ndarray,
                            gumbel: np.ndarray, cfg: SearchConfig) -> list[int]:
@@ -551,8 +564,6 @@ class Lookahead:
         # A distinct history for each hypothetical outcome, including dice forks.
         # Only the root player's actual observations enter the simulation.
         frames = {} if any(t.root.frames is not None for t in chunk) else None
-        if frames is not None:
-            from ember_rl.observation_window import advance
 
         while True:
             active_trees = [tr for tr in chunk if not tr.done]
@@ -725,8 +736,9 @@ class Lookahead:
                 live_slots = np.array([it[1] for it in live_items], dtype=np.int32)
                 clock = time.time()
                 obs = sc.observe(live_slots)
+                previous = None
                 if frames is not None:
-                    advance(obs, [frames[g] for g in live_slots], [TEAMS[it[3]] for it in live_items])
+                    previous = remember(obs, [frames[g] for g in live_slots], [TEAMS[it[3]] for it in live_items])
                 stats['env_seconds'] += time.time() - clock
 
                 models = {}
@@ -748,14 +760,14 @@ class Lookahead:
                 with self.gpu_lock, torch.no_grad():
                     clock = time.time()
                     chunks_fn = search_row_chunks if self.group_actions else row_chunks
-                    for (mid, _), idx, part in self._chunks(obs, groups, chunks_fn, models):
+                    for (mid, _), idx, part in self._chunks(obs, groups, chunks_fn, models, previous):
                         batch = hpool.stage_to_device(part) if hpool is not None else to_batch(part, self.device)
                         logits_t, vals_t = models[mid](batch, check=False)
                         probs_t = torch.softmax(logits_t.float().masked_fill(~batch['cand_mask'], -1e9), dim=-1)
                         probs_np = probs_t.cpu().numpy()
                         vals_np = vals_t.float().cpu().numpy()
                         del logits_t, vals_t, probs_t
-                        stats['forward_rows'] += len(idx)
+                        self._count_forward(stats, part)
                         for local_i, global_i in enumerate(idx):
                             L = int(legal_lens[global_i])
                             priors_out[global_i] = probs_np[local_i, :L]
@@ -851,7 +863,6 @@ class Lookahead:
         if not n:
             return
         if frames is not None:
-            from ember_rl.observation_window import advance
             for slot, (_, parent, *_) in zip(dst_slots, exps, strict=True):
                 frames[slot] = dict(parent.frames or {})
         root_teams = np.array([e[0].root_team for e in exps], dtype=np.int8)
@@ -868,8 +879,9 @@ class Lookahead:
             e_slots = dst_slots[enemy_idx]
             clock = time.time()
             obs_e = sc.observe(e_slots)
+            previous = None
             if frames is not None:
-                advance(obs_e, [frames[g] for g in e_slots], [TEAMS[info['team'][j]] for j in enemy_idx])
+                previous = remember(obs_e, [frames[g] for g in e_slots], [TEAMS[info['team'][j]] for j in enemy_idx])
             stats['env_seconds'] += time.time() - clock
             models_e = {}
             groups_e = defaultdict(list)
@@ -885,12 +897,12 @@ class Lookahead:
             with self.gpu_lock, torch.no_grad():
                 clock = time.time()
                 chunks_fn = search_row_chunks if self.group_actions else row_chunks
-                for (mid, _), idx_c, part in self._chunks(obs_e, groups_e, chunks_fn, models_e):
+                for (mid, _), idx_c, part in self._chunks(obs_e, groups_e, chunks_fn, models_e, previous):
                     batch = hpool.stage_to_device(part) if hpool is not None else to_batch(part, self.device)
                     lg, _ = models_e[mid](batch, check=False)
                     ch = greedy_actions(models_e[mid], lg, batch).cpu().numpy()
                     del lg
-                    stats['forward_rows'] += len(idx_c)
+                    self._count_forward(stats, part)
                     chosen_e[idx_c] = ch
                 stats['model_seconds'] += time.time() - clock
             clock = time.time()

@@ -9,7 +9,7 @@ import numpy as np
 import torch
 from torch import Tensor
 
-from ember_rl.observation_window import HISTORY_INPUTS
+from ember_rl.observation_window import HISTORY_INPUTS, INFERENCE_HISTORY_INPUTS
 from ember_rl.general_env import (
     CAND_FIELDS,
     CREATURE_FIELDS,
@@ -20,6 +20,7 @@ from ember_rl.general_env import (
 )
 
 BATCH_INPUTS = MODEL_INPUTS + HISTORY_INPUTS
+INFERENCE_INPUTS = MODEL_INPUTS + INFERENCE_HISTORY_INPUTS
 
 _FILL = {'cand_ids': -1, 'creature_ids': -1, 'cand_tgt': -1, 'cand_cell': -1}
 
@@ -55,7 +56,7 @@ class PinnedBufferPool:
     def stage_to_device(
         self,
         obs: Mapping[str, np.ndarray],
-        fields: Sequence[str] = BATCH_INPUTS,
+        fields: Sequence[str] = INFERENCE_INPUTS,
     ) -> dict[str, Tensor]:
         """Async H2D copy using the next safe pinned host slot on the current CUDA stream."""
         if not self.pin:
@@ -248,7 +249,7 @@ def fast_to_batch(
     *,
     pool: PinnedBufferPool | None = None,
     slot: int = 0,
-    fields: Sequence[str] = BATCH_INPUTS,
+    fields: Sequence[str] = INFERENCE_INPUTS,
 ) -> dict[str, Tensor]:
     """Copy a batched numpy observation onto `device` via reusable pinned staging when CUDA."""
     dev = torch.device(device)

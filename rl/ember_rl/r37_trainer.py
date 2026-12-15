@@ -447,7 +447,8 @@ class R37Trainer(GeneralTrainer):
             )
         row = dict(teams=teams)
         for k in ('roots', 'searched', 'skipped', 'changed', 'forks', 'nodes',
-                  'deterministic_edges', 'stochastic_edges', 'seconds'):
+                  'deterministic_edges', 'stochastic_edges', 'seconds', 'model_seconds',
+                  'forward_calls', 'forward_rows', 'history_slots', 'history_frames'):
             if delta.get(k):
                 row[k] = round(delta[k], 2) if isinstance(delta[k], float) else delta[k]
         out['opp_search'] = row

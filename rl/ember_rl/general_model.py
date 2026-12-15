@@ -43,7 +43,7 @@ from torch import Tensor, nn
 from torch.distributions import Categorical
 from torch.nn import functional as F
 
-from ember_rl.observation_window import HISTORY_INPUTS
+from ember_rl.observation_window import HISTORY_INPUTS, INFERENCE_HISTORY_INPUTS
 from ember_rl.general_env import (
     CAND_FIELDS, CREATURE_FIELDS, DEFAULT_DIMS, ID_SLOTS, MODEL_INPUTS, MOVE_KIND, NATIVE_FIELDS, OPTIONAL_INPUTS,
     PAIR_FIELDS, UNKNOWN_ID, normalize_dims,
@@ -474,6 +474,11 @@ class GeneralActorCritic(nn.Module):
         if self.observation_window == 3:
             if 'history_creature_mask' not in b:
                 raise ValueError('three-frame policy requires episode history')
+            index = b.get('history_index')
+            if index is not None and not len(b['history_creature_mask']):
+                # First turn for this seat on every fork. The temporal projection
+                # has no bias, so two absent frames contribute exactly zero.
+                return self._encode_frame(b)
             # Share the state encoder across time. The previous frames contribute
             # their whole-state and acting-creature tokens in fixed lag order.
             prior = {k[8:]: b[k].flatten(0, 1) for k in HISTORY_INPUTS if k in b}
@@ -481,9 +486,12 @@ class GeneralActorCritic(nn.Module):
             actor = prior['actor'].long()
             actors = old[torch.arange(len(actor), device=actor.device), 2 + actor.clamp(min=0)]
             actors = actors * (actor >= 0).unsqueeze(-1)
-            pair = torch.cat((old[:, 0], actors), -1)
             valid = prior['creature_mask'].any(1, keepdim=True)
-            context = self.temporal((pair * valid).reshape(len(actor) // 2, -1))
+            pair = torch.cat((old[:, 0], actors), -1) * valid
+            if index is not None:
+                # Restore both lags for each search row. -1 selects the zero row.
+                pair = torch.cat((pair, pair.new_zeros(1, pair.shape[1])))[index]
+            context = self.temporal(pair.reshape(len(b['map']), -1))
         return self._encode_frame(b, context)
 
     def _encode_frame(self, b, context=None):
@@ -851,7 +859,7 @@ def act_in_chunks(model, obs: Mapping[str, np.ndarray], device, greedy: bool = F
 def to_batch(obs: Mapping[str, np.ndarray], device='cpu') -> dict[str, Tensor]:
     """Model inputs of an already batched observation (numpy) as tensors on `device`."""
     return {name: torch.from_numpy(np.ascontiguousarray(obs[name])).to(device, non_blocking=True)
-            for name in MODEL_INPUTS + HISTORY_INPUTS if name in obs}
+            for name in MODEL_INPUTS + INFERENCE_HISTORY_INPUTS if name in obs}
 
 
 def collate(samples: Sequence[Mapping[str, np.ndarray]], device='cpu', *, native: bool = False, pin: bool = False):

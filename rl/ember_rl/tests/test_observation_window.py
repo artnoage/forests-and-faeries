@@ -5,12 +5,13 @@ import pytest
 torch = pytest.importorskip('torch')
 
 from ember_rl.fake_env import FakeBatchEnv
+from ember_rl.fast_batch import PinnedBufferPool
 from ember_rl.frozen_panel import play
 from ember_rl.general_duel import load_general
 from ember_rl.general_env import EpisodeSpec, info_row
-from ember_rl.general_model import build_general, collate, general_config, split_obs, to_batch
+from ember_rl.general_model import build_general, collate, general_config, row_chunks, select, split_obs, to_batch
 from ember_rl.model import save_checkpoint
-from ember_rl.observation_window import advance
+from ember_rl.observation_window import advance, remember
 from ember_rl.r37_trainer import R37Trainer, prepare_args, r37_parser
 from ember_rl.search import Lookahead, Root, SearchConfig
 
@@ -40,6 +41,34 @@ def test_seats_slots_reset_order_and_branch_isolation():
     assert see([a.copy()], ['heroes'], [12]) == [[2, 1]]
     assert see([a], ['heroes'], [3]) == [[2, 1]]
     assert see([a, {}], ['heroes', 'heroes'], [4, 5]) == [[3, 2], [0, 0]]
+
+
+@torch.no_grad()
+@pytest.mark.parametrize('empty', [False, True])
+def test_search_reuses_ancestors_only_within_a_policy_batch(empty):
+    env, _, _ = start()
+    model = build_general(general_config(env.dims, observation_window=3, policy_mode='hierarchical', **ARCH)).eval()
+    model.temporal.weight.normal_(0, .04)
+    single = build_general(general_config(env.dims, **ARCH)).eval()
+    bank = {}
+    advance(env.observe([0]), [bank], ['heroes'])
+    first = bank.copy()
+    advance(env.observe([1]), [bank], ['heroes'])
+    # Two sibling forks share both lags. A third has only the older one.
+    banks = [{}, {}, {}, {}] if empty else [bank.copy(), {}, first, bank.copy()]
+    obs = env.observe(range(4))
+    dense = advance(dict(obs), [b.copy() for b in banks], ['heroes'] * 4)
+    previous = remember(obs, banks, ['heroes'] * 4)
+    groups = {(0, False): [3, 1, 0, 2], (1, False): [2]}
+    packed, plain = Lookahead._chunks(obs, groups, row_chunks, {0: model, 1: single}, previous)
+    _, rows, part = packed
+    assert len(part['history_creature_mask']) == (0 if empty else 2)
+    if not empty:
+        assert part['history_index'].tolist() == [[0, 1], [-1, -1], [0, 1], [1, -1]]
+    assert not any(k.startswith('history_') for k in plain[2])
+    expected = model(to_batch(select(dense, rows)))
+    for batch in (to_batch(part), PinnedBufferPool('cpu').stage_to_device(part)):
+        torch.testing.assert_close(model(batch), expected)
 
 
 def test_warmstart_gradients_replay_and_export(tmp_path):
@@ -123,5 +152,8 @@ def test_rollouts_and_resume(tmp_path, variant):
         assert sum(trainer.updates.values()) >= n
         assert all(m.temporal.weight.abs().sum() > 0 for m in trainer.policies.learner.values())
         assert trainer.lookahead.stats['nodes'] > 0
+        stats = trainer.lookahead.stats
+        assert 0 < stats['forward_calls'] <= stats['forward_rows']
+        assert 0 < stats['history_frames'] <= stats['history_slots']
     run(4)
     run(8, '--resume', str(tmp_path / 'checkpoint.pt'))
